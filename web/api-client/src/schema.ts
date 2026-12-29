@@ -2451,7 +2451,7 @@ export interface paths {
         head?: never;
         /**
          * Update settings
-         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every value for them with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted. integrations.telemetry.enabled is refused with null too, with or without the implementation. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable. SPEC-0009 D101, D102 (TASK-0514, implemented by TASK-0548): app.avatars.* and auth.recaptcha.* are root_only, and auth.recaptcha.secret_key is a secret (S-13). A panel without the implementation refuses every value for them and the value recaptcha of auth.captcha with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted. It reads a stored recaptcha as pow. With it, auth.captcha = recaptcha while auth.recaptcha.site_key or auth.recaptcha.secret_key is empty is 422 integration_not_configured, and turning recaptcha, gravatar or uiavatars on or off also records admin:integration.enable or admin:integration.disable.
+         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every value for them with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted. integrations.telemetry.enabled is refused with null too, with or without the implementation. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable. SPEC-0009 D101, D102 (TASK-0514, implemented by TASK-0548): app.avatars.* and auth.recaptcha.* are root_only, and auth.recaptcha.secret_key is a secret (S-13). A panel without the implementation refuses every value for them and the value recaptcha of auth.captcha with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted. It reads a stored recaptcha as pow. With it, auth.captcha = recaptcha while auth.recaptcha.site_key or auth.recaptcha.secret_key is empty is 422 integration_not_configured, and turning recaptcha, gravatar or uiavatars on or off also records admin:integration.enable or admin:integration.disable. SPEC-0016 D37 (TASK-0614): compat.enabled is root_only. compat.cors_origins is a comma-separated list of at most 16 exact http or https origins as a browser sends them: lower case, without a wildcard, a path or the default port; anything else is 422 setting_invalid.
          */
         patch: operations["updateSettings"];
         trace?: never;
@@ -3931,7 +3931,7 @@ export interface paths {
         put?: never;
         /**
          * Create an account API key
-         * @description TASK-0084 implements this SPEC-0009 operation. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Format halvo_k_<32 base32>_<7 base32 CRC-32> (D56), shown once in the response and stored only as SHA-256. scopes omitted = every server permission of the user; [] is refused (422); at most 25 account keys per user (409 api_key_limit_reached); allowed_ips ≤ 50 IPv4/IPv6 addresses or CIDRs. A user under MFA enforcement without a factor is refused (403 mfa_required, D8, D40). Records account:api-key.create.
+         * @description TASK-0084 implements this SPEC-0009 operation. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Format halvo_k_<32 base32>_<7 base32 CRC-32> (D56), shown once in the response and stored only as SHA-256. scopes omitted = every server permission of the user; [] is refused (422); at most 25 account keys per user (409 api_key_limit_reached); allowed_ips ≤ 50 IPv4/IPv6 addresses or CIDRs. A user under MFA enforcement without a factor is refused (403 mfa_required, D8, D40). SPEC-0016 D5 (TASK-0614): format pterodactyl or pelican creates a key for the compatibility API, ptlc_… or pacc_… with 48 characters; it counts towards the same 25 keys, and every other rule is the same. No route accepts such a key until the compatibility API is implemented (TASK-0527): every request with one answers 401 token_invalid. Records account:api-key.create.
          */
         post: operations["createAccountApiKey"];
         delete?: never;
@@ -4039,7 +4039,7 @@ export interface paths {
         put?: never;
         /**
          * Create an application API key
-         * @description TASK-0084 implements this SPEC-0009 operation. Requires admin.api_keys.manage. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. API keys never reach this route (403 api_key_not_allowed, D38). Format halvo_a_… (D56), shown once; scopes is a required non-empty set of admin.* keys, each held by the creator now (403 forbidden otherwise) and re-checked at every use against the creator's current admin permissions (D17). At most 25 per creator and 500 per instance (409 api_key_limit_reached). Records admin:api-key.create.
+         * @description TASK-0084 implements this SPEC-0009 operation. Requires admin.api_keys.manage. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. API keys never reach this route (403 api_key_not_allowed, D38). Format halvo_a_… (D56), shown once; scopes is a required non-empty set of admin.* keys, each held by the creator now (403 forbidden otherwise) and re-checked at every use against the creator's current admin permissions (D17). At most 25 per creator and 500 per instance (409 api_key_limit_reached). SPEC-0016 D5, D7 (TASK-0614): format pterodactyl or pelican creates a key for the compatibility API, ptla_… or papp_… with 48 characters; it counts towards the same limits. Its scopes are only those that a resource of that panel gives (contracts/openapi/compat/permissions.yaml), and admin.servers.databases needs admin.servers.read; otherwise 422 validation_failed. The key stores exactly the given scopes: one such as admin.users.manage or admin.servers.delete is accepted without the read scope next to it, and the implications of contracts/permissions.yaml add the read permission at every use. No route accepts such a key until the compatibility API is implemented (TASK-0527): every request with one answers 401 token_invalid. Records admin:api-key.create.
          */
         post: operations["createApplicationApiKey"];
         delete?: never;
@@ -9031,6 +9031,9 @@ export interface components {
                 "auth.turnstile.site_key"?: string | null;
                 "backups.throttle_limit"?: number | null;
                 "backups.throttle_period"?: number | null;
+                "compat.cors_origins"?: string | null;
+                "compat.enabled"?: boolean | null;
+                "compat.websocket.enabled"?: boolean | null;
                 "daemon.connect_timeout"?: number | null;
                 "daemon.request_timeout"?: number | null;
                 "files.pull_enabled"?: boolean | null;
@@ -9279,7 +9282,7 @@ export interface components {
         /** @description Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: contracts/settings.yaml. */
         PublicSetting: {
             /** @enum {string} */
-            key: "activity.retention_days" | "activity.show_admin_on_servers" | "api.rate_limit.application" | "api.rate_limit.client" | "api.rate_limit.session" | "app.avatars.provider" | "app.avatars.upload" | "app.debug" | "app.default_console_font" | "app.default_locale" | "app.default_navigation" | "app.name" | "app.public_url" | "app.units" | "auth.captcha" | "auth.captcha.pow_difficulty" | "auth.mfa_required" | "auth.password_login" | "auth.recaptcha.site_key" | "auth.turnstile.site_key" | "backups.throttle_limit" | "backups.throttle_period" | "daemon.connect_timeout" | "daemon.request_timeout" | "files.pull_enabled" | "logs.retention_days" | "mail.allow_private_network" | "mail.encryption" | "mail.from_address" | "mail.from_name" | "mail.host" | "mail.notify.backup_finished" | "mail.notify.install_finished" | "mail.notify.password_changed" | "mail.notify.reinstall_finished" | "mail.notify.restore_finished" | "mail.notify.subuser_added" | "mail.notify.subuser_removed" | "mail.notify.transfer_finished" | "mail.port" | "mail.username" | "security.edge" | "security.trusted_proxies" | "servers.description_editable" | "transfers.concurrency" | "update.base_url" | "update.channel" | "webhooks.allow_private_network" | "webhooks.retention_days" | "databases.client_creation_enabled" | "databases.prefer_local_hosts" | "files.editor_max_bytes" | "schedules.task_limit" | "mail.transport" | "mail.mailgun_domain" | "mail.mailgun_region" | "integrations.paste.allow_private_network" | "integrations.paste.enabled" | "integrations.paste.preset" | "integrations.paste.url" | "integrations.telemetry.allow_private_network" | "integrations.telemetry.enabled" | "integrations.telemetry.preset" | "integrations.telemetry.url";
+            key: "activity.retention_days" | "activity.show_admin_on_servers" | "api.rate_limit.application" | "api.rate_limit.client" | "api.rate_limit.session" | "app.avatars.provider" | "app.avatars.upload" | "app.debug" | "app.default_console_font" | "app.default_locale" | "app.default_navigation" | "app.name" | "app.public_url" | "app.units" | "auth.captcha" | "auth.captcha.pow_difficulty" | "auth.mfa_required" | "auth.password_login" | "auth.recaptcha.site_key" | "auth.turnstile.site_key" | "backups.throttle_limit" | "backups.throttle_period" | "compat.cors_origins" | "compat.enabled" | "compat.websocket.enabled" | "daemon.connect_timeout" | "daemon.request_timeout" | "files.pull_enabled" | "logs.retention_days" | "mail.allow_private_network" | "mail.encryption" | "mail.from_address" | "mail.from_name" | "mail.host" | "mail.notify.backup_finished" | "mail.notify.install_finished" | "mail.notify.password_changed" | "mail.notify.reinstall_finished" | "mail.notify.restore_finished" | "mail.notify.subuser_added" | "mail.notify.subuser_removed" | "mail.notify.transfer_finished" | "mail.port" | "mail.username" | "security.edge" | "security.trusted_proxies" | "servers.description_editable" | "transfers.concurrency" | "update.base_url" | "update.channel" | "webhooks.allow_private_network" | "webhooks.retention_days" | "databases.client_creation_enabled" | "databases.prefer_local_hosts" | "files.editor_max_bytes" | "schedules.task_limit" | "mail.transport" | "mail.mailgun_domain" | "mail.mailgun_region" | "integrations.paste.allow_private_network" | "integrations.paste.enabled" | "integrations.paste.preset" | "integrations.paste.url" | "integrations.telemetry.allow_private_network" | "integrations.telemetry.enabled" | "integrations.telemetry.preset" | "integrations.telemetry.url";
             value: (string | number | boolean) | null;
             has_value: boolean;
             /** @enum {string} */
@@ -9997,12 +10000,21 @@ export interface components {
         ApiKeyScope: string;
         /** @description An IPv4 or IPv6 address or CIDR. */
         ApiKeyAllowedIP: string;
+        /**
+         * @description SPEC-0016 D5 (TASK-0614). halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented (TASK-0527), no route accepts such a key.
+         * @enum {string}
+         */
+        ApiKeyFormat: "halvo" | "pterodactyl" | "pelican";
+        /** @description SPEC-0016 D5 (TASK-0614). The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique. */
+        ApiKeyIdentifier: string;
         /** @description Never contains the key or its hash (S-13, D16). */
         ApiKey: {
             id: components["schemas"]["ApiKeyID"];
             /** @enum {string} */
             kind: "account" | "application";
-            /** @description The first 8 characters of the random part (public lookup prefix, D56). */
+            format?: components["schemas"]["ApiKeyFormat"];
+            identifier?: components["schemas"]["ApiKeyIdentifier"];
+            /** @description The first 8 characters of the random part (D56). A key in the format halvo has only a-z and 2-7 here; one in another format (TASK-0614) has the 8 characters after the underscore of its identifier. */
             prefix: string;
             description: string;
             /** @description Omitted for an account key with every server permission of its user (D56). */
@@ -10030,6 +10042,8 @@ export interface components {
         };
         ApiKeyCreate: {
             description: string;
+            /** @description Omitted is halvo, the native format (SPEC-0016 D5, TASK-0614). */
+            format?: components["schemas"]["ApiKeyFormat"];
             /** @description Account keys may omit it (every server permission); [] is refused; application keys require it (D56). */
             scopes?: components["schemas"]["ApiKeyScope"][];
             allowed_ips?: components["schemas"]["ApiKeyAllowedIP"][];
@@ -10041,6 +10055,8 @@ export interface components {
             id: components["schemas"]["ApiKeyID"];
             /** @enum {string} */
             kind: "account" | "application";
+            format?: components["schemas"]["ApiKeyFormat"];
+            identifier?: components["schemas"]["ApiKeyIdentifier"];
             prefix: string;
             description: string;
             scopes?: components["schemas"]["ApiKeyScope"][];
@@ -10053,7 +10069,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             created_by?: components["schemas"]["UserID"];
-            /** @description halvo_k_… or halvo_a_… (D56); shown once, stored only as SHA-256. */
+            /** @description Shown once, stored only as SHA-256. halvo_k_… or halvo_a_… (D56), or for another format its identifier and 32 more characters (SPEC-0016 D5). */
             readonly key: string;
         };
         ApiKeyList: {

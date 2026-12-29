@@ -1,6 +1,7 @@
 // SPEC-0009 AC-15, T-B07 (TASK-0088): account and application API keys.
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NOT_SHOWN_YET } from "@/features/admin-settings/settings-groups";
 import type { Schemas } from "@/lib/api";
 import { formatListTime } from "@/lib/format";
 import { makeUser } from "@/mocks/fixtures";
@@ -412,7 +413,7 @@ it("keeps the create form open against Cancel while the request runs", async () 
   }
 });
 
-it("names the prefix in the confirmation, for keys with the same description", async () => {
+it("names the identifier in the confirmation, for keys with the same description", async () => {
   signIn();
   serveSudo();
   const keys = [key(), key({ id: "key_01jd0000000000000000000002", prefix: "zyxwvuts" })];
@@ -421,4 +422,194 @@ it("names the prefix in the confirmation, for keys with the same description", a
   const buttons = await screen.findAllByRole("button", { name: "Delete API key Deploy-Skript" });
   await user.click(buttons[1] as HTMLElement);
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("halvo_k_zyxwvuts…");
+});
+
+describe("keys in the format of another panel (SPEC-0016 D5 to D7)", () => {
+  const hidden = [...NOT_SHOWN_YET];
+  beforeEach(() => {
+    NOT_SHOWN_YET.splice(0, NOT_SHOWN_YET.length, ...hidden.filter((key) => key !== "compat."));
+  });
+  afterEach(() => {
+    NOT_SHOWN_YET.splice(0, NOT_SHOWN_YET.length, ...hidden);
+  });
+
+  /** Serves the list and the creation; the key comes back with the parts of its format. */
+  function serveKeys(kind: "account" | "application", refusal?: () => Response) {
+    const bodies: Schemas["ApiKeyCreate"][] = [];
+    const parts = {
+      halvo: { identifier: "halvo_k_abcdefgh", key: SECRET },
+      pterodactyl: { identifier: "ptlc_AbCdEf01234", key: `ptlc_AbCdEf01234${"x".repeat(32)}` },
+      pelican: { identifier: "papp_AbCdEf01234", key: `papp_AbCdEf01234${"y".repeat(32)}` },
+    } as const;
+    const create = async (body: Schemas["ApiKeyCreate"]) => {
+      bodies.push(body);
+      const refused = refusal?.();
+      if (refused !== undefined) return refused;
+      const { key: secret, identifier } = parts[body.format ?? "halvo"];
+      return json(
+        {
+          ...key({
+            kind,
+            format: body.format ?? "halvo",
+            identifier,
+            description: body.description,
+            ...(body.scopes !== undefined ? { scopes: body.scopes } : {}),
+          }),
+          key: secret,
+        },
+        201,
+      );
+    };
+    server.use(
+      onGet("/api/client/account/api-keys", () => json({ data: [], next_cursor: null })),
+      onGet("/api/application/api-keys", () => json({ data: [], next_cursor: null })),
+      onPost("/api/client/account/api-keys", async ({ request }) => create(await request.json())),
+      onPost("/api/application/api-keys", async ({ request }) => create(await request.json())),
+    );
+    return bodies;
+  }
+  const resource = (name: string) => within(screen.getByRole("radiogroup", { name }));
+
+  // Task: TASK-0614 AC-06
+  it("are not offered while the panel does not answer them", async () => {
+    NOT_SHOWN_YET.push("compat.");
+    signIn();
+    serveKeys("account");
+    const { user } = renderApp("/account/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    expect(screen.getByLabelText("Description")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Format" })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Pterodactyl");
+  });
+
+  // Task: TASK-0614 AC-06
+  it("creates an account key for Pterodactyl and says how to use it", async () => {
+    signIn();
+    serveSudo();
+    const bodies = serveKeys("account");
+    const { user } = renderApp("/account/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    const formats = within(screen.getByRole("group", { name: "Format" }));
+    expect(formats.getByRole("radio", { name: "Halvo" })).toBeChecked();
+    // By keyboard: one Tab stop, the arrow keys choose.
+    await user.type(screen.getByLabelText("Description"), "Bot");
+    await user.tab();
+    expect(formats.getByRole("radio", { name: "Halvo" })).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    const pterodactyl = formats.getByRole("radio", { name: "Pterodactyl" });
+    expect(pterodactyl).toBeChecked();
+    expect(pterodactyl).toHaveAccessibleDescription(/a tool made for Pterodactyl/);
+    // The server permissions are chosen as for every account key.
+    expect(screen.getByLabelText("All of my server permissions")).toBeChecked();
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    expect(await screen.findByLabelText("API key “Bot”")).toHaveValue(
+      `ptlc_AbCdEf01234${"x".repeat(32)}`,
+    );
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toMatchObject({ description: "Bot", format: "pterodactyl" });
+    expect(bodies[0]).not.toHaveProperty("scopes");
+    expect(screen.getByRole("region", { name: "Your new API key" })).toHaveTextContent(
+      `Enter it in your tool for Pterodactyl, with ${window.location.origin} as the address`,
+    );
+  });
+
+  // Task: TASK-0614 AC-04 AC-06
+  it("turns the resource matrix into native permissions, write with read", async () => {
+    signIn(makeUser({ root_admin: true }));
+    serveSudo();
+    const bodies = serveKeys("application");
+    const { user } = renderApp("/admin/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    await user.type(screen.getByLabelText("Description"), "Billing");
+    // A native choice does not go into the other format.
+    await user.click(screen.getAllByRole("checkbox")[0] as HTMLElement);
+    await user.click(screen.getByRole("radio", { name: "Pterodactyl" }));
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(6);
+    expect(screen.queryByRole("radiogroup", { name: "Mounts" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Pelican" }));
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(9);
+    for (const group of screen.getAllByRole("radiogroup")) {
+      expect(within(group).getByRole("radio", { name: "None" })).toBeChecked();
+    }
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    expect(screen.getByText("Choose at least one permission.")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Permissions" })).toHaveFocus();
+
+    // Databases of servers have no level "Read", and need the servers.
+    const databases = resource("Databases of servers");
+    expect(
+      screen.getByRole("radiogroup", { name: "Databases of servers" }),
+    ).toHaveAccessibleDescription("Also needs at least “Read” for the servers.");
+    expect(databases.queryByRole("radio", { name: "Read" })).not.toBeInTheDocument();
+    await user.click(databases.getByRole("radio", { name: "Read and write" }));
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    expect(
+      screen.getByText(
+        "For the databases of servers, also choose at least “Read” for the servers.",
+      ),
+    ).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+    await user.click(resource("Servers").getByRole("radio", { name: "Read" }));
+    await user.click(resource("Users").getByRole("radio", { name: "Read and write" }));
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({
+      format: "pelican",
+      scopes: [
+        "admin.users.read",
+        "admin.users.manage",
+        "admin.servers.read",
+        "admin.servers.databases",
+      ],
+    });
+  });
+
+  // Task: TASK-0614 AC-06
+  it("puts a refusal of the format at the choice", async () => {
+    signIn();
+    serveSudo();
+    serveKeys("account", () =>
+      problem("validation_failed", {
+        errors: [{ pointer: "/format", code: "validation_failed" }],
+      }),
+    );
+    const { user } = renderApp("/account/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    await user.type(screen.getByLabelText("Description"), "Bot");
+    await user.click(screen.getByRole("radio", { name: "Pelican" }));
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    const formats = screen.getByRole("group", { name: "Format" });
+    await waitFor(() => expect(formats).toHaveFocus());
+    expect(formats).toHaveAccessibleDescription("The panel did not accept the format of the key.");
+  });
+
+  // Task: TASK-0614 AC-06
+  it("lists every key with its identifier, and another panel's with its name", async () => {
+    signIn();
+    server.use(
+      onGet("/api/client/account/api-keys", () =>
+        json({
+          data: [
+            key({ format: "halvo", identifier: "halvo_k_abcdefgh" }),
+            key({
+              id: "key_01jd0000000000000000000002",
+              description: "Bot",
+              prefix: "AbCdEf01",
+              format: "pterodactyl",
+              identifier: "ptlc_AbCdEf01234",
+            }),
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderApp("/account/api-keys");
+    const table = await screen.findByRole("table", { name: "API keys" });
+    expect(within(table).getByRole("columnheader", { name: "Identifier" })).toBeInTheDocument();
+    const cell = (name: RegExp) =>
+      within(within(table).getByRole("row", { name })).getAllByRole("cell")[0];
+    expect(cell(/^Deploy-Skript/)).toHaveTextContent(/^halvo_k_abcdefgh…$/);
+    expect(cell(/^Bot/)).toHaveTextContent(/^ptlc_AbCdEf01234…Pterodactyl$/);
+  });
 });

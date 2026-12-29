@@ -1079,6 +1079,27 @@ func (e ApiKeyCreatedKind) Valid() bool {
 	}
 }
 
+// Defines values for ApiKeyFormat.
+const (
+	ApiKeyFormatHalvo       ApiKeyFormat = "halvo"
+	ApiKeyFormatPelican     ApiKeyFormat = "pelican"
+	ApiKeyFormatPterodactyl ApiKeyFormat = "pterodactyl"
+)
+
+// Valid indicates whether the value is a known member of the ApiKeyFormat enum.
+func (e ApiKeyFormat) Valid() bool {
+	switch e {
+	case ApiKeyFormatHalvo:
+		return true
+	case ApiKeyFormatPelican:
+		return true
+	case ApiKeyFormatPterodactyl:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuthStateNoneState.
 const (
 	AuthStateNoneStateNone AuthStateNoneState = "none"
@@ -4346,6 +4367,9 @@ const (
 	AuthTurnstileSiteKey                     PublicSettingKey = "auth.turnstile.site_key"
 	BackupsThrottleLimit                     PublicSettingKey = "backups.throttle_limit"
 	BackupsThrottlePeriod                    PublicSettingKey = "backups.throttle_period"
+	CompatCorsOrigins                        PublicSettingKey = "compat.cors_origins"
+	CompatEnabled                            PublicSettingKey = "compat.enabled"
+	CompatWebsocketEnabled                   PublicSettingKey = "compat.websocket.enabled"
 	DaemonConnectTimeout                     PublicSettingKey = "daemon.connect_timeout"
 	DaemonRequestTimeout                     PublicSettingKey = "daemon.request_timeout"
 	DatabasesClientCreationEnabled           PublicSettingKey = "databases.client_creation_enabled"
@@ -4436,6 +4460,12 @@ func (e PublicSettingKey) Valid() bool {
 	case BackupsThrottleLimit:
 		return true
 	case BackupsThrottlePeriod:
+		return true
+	case CompatCorsOrigins:
+		return true
+	case CompatEnabled:
+		return true
+	case CompatWebsocketEnabled:
 		return true
 	case DaemonConnectTimeout:
 		return true
@@ -8529,9 +8559,15 @@ type ApiKey struct {
 	Description string     `json:"description"`
 	ExpiresAt   *time.Time `json:"expires_at"`
 
+	// Format SPEC-0016 D5 (TASK-0614). halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented (TASK-0527), no route accepts such a key.
+	Format *ApiKeyFormat `json:"format,omitempty"`
+
 	// Id An API key's ID (D85); the 8-character prefix is a separate field.
-	Id   ApiKeyID   `json:"id"`
-	Kind ApiKeyKind `json:"kind"`
+	Id ApiKeyID `json:"id"`
+
+	// Identifier SPEC-0016 D5 (TASK-0614). The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique.
+	Identifier *ApiKeyIdentifier `json:"identifier,omitempty"`
+	Kind       ApiKeyKind        `json:"kind"`
 
 	// LastUsedAt Updated at most once per minute.
 	LastUsedAt *time.Time `json:"last_used_at"`
@@ -8539,7 +8575,7 @@ type ApiKey struct {
 	// LastUsedIp The recorded IP of the last use, or null when absent. Null in an AccountExport with ip_redacted true.
 	LastUsedIp *string `json:"last_used_ip"`
 
-	// Prefix The first 8 characters of the random part (public lookup prefix, D56).
+	// Prefix The first 8 characters of the random part (D56). A key in the format halvo has only a-z and 2-7 here; one in another format (TASK-0614) has the 8 characters after the underscore of its identifier.
 	Prefix string `json:"prefix"`
 
 	// Scopes Omitted for an account key with every server permission of its user (D56).
@@ -8561,6 +8597,9 @@ type ApiKeyCreate struct {
 	Description string             `json:"description"`
 	ExpiresAt   *time.Time         `json:"expires_at,omitempty"`
 
+	// Format Omitted is halvo, the native format (SPEC-0016 D5, TASK-0614).
+	Format *ApiKeyFormat `json:"format,omitempty"`
+
 	// Scopes Account keys may omit it (every server permission); [] is refused; application keys require it (D56).
 	Scopes *[]ApiKeyScope `json:"scopes,omitempty"`
 }
@@ -8573,10 +8612,16 @@ type ApiKeyCreated struct {
 	Description string            `json:"description"`
 	ExpiresAt   *time.Time        `json:"expires_at"`
 
+	// Format SPEC-0016 D5 (TASK-0614). halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented (TASK-0527), no route accepts such a key.
+	Format *ApiKeyFormat `json:"format,omitempty"`
+
 	// Id An API key's ID (D85); the 8-character prefix is a separate field.
 	Id ApiKeyID `json:"id"`
 
-	// Key halvo_k_… or halvo_a_… (D56); shown once, stored only as SHA-256.
+	// Identifier SPEC-0016 D5 (TASK-0614). The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique.
+	Identifier *ApiKeyIdentifier `json:"identifier,omitempty"`
+
+	// Key Shown once, stored only as SHA-256. halvo_k_… or halvo_a_… (D56), or for another format its identifier and 32 more characters (SPEC-0016 D5).
 	Key        *string           `json:"key,omitempty"`
 	Kind       ApiKeyCreatedKind `json:"kind"`
 	LastUsedAt *time.Time        `json:"last_used_at"`
@@ -8588,8 +8633,14 @@ type ApiKeyCreated struct {
 // ApiKeyCreatedKind defines model for ApiKeyCreated.Kind.
 type ApiKeyCreatedKind string
 
+// ApiKeyFormat SPEC-0016 D5 (TASK-0614). halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented (TASK-0527), no route accepts such a key.
+type ApiKeyFormat string
+
 // ApiKeyID An API key's ID (D85); the 8-character prefix is a separate field.
 type ApiKeyID = string
+
+// ApiKeyIdentifier SPEC-0016 D5 (TASK-0614). The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique.
+type ApiKeyIdentifier = string
 
 // ApiKeyList defines model for ApiKeyList.
 type ApiKeyList struct {
@@ -13233,6 +13284,9 @@ type SettingsUpdate struct {
 		AuthTurnstileSiteKey                     *string                                          `json:"auth.turnstile.site_key,omitempty"`
 		BackupsThrottleLimit                     *int                                             `json:"backups.throttle_limit,omitempty"`
 		BackupsThrottlePeriod                    *int                                             `json:"backups.throttle_period,omitempty"`
+		CompatCorsOrigins                        *string                                          `json:"compat.cors_origins,omitempty"`
+		CompatEnabled                            *bool                                            `json:"compat.enabled,omitempty"`
+		CompatWebsocketEnabled                   *bool                                            `json:"compat.websocket.enabled,omitempty"`
 		DaemonConnectTimeout                     *int                                             `json:"daemon.connect_timeout,omitempty"`
 		DaemonRequestTimeout                     *int                                             `json:"daemon.request_timeout,omitempty"`
 		DatabasesClientCreationEnabled           *bool                                            `json:"databases.client_creation_enabled,omitempty"`

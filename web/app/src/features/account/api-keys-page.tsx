@@ -2,7 +2,8 @@
 // API at `/account/api-keys` and application keys for the admin API at
 // `/admin/api-keys`. A new key is shown once, from the create response only:
 // never in the query cache, storage or a URL (T-B07, S-13). Creating and
-// deleting need sudo; deleting ends what the key opened (D41, D72).
+// deleting need sudo; deleting ends what the key opened (D41, D72). A key may
+// have the format of another panel, for tools made for it (SPEC-0016 D5).
 
 import { Popover } from "@base-ui/react/popover";
 import { type Permission, permissions } from "@halvo/permissions";
@@ -47,7 +48,16 @@ import {
   QueryFrame,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
+import {
+  type CompatLevels,
+  compatScopes,
+  compatUnmetNeeds,
+  FORMAT_NAMES,
+  type KeyFormat,
+} from "@/features/account/api-key-compat";
+import { CompatMatrix, KeyFormatField } from "@/features/account/api-key-compat-fields";
 import { stackedLines } from "@/features/admin/admin-ui";
+import { compatShown } from "@/features/admin-settings/settings-groups";
 import { useSudo } from "@/features/auth/sudo";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { permissionDescription, useGroupLabel } from "@/features/subusers/permission-matrix";
@@ -66,7 +76,7 @@ import {
   useDeferredHeadingFocus,
   useFocusReturn,
 } from "@/lib/focus";
-import { formatDateMinute, formatDateTime, getDisplayTimeZone } from "@/lib/format";
+import { formatDateTime, getDisplayTimeZone } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { useEditedFormGuard } from "@/lib/unsaved";
@@ -377,9 +387,9 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
           description={
             <>
               {asked !== undefined && (
-                // Two keys may carry the same description; the prefix tells them apart.
+                // Two keys may carry the same description; the identifier tells them apart.
                 <p translate="no" className="font-mono break-all text-foreground">
-                  {keyPrefix(asked)}
+                  {keyIdentifier(asked)}
                 </p>
               )}
               <p>
@@ -407,8 +417,10 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   );
 }
 
-function keyPrefix(key: Pick<ApiKey, "kind" | "prefix">): string {
-  return `halvo_${key.kind === "account" ? "k" : "a"}_${key.prefix}…`;
+/** The public start of a key (SPEC-0016 D5). */
+function keyIdentifier(key: Pick<ApiKey, "kind" | "prefix" | "identifier">): string {
+  const native = `halvo_${key.kind === "account" ? "k" : "a"}_${key.prefix}`;
+  return `${key.identifier ?? native}…`;
 }
 
 const DAY = 86_400_000;
@@ -473,6 +485,7 @@ function KeysTable({
           <TableHeader className={stack.head}>
             <TableRow className="hover:bg-transparent">
               <TableHead scope="col">{t`Name`}</TableHead>
+              <TableHead scope="col">{t`Identifier`}</TableHead>
               <TableHead scope="col">{t`Permissions`}</TableHead>
               <TableHead scope="col">{t`Addresses`}</TableHead>
               <TableHead scope="col">{t`Last used`}</TableHead>
@@ -521,6 +534,9 @@ function KeyRow({
   const expiringSoon =
     expiresAt !== undefined && !expired && expiresAt - now < EXPIRY_WARNING_DAYS * DAY;
   const description = apiKey.description === "" ? t`(no description)` : apiKey.description;
+  const identifier = keyIdentifier(apiKey);
+  // In a narrow table it breaks after the part that every such key has.
+  const identifierStart = identifier.lastIndexOf("_") + 1;
   const muted = "text-muted-foreground";
   return (
     <TableRow data-api-key={apiKey.id} className={stack.row}>
@@ -530,21 +546,31 @@ function KeyRow({
           stack.cell,
           stack.name,
           canManage && stack.besideOne,
-          "max-w-60 min-w-44 py-3 text-sm font-normal whitespace-normal hyphens-manual text-foreground",
+          "max-w-60 min-w-36 @4xl/rows:min-w-44 py-3 text-sm font-normal whitespace-normal hyphens-manual text-foreground",
         )}
       >
-        {/* The name, then the prefix and the creation day as quieter facts. */}
+        {/* The name, then the creation day as a quieter fact. */}
         <span className="block font-medium break-words">{description}</span>
-        <span className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-          <span translate="no" className="font-mono">
-            {keyPrefix(apiKey)}
-          </span>
-          <span className="whitespace-nowrap">
-            {t`Created`}{" "}
-            <time dateTime={apiKey.created_at}>{formatDay(apiKey.created_at, i18n.locale)}</time>
-          </span>
+        <span className="mt-1 block text-xs text-muted-foreground">
+          {t`Created`}{" "}
+          <time dateTime={apiKey.created_at}>{formatDay(apiKey.created_at, i18n.locale)}</time>
         </span>
       </TableHead>
+      <TableCell data-label={t`Identifier`} className={cn(stack.cell, stack.named)}>
+        <span
+          translate="no"
+          className="flex flex-col gap-0.5 @max-3xl/rows:inline-flex @max-3xl/rows:flex-row @max-3xl/rows:flex-wrap @max-3xl/rows:items-baseline @max-3xl/rows:gap-x-2"
+        >
+          <span className="font-mono text-xs wrap-normal">
+            {identifier.slice(0, identifierStart)}
+            <wbr className="@4xl/rows:hidden" />
+            {identifier.slice(identifierStart)}
+          </span>
+          {apiKey.format !== undefined && apiKey.format !== "halvo" && (
+            <span className={cn("text-xs", muted)}>{FORMAT_NAMES[apiKey.format]}</span>
+          )}
+        </span>
+      </TableCell>
       <TableCell className={cn(stack.cell, "min-w-32 hyphens-manual")}>
         <ScopeSummary apiKey={apiKey} />
       </TableCell>
@@ -553,7 +579,8 @@ function KeyRow({
       </TableCell>
       <TableCell
         data-label={t`Last used`}
-        className={cn(stack.cell, stack.named, "whitespace-nowrap")}
+        // Where the columns get tight, the time goes below the date.
+        className={cn(stack.cell, stack.named, "min-w-30 whitespace-normal")}
       >
         {apiKey.last_used_at === null ? (
           <span className={muted}>{t`Never`}</span>
@@ -580,7 +607,7 @@ function KeyRow({
               dateTime={apiKey.expires_at}
               title={formatDateTime(apiKey.expires_at, i18n.locale)}
             >
-              {formatDateMinute(apiKey.expires_at, i18n.locale)}
+              {formatDay(apiKey.expires_at, i18n.locale)}
             </time>
             {expired ? (
               <Badge tone="danger">{t`Expired`}</Badge>
@@ -806,6 +833,18 @@ function UsageRail({ kind }: { kind: Kind }) {
                 A request from an address outside the allowed list is refused, as is an expired key.
               </Trans>
             </li>
+            {compatShown() && (
+              <li className="break-words">
+                <Trans>
+                  A key in the format of Pterodactyl or Pelican works only in tools for that panel.
+                  Enter{" "}
+                  <span translate="no" className="break-all text-foreground">
+                    {window.location.origin}
+                  </span>{" "}
+                  there as the address of the panel.
+                </Trans>
+              </li>
+            )}
           </ul>
           <Link
             to="/api-docs"
@@ -844,11 +883,12 @@ function safeHref(url: string): string | undefined {
 
 interface FormErrors {
   description?: string;
+  format?: string;
   allowed_ips?: string;
   scopes?: string;
 }
 
-const FORM_FIELDS = ["description", "allowed_ips", "scopes"] as const;
+const FORM_FIELDS = ["description", "format", "allowed_ips", "scopes"] as const;
 
 function CreateKeyForm({
   kind,
@@ -866,6 +906,10 @@ function CreateKeyForm({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [limited, setLimited] = useState(kind === "application");
   const [scopes, setScopes] = useState<ReadonlySet<Permission>>(new Set());
+  const [format, setFormat] = useState<KeyFormat>("halvo");
+  const [levels, setLevels] = useState<CompatLevels>({});
+  // An application key for another panel gets its permissions by that panel's resources.
+  const matrixFormat = kind === "application" && format !== "halvo" ? format : undefined;
   const [errors, setErrors] = useState<FormErrors>({});
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
@@ -901,7 +945,13 @@ function CreateKeyForm({
       const wrong = ips.find((value) => !IP_PATTERN.test(value));
       if (wrong !== undefined) found.allowed_ips = t`“${wrong}” is not an IP address or range.`;
     }
-    if (limited && scopes.size === 0) found.scopes = t`Choose at least one permission.`;
+    const chosen = matrixFormat === undefined ? [...scopes] : compatScopes(matrixFormat, levels);
+    if (limited && chosen.length === 0) {
+      found.scopes = t`Choose at least one permission.`;
+    } else if (matrixFormat !== undefined && compatUnmetNeeds(matrixFormat, levels).length > 0) {
+      // Databases of servers are the only resource with such a need.
+      found.scopes = t`For the databases of servers, also choose at least “Read” for the servers.`;
+    }
     setErrors(found);
     setFailure(undefined);
     const first = FORM_FIELDS.find((name) => found[name] !== undefined);
@@ -914,7 +964,8 @@ function CreateKeyForm({
         expiry === "never"
           ? null
           : new Date(Date.now() + Number(expiry) * 86_400_000).toISOString(),
-      ...(limited ? { scopes: [...scopes] } : {}),
+      ...(format === "halvo" ? {} : { format }),
+      ...(limited ? { scopes: chosen } : {}),
     };
     setPending(true);
     try {
@@ -928,6 +979,8 @@ function CreateKeyForm({
             pointerErrors.allowed_ips = t`The panel did not accept an address. Check the list.`;
           } else if (field.pointer.startsWith("/scopes")) {
             pointerErrors.scopes = t`The panel did not accept the permissions.`;
+          } else if (field.pointer === "/format") {
+            pointerErrors.format = t`The panel did not accept the format of the key.`;
           } else if (field.pointer === "/description") {
             pointerErrors.description = t`The panel did not accept the description.`;
           }
@@ -987,6 +1040,18 @@ function CreateKeyForm({
           />
           {errorText("description")}
         </div>
+        {compatShown() && (
+          <KeyFormatField
+            id={`${id}-format`}
+            value={format}
+            onChange={(next) => {
+              setFormat(next);
+              setErrors({});
+            }}
+            describedBy={described("format")}
+            error={errorText("format")}
+          />
+        )}
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-expiry`}>{t`Expires`}</Label>
           <select id={`${id}-expiry`} name="expiry" defaultValue="365" className={selectClass}>
@@ -1061,7 +1126,15 @@ function CreateKeyForm({
               <Trans>Only permissions you hold yourself can be given.</Trans>
             </p>
           )}
-          {limited && (
+          {matrixFormat !== undefined && (
+            <CompatMatrix
+              id={`${id}-resource`}
+              format={matrixFormat}
+              levels={levels}
+              onChange={setLevels}
+            />
+          )}
+          {limited && matrixFormat === undefined && (
             <div className="flex min-w-0 flex-col gap-4">
               {groups.map(({ group, keys }) => (
                 <fieldset key={group} className="flex min-w-0 flex-col gap-1">
@@ -1128,6 +1201,8 @@ function NewKeyPanel({ created, onDone }: { created: ApiKeyCreated; onDone: () =
   const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   useDeferredHeadingFocus(headingRef, panelRef);
+  const format = created.format ?? "halvo";
+  const panel = format === "halvo" ? undefined : FORMAT_NAMES[format];
 
   return (
     <section
@@ -1172,6 +1247,17 @@ function NewKeyPanel({ created, onDone }: { created: ApiKeyCreated; onDone: () =
           />
         </div>
       </div>
+      {panel !== undefined && (
+        <p className="text-sm break-words">
+          <Trans>
+            Enter it in your tool for {panel}, with{" "}
+            <span translate="no" className="font-medium break-all">
+              {window.location.origin}
+            </span>{" "}
+            as the address of the panel.
+          </Trans>
+        </p>
+      )}
       <Button
         size="wrap"
         type="button"

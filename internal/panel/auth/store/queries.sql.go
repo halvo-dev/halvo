@@ -122,17 +122,18 @@ func (q *Queries) AdvanceTotpStep(ctx context.Context, arg AdvanceTotpStepParams
 }
 
 const apiKeyByPrefix = `-- name: ApiKeyByPrefix :one
-SELECT k.id, k.kind, k.user_id, k.key_sha256, k.scopes, k.allowed_ips, k.expires_at, k.last_used_at,
+SELECT k.id, k.kind, k.format, k.user_id, k.key_sha256, k.scopes, k.allowed_ips, k.expires_at, k.last_used_at,
        (k.password_sha256 IS NOT DISTINCT FROM
         CASE WHEN u.password_hash IS NULL THEN NULL ELSE sha256(convert_to(u.password_hash, 'UTF8')) END)::boolean AS password_current,
        u.username, u.email, u.root_admin, u.auth_version, (u.suspended_at IS NOT NULL)::boolean AS suspended
 FROM auth.api_keys k JOIN auth.users u ON u.id = k.user_id
-WHERE k.prefix = $1
+WHERE k.prefix = $1 AND k.format = 'halvo'
 `
 
 type ApiKeyByPrefixRow struct {
 	ID              string
 	Kind            string
+	Format          string
 	UserID          string
 	KeySha256       []byte
 	Scopes          []string
@@ -147,7 +148,7 @@ type ApiKeyByPrefixRow struct {
 	Suspended       bool
 }
 
-// The key of a presented prefix with its user (D16, D18): the stored hash,
+// The native key of a presented prefix with its user (D16, D18): the stored hash,
 // whether the user's password is still the one the key was bound to, and
 // the user facts of the subject and the compliance check.
 func (q *Queries) ApiKeyByPrefix(ctx context.Context, prefix string) (ApiKeyByPrefixRow, error) {
@@ -156,6 +157,7 @@ func (q *Queries) ApiKeyByPrefix(ctx context.Context, prefix string) (ApiKeyByPr
 	err := row.Scan(
 		&i.ID,
 		&i.Kind,
+		&i.Format,
 		&i.UserID,
 		&i.KeySha256,
 		&i.Scopes,
@@ -253,6 +255,60 @@ func (q *Queries) BumpPolicy(ctx context.Context) (int64, error) {
 	var version int64
 	err := row.Scan(&version)
 	return version, err
+}
+
+const compatApiKeyByIdentifier = `-- name: CompatApiKeyByIdentifier :one
+
+SELECT k.id, k.kind, k.format, k.user_id, k.key_sha256, k.scopes, k.allowed_ips, k.expires_at, k.last_used_at,
+       (k.password_sha256 IS NOT DISTINCT FROM
+        CASE WHEN u.password_hash IS NULL THEN NULL ELSE sha256(convert_to(u.password_hash, 'UTF8')) END)::boolean AS password_current,
+       u.username, u.email, u.root_admin, u.auth_version, (u.suspended_at IS NOT NULL)::boolean AS suspended
+FROM auth.api_keys k JOIN auth.users u ON u.id = k.user_id
+WHERE k.identifier = $1::text
+`
+
+type CompatApiKeyByIdentifierRow struct {
+	ID              string
+	Kind            string
+	Format          string
+	UserID          string
+	KeySha256       []byte
+	Scopes          []string
+	AllowedIps      []string
+	ExpiresAt       *time.Time
+	LastUsedAt      *time.Time
+	PasswordCurrent bool
+	Username        string
+	Email           string
+	RootAdmin       bool
+	AuthVersion     int64
+	Suspended       bool
+}
+
+// TASK-0614
+// The key of another panel's format with a presented identifier (SPEC-0016 D5),
+// with the columns of ApiKeyByPrefix. A native key has no identifier here.
+func (q *Queries) CompatApiKeyByIdentifier(ctx context.Context, identifier string) (CompatApiKeyByIdentifierRow, error) {
+	row := q.db.QueryRow(ctx, compatApiKeyByIdentifier, identifier)
+	var i CompatApiKeyByIdentifierRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Format,
+		&i.UserID,
+		&i.KeySha256,
+		&i.Scopes,
+		&i.AllowedIps,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.PasswordCurrent,
+		&i.Username,
+		&i.Email,
+		&i.RootAdmin,
+		&i.AuthVersion,
+		&i.Suspended,
+	)
+	return i, err
 }
 
 const consumeEmailChange = `-- name: ConsumeEmailChange :one
@@ -1924,17 +1980,19 @@ func (q *Queries) InsertAccountChange(ctx context.Context, arg InsertAccountChan
 }
 
 const insertApiKey = `-- name: InsertApiKey :execrows
-INSERT INTO auth.api_keys (id, kind, user_id, prefix, key_sha256, password_sha256, description, scopes, allowed_ips, expires_at, created_at)
-SELECT $1, $2, u.id, $3, $4,
+INSERT INTO auth.api_keys (id, kind, format, user_id, identifier, prefix, key_sha256, password_sha256, description, scopes, allowed_ips, expires_at, created_at)
+SELECT $1, $2, $3, u.id, $4, $5, $6,
        CASE WHEN u.password_hash IS NULL THEN NULL ELSE sha256(convert_to(u.password_hash, 'UTF8')) END,
-       $5, $6::text[], $7::text[], $8, $9
-FROM auth.users u WHERE u.id = $10
+       $7, $8::text[], $9::text[], $10, $11
+FROM auth.users u WHERE u.id = $12
 ON CONFLICT (prefix) DO NOTHING
 `
 
 type InsertApiKeyParams struct {
 	ID          string
 	Kind        string
+	Format      string
+	Identifier  *string
 	Prefix      string
 	KeySha256   []byte
 	Description string
@@ -1951,6 +2009,8 @@ func (q *Queries) InsertApiKey(ctx context.Context, arg InsertApiKeyParams) (int
 	result, err := q.db.Exec(ctx, insertApiKey,
 		arg.ID,
 		arg.Kind,
+		arg.Format,
+		arg.Identifier,
 		arg.Prefix,
 		arg.KeySha256,
 		arg.Description,
@@ -2556,7 +2616,7 @@ func (q *Queries) InsertWebauthnChallenge(ctx context.Context, arg InsertWebauth
 }
 
 const listAccountApiKeys = `-- name: ListAccountApiKeys :many
-SELECT id, kind, user_id, prefix, description, scopes, allowed_ips, expires_at, last_used_at, last_used_ip, created_at
+SELECT id, kind, format, user_id, identifier, prefix, description, scopes, allowed_ips, expires_at, last_used_at, last_used_ip, created_at
 FROM auth.api_keys
 WHERE user_id = $1 AND kind = 'account' AND id > $2
 ORDER BY id LIMIT $3
@@ -2571,7 +2631,9 @@ type ListAccountApiKeysParams struct {
 type ListAccountApiKeysRow struct {
 	ID          string
 	Kind        string
+	Format      string
 	UserID      string
+	Identifier  *string
 	Prefix      string
 	Description string
 	Scopes      []string
@@ -2595,7 +2657,9 @@ func (q *Queries) ListAccountApiKeys(ctx context.Context, arg ListAccountApiKeys
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
+			&i.Format,
 			&i.UserID,
+			&i.Identifier,
 			&i.Prefix,
 			&i.Description,
 			&i.Scopes,
@@ -2616,7 +2680,7 @@ func (q *Queries) ListAccountApiKeys(ctx context.Context, arg ListAccountApiKeys
 }
 
 const listApplicationApiKeys = `-- name: ListApplicationApiKeys :many
-SELECT id, kind, user_id, prefix, description, scopes, allowed_ips, expires_at, last_used_at, last_used_ip, created_at
+SELECT id, kind, format, user_id, identifier, prefix, description, scopes, allowed_ips, expires_at, last_used_at, last_used_ip, created_at
 FROM auth.api_keys
 WHERE kind = 'application' AND id > $1
 ORDER BY id LIMIT $2
@@ -2630,7 +2694,9 @@ type ListApplicationApiKeysParams struct {
 type ListApplicationApiKeysRow struct {
 	ID          string
 	Kind        string
+	Format      string
 	UserID      string
+	Identifier  *string
 	Prefix      string
 	Description string
 	Scopes      []string
@@ -2654,7 +2720,9 @@ func (q *Queries) ListApplicationApiKeys(ctx context.Context, arg ListApplicatio
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
+			&i.Format,
 			&i.UserID,
+			&i.Identifier,
 			&i.Prefix,
 			&i.Description,
 			&i.Scopes,

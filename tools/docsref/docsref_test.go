@@ -507,3 +507,29 @@ func TestFenceExpandsTabs(t *testing.T) {
 		t.Fatalf("fence:\n%q\nwant\n%q", got, want)
 	}
 }
+
+// The settings of an API that does not exist yet have a note, and no other
+// setting has it.
+//
+// Task: TASK-0614 AC-05
+func TestTASK0614ConfigNamesWhatHasNoEffect(t *testing.T) {
+	s, err := loadSource("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := settingsTable(s, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for line := range strings.SplitSeq(table, "\n") {
+		if strings.Contains(line, "; "+noCompatAPI+" |") || strings.Contains(line, "| "+noCompatAPI+" |") {
+			_, rest, _ := strings.Cut(line, "| `")
+			variable, _, _ := strings.Cut(rest, "`")
+			got = append(got, variable)
+		}
+	}
+	if want := []string{"HALVO_COMPAT_CORS_ORIGINS", "HALVO_COMPAT_ENABLED", "HALVO_COMPAT_WEBSOCKET_ENABLED"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

@@ -472,7 +472,7 @@ func TestSPEC0014Schemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.All()) != len(frozenSettings)+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount {
+	if len(settings.All()) != len(frozenSettings)+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount+task0614SettingCount {
 		t.Errorf("%d settings, want %d + %d + %d", len(settings.All()), len(frozenSettings), spec0014SettingCount, spec0012D56SettingCount)
 	}
 }

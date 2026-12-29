@@ -28,6 +28,9 @@ export interface CatalogEntry {
   max?: number;
   maxLen?: number;
   values?: readonly string[];
+  /** The structure of a string (contracts/settings.yaml), with at most `maxItems` entries. */
+  format?: string;
+  maxItems?: number;
 }
 
 function toEntry(entry: (typeof settingsCatalog)[number]): CatalogEntry {
@@ -41,6 +44,7 @@ function toEntry(entry: (typeof settingsCatalog)[number]): CatalogEntry {
     ...("max" in entry ? { max: entry.max } : {}),
     ...("max_len" in entry ? { maxLen: entry.max_len } : {}),
     ...("values" in entry ? { values: entry.values } : {}),
+    ...("format" in entry ? { format: entry.format, maxItems: entry.max_items } : {}),
   };
 }
 
@@ -218,11 +222,27 @@ export function isChange(
   return String(wireValue(entry, draft)) !== String(current);
 }
 
-export type ValueProblem = "int" | "length" | "enum" | "control" | "email";
+export type ValueProblem = "int" | "length" | "enum" | "control" | "email" | "origins";
 
 /** Control characters (Unicode Cc, U+0000 included per D59), which the panel refuses in every setting string. */
 function hasControl(text: string): boolean {
   return /\p{Cc}/u.test(text);
+}
+
+/** A label of a DNS name, as the panel accepts it: no underscore, no dot at the end of the name. */
+const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+const ORIGIN = new RegExp(
+  `^https?://(?:\\[[0-9a-f:]+\\]|(?:${LABEL}\\.)*${LABEL})(?::[1-9][0-9]*)?$`,
+);
+
+/** An http or https origin exactly as a browser sends it: no path, no wildcard, no default port. */
+function isOrigin(text: string): boolean {
+  if (!ORIGIN.test(text)) return false;
+  try {
+    return new URL(text).origin === text;
+  } catch {
+    return false;
+  }
 }
 
 /** Client-side checks from the catalog (the panel checks the same and more, S-01). */
@@ -246,6 +266,10 @@ export function checkDraft(entry: CatalogEntry, draft: Draft): ValueProblem | un
       if (entry.maxLen !== undefined && [...value].length > entry.maxLen) return "length";
       if (entry.key === "mail.from_address" && value !== "" && !/^[^\s@]+@[^\s@]+$/.test(value)) {
         return "email";
+      }
+      if (entry.format === "origin_list" && value !== "") {
+        const origins = value.split(",").map((origin) => origin.trim());
+        if (origins.length > (entry.maxItems ?? 0) || !origins.every(isOrigin)) return "origins";
       }
       return undefined;
     }

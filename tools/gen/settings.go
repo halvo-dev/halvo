@@ -24,7 +24,8 @@ type settingEntry struct {
 	// sudo mode may change (SPEC-0009 D49, D71, D84).
 	RootOnly bool `yaml:"root_only,omitempty" json:"root_only,omitempty"`
 	// Format names a structured string value: cidr_list is a comma-separated
-	// list of at most MaxItems IPv4/IPv6 CIDRs (SPEC-0009 D84).
+	// list of at most MaxItems IPv4/IPv6 CIDRs (SPEC-0009 D84), origin_list one
+	// of at most MaxItems exact http or https origins (SPEC-0016 D37).
 	Format   string `yaml:"format,omitempty" json:"format,omitempty"`
 	MaxItems int    `yaml:"max_items,omitempty" json:"max_items,omitempty"`
 }
@@ -58,10 +59,10 @@ func parseSettings(r io.Reader) ([]settingEntry, error) {
 		switch {
 		case e.Format == "" && e.MaxItems != 0:
 			return nil, fmt.Errorf("max_items requires a format")
-		case e.Format == "cidr_list" && (e.Type != "string" || e.Sensitive || e.MaxItems < 1 || e.MaxItems > 256):
-			return nil, fmt.Errorf("invalid cidr_list setting")
-		case e.Format != "" && e.Format != "cidr_list":
+		case e.Format != "" && !slices.Contains([]string{"cidr_list", "origin_list"}, e.Format):
 			return nil, fmt.Errorf("unknown setting format")
+		case e.Format != "" && (e.Type != "string" || e.Sensitive || e.MaxItems < 1 || e.MaxItems > 256):
+			return nil, fmt.Errorf("invalid %s setting", e.Format)
 		case e.Format == "" && e.MaxLen > 512:
 			return nil, fmt.Errorf("only structured strings exceed 512 bytes")
 		}
@@ -108,7 +109,7 @@ func renderSettingsGo(entries []settingEntry) ([]byte, error) {
 		w.line("%s Key = %q", identifier(e.Key), e.Key)
 	}
 	w.line(")")
-	w.line("// RootOnly settings change only in a human root session in sudo mode (SPEC-0009 D49, D84).\n// Format cidr_list is a comma-separated list of at most MaxItems CIDRs.")
+	w.line("// RootOnly settings change only in a human root session in sudo mode (SPEC-0009 D49, D84).\n// Format cidr_list is a comma-separated list of at most MaxItems CIDRs,\n// origin_list one of at most MaxItems exact http or https origins.")
 	w.line("type Definition struct {Key Key; Type string; Default any; Min int64; Max int64; MaxLen int; Secret bool; Env string; Values []string; RootOnly bool; Format string; MaxItems int}")
 	w.line("func All() []Key {return []Key{")
 	for _, e := range entries {

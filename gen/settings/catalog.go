@@ -28,6 +28,9 @@ const (
 	AuthTurnstileSiteKey                     Key = "auth.turnstile.site_key"
 	BackupsThrottleLimit                     Key = "backups.throttle_limit"
 	BackupsThrottlePeriod                    Key = "backups.throttle_period"
+	CompatCorsOrigins                        Key = "compat.cors_origins"
+	CompatEnabled                            Key = "compat.enabled"
+	CompatWebsocketEnabled                   Key = "compat.websocket.enabled"
 	DaemonConnectTimeout                     Key = "daemon.connect_timeout"
 	DaemonRequestTimeout                     Key = "daemon.request_timeout"
 	DatabasesClientCreationEnabled           Key = "databases.client_creation_enabled"
@@ -78,7 +81,8 @@ const (
 )
 
 // RootOnly settings change only in a human root session in sudo mode (SPEC-0009 D49, D84).
-// Format cidr_list is a comma-separated list of at most MaxItems CIDRs.
+// Format cidr_list is a comma-separated list of at most MaxItems CIDRs,
+// origin_list one of at most MaxItems exact http or https origins.
 type Definition struct {
 	Key      Key
 	Type     string
@@ -120,6 +124,9 @@ func All() []Key {
 		AuthTurnstileSiteKey,
 		BackupsThrottleLimit,
 		BackupsThrottlePeriod,
+		CompatCorsOrigins,
+		CompatEnabled,
+		CompatWebsocketEnabled,
 		DaemonConnectTimeout,
 		DaemonRequestTimeout,
 		DatabasesClientCreationEnabled,
@@ -219,6 +226,12 @@ func Describe(key Key) (Definition, bool) {
 		return Definition{Key: key, Type: "int", Default: 2, Min: 1, Max: 1000, MaxLen: 0, Secret: false, Env: "HALVO_BACKUPS_THROTTLE_LIMIT", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case BackupsThrottlePeriod:
 		return Definition{Key: key, Type: "int", Default: 600, Min: 0, Max: 86400, MaxLen: 0, Secret: false, Env: "HALVO_BACKUPS_THROTTLE_PERIOD", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
+	case CompatCorsOrigins:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 4096, Secret: false, Env: "HALVO_COMPAT_CORS_ORIGINS", Values: []string{}, RootOnly: false, Format: "origin_list", MaxItems: 16}, true
+	case CompatEnabled:
+		return Definition{Key: key, Type: "bool", Default: true, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_COMPAT_ENABLED", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case CompatWebsocketEnabled:
+		return Definition{Key: key, Type: "bool", Default: true, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_COMPAT_WEBSOCKET_ENABLED", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case DaemonConnectTimeout:
 		return Definition{Key: key, Type: "int", Default: 5, Min: 1, Max: 60, MaxLen: 0, Secret: false, Env: "HALVO_DAEMON_CONNECT_TIMEOUT", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case DaemonRequestTimeout:

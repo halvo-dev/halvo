@@ -269,6 +269,31 @@
       "max": 86400
     },
     {
+      "key": "compat.cors_origins",
+      "type": "string",
+      "default": "",
+      "secret": false,
+      "env": "HALVO_COMPAT_CORS_ORIGINS",
+      "max_len": 4096,
+      "format": "origin_list",
+      "max_items": 16
+    },
+    {
+      "key": "compat.enabled",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_COMPAT_ENABLED",
+      "root_only": true
+    },
+    {
+      "key": "compat.websocket.enabled",
+      "type": "bool",
+      "default": true,
+      "secret": false,
+      "env": "HALVO_COMPAT_WEBSOCKET_ENABLED"
+    },
+    {
       "key": "daemon.connect_timeout",
       "type": "int",
       "default": 5,

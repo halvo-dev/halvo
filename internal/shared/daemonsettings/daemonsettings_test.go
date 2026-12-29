@@ -132,3 +132,40 @@ func TestFromProtoIsTheWayBack(t *testing.T) {
 		}
 	}
 }
+
+// The origins of a node are https only; the panel's compat.cors_origins takes
+// http too, with the same rules (SPEC-0016 D37).
+//
+// Task: TASK-0614 AC-05
+func TestExactOrigin(t *testing.T) {
+	for s, want := range map[string]struct{ https, either bool }{
+		"https://games.example.com":      {true, true},
+		"https://games.example.com:8443": {true, true},
+		"https://games.example.com:80":   {true, true},
+		"https://games.example.com:443":  {false, false},
+		"https://192.0.2.1":              {true, true},
+		"https://[2001:db8::1]:8443":     {true, true},
+		"http://games.example.com":       {false, true},
+		"http://games.example.com:443":   {false, true},
+		"http://games.example.com:80":    {false, false},
+		"http://localhost:3000":          {false, true},
+		"http://[2001:db8::1]":           {false, true},
+		"http://[2001:DB8::1]":           {false, false},
+		"http://":                        {false, false},
+		"https://":                       {false, false},
+		"http://https://a.example.com":   {false, false},
+		"HTTP://games.example.com":       {false, false},
+		"http://games.example.com/":      {false, false},
+		"http://*.example.com":           {false, false},
+		"http://games.example.com:0":     {false, false},
+		"http://games.example.com:65536": {false, false},
+		"http://games.example.com:":      {false, false},
+		"null":                           {false, false},
+		"*":                              {false, false},
+		"":                               {false, false},
+	} {
+		if https, either := daemonsettings.ExactOrigin(s, false), daemonsettings.ExactOrigin(s, true); https != want.https || either != want.either {
+			t.Errorf("%q: %v with https only and %v with http, want %+v", s, https, either, want)
+		}
+	}
+}

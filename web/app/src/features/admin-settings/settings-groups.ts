@@ -22,6 +22,7 @@ export type SettingsSection =
   | "activity"
   | "webhooks"
   | "api"
+  | "compat"
   | "daemon"
   | "avatars"
   | "paste"
@@ -44,6 +45,7 @@ export const GENERAL_PAGE_SECTIONS: readonly SettingsSection[] = [
   "activity",
   "webhooks",
   "api",
+  "compat",
   "daemon",
   "avatars",
   "paste",
@@ -78,6 +80,7 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
   ["activity.", "activity"],
   ["webhooks.", "webhooks"],
   ["api.", "api"],
+  ["compat.", "compat"],
   ["daemon.", "daemon"],
   ["integrations.paste.", "paste"],
   ["integrations.telemetry.", "telemetry"],
@@ -94,11 +97,17 @@ export const NOT_SHOWN_YET: string[] = [
   "integrations.paste.", // TASK-0543
   "integrations.telemetry.", // TASK-0543
   "files.editor_max_bytes", // TASK-0578: stored, but the nodes use a fixed limit
+  "compat.", // TASK-0527, with the format choice on the key pages (compatShown)
   "daemon.", // stored, but no code reads them: the nodes connect to the panel, not the other way
 ];
 
 function isHidden(key: string): boolean {
   return NOT_SHOWN_YET.some((prefix) => key.startsWith(prefix));
+}
+
+/** Whether this panel answers tools made for Pterodactyl and Pelican, so that a key for them is of use. */
+export function compatShown(): boolean {
+  return !isHidden("compat.enabled");
 }
 
 /**
@@ -158,6 +167,7 @@ const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
   activity: ["activity.retention_days", "activity.show_admin_on_servers"],
   webhooks: ["webhooks.retention_days", "webhooks.allow_private_network"],
   api: ["api.rate_limit.session", "api.rate_limit.client", "api.rate_limit.application"],
+  compat: ["compat.enabled", "compat.websocket.enabled", "compat.cors_origins"],
   daemon: ["daemon.connect_timeout", "daemon.request_timeout"],
   backups: ["backups.throttle_limit", "backups.throttle_period"],
   avatars: ["app.avatars.provider", "app.avatars.upload"],
@@ -277,7 +287,7 @@ export const SETTINGS_AREAS: readonly AreaEntry[] = [
   { id: "appearance", sections: ["appearance"] },
   { id: "sign-in", sections: ["sign-in", "captcha"] },
   { id: "servers", sections: ["servers", "databases"] },
-  { id: "network", sections: ["proxies", "api", "daemon"] },
+  { id: "network", sections: ["proxies", "api", "compat", "daemon"] },
   { id: "data", sections: ["backups", "logs", "activity", "webhooks"] },
   // Everything that sends data to a service outside the instance and is not
   // part of signing in or of mail.

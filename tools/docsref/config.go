@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	gensettings "github.com/halvo/halvo/gen/settings"
 )
 
 // keyPattern is a Halvo configuration variable name.
@@ -265,6 +267,17 @@ func configReference(s *source) (string, error) {
 	return b.String(), nil
 }
 
+// withoutEffect are the settings that can be set but that nothing reads yet,
+// with the note about them. The task that reads one of them removes it here
+// (the compatibility API: TASK-0527, its WebSocket: TASK-0530).
+var withoutEffect = map[gensettings.Key]string{
+	gensettings.CompatCorsOrigins:      noCompatAPI,
+	gensettings.CompatEnabled:          noCompatAPI,
+	gensettings.CompatWebsocketEnabled: noCompatAPI,
+}
+
+const noCompatAPI = "has no effect yet: the compatibility API is not available"
+
 // settingsTable lists the environment locks of the instance settings.
 func settingsTable(s *source, literals map[string][]keyUse) (string, error) {
 	cases, err := s.describeCases("gen/settings")
@@ -302,6 +315,9 @@ func settingsTable(s *source, literals map[string][]keyUse) (string, error) {
 		}
 		if s.fieldBool(c, "RootOnly") {
 			notes = append(notes, "root-only in the UI")
+		}
+		if note, ok := withoutEffect[gensettings.Key(c.Value)]; ok {
+			notes = append(notes, note)
 		}
 		fmt.Fprintf(&b, "| `%s` | `%s` | %s | %s | %s |\n", env, c.Value, s.fieldString(c, "Type"), code(s.fieldString(c, "Default")), cell(strings.Join(notes, "; ")))
 	}
