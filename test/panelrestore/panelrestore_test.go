@@ -246,15 +246,9 @@ func newNode(t *testing.T, p *paneltest.Panel, d *paneltest.Daemon) *node {
 		t.Fatal(err)
 	}
 	t.Cleanup(n.client.Close)
-	n.client.Backend, n.client.Revocations, n.client.Logger, n.client.System = backend{n.store}, n.authority, log, paneltest.System
+	n.client.Backend, n.client.Revocations, n.client.Logger, n.client.System = backend{n.store, n.connected}, n.authority, log, paneltest.System
 	n.client.Jitter = func(time.Duration) time.Duration { return time.Millisecond }
 	n.client.HelloSettings = n.store.SetNodeSettings
-	n.client.Connected = func(context.Context) {
-		select {
-		case n.connected <- struct{}{}:
-		default:
-		}
-	}
 	t.Cleanup(func() { n.stop() })
 	return n
 }
@@ -287,9 +281,14 @@ func (n *node) count(rpc string) int {
 	return n.calls[rpc]
 }
 
+// connect returns when the node has stored the event of the new connection.
 func (n *node) connect() {
 	n.t.Helper()
 	n.p.Clock.Set(time.Now())
+	select {
+	case <-n.connected: // of the last connection
+	default:
+	}
 	ctx, cancel := context.WithCancel(n.t.Context())
 	done := make(chan error, 1)
 	go func() { done <- n.client.Run(ctx) }()
@@ -355,7 +354,10 @@ func (n *node) stale() bool {
 }
 
 // backend has no containers: every command fails.
-type backend struct{ store *store.Store }
+type backend struct {
+	store     *store.Store
+	connected chan<- struct{}
+}
 
 func (b backend) HelloSnapshot(ctx context.Context) (*daemonv1.HelloRequest, error) {
 	servers, _, seq, err := b.store.Snapshot(ctx)
@@ -371,7 +373,15 @@ func (b backend) HelloSnapshot(ctx context.Context) (*daemonv1.HelloRequest, err
 	return hello, err
 }
 
-func (backend) Reports(context.Context) ([]*daemonv1.ConnectRequest, error) { return nil, nil }
+// Reports is called after the node has stored its event and sent what is open.
+func (b backend) Reports(context.Context) ([]*daemonv1.ConnectRequest, error) {
+	select {
+	case b.connected <- struct{}{}:
+	default:
+	}
+	return nil, nil
+}
+
 func (backend) Submit(_ context.Context, c *daemonv1.Command) (*daemonv1.ConnectRequest, error) {
 	return nil, fmt.Errorf("no container for %v", c)
 }

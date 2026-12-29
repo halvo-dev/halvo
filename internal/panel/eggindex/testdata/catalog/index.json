@@ -9,8 +9,8 @@
         "minecraft",
         "paper"
       ],
-      "egg_url": "https://eggs.halvo.dev/eggs/paper/882b357fe4965987e3473077fee56101181752577cb6bb4fac45a08f6103840a.json",
-      "sha256": "882b357fe4965987e3473077fee56101181752577cb6bb4fac45a08f6103840a",
+      "egg_url": "https://eggs.halvo.dev/eggs/paper/d6888b3538852e36f5c2c7b6bc53ebc53b6008335b21aeadf50d85d18b921982.json",
+      "sha256": "d6888b3538852e36f5c2c7b6bc53ebc53b6008335b21aeadf50d85d18b921982",
       "format": "halvo.egg/v1"
     },
     {
@@ -21,8 +21,8 @@
         "minecraft",
         "vanilla"
       ],
-      "egg_url": "https://eggs.halvo.dev/eggs/vanilla/a2107eab63386e98e2288a3c2c68ac2564dca0cd1a91a0227d47141d4f534b78.json",
-      "sha256": "a2107eab63386e98e2288a3c2c68ac2564dca0cd1a91a0227d47141d4f534b78",
+      "egg_url": "https://eggs.halvo.dev/eggs/vanilla/17027ddd83ffd9050033fb4ffaad05cc6c7a9d6c3f0511b3a3ae83eede8f1f4e.json",
+      "sha256": "17027ddd83ffd9050033fb4ffaad05cc6c7a9d6c3f0511b3a3ae83eede8f1f4e",
       "format": "halvo.egg/v1"
     },
     {
@@ -34,8 +34,8 @@
         "proxy",
         "velocity"
       ],
-      "egg_url": "https://eggs.halvo.dev/eggs/velocity/c3c8e5b53059513c991e1d1eea93753a48f382d3c58212e502b1f8ee0f97ea41.json",
-      "sha256": "c3c8e5b53059513c991e1d1eea93753a48f382d3c58212e502b1f8ee0f97ea41",
+      "egg_url": "https://eggs.halvo.dev/eggs/velocity/8cb3e3dcba8129487c4bf0454a30ed39e3b0665be7a08d5caf8410d488744cce.json",
+      "sha256": "8cb3e3dcba8129487c4bf0454a30ed39e3b0665be7a08d5caf8410d488744cce",
       "format": "halvo.egg/v1"
     }
   ],

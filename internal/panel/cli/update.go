@@ -13,12 +13,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sys/unix"
 
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/migrations"
 	"github.com/halvo/halvo/internal/panel/platform/config"
+	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/updates"
 	"github.com/halvo/halvo/internal/panel/platform/updates/helper"
 	"github.com/halvo/halvo/internal/shared/release"
@@ -124,6 +126,9 @@ func osCodename() string {
 // of cfg.BackupDir before migrating (SPEC-0012 D14, D45(3)). The connection
 // reaches pg_dump only through its environment (PG*), never argv (S-12,
 // S-13); the owner login is used when configured.
+//
+// The owner login does not own the activity tables (SPEC-0008 D55), so it
+// first gets SELECT on those it cannot read yet (grantActivityRead).
 func backupBeforeMigrate(ctx context.Context, pool *pgxpool.Pool, cfg config.Migrate, logger *slog.Logger) error {
 	cur, err := migrations.Current(ctx, pool)
 	if err != nil {
@@ -143,6 +148,9 @@ func backupBeforeMigrate(ctx context.Context, pool *pgxpool.Pool, cfg config.Mig
 		conn = cfg.OwnerURL
 	}
 	env, err := pgEnv(conn)
+	if err == nil {
+		err = grantActivityRead(ctx, conn)
+	}
 	if err != nil {
 		_ = f.Close()
 		_ = os.Remove(path)
@@ -164,6 +172,65 @@ func backupBeforeMigrate(ctx context.Context, pool *pgxpool.Pool, cfg config.Mig
 	}
 	logger.Info("database backed up before migrating", "file", path, "schema_version", cur)
 	return nil
+}
+
+// migrationLock is the advisory lock of migrations.Apply. Both change the
+// login's membership in halvo_activity_owner for one transaction, and
+// PostgreSQL refuses two at a time.
+const migrationLock int64 = 0x68616c766f6d6967
+
+// grantActivityRead gives the login of conn SELECT on the tables, partitions
+// and sequences of halvo_activity_owner that it cannot read yet: the sequence
+// and every new month's partitions. It takes the role like the migrations do,
+// for this transaction only, so no other session ever sees the membership and
+// a killed run leaves none. There is nothing to do for a superuser, a login
+// with pg_read_all_data and a database without the activity schema.
+func grantActivityRead(ctx context.Context, conn secret.Secret) (err error) {
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("migrate: read access to the activity log for pg_dump: %w", err)
+		}
+	}()
+	pool, err := db.Open(ctx, conn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		// The second lock is that of the functions that create and drop
+		// partitions (00066).
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", migrationLock); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('activity.partitions'))"); err != nil {
+			return err
+		}
+		var login string
+		var unreadable []string
+		if err := tx.QueryRow(ctx, `SELECT current_user, coalesce(array_agg(format('%s activity.%I', CASE c.relkind WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, c.relname)), '{}')
+			FROM pg_catalog.pg_class c
+			JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+			JOIN pg_catalog.pg_roles r ON r.oid = c.relowner
+			WHERE n.nspname = 'activity' AND r.rolname = 'halvo_activity_owner'
+			  AND c.relkind IN ('r', 'p', 'S') AND NOT has_table_privilege(c.oid, 'SELECT')`).Scan(&login, &unreadable); err != nil {
+			return err
+		}
+		if len(unreadable) == 0 {
+			return nil
+		}
+		self := pgx.Identifier{login}.Sanitize()
+		stmts := []string{"GRANT halvo_activity_owner TO " + self + " WITH INHERIT FALSE, SET TRUE", "SET LOCAL ROLE halvo_activity_owner"}
+		for _, relation := range unreadable {
+			stmts = append(stmts, "GRANT SELECT ON "+relation+" TO "+self)
+		}
+		stmts = append(stmts, "RESET ROLE", "REVOKE halvo_activity_owner FROM "+self)
+		for _, stmt := range stmts {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // pgEnv returns libpq's environment for the connection: every host and

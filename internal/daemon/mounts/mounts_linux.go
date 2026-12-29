@@ -22,6 +22,10 @@ type system struct {
 	// root that is one of them under another name (a bind mount) is
 	// refused as well.
 	forbidden map[[2]uint64]bool
+	// notStaging are the forbidden ones without the staging directory. That is
+	// one of the daemon's own directories: no root may be it, but the staging
+	// points go there, also when it is left from the last run of halvod.
+	notStaging map[[2]uint64]bool
 }
 
 const (
@@ -43,11 +47,14 @@ var pseudoMounts = []string{"/dev/shm", "/dev/pts", "/dev/mqueue", "/dev/hugepag
 func devIno(st *unix.Stat_t) [2]uint64 { return [2]uint64{st.Dev, st.Ino} }
 
 func openSystem(cfg Config) (*system, error) {
-	s := &system{cfg: cfg, forbidden: map[[2]uint64]bool{}}
+	s := &system{cfg: cfg, forbidden: map[[2]uint64]bool{}, notStaging: map[[2]uint64]bool{}}
 	for _, dir := range append(slices.Clone(systemRoots), cfg.Forbidden...) {
 		var st unix.Stat_t
 		if dir != "" && unix.Stat(dir, &st) == nil {
 			s.forbidden[devIno(&st)] = true
+			if dir != cfg.StagingDir {
+				s.notStaging[devIno(&st)] = true
+			}
 		}
 	}
 	for _, root := range cfg.Roots {
@@ -104,15 +111,21 @@ func privateStaging(dir string) error {
 	return nil
 }
 
-// openRoot opens a --mount-root (or the staging directory) without
-// following any symlink and refuses a refused directory by identity.
-func (s *system) openRoot(path string) (int, error) {
+// openRoot opens a --mount-root and refuses a refused directory by identity.
+func (s *system) openRoot(path string) (int, error) { return openDir(path, s.forbidden) }
+
+// openStaging opens the staging directory.
+func (s *system) openStaging() (int, error) { return openDir(s.cfg.StagingDir, s.notStaging) }
+
+// openDir opens a directory without following any symlink, if it is none of
+// the refused ones under another name.
+func openDir(path string, refused map[[2]uint64]bool) (int, error) {
 	fd, err := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{Flags: dirFlags, Resolve: unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
 	if err != nil {
 		return -1, err
 	}
 	var st unix.Stat_t
-	if err = unix.Fstat(fd, &st); err != nil || s.forbidden[devIno(&st)] {
+	if err = unix.Fstat(fd, &st); err != nil || refused[devIno(&st)] {
 		_ = unix.Close(fd)
 		if err == nil {
 			err = errors.New("refused directory")
@@ -304,7 +317,7 @@ func (s *system) stage(serverID, mountID, root string, rel []string, readOnly bo
 	if err = unix.MountSetattr(tree, "", unix.AT_EMPTY_PATH, &unix.MountAttr{Attr_set: attr, Propagation: unix.MS_PRIVATE}); err != nil {
 		return "", fmt.Errorf("mounts: mount_setattr: %w", err)
 	}
-	staging, err := s.openRoot(s.cfg.StagingDir)
+	staging, err := s.openStaging()
 	if err != nil {
 		return "", fmt.Errorf("mounts: staging directory: %w", err)
 	}
@@ -426,7 +439,7 @@ func (s *system) openStaged(serverID, mountID string) (int, error) {
 	if !ids.Valid(ids.Server, serverID) || !ids.Valid(ids.Mount, mountID) {
 		return -1, errors.New("mounts: invalid ID")
 	}
-	staging, err := s.openRoot(s.cfg.StagingDir)
+	staging, err := s.openStaging()
 	if err != nil {
 		return -1, err
 	}

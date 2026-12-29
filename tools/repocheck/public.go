@@ -25,6 +25,11 @@ import (
 // a code comment) or name an internal host. Functional references in code
 // (a tool that resolves a private path through tools/internal/notes) are not
 // comments and are not reported.
+//
+// TASK-0707 AC-01: no public file sends anyone to the repository under the
+// owner of the Go module path either. The project lives at
+// github.com/halvo-dev/halvo; the module path is only a name, and its web
+// address answers 404.
 
 // privatePathsFile is the one list of private paths; scripts/split/export.sh
 // reads the same file.
@@ -89,6 +94,33 @@ var (
 	pathToken = regexp.MustCompile(`[A-Za-z0-9_./*-]+`)
 	urlScheme = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
 )
+
+// wrongOwner finds an address of the project under the owner of the module
+// path: a web, raw or API address, a clone address, a page of the repository
+// without a scheme, and a user agent. The bare module path and its packages
+// ("<module>/internal/panel") pass.
+var wrongOwner = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)(?:https?|ssh|git)://(?:[^/\s"'@]+@)?(?:www\.)?github\.com/halvo(?:/[\w./#?=-]*|\b(?:$|[^\w-]))`),
+	regexp.MustCompile(`(?i)\bgit@github\.com:halvo/[\w./-]*`),
+	regexp.MustCompile(`(?i)\b(?:raw\.githubusercontent\.com|(?:api|uploads)\.github\.com/repos|codeload\.github\.com)/halvo/[\w./-]*`),
+	regexp.MustCompile(`(?i)\bgithub\.com/halvo/halvo/(?:actions|blob|commit|compare|discussions|issues|pull|pulls|raw|releases|security|tree|wiki)\b[\w./#-]*`),
+	regexp.MustCompile(`(?i)\buser-agent\b.*\bgithub\.com/halvo/[\w./-]*`),
+}
+
+// wrongAddress returns the first address of line that names the wrong owner,
+// or "".
+func wrongAddress(line string) string {
+	// Most lines name no such host; the expressions are slow on all of them.
+	if !strings.Contains(strings.ToLower(line), "github") {
+		return ""
+	}
+	for _, re := range wrongOwner {
+		if m := re.FindString(line); m != "" {
+			return m
+		}
+	}
+	return ""
+}
 
 // privateList is the parsed private path list: directories end in "/".
 type privateList []string
@@ -259,6 +291,11 @@ func (c *publicChecker) checkFile(file, text string) []string {
 			if h.match(line, md) {
 				problems = append(problems, fmt.Sprintf("%s: internal host or path %q in a public file", where, h.literal))
 			}
+		}
+		// Before the fixtures are left out: the test catalog holds copies of
+		// the eggs the panel ships.
+		if a := wrongAddress(line); a != "" {
+			problems = append(problems, fmt.Sprintf("%s: %q is not the repository; the address is https://github.com/halvo-dev/halvo (only the Go module path keeps the old owner)", where, a))
 		}
 		// Fixtures imitate the private layout on purpose.
 		if testdata {

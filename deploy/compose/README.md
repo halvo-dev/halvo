@@ -58,14 +58,28 @@ failed update's `migrate` wrote before migrating:
 ```sh
 docker compose stop panel
 docker compose run --rm -T --no-deps --entrypoint ls volume-init -l /var/lib/halvo/backups/db
-# Restore over the owner login, which owns everything the dump creates; it
-# needs the activity owner role only while restoring.
-docker compose exec -T postgres psql -U postgres -d halvo -c 'GRANT halvo_activity_owner TO halvo_owner WITH INHERIT TRUE, SET TRUE'
+# A new, empty database: pg_restore cannot replace tables that newer ones refer
+# to. Nothing the panel changed after the dump is kept.
+docker compose exec -T postgres dropdb -U postgres --force halvo
+docker compose exec -T postgres createdb -U postgres -O halvo_owner halvo
+# The owner login takes the activity owner role only while restoring. Both role
+# statements run as halvo_owner: as postgres, the REVOKE would take away its
+# right to grant the role.
+docker compose exec -T postgres psql -U halvo_owner -d halvo -c 'GRANT halvo_activity_owner TO halvo_owner WITH INHERIT TRUE, SET TRUE'
 docker compose run --rm -T --no-deps --entrypoint cat volume-init /var/lib/halvo/backups/db/<file>.dump |
-  docker compose exec -T postgres pg_restore -U halvo_owner -d halvo --clean --if-exists --single-transaction --exit-on-error
-docker compose exec -T postgres psql -U postgres -d halvo -c 'REVOKE halvo_activity_owner FROM halvo_owner'
+  docker compose exec -T postgres pg_restore -U halvo_owner -d halvo --single-transaction --exit-on-error
+docker compose exec -T postgres psql -U halvo_owner -d halvo -c 'REVOKE halvo_activity_owner FROM halvo_owner'
 # .env: HALVO_IMAGE=<the previous version>
 docker compose up -d
+```
+
+The steps of 1.0.0-beta.1 ran the `REVOKE` as `postgres`. After
+them `migrate` fails with `permission denied to grant role
+"halvo_activity_owner"`. Give the right back once, then follow the steps above
+if you still need the rollback, or run `docker compose up -d`:
+
+```sh
+docker compose exec -T postgres psql -U postgres -d halvo -c 'GRANT halvo_activity_owner TO halvo_owner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE'
 ```
 
 ## A failed first start
