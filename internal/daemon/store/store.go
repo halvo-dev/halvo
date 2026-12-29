@@ -387,7 +387,7 @@ type Store struct {
 }
 
 // open opens the store and creates what is missing in it. A new store gets the
-// number epoch; an existing one keeps its own.
+// number epoch; an existing one keeps its own, also in a table that is new to it.
 func open(ctx context.Context, dir string, epoch uint64) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
@@ -431,8 +431,10 @@ CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY,data BLOB NOT NULL);`
 	if _, err = s.db.ExecContext(ctx, consoleAliasesSchema); err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "INSERT OR IGNORE INTO meta VALUES (1,?,0,0)", s.epoch)
-	if err != nil {
+	if err = s.add(ctx, "SELECT EXISTS(SELECT 1"+missingAliases+")", "INSERT OR IGNORE INTO console_aliases(alias_id,canonical_id) SELECT id,json_extract(data,'$.Console.AliasOf')"+missingAliases); err != nil {
+		return err
+	}
+	if err = s.add(ctx, "SELECT NOT EXISTS(SELECT 1 FROM meta)", "INSERT OR IGNORE INTO meta VALUES (1,?,0,0)", s.epoch); err != nil {
 		return err
 	}
 	if err = s.initializeBackups(ctx); err != nil {
@@ -454,6 +456,19 @@ CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY,data BLOB NOT NULL);`
 		return err
 	}
 	return s.initializeActivity(ctx)
+}
+
+// add inserts rows if missing says so. An insert takes the lock of the writer
+// even if it changes nothing, and a transaction of the daemon that wants it then
+// fails at once. So a command that opens a complete store only reads (OpenBeside);
+// the statements that create a table do the same if the table is there.
+func (s *Store) add(ctx context.Context, missing, insert string, args ...any) error {
+	var yes bool
+	if err := s.db.QueryRowContext(ctx, missing).Scan(&yes); err != nil || !yes {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, insert, args...)
+	return err
 }
 
 func (s *Store) Close() error {

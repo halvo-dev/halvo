@@ -150,7 +150,7 @@ For a node that stays offline, read its log on the node (`sudo journalctl -u hal
 | `panel link failed permanently` with `unauthenticated: node authentication failed` | the node was re-enrolled after the dump; the restored database holds its previous key | re-enroll it with a new token (below) |
 | `panel link disconnected` with `event sequence gap`, again and again | the node runs `halvod` 1.0.0-beta.1 or 1.0.0-beta.2, which cannot go on with a restored database | update `halvod` on the node, or re-enroll the node (below) |
 | `halvod stopped` with `epoch moved backwards` | the node runs `halvod` 1.0.0-beta.1 or 1.0.0-beta.2 and was enrolled more than once after the dump; the restored panel counts the enrollments from there | update `halvod` on the node, and it starts with the enrollment it has; or re-enroll it again until it starts, every time raises the number by one |
-| `halvod stopped` with `node.json and node.key are from an earlier enrollment` | these two files are older than the state of the node, for example from a backup; nothing was changed | put the current files back, or re-enroll the node (below) |
+| `halvod stopped` with `node.json and node.key are from an earlier enrollment` | these two files are older than the state of the node, for example from a backup; nothing was changed | put the current files back, or re-enroll the node (below). If these are the current files, `halvod` has run with older ones in between that it did not know ([Data directory](nodes.md#data-directory)), and only a new enrollment helps |
 
 Re-enrolling a node keeps its servers and their files:
 

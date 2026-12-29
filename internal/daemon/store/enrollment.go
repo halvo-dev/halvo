@@ -34,8 +34,10 @@ type Enrollment struct {
 	Key []byte
 }
 
-// ErrEarlierEnrollment: the store has been that of a later enrollment since.
-var ErrEarlierEnrollment = errors.New("store: node.json and node.key are from an earlier enrollment of this node; put the current files back or enroll the node again (halvod enroll --force)")
+// ErrEarlierEnrollment: the store has been that of another enrollment since.
+// That can be an even older one that EnrollmentFile does not name, so the files
+// may be the current ones all the same.
+var ErrEarlierEnrollment = errors.New("store: node.json and node.key are from an earlier enrollment of this node; put the current files back, or, if these are the current ones, enroll the node again (halvod enroll --force)")
 
 // ErrInUse: another halvod runs with this state directory.
 var ErrInUse = errors.New("store: another halvod runs with this state directory")
@@ -57,6 +59,8 @@ type owner struct {
 	// in the store, an older halvod has enrolled it since.
 	Epoch uint64 `json:"epoch"`
 	// Earlier are the enrollments the store belonged to before, oldest first.
+	// Those from before the first start of a halvod that writes this file are
+	// never in it: to this halvod they look like new ones.
 	Earlier []string `json:"earlier,omitempty"`
 }
 
@@ -88,7 +92,7 @@ func (o owner) next(e Enrollment) owner {
 }
 
 // OpenEnrolled opens the store for the daemon of enrollment e, and nobody else:
-// if the store belonged to another enrollment, its queues, cursors and
+// if the store is new or belonged to another enrollment, its queues, cursors and
 // revocations start again. Until Close no other halvod can do the same.
 func OpenEnrolled(ctx context.Context, dir string, e Enrollment, logger *slog.Logger) (_ *Store, err error) {
 	if e.Epoch == 0 || len(e.Key) == 0 {
@@ -118,10 +122,11 @@ func OpenEnrolled(ctx context.Context, dir string, e Enrollment, logger *slog.Lo
 	if slices.Contains(o.Earlier, e.Fingerprint()) {
 		return nil, ErrEarlierEnrollment
 	}
-	s, err := open(ctx, dir, e.Epoch)
+	s, err := open(ctx, dir, 0) // with 0 a new store starts again below, too: the old one can be lost, and the versions with it
 	if err != nil {
 		return nil, err
 	}
+	s.epoch = e.Epoch
 	defer func() {
 		if err != nil {
 			_ = s.db.Close()

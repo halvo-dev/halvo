@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -170,6 +171,39 @@ func TestAnEarlierEnrollmentDoesNotTakeTheStore(t *testing.T) {
 	}
 }
 
+// The enrollments from before the update are in no file, so their node.json and
+// node.key look like those of a new one: the store starts again, and the present
+// files are then the earlier ones. A new enrollment is the way out, as the error
+// and the operator page say.
+//
+// Task: TASK-0715 AC-03
+func TestAnEnrollmentFromBeforeTheUpdate(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	_ = openTest(t, dir, 5).Close() // the older halvod with enrollment a
+	s := openTest(t, dir, 6)        // and with b
+	use(t, s)
+	_ = s.Close()
+	for range 2 {
+		s = enrolled(t, dir, "b", 6)
+		if got := state(t, s); got != "used" {
+			t.Fatal("after the update the store is", got)
+		}
+		_ = s.Close()
+	}
+	s = enrolled(t, dir, "a", 5)
+	if got := state(t, s); got != "new" {
+		t.Fatal("with the files from before the update the store is", got)
+	}
+	_ = s.Close()
+	if _, err := OpenEnrolled(t.Context(), dir, Enrollment{6, []byte("b")}, slog.New(slog.DiscardHandler)); !errors.Is(err, ErrEarlierEnrollment) || !strings.Contains(err.Error(), "halvod enroll --force") {
+		t.Fatal("the present files:", err)
+	}
+	if got := state(t, enrolled(t, dir, "c", 7)); got != "new" {
+		t.Fatal("after a new enrollment the store is", got)
+	}
+}
+
 // An older halvod does not know the file: it goes by the number, and writes the
 // store as before. When a newer one runs again, the file speaks of an enrollment
 // that the store has left.
@@ -241,6 +275,81 @@ func TestTheResetIsInterrupted(t *testing.T) {
 				t.Fatal("the enrollment before:", err)
 			}
 		})
+	}
+}
+
+// daemon.db is lost, for example removed because it was damaged. The versions
+// that revoked a credential are gone with it, so the store says so until the
+// panel has sent them again, whatever the enrollment is.
+//
+// Task: TASK-0715 AC-01
+func TestALostStoreHasNoVersions(t *testing.T) {
+	t.Parallel()
+	for name, e := range map[string]Enrollment{
+		"the same enrollment": {7, []byte("a")},
+		"a higher number":     {8, []byte("b")},
+		"a lower number":      {5, []byte("b")},
+		"the same number":     {7, []byte("b")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			s := enrolled(t, dir, "a", 7)
+			use(t, s)
+			_ = s.Close()
+			if err := os.Remove(filepath.Join(dir, "daemon.db")); err != nil {
+				t.Fatal(err)
+			}
+			for _, start := range []string{"the first start", "the second start"} {
+				s = enrolled(t, dir, string(e.Key), e.Epoch)
+				if w, err := s.Watermark(t.Context()); err != nil || !w.Restarted || len(w.Users)+len(w.Servers) != 0 {
+					t.Errorf("%s: %+v, %v", start, w, err)
+				}
+				_ = s.Close()
+			}
+		})
+	}
+}
+
+// The store is from before one of its tables. Whoever adds it, the daemon or a
+// command, gives it the number of the store: with another one the next start
+// would take the store for that of another enrollment.
+//
+// Task: TASK-0715 AC-02
+func TestAMissingTableGetsTheNumberOfTheStore(t *testing.T) {
+	t.Parallel()
+	for _, table := range []string{"operation_meta", "activity_state", "revocation_meta"} {
+		for _, command := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, command %t", table, command), func(t *testing.T) {
+				t.Parallel()
+				dir := t.TempDir()
+				s := enrolled(t, dir, "a", 7)
+				use(t, s)
+				if _, err := s.db.ExecContext(t.Context(), "DROP TABLE "+table); err != nil {
+					t.Fatal(err)
+				}
+				_ = s.Close()
+				if command {
+					beside, err := OpenBeside(t.Context(), dir)
+					if err != nil {
+						t.Fatal(err)
+					}
+					_ = beside.Close()
+				}
+				s = enrolled(t, dir, "a", 7)
+				numbers, err := s.epochs(t.Context())
+				if err != nil || !allEqual(numbers, 7) {
+					t.Error("the numbers are", numbers, err)
+				}
+				seq, _, err := s.Cursor(t.Context())
+				if err != nil || seq != 4 {
+					t.Error("the store started again: event", seq, err)
+				}
+				if w, err := s.Watermark(t.Context()); err != nil || w.Restarted {
+					t.Errorf("the store started again: %+v, %v", w, err)
+				}
+			})
+		}
 	}
 }
 
@@ -316,6 +425,41 @@ func TestACommandBeforeTheFirstStart(t *testing.T) {
 			}
 			_ = beside.Close()
 		})
+	}
+}
+
+// The daemon writes all the time. A command that wanted to write as well when it
+// opens the store would let a transaction of the daemon fail, so with nothing to
+// add it only reads.
+//
+// Task: TASK-0715 AC-02
+func TestACommandOpensTheStoreWithoutWriting(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s := enrolled(t, dir, "a", 7)
+	for _, id := range []string{"write", "alias"} { // the second has the key of the first
+		c, _, err := s.Accept(t.Context(), &Command{ID: id, ServerID: "server", ReceivedAt: time.Now(), Console: &ConsoleWrite{Key: "key"}}, time.Now().Add(time.Hour))
+		if err != nil || (c.Console.AliasOf != "") != (id == "alias") {
+			t.Fatal(c, err)
+		}
+	}
+	tx, err := s.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(t.Context(), "UPDATE meta SET seq=seq"); err != nil { // the only one who may write now
+		t.Fatal(err)
+	}
+	beside, err := OpenBeside(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := beside.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
 	}
 }
 

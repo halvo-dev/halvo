@@ -89,19 +89,21 @@ func Run(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return err
 	}
-	rp, err := setupRuntimePlatform(c, slog.Default())
-	if err != nil {
-		return err
-	}
 	policy, err := runtime.NewPolicy(c.Images, c.ImagePrefixes)
 	if err != nil {
 		return err
 	}
+	// Before the first write in the state directory: with the store this halvod
+	// has the directory for itself, and a second one ends here.
 	db, err := openStore(ctx, c.StateDir, state)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
+	rp, err := setupRuntimePlatform(c, slog.Default())
+	if err != nil {
+		return err
+	}
 	// SPEC-0017 D9: the values the panel may change come from remote, not
 	// from c.
 	remote := newRemoteSettings(c, contractVersion, state.NodeID, enrollmentOf(state), slog.Default())

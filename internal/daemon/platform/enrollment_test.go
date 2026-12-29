@@ -167,7 +167,7 @@ func TestCommandsLeaveTheStoreOfTheDaemonAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := authority.Apply(ctx, []store.RevocationEntry{{Seq: 1, UserID: user, AuthVersion: 5}, {Seq: 3, ServerID: server, GrantGeneration: 4}}, 0, nil); err != nil {
+	if err := errors.Join(authority.Apply(ctx, []store.RevocationEntry{{Seq: 1, UserID: user, AuthVersion: 5}, {Seq: 3, ServerID: server, GrantGeneration: 4}}, 0, nil), authority.CaughtUp(ctx)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -241,5 +241,94 @@ func TestCommandsLeaveTheStoreOfTheDaemonAlone(t *testing.T) {
 	}
 	if w, err := db.Watermark(ctx); err != nil || w.Cursor != 1 || w.MaxSeen != 3 || w.Users[user] != 5 || w.Servers[server] != 4 || w.Restarted {
 		t.Errorf("revocations %+v, %v", w, err)
+	}
+}
+
+// The store of the node is lost, and with it the version that revoked a console
+// session. The session does not get in before the panel has sent its versions.
+//
+// Task: TASK-0715 AC-01
+func TestARevokedConsoleAfterALostStore(t *testing.T) {
+	t.Parallel()
+	user := ids.New(ids.User)
+	revoked := revocation.Session{UserID: user, ServerID: ids.New(ids.Server), AuthVersion: 2, GrantGeneration: 1, IgnoreStale: true}
+	for name, again := range map[string]uint64{"the same enrollment": 0, "enrolled again": 8} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			stateDir := t.TempDir()
+			state := enrollNode(t, stateDir, 7)
+			start := func() (*store.Store, *revocation.Authority) {
+				t.Helper()
+				db, err := openStore(t.Context(), stateDir, state)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = db.Close() })
+				authority, err := revocation.New(t.Context(), db, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(authority.Close)
+				return db, authority
+			}
+			db, authority := start()
+			if err := authority.Apply(t.Context(), []store.RevocationEntry{{Seq: 1, UserID: user, AuthVersion: 3}}, 1, nil); err != nil {
+				t.Fatal(err)
+			}
+			if err := authority.Check(revoked); err == nil {
+				t.Fatal("the session is not revoked")
+			}
+			authority.Close()
+			if err := errors.Join(db.Close(), os.Remove(filepath.Join(stateDir, "daemon.db"))); err != nil {
+				t.Fatal(err)
+			}
+			if again != 0 {
+				state = enrollNode(t, stateDir, again)
+			}
+			if _, authority = start(); authority.Check(revoked) == nil {
+				t.Error("a revoked console session gets in before the first connection to the panel")
+			}
+		})
+	}
+}
+
+// A second halvod with the state directory of a running one ends, and leaves
+// there what the first one has written: its process ID, by which the doctor
+// finds it, and the account files of the containers.
+//
+// Task: TASK-0715 AC-02
+func TestASecondHalvodLeavesTheStateDirectoryAlone(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateDir, serversDir := filepath.Join(root, "state"), filepath.Join(root, "servers")
+	for _, dir := range []string{stateDir, serversDir, filepath.Join(stateDir, "etc")} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := openStore(t.Context(), stateDir, enrollNode(t, stateDir, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	of := map[string]string{limitsState: "1", "etc/passwd": "of the first"}
+	for name, content := range of {
+		if err := os.WriteFile(filepath.Join(stateDir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := config.Parse([]string{"run", "--dev", "--listen=127.0.0.1:1", "--state-dir", stateDir, "--servers-dir", serversDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(t.Context(), c); !errors.Is(err, store.ErrInUse) {
+		t.Fatal("the second halvod ends with", err)
+	}
+	for name, content := range of {
+		if b, err := os.ReadFile(filepath.Join(stateDir, name)); err != nil || string(b) != content { //nolint:gosec // a file of this test
+			t.Errorf("%s is now %q, %v", name, b, err)
+		}
 	}
 }
