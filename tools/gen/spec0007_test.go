@@ -70,8 +70,8 @@ func TestSPEC0007OperationsAndCatalogs(t *testing.T) {
 			t.Errorf("%s: rules=%+v errors=%v", o.ID, rules, codes)
 		}
 		op := operationNode(t, paths, o.ID)
-		if !strings.Contains(lookup(op, "description").Value, o.Owner) {
-			t.Errorf("%s has no implementation owner", o.ID)
+		if !strings.HasPrefix(lookup(op, "description").Value, "SPEC-0007") {
+			t.Errorf("%s does not name its spec", o.ID)
 		}
 		success := lookup(lookup(op, "responses"), fmt.Sprint(o.Status))
 		if success == nil {

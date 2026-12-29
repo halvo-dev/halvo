@@ -49,7 +49,7 @@ func TestSPEC0014OperationsAndCatalogs(t *testing.T) {
 			t.Errorf("%s lacks the implicit maintenance or the stub's not_implemented", op.ID)
 		}
 		node := operationNode(t, paths, op.ID)
-		if op.Owner != "TASK-0136" || !strings.HasPrefix(lookup(node, "description").Value, "TASK-0136 implements this SPEC-0014 operation") {
+		if op.Owner != "TASK-0136" || !strings.HasPrefix(lookup(node, "description").Value, "SPEC-0014") {
 			t.Errorf("%s owner", op.ID)
 		}
 		success := lookup(lookup(node, "responses"), fmt.Sprint(op.Status))
@@ -216,7 +216,8 @@ func TestSPEC0014DaemonOperations(t *testing.T) {
 		}
 	}
 	// The pull's progress and the pull kind of a file operation.
-	text := daemonContractText(t)
+	// The phrases are compared without the line breaks of the file.
+	text := strings.Join(strings.Fields(daemonContractText(t)), " ")
 	// Review m2, m3, m7: the session reads hide the server state behind the
 	// cookie, the cookie value is a secret, the install log has a validator.
 	for _, e := range datapath.SessionEndpoints() {
@@ -240,8 +241,8 @@ func TestSPEC0014DaemonOperations(t *testing.T) {
 		}
 	}
 	for _, phrase := range []string{"enum: [compress, extract, pull]", "__Secure-halvo_dl", "SameSite=Lax",
-		"opaque random secret of\n        at least 128 bits, distinct from and not derivable from session_id", "compares it in constant time and never\n        logs it",
-		"The cookie is verified before any server state\n        is read", "so a resumed read never\n        splices two logs", "HALVO-SKIPPED.txt", "HALVO-TRUNCATED.txt", "NodeSettings.pull_disabled", "never its query or\n        user info", "--search-skip", "at most 50 tries"} {
+		"opaque random secret of at least 128 bits, distinct from and not derivable from session_id", "compares it in constant time and never logs it",
+		"The cookie is verified before any server state is read", "so a resumed read never splices two logs", "HALVO-SKIPPED.txt", "HALVO-TRUNCATED.txt", "NodeSettings.pull_disabled", "never its query or user info", "--search-skip", "at most 50 tries"} {
 		if !strings.Contains(text, phrase) {
 			t.Errorf("daemon.yaml lacks %q", phrase)
 		}

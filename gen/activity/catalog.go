@@ -701,11 +701,11 @@ func Describe(name Name) (Definition, bool) {
 	case AdminIntegrationDisable:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
 			"integration": {Type: "string", MaxLen: 9, MaxItems: 0, Prefix: "", Values: []string{"turnstile", "recaptcha", "gravatar", "uiavatars", "paste", "telemetry"}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/platform", DescriptionEN: "External service turned off.", DescriptionDE: "Externer Dienst ausgeschaltet."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/settings", DescriptionEN: "External service turned off.", DescriptionDE: "Externer Dienst ausgeschaltet."}, true
 	case AdminIntegrationEnable:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
 			"integration": {Type: "string", MaxLen: 9, MaxItems: 0, Prefix: "", Values: []string{"turnstile", "recaptcha", "gravatar", "uiavatars", "paste", "telemetry"}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/platform", DescriptionEN: "External service turned on.", DescriptionDE: "Externer Dienst eingeschaltet."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/settings", DescriptionEN: "External service turned on.", DescriptionDE: "Externer Dienst eingeschaltet."}, true
 	case AdminLogsDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
 			"date": {Type: "string", MaxLen: 10, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -761,11 +761,11 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"include_endpoints": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"include_logs":      {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Node diagnostics bundle requested.", DescriptionDE: "Knoten-Diagnose angefordert."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node diagnostics bundle requested.", DescriptionDE: "Knoten-Diagnose angefordert."}, true
 	case AdminNodeDiagnosticsDownload:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"bytes": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Node diagnostics bundle downloaded.", DescriptionDE: "Knoten-Diagnose heruntergeladen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node diagnostics bundle downloaded.", DescriptionDE: "Knoten-Diagnose heruntergeladen."}, true
 	case AdminNodeDiagnosticsUpload:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"bytes":       {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -778,7 +778,7 @@ func Describe(name Name) (Definition, bool) {
 	case AdminNodeImagePrune:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"dry_run": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Unused Docker images of a node pruned.", DescriptionDE: "Ungenutzte Docker-Images eines Knotens entfernt."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Unused Docker images of a node pruned.", DescriptionDE: "Ungenutzte Docker-Images eines Knotens entfernt."}, true
 	case AdminNodePower:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"action": {Type: "string", MaxLen: 7, MaxItems: 0, Prefix: "", Values: []string{"start", "stop", "restart", "kill"}, Optional: false},

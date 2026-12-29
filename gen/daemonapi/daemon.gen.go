@@ -942,7 +942,7 @@ func (e WriteContentParamsMode) Valid() bool {
 	}
 }
 
-// ArchiveFormat tar.bz2 and tar.xz are SPEC-0003 D59 (TASK-0511); a daemon that does not write them yet refuses them with 422 validation_failed (/format).
+// ArchiveFormat tar.bz2 and tar.xz are SPEC-0003 D59; a daemon that does not write them yet refuses them with 422 validation_failed (/format).
 type ArchiveFormat string
 
 // ArchiveRequest defines model for ArchiveRequest.
@@ -950,7 +950,7 @@ type ArchiveRequest struct {
 	// Destination A relative path per the fs rules (SPEC-0003 § 3); the root is . and paths are never normalized.
 	Destination Path `json:"destination"`
 
-	// Format tar.bz2 and tar.xz are SPEC-0003 D59 (TASK-0511); a daemon that does not write them yet refuses them with 422 validation_failed (/format).
+	// Format tar.bz2 and tar.xz are SPEC-0003 D59; a daemon that does not write them yet refuses them with 422 validation_failed (/format).
 	Format ArchiveFormat `json:"format"`
 	Paths  []Path        `json:"paths"`
 }
@@ -981,7 +981,7 @@ type DeleteResult struct {
 	// Error null, or one of not_found, file_denied, file_limit_exceeded, file_type_unsupported, internal.
 	Error *ItemError `json:"error"`
 
-	// KeptEntries SPEC-0014 D77 (TASK-0511, implemented by TASK-0578); denied entries kept, without their ancestor directories. Absent from a daemon that refuses the whole removal.
+	// KeptEntries SPEC-0014 D77; denied entries kept, without their ancestor directories. Absent from a daemon that refuses the whole removal.
 	KeptEntries *int64 `json:"kept_entries,omitempty"`
 
 	// Partial true with file_limit_exceeded when the deadline ended a directory removal before it was gone; true with file_denied when denied descendants were kept (SPEC-0014 D77).
@@ -1058,7 +1058,7 @@ type ExtractionRequest struct {
 	// Destination With mode new, a directory that must not exist (409 file_exists). With mode merge, an existing directory, neither a link (file_type_unsupported), nor missing (not_found), nor denied (file_denied).
 	Destination Path `json:"destination"`
 
-	// Mode SPEC-0003 D58 (TASK-0511); absent means new. A daemon that does not merge yet refuses merge with 422 validation_failed.
+	// Mode SPEC-0003 D58; absent means new. A daemon that does not merge yet refuses merge with 422 validation_failed.
 	Mode *ExtractionMode `json:"mode,omitempty"`
 
 	// Path A relative path per the fs rules (SPEC-0003 § 3); the root is . and paths are never normalized.
@@ -1067,7 +1067,7 @@ type ExtractionRequest struct {
 
 // FieldError defines model for FieldError.
 type FieldError struct {
-	// Code A code from contracts/errors.yaml.
+	// Code A code from the error catalog.
 	Code apierrors.Code `json:"code"`
 
 	// Pointer RFC 6901 JSON Pointer into the request body, or /path for the path parameter.
@@ -1078,7 +1078,7 @@ type FieldError struct {
 type FileOperation struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// ErrorType A code from contracts/errors.yaml for failed and canceled operations (also while cleaning), else null.
+	// ErrorType A code from the error catalog for failed and canceled operations (also while cleaning), else null.
 	ErrorType  *ItemError        `json:"error_type"`
 	FinishedAt *NullableDateTime `json:"finished_at"`
 	Id         OperationID       `json:"id"`
@@ -1127,7 +1127,7 @@ type FileOperationProgress struct {
 // FileOperationState defines model for FileOperationState.
 type FileOperationState string
 
-// ItemError A code from contracts/errors.yaml for one batch item, or null on success.
+// ItemError A code from the error catalog for one batch item, or null on success.
 type ItemError = string
 
 // LinkUpload defines model for LinkUpload.
@@ -1192,7 +1192,7 @@ type Path = string
 
 // Problem RFC 9457 problem details with a catalog-backed code extension.
 type Problem struct {
-	// Code Stable extension member from contracts/errors.yaml.
+	// Code Stable extension member from the error catalog.
 	Code apierrors.Code `json:"code"`
 
 	// Detail A safe explanation specific to this occurrence; never a host path.

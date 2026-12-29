@@ -66,8 +66,8 @@ func TestSPEC0008OperationsAndCatalogs(t *testing.T) {
 			t.Errorf("%s generated rule/error drift", op.ID)
 		}
 		node := operationNode(t, paths, op.ID)
-		if !strings.Contains(lookup(node, "description").Value, op.Owner) {
-			t.Errorf("%s owner", op.ID)
+		if !strings.HasPrefix(lookup(node, "description").Value, "SPEC-0008") {
+			t.Errorf("%s does not name its spec", op.ID)
 		}
 		success := lookup(lookup(node, "responses"), fmt.Sprint(op.Status))
 		if success == nil {

@@ -52,7 +52,7 @@ func TestSPEC0011OperationsAndCatalogs(t *testing.T) {
 			t.Errorf("%s transfer annotation, want %s", op.ID, op.Transfer)
 		}
 		node := operationNode(t, paths, op.ID)
-		if !strings.HasPrefix(lookup(node, "description").Value, op.Owner+" implements this SPEC-0011 operation") {
+		if !strings.HasPrefix(lookup(node, "description").Value, "SPEC-0011") {
 			t.Errorf("%s owner", op.ID)
 		}
 		success := lookup(lookup(node, "responses"), fmt.Sprint(op.Status))

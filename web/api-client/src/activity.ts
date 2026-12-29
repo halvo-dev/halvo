@@ -1194,7 +1194,7 @@ export const activityCatalog = [
     "webhook": true,
     "mail": null,
     "node_allowed": false,
-    "emitted_by": "panel/platform",
+    "emitted_by": "panel/settings",
     "description_en": "External service turned off.",
     "description_de": "Externer Dienst ausgeschaltet."
   },
@@ -1219,7 +1219,7 @@ export const activityCatalog = [
     "webhook": true,
     "mail": null,
     "node_allowed": false,
-    "emitted_by": "panel/platform",
+    "emitted_by": "panel/settings",
     "description_en": "External service turned on.",
     "description_de": "Externer Dienst eingeschaltet."
   },
@@ -1475,7 +1475,7 @@ export const activityCatalog = [
     "webhook": true,
     "mail": null,
     "node_allowed": false,
-    "emitted_by": "panel/admin",
+    "emitted_by": "panel/infra",
     "description_en": "Node diagnostics bundle requested.",
     "description_de": "Knoten-Diagnose angefordert."
   },
@@ -1493,7 +1493,7 @@ export const activityCatalog = [
     "webhook": true,
     "mail": null,
     "node_allowed": false,
-    "emitted_by": "panel/admin",
+    "emitted_by": "panel/infra",
     "description_en": "Node diagnostics bundle downloaded.",
     "description_de": "Knoten-Diagnose heruntergeladen."
   },
@@ -1560,7 +1560,7 @@ export const activityCatalog = [
     "webhook": true,
     "mail": null,
     "node_allowed": false,
-    "emitted_by": "panel/admin",
+    "emitted_by": "panel/infra",
     "description_en": "Unused Docker images of a node pruned.",
     "description_de": "Ungenutzte Docker-Images eines Knotens entfernt."
   },

@@ -7504,14 +7504,14 @@ func (e ListServersParamsOwnership) Valid() bool {
 
 // Account defines model for Account.
 type Account struct {
-	// AvatarUploadEnabled TASK-0666: app.avatars.upload is on, so uploadAccountAvatar accepts a picture. Absent before TASK-0548.
+	// AvatarUploadEnabled app.avatars.upload is on, so uploadAccountAvatar accepts a picture. Absent from a panel without account pictures.
 	AvatarUploadEnabled *bool `json:"avatar_upload_enabled,omitempty"`
 
-	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	// AvatarUrl SPEC-0009 D102, D104: where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent from a panel without account pictures.
 	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
 
-	// DashboardSeenAt SPEC-0015 D37 (W4): the latest stored dashboard view of the current visit (debounced to one write per 5 min); null before the first visit. Absent before W4.
+	// DashboardSeenAt SPEC-0015 D37: the latest stored dashboard view of the current visit (debounced to one write per 5 min); null before the first visit.
 	DashboardSeenAt *time.Time `json:"dashboard_seen_at,omitempty"`
 	Email           string     `json:"email"`
 	EmailVerified   bool       `json:"email_verified"`
@@ -7520,14 +7520,14 @@ type Account struct {
 	// HasPassword False for an IdP-only account created by create_users (D14, D64).
 	HasPassword bool `json:"has_password"`
 
-	// HasUploadedAvatar TASK-0666: the user has an uploaded picture, which deleteAccountAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548.
+	// HasUploadedAvatar The user has an uploaded picture, which deleteAccountAvatar removes, also while app.avatars.upload is off and another picture shows. Absent from a panel without account pictures.
 	HasUploadedAvatar   *bool           `json:"has_uploaded_avatar,omitempty"`
 	Id                  UserID          `json:"id"`
 	IsManagedExternally *bool           `json:"is_managed_externally,omitempty"`
 	Language            AccountLanguage `json:"language"`
 	LastName            *string         `json:"last_name,omitempty"`
 
-	// LastVisitAt SPEC-0015 D37 (Seit Ihrem letzten Besuch, implementation task W4 of D41): the end of the caller's previous dashboard visit, the reference time of the since-last-visit line; null before the second visit. Moved only by markDashboardSeen. Absent before W4.
+	// LastVisitAt SPEC-0015 D37: the end of the caller's previous dashboard visit, the reference time of the since-last-visit line; null before the second visit. Moved only by markDashboardSeen.
 	LastVisitAt *time.Time `json:"last_visit_at,omitempty"`
 
 	// Preferences Typed preferences (D25). The default fonts are bundled with the SPA (ADR-0002). An uploaded font can override the selected bundled family.
@@ -7552,9 +7552,9 @@ type AccountAdminGrants struct {
 	Root        bool         `json:"root"`
 }
 
-// AccountAvatar SPEC-0009 D102 (TASK-0514): the answer of uploadAccountAvatar.
+// AccountAvatar SPEC-0009 D102: the answer of uploadAccountAvatar.
 type AccountAvatar struct {
-	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	// AvatarUrl SPEC-0009 D102, D104: where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent from a panel without account pictures.
 	AvatarUrl *AvatarUrl `json:"avatar_url"`
 }
 
@@ -7567,7 +7567,7 @@ type AccountDelete struct {
 	Password   *string                         `json:"password,omitempty"`
 }
 
-// AccountExport The account data of the user being exported (FT-P1). Both exportAccount and exportAdminUser use the same schema and the same bounds. The data follows what the account read routes show to that user, with IP fields redacted for administrative exports without admin.activity.ips.
+// AccountExport The account data of the user being exported. Both exportAccount and exportAdminUser use the same schema and the same bounds. The data follows what the account read routes show to that user, with IP fields redacted for administrative exports without admin.activity.ips.
 type AccountExport struct {
 	Account  Account         `json:"account"`
 	Activity []ActivityEvent `json:"activity"`
@@ -7640,7 +7640,7 @@ type AccountExportSession struct {
 	// Id The public session ID (auth.sessions.public_id, D85); never the cookie token.
 	Id SessionID `json:"id"`
 
-	// Ip Null once activity.retention_days has passed since the session was created (FT-P2), or in an AccountExport with ip_redacted true.
+	// Ip Null once activity.retention_days has passed since the session was created, or in an AccountExport with ip_redacted true.
 	Ip         *string   `json:"ip"`
 	LastSeenAt time.Time `json:"last_seen_at"`
 	Remember   bool      `json:"remember"`
@@ -7648,55 +7648,55 @@ type AccountExportSession struct {
 	// State One state field decides access (D1, § Access matrix).
 	State SessionState `json:"state"`
 
-	// UserAgent Null once activity.retention_days has passed since the session was created (FT-P2).
+	// UserAgent Null once activity.retention_days has passed since the session was created.
 	UserAgent *string `json:"user_agent"`
 }
 
 // AccountPreferences Typed preferences (D25). The default fonts are bundled with the SPA (ADR-0002). An uploaded font can override the selected bundled family.
 type AccountPreferences struct {
-	// ButtonStyle TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+	// ButtonStyle Choose an icon with its label or a compact icon button. Absence preserves existing controls.
 	ButtonStyle       *AccountPreferencesButtonStyle      `json:"button_style,omitempty"`
 	ConsoleFontFamily AccountPreferencesConsoleFontFamily `json:"console_font_family"`
 	ConsoleFontSize   int                                 `json:"console_font_size"`
 	ConsoleScrollback int                                 `json:"console_scrollback"`
 
-	// ContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+	// ContentWidth Default preserves the existing responsive content width.
 	ContentWidth *AccountPreferencesContentWidth `json:"content_width,omitempty"`
 
-	// DashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
+	// DashboardLayout Absent shows the table; the cards are opt-in.
 	DashboardLayout    *AccountPreferencesDashboardLayout `json:"dashboard_layout,omitempty"`
 	GraphPeriodMinutes int                                `json:"graph_period_minutes"`
 
-	// HasCustomConsoleFont TASK-0508 F2-UI-04. Indicates whether the account has uploaded a font.
+	// HasCustomConsoleFont Indicates whether the account has uploaded a font.
 	HasCustomConsoleFont *bool `json:"has_custom_console_font,omitempty"`
 
 	// InstanceUnits The instance's app.units (SPEC-0010 D18), read-only, so an account without admin.settings.read can follow it: sizes use units, else instance_units, else binary (SPEC-0014 D40). Absent from a panel older than this field.
 	InstanceUnits *AccountPreferencesInstanceUnits `json:"instance_units,omitempty"`
 	Navigation    AccountPreferencesNavigation     `json:"navigation"`
 
-	// RedirectToAdmin TASK-0508 F2-UI-03 (Pelican redirect_to_admin). Default false. Has effect only for an authorized admin without an explicit return destination.
+	// RedirectToAdmin Default false. Has effect only for an authorized admin without an explicit return destination.
 	RedirectToAdmin *bool `json:"redirect_to_admin,omitempty"`
 
-	// ServersPerPage TASK-0508 F2-UI-03 (Pelican server pagination). Absent keeps the existing page size. Uses Halvo’s existing list page ceiling.
+	// ServersPerPage Absent keeps the existing page size. Uses Halvo’s existing list page ceiling.
 	ServersPerPage *int `json:"servers_per_page,omitempty"`
 
 	// Units Overrides the instance's app.units; null follows the instance.
 	Units *AccountPreferencesUnits `json:"units"`
 
-	// UseCustomConsoleFont TASK-0508 F2-UI-04. Use the uploaded font if present. Absent or false uses console_font_family.
+	// UseCustomConsoleFont Use the uploaded font if present. Absent or false uses console_font_family.
 	UseCustomConsoleFont *bool `json:"use_custom_console_font,omitempty"`
 }
 
-// AccountPreferencesButtonStyle TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+// AccountPreferencesButtonStyle Choose an icon with its label or a compact icon button. Absence preserves existing controls.
 type AccountPreferencesButtonStyle string
 
 // AccountPreferencesConsoleFontFamily defines model for AccountPreferences.ConsoleFontFamily.
 type AccountPreferencesConsoleFontFamily string
 
-// AccountPreferencesContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+// AccountPreferencesContentWidth Default preserves the existing responsive content width.
 type AccountPreferencesContentWidth string
 
-// AccountPreferencesDashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
+// AccountPreferencesDashboardLayout Absent shows the table; the cards are opt-in.
 type AccountPreferencesDashboardLayout string
 
 // AccountPreferencesInstanceUnits The instance's app.units (SPEC-0010 D18), read-only, so an account without admin.settings.read can follow it: sizes use units, else instance_units, else binary (SPEC-0014 D40). Absent from a panel older than this field.
@@ -7710,41 +7710,41 @@ type AccountPreferencesUnits string
 
 // AccountPreferencesUpdate Absent fields stay unchanged.
 type AccountPreferencesUpdate struct {
-	// ButtonStyle TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+	// ButtonStyle Choose an icon with its label or a compact icon button. Absence preserves existing controls.
 	ButtonStyle       *AccountPreferencesUpdateButtonStyle       `json:"button_style,omitempty"`
 	ConsoleFontFamily *AccountPreferencesUpdateConsoleFontFamily `json:"console_font_family,omitempty"`
 	ConsoleFontSize   *int                                       `json:"console_font_size,omitempty"`
 	ConsoleScrollback *int                                       `json:"console_scrollback,omitempty"`
 
-	// ContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+	// ContentWidth Default preserves the existing responsive content width.
 	ContentWidth *AccountPreferencesUpdateContentWidth `json:"content_width,omitempty"`
 
-	// DashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
+	// DashboardLayout Absent shows the table; the cards are opt-in.
 	DashboardLayout    *AccountPreferencesUpdateDashboardLayout `json:"dashboard_layout,omitempty"`
 	GraphPeriodMinutes *int                                     `json:"graph_period_minutes,omitempty"`
 	Navigation         *AccountPreferencesUpdateNavigation      `json:"navigation,omitempty"`
 
-	// RedirectToAdmin TASK-0508 F2-UI-03 (Pelican redirect_to_admin). Default false. Has effect only for an authorized admin without an explicit return destination.
+	// RedirectToAdmin Default false. Has effect only for an authorized admin without an explicit return destination.
 	RedirectToAdmin *bool `json:"redirect_to_admin,omitempty"`
 
-	// ServersPerPage TASK-0508 F2-UI-03 (Pelican server pagination). Absent keeps the existing page size. Uses Halvo’s existing list page ceiling.
+	// ServersPerPage Absent keeps the existing page size. Uses Halvo’s existing list page ceiling.
 	ServersPerPage *int                           `json:"servers_per_page,omitempty"`
 	Units          *AccountPreferencesUpdateUnits `json:"units,omitempty"`
 
-	// UseCustomConsoleFont TASK-0508 F2-UI-04. Enabling this requires an uploaded font. Omission keeps the current preference.
+	// UseCustomConsoleFont Enabling this requires an uploaded font. Omission keeps the current preference.
 	UseCustomConsoleFont *bool `json:"use_custom_console_font,omitempty"`
 }
 
-// AccountPreferencesUpdateButtonStyle TASK-0508 F2-UI-03 (Pelican app/Filament/Pages/Auth/EditProfile.php). Choose an icon with its label or a compact icon button. Absence preserves existing controls.
+// AccountPreferencesUpdateButtonStyle Choose an icon with its label or a compact icon button. Absence preserves existing controls.
 type AccountPreferencesUpdateButtonStyle string
 
 // AccountPreferencesUpdateConsoleFontFamily defines model for AccountPreferencesUpdate.ConsoleFontFamily.
 type AccountPreferencesUpdateConsoleFontFamily string
 
-// AccountPreferencesUpdateContentWidth TASK-0508 F2-UI-03 (Pelican FILAMENT_WIDTH). Default preserves the existing responsive content width.
+// AccountPreferencesUpdateContentWidth Default preserves the existing responsive content width.
 type AccountPreferencesUpdateContentWidth string
 
-// AccountPreferencesUpdateDashboardLayout TASK-0508 F2-UI-03 (Pelican profile dashboard layout). Absent shows the table; the cards are opt-in.
+// AccountPreferencesUpdateDashboardLayout Absent shows the table; the cards are opt-in.
 type AccountPreferencesUpdateDashboardLayout string
 
 // AccountPreferencesUpdateNavigation defines model for AccountPreferencesUpdate.Navigation.
@@ -7842,7 +7842,7 @@ type ActivityEvent struct {
 	Ip         *string   `json:"ip"`
 	OccurredAt time.Time `json:"occurred_at"`
 
-	// Properties Catalog vocabulary only; exact required keys depend on event in contracts/activity.yaml. Compact encoding/json with HTML escaping off <=12288 bytes; entire event <=16384 bytes as gen/activity CanonicalEnvelope (D53). String values never contain U+0000 (D59).
+	// Properties Catalog vocabulary only; exact required keys depend on event in the activity catalog. Compact encoding/json with HTML escaping off <=12288 bytes; entire event <=16384 bytes (D53). String values never contain U+0000 (D59).
 	Properties     ActivityProperties `json:"properties"`
 	ReportedByNode bool               `json:"reported_by_node"`
 	Subjects       []ActivitySubject  `json:"subjects"`
@@ -7860,7 +7860,7 @@ type ActivityList struct {
 // ActivityName A subscribable catalog event; halvo:webhook.test is test-only and excluded.
 type ActivityName = string
 
-// ActivityProperties Catalog vocabulary only; exact required keys depend on event in contracts/activity.yaml. Compact encoding/json with HTML escaping off <=12288 bytes; entire event <=16384 bytes as gen/activity CanonicalEnvelope (D53). String values never contain U+0000 (D59).
+// ActivityProperties Catalog vocabulary only; exact required keys depend on event in the activity catalog. Compact encoding/json with HTML escaping off <=12288 bytes; entire event <=16384 bytes (D53). String values never contain U+0000 (D59).
 type ActivityProperties struct {
 	Action                    *string   `json:"action,omitempty"`
 	Added                     *int64    `json:"added,omitempty"`
@@ -7978,7 +7978,7 @@ type ActivitySubject struct {
 // ActivitySubjectType defines model for ActivitySubjectType.
 type ActivitySubjectType string
 
-// ActivitySummary SPEC-0015 D37 (W4): counts of the server-scope activity events since a time on the servers whose activity the caller may read. events is ordered by count descending, then event name; each event names at most 3 servers (most events first). truncated is true when more than 10,000 events matched; the counts are then those of the newest 10,000.
+// ActivitySummary SPEC-0015 D37: counts of the server-scope activity events since a time on the servers whose activity the caller may read. events is ordered by count descending, then event name; each event names at most 3 servers (most events first). truncated is true when more than 10,000 events matched; the counts are then those of the newest 10,000.
 type ActivitySummary struct {
 	Events []ActivitySummaryEvent `json:"events"`
 
@@ -8013,7 +8013,7 @@ type AdminBackup struct {
 	CreatedAt     time.Time            `json:"created_at"`
 	DeletionState *BackupDeletionState `json:"deletion_state"`
 
-	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml; null without an error.
+	// ErrorType RFC 9457 Problem type URI from the error catalog; null without an error.
 	ErrorType        *string            `json:"error_type"`
 	Files            *int64             `json:"files"`
 	FinishedAt       *time.Time         `json:"finished_at"`
@@ -8131,7 +8131,7 @@ type AdminDatabaseCreate struct {
 
 // AdminGrant defines model for AdminGrant.
 type AdminGrant struct {
-	// Permission An admin-scope key of contracts/permissions.yaml that is grantable to admin_role (SPEC-0010 D1); the handler refuses every other key (422 validation_failed).
+	// Permission An admin-scope key of the permission catalog that is grantable to admin_role (SPEC-0010 D1); the handler refuses every other key (422 validation_failed).
 	Permission AdminPermission `json:"permission"`
 
 	// Scope The nodes one admin permission is held on (D27): all true and node_ids empty holds it everywhere, including node-independent resources; all false holds it only on the resources of node_ids (the union of the caller's roles, at most 20 roles of 256 nodes each).
@@ -8144,7 +8144,7 @@ type AdminGrantScope struct {
 	NodeIds []NodeID `json:"node_ids"`
 }
 
-// AdminPermission An admin-scope key of contracts/permissions.yaml that is grantable to admin_role (SPEC-0010 D1); the handler refuses every other key (422 validation_failed).
+// AdminPermission An admin-scope key of the permission catalog that is grantable to admin_role (SPEC-0010 D1); the handler refuses every other key (422 validation_failed).
 type AdminPermission = string
 
 // AdminRestoreRequest defines model for AdminRestoreRequest.
@@ -8158,16 +8158,16 @@ type AdminServer struct {
 	AllocationLimit *int                `json:"allocation_limit,omitempty"`
 	Allocations     *[]ServerAllocation `json:"allocations,omitempty"`
 
-	// Autostart TASK-0513 (F2-ER-07, implemented by TASK-0535 and TASK-0557): what happens after the node itself restarted. True (default): the server is started again when it was starting or running before, never when it was stopped, suspended or crash-locked. False: it stays offline. Neither is recorded as a crash, and the crash policy does not apply.
+	// Autostart What happens after the node itself restarted. True (default): the server is started again when it was starting or running before, never when it was stopped, suspended or crash-locked. False: it stays offline. Neither is recorded as a crash, and the crash policy does not apply.
 	Autostart *bool `json:"autostart,omitempty"`
 
-	// ContainerSettings TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
+	// ContainerSettings Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
 	ContainerSettings *ServerContainerSettings `json:"container_settings,omitempty"`
 
 	// CrashPolicy SPEC-0014 D1, SPEC-0017 D2; the policy in force: each value is the server's own (admin.servers.details) or else the crash_defaults of its node, see crash_policy_sources.
 	CrashPolicy *CrashPolicy `json:"crash_policy,omitempty"`
 
-	// CrashPolicySources SPEC-0017 D2 (TASK-0513): where each value of crash_policy comes from.
+	// CrashPolicySources SPEC-0017 D2: where each value of crash_policy comes from.
 	CrashPolicySources *CrashPolicySources `json:"crash_policy_sources,omitempty"`
 
 	// CustomImage An admin-set image reference instead of an egg image label (D26), or null.
@@ -8189,17 +8189,17 @@ type AdminServer struct {
 	// NetworkMode SPEC-0013 D1; bridge until an admin changes it.
 	NetworkMode *NetworkMode `json:"network_mode,omitempty"`
 
-	// NetworkName SPEC-0017 D4 (TASK-0513): the Docker network of a server with network_mode custom, null in every other mode.
+	// NetworkName SPEC-0017 D4: the Docker network of a server with network_mode custom, null in every other mode.
 	NetworkName *CustomNetworkName `json:"network_name,omitempty"`
 	Server      Server             `json:"server"`
 
-	// SkipInstall TASK-0513 (F2-ER-04, implemented by TASK-0535; Pelican and Pterodactyl skip_scripts): while true, an install or reinstall of this server runs no script and ends with install_state skipped. Set by createServer and updateAdminServerStartup. A change starts nothing by itself.
+	// SkipInstall While true, an install or reinstall of this server runs no script and ends with install_state skipped. Set by createServer and updateAdminServerStartup. A change starts nothing by itself.
 	SkipInstall *bool `json:"skip_install,omitempty"`
 
-	// StartupCommand SPEC-0002 D66, D72 (TASK-0513): the server's own startup line, unrendered, or null while the line of the egg is in force.
+	// StartupCommand SPEC-0002 D66, D72: the server's own startup line, unrendered, or null while the line of the egg is in force.
 	StartupCommand *ServerStartupCommand `json:"startup_command,omitempty"`
 
-	// Timezone TASK-0513 (F2-ER-05): the server's own time zone, or null for the time zone of its node.
+	// Timezone The server's own time zone, or null for the time zone of its node.
 	Timezone  *ServerTimezone       `json:"timezone,omitempty"`
 	Variables []AdminServerVariable `json:"variables"`
 }
@@ -8215,7 +8215,7 @@ type AdminServerListItem struct {
 	// DeletionState Null for a normal server; forced tombstones are not listed.
 	DeletionState *DeletionState `json:"deletion_state"`
 
-	// EffectiveIconUpdatedAt TASK-0571 (F2-UI-01): as Server.effective_icon_updated_at; null also when the caller may not read the icon (getServerIcon answers 404): admin.servers.read alone does not show it.
+	// EffectiveIconUpdatedAt As Server.effective_icon_updated_at; null also when the caller may not read the icon (getServerIcon answers 404): admin.servers.read alone does not show it.
 	EffectiveIconUpdatedAt *time.Time `json:"effective_icon_updated_at,omitempty"`
 
 	// ExternalId Unique across servers; null clears it (D24).
@@ -8252,7 +8252,7 @@ type AdminStartupUpdate struct {
 	ExpectedGeneration int       `json:"expected_generation"`
 	ImageLabel         *EggLabel `json:"image_label,omitempty"`
 
-	// NetworkMode SPEC-0013 D1, D3 (TASK-0123), SPEC-0017 D3, D4 (TASK-0513): absent keeps the mode. host and custom need admin.servers.allocations in addition and the consent of the node's operator. See updateAdminServerStartup.
+	// NetworkMode SPEC-0013 D1, D3, SPEC-0017 D3, D4: absent keeps the mode. host and custom need admin.servers.allocations in addition and the consent of the node's operator. See updateAdminServerStartup.
 	NetworkMode *NetworkMode `json:"network_mode,omitempty"`
 
 	// NetworkName SPEC-0017 D4: required when network_mode is custom, also allowed alone to move a custom server to another allowed network; refused otherwise (422 /network_name).
@@ -8261,10 +8261,10 @@ type AdminStartupUpdate struct {
 	// Reinstall Queue InstallServer (reinstall) in the same transaction.
 	Reinstall *bool `json:"reinstall,omitempty"`
 
-	// SkipInstall F2-ER-04: see AdminServer.skip_install; absent keeps it. With reinstall true in the same request the new value already applies.
+	// SkipInstall See AdminServer.skip_install; absent keeps it. With reinstall true in the same request the new value already applies.
 	SkipInstall *bool `json:"skip_install,omitempty"`
 
-	// StartupCommand SPEC-0002 D66, D72 (F2-ER-04): the server's own startup line; null goes back to the line of the egg, absent keeps it. An egg_id change clears it unless the same request sets it.
+	// StartupCommand SPEC-0002 D66, D72: the server's own startup line; null goes back to the line of the egg, absent keeps it. An egg_id change clears it unless the same request sets it.
 	StartupCommand *ServerStartupCommand `json:"startup_command,omitempty"`
 	StartupLabel   *EggLabel             `json:"startup_label,omitempty"`
 
@@ -8274,7 +8274,7 @@ type AdminStartupUpdate struct {
 
 // AdminUser A user as admins see it (SPEC-0010 D8); never a credential, factor secret or token.
 type AdminUser struct {
-	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	// AvatarUrl SPEC-0009 D102, D104: where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent from a panel without account pictures.
 	AvatarUrl     *AvatarUrl `json:"avatar_url,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`
 	Email         string     `json:"email"`
@@ -8285,7 +8285,7 @@ type AdminUser struct {
 	FirstName   *string `json:"first_name,omitempty"`
 	HasPassword bool    `json:"has_password"`
 
-	// HasUploadedAvatar TASK-0666: the user has an uploaded picture, which deleteAdminUserAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548.
+	// HasUploadedAvatar The user has an uploaded picture, which deleteAdminUserAvatar removes, also while app.avatars.upload is off and another picture shows. Absent from a panel without account pictures.
 	HasUploadedAvatar *bool  `json:"has_uploaded_avatar,omitempty"`
 	Id                UserID `json:"id"`
 
@@ -8351,7 +8351,7 @@ type AdminUserCreate struct {
 	Username string    `json:"username"`
 }
 
-// AdminUserIdentity TASK-0666: a link of the user to a sign-in provider, without what the provider says about the user.
+// AdminUserIdentity A link of the user to a sign-in provider, without what the provider says about the user.
 type AdminUserIdentity struct {
 	// CreatedAt When the identity was linked.
 	CreatedAt time.Time  `json:"created_at"`
@@ -8505,7 +8505,7 @@ type AllocationCreateResult struct {
 // AllocationID defines model for AllocationID.
 type AllocationID = string
 
-// AllocationKind SPEC-0013 D3, D25(19), D31(1), D32(3): port is a (node, ip, port) host-port allocation; macvlan is the pool address of a macvlan server, unique per node pool (node_id, ip), with no host port published. Its port is the server's container port, the port the game binds on that address (informational: neither unique nor published); SPEC-0005 D59 holds apply to the address. Lifecycle (D32(3)): updateAdminServerStartup switching network_mode to macvlan takes one free pool address as the server's only, primary allocation and switching back releases it; a transfer of a macvlan server takes a pool address on the target at admission and releases the source address at commit (a revert in commit_failed restores it, SPEC-0011 D36, D49); deleting the server releases it. A released macvlan allocation is held under D59 and deleted when its hold clears; it never becomes a free row. No selection path ever picks a kind=macvlan row (createAdminServer, updateServerAllocations, createServerAllocation, transfer auto selection of a bridge server), and no kind=port allocation may use an address inside a pool's ip_range. The node allocation operations refuse to change or delete a macvlan allocation (409 allocation_in_use); while a server is in macvlan mode, client and admin allocation creation for it is refused (409 allocation_in_use). SPEC-0017 D4 (TASK-0513): the address of a server on a custom network with the driver macvlan or ipvlan is kind macvlan too, with the same rules; it comes from NodeCustomNetwork.ip_range and is unique per node and network.
+// AllocationKind SPEC-0013 D3, D25(19), D31(1), D32(3): port is a (node, ip, port) host-port allocation; macvlan is the pool address of a macvlan server, unique per node pool (node_id, ip), with no host port published. Its port is the server's container port, the port the game binds on that address (informational: neither unique nor published); SPEC-0005 D59 holds apply to the address. Lifecycle (D32(3)): updateAdminServerStartup switching network_mode to macvlan takes one free pool address as the server's only, primary allocation and switching back releases it; a transfer of a macvlan server takes a pool address on the target at admission and releases the source address at commit (a revert in commit_failed restores it, SPEC-0011 D36, D49); deleting the server releases it. A released macvlan allocation is held under D59 and deleted when its hold clears; it never becomes a free row. No selection path ever picks a kind=macvlan row (createAdminServer, updateServerAllocations, createServerAllocation, transfer auto selection of a bridge server), and no kind=port allocation may use an address inside a pool's ip_range. The node allocation operations refuse to change or delete a macvlan allocation (409 allocation_in_use); while a server is in macvlan mode, client and admin allocation creation for it is refused (409 allocation_in_use). SPEC-0017 D4: the address of a server on a custom network with the driver macvlan or ipvlan is kind macvlan too, with the same rules; it comes from NodeCustomNetwork.ip_range and is unique per node and network.
 type AllocationKind string
 
 // AllocationList defines model for AllocationList.
@@ -8559,13 +8559,13 @@ type ApiKey struct {
 	Description string     `json:"description"`
 	ExpiresAt   *time.Time `json:"expires_at"`
 
-	// Format SPEC-0016 D5 (TASK-0614). halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented (TASK-0527), no route accepts such a key.
+	// Format SPEC-0016 D5. halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented, no route accepts such a key.
 	Format *ApiKeyFormat `json:"format,omitempty"`
 
 	// Id An API key's ID (D85); the 8-character prefix is a separate field.
 	Id ApiKeyID `json:"id"`
 
-	// Identifier SPEC-0016 D5 (TASK-0614). The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique.
+	// Identifier SPEC-0016 D5. The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique.
 	Identifier *ApiKeyIdentifier `json:"identifier,omitempty"`
 	Kind       ApiKeyKind        `json:"kind"`
 
@@ -8575,7 +8575,7 @@ type ApiKey struct {
 	// LastUsedIp The recorded IP of the last use, or null when absent. Null in an AccountExport with ip_redacted true.
 	LastUsedIp *string `json:"last_used_ip"`
 
-	// Prefix The first 8 characters of the random part (D56). A key in the format halvo has only a-z and 2-7 here; one in another format (TASK-0614) has the 8 characters after the underscore of its identifier.
+	// Prefix The first 8 characters of the random part (D56). A key in the format halvo has only a-z and 2-7 here; one in another format has the 8 characters after the underscore of its identifier.
 	Prefix string `json:"prefix"`
 
 	// Scopes Omitted for an account key with every server permission of its user (D56).
@@ -8597,7 +8597,7 @@ type ApiKeyCreate struct {
 	Description string             `json:"description"`
 	ExpiresAt   *time.Time         `json:"expires_at,omitempty"`
 
-	// Format Omitted is halvo, the native format (SPEC-0016 D5, TASK-0614).
+	// Format Omitted is halvo, the native format (SPEC-0016 D5).
 	Format *ApiKeyFormat `json:"format,omitempty"`
 
 	// Scopes Account keys may omit it (every server permission); [] is refused; application keys require it (D56).
@@ -8612,13 +8612,13 @@ type ApiKeyCreated struct {
 	Description string            `json:"description"`
 	ExpiresAt   *time.Time        `json:"expires_at"`
 
-	// Format SPEC-0016 D5 (TASK-0614). halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented (TASK-0527), no route accepts such a key.
+	// Format SPEC-0016 D5. halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented, no route accepts such a key.
 	Format *ApiKeyFormat `json:"format,omitempty"`
 
 	// Id An API key's ID (D85); the 8-character prefix is a separate field.
 	Id ApiKeyID `json:"id"`
 
-	// Identifier SPEC-0016 D5 (TASK-0614). The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique.
+	// Identifier SPEC-0016 D5. The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique.
 	Identifier *ApiKeyIdentifier `json:"identifier,omitempty"`
 
 	// Key Shown once, stored only as SHA-256. halvo_k_… or halvo_a_… (D56), or for another format its identifier and 32 more characters (SPEC-0016 D5).
@@ -8633,13 +8633,13 @@ type ApiKeyCreated struct {
 // ApiKeyCreatedKind defines model for ApiKeyCreated.Kind.
 type ApiKeyCreatedKind string
 
-// ApiKeyFormat SPEC-0016 D5 (TASK-0614). halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented (TASK-0527), no route accepts such a key.
+// ApiKeyFormat SPEC-0016 D5. halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented, no route accepts such a key.
 type ApiKeyFormat string
 
 // ApiKeyID An API key's ID (D85); the 8-character prefix is a separate field.
 type ApiKeyID = string
 
-// ApiKeyIdentifier SPEC-0016 D5 (TASK-0614). The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique.
+// ApiKeyIdentifier SPEC-0016 D5. The first 16 characters of the key, in clear: halvo_k_ or halvo_a_ and the prefix, ptlc_ or ptla_ (Pterodactyl, account or application key) or pacc_ or papp_ (Pelican) and 11 characters. Unique.
 type ApiKeyIdentifier = string
 
 // ApiKeyList defines model for ApiKeyList.
@@ -8648,7 +8648,7 @@ type ApiKeyList struct {
 	NextCursor *string  `json:"next_cursor"`
 }
 
-// ApiKeyScope A server.* permission (account keys) or an admin.* permission (application keys) of contracts/permissions.yaml.
+// ApiKeyScope A server.* permission (account keys) or an admin.* permission (application keys) of the permission catalog.
 type ApiKeyScope = string
 
 // AppliedContainer defines model for AppliedContainer.
@@ -8657,7 +8657,7 @@ type AppliedContainer struct {
 	StartedAt time.Time `json:"started_at"`
 }
 
-// AppliedResources Always present after TASK-0033, including stopped servers: container, CPU and memory values then null, storage facts remain. Applied values and per-field generations reflect read-back, including failed rollback (D74).
+// AppliedResources Always present, also for a stopped server: container, CPU and memory values then null, storage facts remain. Applied values and per-field generations reflect read-back, including failed rollback (D74).
 type AppliedResources struct {
 	ConfigHash       string            `json:"config_hash"`
 	Container        *AppliedContainer `json:"container"`
@@ -8721,7 +8721,7 @@ type AutoAllocationSettings struct {
 	PortStart Port `json:"port_start"`
 }
 
-// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+// AvatarUrl SPEC-0009 D102, D104: where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent from a panel without account pictures.
 type AvatarUrl = string
 
 // Backup defines model for Backup.
@@ -8734,7 +8734,7 @@ type Backup struct {
 	Attempts        int64      `json:"attempts"`
 	BytesAdded      *int64     `json:"bytes_added"`
 
-	// ContentDigest SPEC-0006 D125 (TASK-0511, implemented by TASK-0550); the SHA-256 ID of the snapshot's root tree. Absent until the node reported it. Metadata only: a restore never relies on it.
+	// ContentDigest SPEC-0006 D125; the SHA-256 ID of the snapshot's root tree. Absent until the node reported it. Metadata only: a restore never relies on it.
 	ContentDigest *string              `json:"content_digest,omitempty"`
 	CreatedAt     time.Time            `json:"created_at"`
 	DeletionState *BackupDeletionState `json:"deletion_state"`
@@ -8742,7 +8742,7 @@ type Backup struct {
 	// Entries Files plus directories in the snapshot, as counted by the node at backup time (SPEC-0006 D111). Absent/null for older outcomes or before the backup succeeded.
 	Entries *int64 `json:"entries,omitempty"`
 
-	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml; null without an error.
+	// ErrorType RFC 9457 Problem type URI from the error catalog; null without an error.
 	ErrorType  *string    `json:"error_type"`
 	Files      *int64     `json:"files"`
 	FinishedAt *time.Time `json:"finished_at"`
@@ -8752,7 +8752,7 @@ type Backup struct {
 	Locked     bool       `json:"locked"`
 	Name       string     `json:"name"`
 
-	// PreRestoreOf SPEC-0015 D39 (W2): the backup whose restore this pre-backup was taken before (restoreBackupWithSafetyBackup); null for every other backup. Kept when that backup is deleted. Absent before W2.
+	// PreRestoreOf SPEC-0015 D39: the backup whose restore this pre-backup was taken before (restoreBackupWithSafetyBackup); null for every other backup. Kept when that backup is deleted.
 	PreRestoreOf *BackupID `json:"pre_restore_of,omitempty"`
 
 	// Progress Latest accepted sample for this backup; absent/null until sampled. Poll listBackups/getBackup while running.
@@ -8770,7 +8770,7 @@ type Backup struct {
 	UnreadableFiles        *int64           `json:"unreadable_files"`
 }
 
-// BackupArchiveDigest SPEC-0006 D125 (TASK-0511); after_backup builds the export, and with it the digest, right after each succeeded backup within backup_export_max_bytes and costs one full read of the backup.
+// BackupArchiveDigest SPEC-0006 D125; after_backup builds the export, and with it the digest, right after each succeeded backup within backup_export_max_bytes and costs one full read of the backup.
 type BackupArchiveDigest string
 
 // BackupComparison SPEC-0015 D38: a metadata-only comparison of a backup with the server's live tree; a path whose type differs counts as changed (and type_changed), bytes are regular-file bytes per side. The counts describe the two trees, not a restore mode: in merge mode files only_in_current stay, in replace mode they are removed. result is null until state is succeeded.
@@ -8778,7 +8778,7 @@ type BackupComparison struct {
 	BackupId  BackupID  `json:"backup_id"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml for a failed comparison; null otherwise.
+	// ErrorType RFC 9457 Problem type URI from the error catalog for a failed comparison; null otherwise.
 	ErrorType  *string                 `json:"error_type"`
 	FinishedAt *time.Time              `json:"finished_at"`
 	Id         BackupComparisonID      `json:"id"`
@@ -8850,14 +8850,14 @@ type BackupDeletionState string
 type BackupDownloadGrant struct {
 	DownloadId DownloadID `json:"download_id"`
 
-	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml; null without an error.
+	// ErrorType RFC 9457 Problem type URI from the error catalog; null without an error.
 	ErrorType *string   `json:"error_type"`
 	ExpiresAt time.Time `json:"expires_at"`
 
 	// ProgressBytes SPEC-0006 D124; bytes of the export written so far, only while preparing.
 	ProgressBytes *int64 `json:"progress_bytes,omitempty"`
 
-	// Resumable SPEC-0006 D124 (TASK-0511); true: the download is served from an export with HEAD, Range and resume; false: it is streamed once. Absent while preparing and from a panel that only streams.
+	// Resumable SPEC-0006 D124; true: the download is served from an export with HEAD, Range and resume; false: it is streamed once. Absent while preparing and from a panel that only streams.
 	Resumable *bool `json:"resumable,omitempty"`
 
 	// Sha256 SPEC-0006 D124; the SHA-256 of the export, only when ready and resumable.
@@ -8893,13 +8893,13 @@ type BackupOperationProgress struct {
 // BackupRepositoryID defines model for BackupRepositoryID.
 type BackupRepositoryID = string
 
-// BackupRepositoryMoveRequest SPEC-0006 D115 (TASK-0222).
+// BackupRepositoryMoveRequest SPEC-0006 D115.
 type BackupRepositoryMoveRequest struct {
 	// NodeId The destination node.
 	NodeId NodeID `json:"node_id"`
 }
 
-// BackupRepositoryMoveResult SPEC-0006 D115 (TASK-0222).
+// BackupRepositoryMoveResult SPEC-0006 D115.
 type BackupRepositoryMoveResult struct {
 	// NodeId The destination node the repository is bound to now.
 	NodeId         NodeID             `json:"node_id"`
@@ -9033,7 +9033,7 @@ type BackupTargetS3Update struct {
 type BackupTargetTestResult struct {
 	Detail string `json:"detail"`
 
-	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml; null without an error.
+	// ErrorType RFC 9457 Problem type URI from the error catalog; null without an error.
 	ErrorType *string `json:"error_type"`
 	Ok        bool    `json:"ok"`
 }
@@ -9221,14 +9221,14 @@ type CrashPolicy struct {
 	// Enabled Restart a crashed server unless it crashed less than lock_seconds before (then crash_locked); default true.
 	Enabled bool `json:"enabled"`
 
-	// ExcerptLines SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); how many last console lines the node keeps with a crash. Read only, with the same rule for a request as lock_seconds. The lines reach only the console of the server (message crash_report), never the panel, activity, webhooks or mail. Absent before the implementation.
+	// ExcerptLines SPEC-0017 D2; how many last console lines the node keeps with a crash. Read only, with the same rule for a request as lock_seconds. The lines reach only the console of the server (message crash_report), never the panel, activity, webhooks or mail. Absent before the implementation.
 	ExcerptLines *int `json:"excerpt_lines,omitempty"`
 
-	// LockSeconds SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); the lock window. Read only: set it with crash_overrides. A request may carry the value in force, so that a crash_policy that was read can be written back; any other value is 422 validation_failed. A panel without the implementation refuses every value. 0: the server is always restarted and never locked, with a pause between the restarts that grows from 1 s to 60 s. Absent before the implementation, which means 60.
+	// LockSeconds SPEC-0017 D2; the lock window. Read only: set it with crash_overrides. A request may carry the value in force, so that a crash_policy that was read can be written back; any other value is 422 validation_failed. A panel without the implementation refuses every value. 0: the server is always restarted and never locked, with a pause between the restarts that grows from 1 s to 60 s. Absent before the implementation, which means 60.
 	LockSeconds *int `json:"lock_seconds,omitempty"`
 }
 
-// CrashPolicyOverrides SPEC-0017 D2 (TASK-0513): the server's own values of its crash policy. An absent property keeps the value, null gives it back to the crash_defaults of the node. At least one property (422 validation_failed).
+// CrashPolicyOverrides SPEC-0017 D2: the server's own values of its crash policy. An absent property keeps the value, null gives it back to the crash_defaults of the node. At least one property (422 validation_failed).
 type CrashPolicyOverrides struct {
 	CleanExitIsCrash *bool `json:"clean_exit_is_crash,omitempty"`
 	Enabled          *bool `json:"enabled,omitempty"`
@@ -9236,21 +9236,21 @@ type CrashPolicyOverrides struct {
 	LockSeconds      *int  `json:"lock_seconds,omitempty"`
 }
 
-// CrashPolicySource SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+// CrashPolicySource SPEC-0017 D2: node (the crash_defaults of the node) or server (its own value).
 type CrashPolicySource string
 
-// CrashPolicySources SPEC-0017 D2 (TASK-0513).
+// CrashPolicySources SPEC-0017 D2.
 type CrashPolicySources struct {
-	// CleanExitIsCrash SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+	// CleanExitIsCrash SPEC-0017 D2: node (the crash_defaults of the node) or server (its own value).
 	CleanExitIsCrash CrashPolicySource `json:"clean_exit_is_crash"`
 
-	// Enabled SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+	// Enabled SPEC-0017 D2: node (the crash_defaults of the node) or server (its own value).
 	Enabled CrashPolicySource `json:"enabled"`
 
-	// ExcerptLines SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+	// ExcerptLines SPEC-0017 D2: node (the crash_defaults of the node) or server (its own value).
 	ExcerptLines CrashPolicySource `json:"excerpt_lines"`
 
-	// LockSeconds SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+	// LockSeconds SPEC-0017 D2: node (the crash_defaults of the node) or server (its own value).
 	LockSeconds CrashPolicySource `json:"lock_seconds"`
 }
 
@@ -9271,7 +9271,7 @@ type CronPreviewRequest struct {
 	Timezone *ScheduleTimezone `json:"timezone,omitempty"`
 }
 
-// CustomNetworkName SPEC-0017 D4 (TASK-0513): the name of a Docker network in Node.custom_networks. Never a path, an option or a shell word: the daemon compares it with its own list (S-12). host, none, halvo, halvo-macvlan and container: forms are never allowed.
+// CustomNetworkName SPEC-0017 D4: the name of a Docker network in Node.custom_networks. Never a path, an option or a shell word: the daemon compares it with its own list (S-12). host, none, halvo, halvo-macvlan and container: forms are never allowed.
 type CustomNetworkName = string
 
 // DashboardHealth The health badge (D10).
@@ -9300,7 +9300,7 @@ type DashboardUserCounts struct {
 	Total     int64 `json:"total"`
 }
 
-// DashboardVisit SPEC-0015 D37 (W4); the caller's visit markers after markDashboardSeen.
+// DashboardVisit SPEC-0015 D37; the caller's visit markers after markDashboardSeen.
 type DashboardVisit struct {
 	DashboardSeenAt time.Time  `json:"dashboard_seen_at"`
 	LastVisitAt     *time.Time `json:"last_visit_at"`
@@ -9311,7 +9311,7 @@ type Database struct {
 	CreatedAt          time.Time            `json:"created_at"`
 	CurrentOperationId *DatabaseOperationID `json:"current_operation_id"`
 
-	// ErrorType Catalog problem type URN from contracts/errors.yaml, never a bare code, detail or SQL text; null when no error is recorded.
+	// ErrorType Catalog problem type URN from the error catalog, never a bare code, detail or SQL text; null when no error is recorded.
 	ErrorType      *NullableProblemType `json:"error_type"`
 	HostAddress    string               `json:"host_address"`
 	HostId         DatabaseHostID       `json:"host_id"`
@@ -9426,7 +9426,7 @@ type DatabaseHostList struct {
 type DatabaseHostTestResult struct {
 	Engine *DatabaseHostTestResultEngine `json:"engine"`
 
-	// ErrorType Catalog problem type URN from contracts/errors.yaml, never a bare code, detail or SQL text; null when no error is recorded.
+	// ErrorType Catalog problem type URN from the error catalog, never a bare code, detail or SQL text; null when no error is recorded.
 	ErrorType   *NullableProblemType               `json:"error_type"`
 	GrantEscape *DatabaseHostTestResultGrantEscape `json:"grant_escape"`
 	Ok          bool                               `json:"ok"`
@@ -9484,7 +9484,7 @@ type DatabaseOperation struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	DatabaseId DatabaseID `json:"database_id"`
 
-	// ErrorType Catalog problem type URN from contracts/errors.yaml, never a bare code, detail or SQL text; null when no error is recorded.
+	// ErrorType Catalog problem type URN from the error catalog, never a bare code, detail or SQL text; null when no error is recorded.
 	ErrorType     *NullableProblemType   `json:"error_type"`
 	FinishedAt    *NullableDateTime      `json:"finished_at"`
 	Id            DatabaseOperationID    `json:"id"`
@@ -9534,7 +9534,7 @@ type DeployPortRange struct {
 type DeployRejection struct {
 	NodeId NodeID `json:"node_id"`
 
-	// Reason A code from contracts/errors.yaml.
+	// Reason A code from the error catalog.
 	Reason apierrors.Code `json:"reason"`
 }
 
@@ -9586,17 +9586,17 @@ type EggBulkUpdateResult struct {
 
 // EggConfigEdit defines model for EggConfigEdit.
 type EggConfigEdit struct {
-	// Key A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml. TASK-0510 (F1-06, Wings parser/helpers.go, for TASK-0562 and TASK-0563): in json and yaml a path segment may end in [n] (the element at index n, 0–9999) or [] (every element of the array); in toml a table array is addressed as name[n] and an inline table by its dot path; in xml the dot path names nested elements, and missing elements on the path are created before the value is set (Wings parity). A daemon below NodeLink v1.13 never receives an edit whose key uses [n] or [] (SPEC-0014 D56 pattern: create, start, install and reinstall answer 503 feature_unavailable).
+	// Key A parser key (SPEC-0002 § Behavior 8); dot paths for json and yaml. in json and yaml a path segment may end in [n] (the element at index n, 0–9999) or [] (every element of the array); in toml a table array is addressed as name[n] and an inline table by its dot path; in xml the dot path names nested elements, and missing elements on the path are created before the value is set (Wings parity). A daemon below NodeLink v1.13 never receives an edit whose key uses [n] or [] (SPEC-0014 D56 pattern: create, start, install and reinstall answer 503 feature_unavailable).
 	Key  string            `json:"key"`
 	Type EggConfigEditType `json:"type"`
 
-	// Value A startup argv element or config edit value with {{key}} placeholders, rendered once by the daemon (contracts/egg/template.yaml). At most 4096 bytes of UTF-8; maxLength bounds characters, the panel checks bytes.
+	// Value A startup argv element or config edit value with {{key}} placeholders, rendered once by the daemon (the template rules). At most 4096 bytes of UTF-8; maxLength bounds characters, the panel checks bytes.
 	Value Template `json:"value"`
 
 	// WhenCurrentEquals Literal; compared with the value in the file as read.
 	WhenCurrentEquals *string `json:"when_current_equals"`
 
-	// WhenCurrentMatches TASK-0510 (F1-06; Wings if_value with the regex: prefix, parser/helpers.go): an RE2 pattern (≤ 1024 bytes, compiled with the daemon's size and time bounds, S-07). The edit applies only when the current value matches; then every match in the current value is replaced by the rendered value, in which $1, ${1} and ${name} refer to the pattern's groups. Group references are taken only from the egg's literal text: a $ in a substituted variable value is inserted literally. Absent or null: no regex. At most one of when_current_equals and when_current_matches is non-null. NodeLink v1.13 only (ConfigEdit.when_current_matches).
+	// WhenCurrentMatches An RE2 pattern (≤ 1024 bytes, compiled with the daemon's size and time bounds, S-07). The edit applies only when the current value matches; then every match in the current value is replaced by the rendered value, in which $1, ${1} and ${name} refer to the pattern's groups. Group references are taken only from the egg's literal text: a $ in a substituted variable value is inserted literally. Absent or null: no regex. At most one of when_current_equals and when_current_matches is non-null. NodeLink v1.13 only (ConfigEdit.when_current_matches).
 	WhenCurrentMatches *string `json:"when_current_matches,omitempty"`
 }
 
@@ -9605,30 +9605,30 @@ type EggConfigEditType string
 
 // EggConfigFile defines model for EggConfigFile.
 type EggConfigFile struct {
-	// Create Create the file when it is missing (Wings default true). TASK-0510 (F1-05): imports keep a source create_file false as false.
+	// Create Create the file when it is missing (Wings default true). Imports keep a source create_file false as false.
 	Create bool            `json:"create"`
 	Edits  []EggConfigEdit `json:"edits"`
 
-	// Parser SPEC-0014 D17, D35, D58 (TASK-0136 format and importer, TASK-0134 editors) adds ini, xml and toml (NodeLink ConfigParser 5–7, never sent to a v1.9 node, D56).
+	// Parser SPEC-0014 D17, D35, D58 adds ini, xml and toml (NodeLink ConfigParser 5–7, never sent to a v1.9 node, D56).
 	Parser EggConfigFileParser `json:"parser"`
 
 	// Path Literal path relative to the server volume; never a template (S-12) unless path_template is true.
 	Path string `json:"path"`
 
-	// PathTemplate TASK-0510 (F1-06, interpolated config file names, for TASK-0563): true makes path a template rendered in the location config_path of contracts/egg/template.yaml (single pass, S-05): every substituted value must be one path segment matching ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$ (no slash, no leading dot), the literal text must be a valid relative path, and the daemon opens the result only through internal/daemon/fs, refusing .., absolute paths and symlink escapes (S-12). A refused rendering skips that file with the start warning config_patch_failed. Absent or false: path is literal. NodeLink v1.13 only (ConfigFile.path_template).
+	// PathTemplate true makes path a template rendered in the location config_path of the template rules (single pass, S-05): every substituted value must be one path segment matching ^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$ (no slash, no leading dot), the literal text must be a valid relative path, and the daemon opens the result only through its own file layer, refusing .., absolute paths and symlink escapes (S-12). A refused rendering skips that file with the start warning config_patch_failed. Absent or false: path is literal. NodeLink v1.13 only (ConfigFile.path_template).
 	PathTemplate *bool `json:"path_template,omitempty"`
 }
 
-// EggConfigFileParser SPEC-0014 D17, D35, D58 (TASK-0136 format and importer, TASK-0134 editors) adds ini, xml and toml (NodeLink ConfigParser 5–7, never sent to a v1.9 node, D56).
+// EggConfigFileParser SPEC-0014 D17, D35, D58 adds ini, xml and toml (NodeLink ConfigParser 5–7, never sent to a v1.9 node, D56).
 type EggConfigFileParser string
 
 // EggCreateRequest defines model for EggCreateRequest.
 type EggCreateRequest struct {
-	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this schema. Byte limits on strings are checked by the panel; maxLength bounds characters.
+	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). Byte limits on strings are checked by the panel; maxLength bounds characters.
 	Definition EggDefinition `json:"definition"`
 }
 
-// EggDefinition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this schema. Byte limits on strings are checked by the panel; maxLength bounds characters.
+// EggDefinition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). Byte limits on strings are checked by the panel; maxLength bounds characters.
 type EggDefinition struct {
 	// Author At most 254 bytes.
 	Author      string          `json:"author"`
@@ -9648,29 +9648,29 @@ type EggDefinition struct {
 	Install *EggInstall `json:"install"`
 	Name    string      `json:"name"`
 
-	// Runtime JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer. TASK-0510 (SPEC-0002 D63): jvm requires startup_mode argv.
+	// Runtime JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer. SPEC-0002 D63: jvm requires startup_mode argv.
 	Runtime *EggDefinitionRuntime `json:"runtime,omitempty"`
 
 	// Started At least one substring or regex in total; regexes are RE2.
 	Started EggStarted          `json:"started"`
 	Startup []EggStartupCommand `json:"startup"`
 
-	// StartupMode SPEC-0002 D63 (TASK-0510): absent means argv; canonical JSON writes it only for shell, so stored eggs and goldens stay byte-identical. Shell mode: every startup command has exactly one argv element, no runtime, and no variable named in shell_reserved_env of contracts/egg/template.yaml (D66). A mode change is an egg update (D17). NodeLink v1.13 only (ServerSpec.startup_mode).
+	// StartupMode SPEC-0002 D63: absent means argv; canonical JSON writes it only for shell, so stored eggs and goldens stay byte-identical. Shell mode: every startup command has exactly one argv element, no runtime, and no variable named in shell_reserved_env of the template rules (D66). A mode change is an egg update (D17). NodeLink v1.13 only (ServerSpec.startup_mode).
 	StartupMode *EggStartupMode `json:"startup_mode,omitempty"`
 
-	// StartupTimeoutSeconds Seconds the daemon waits for the started detection. TASK-0510 (F1-05, for TASK-0556, Wings has no forced stop): on a NodeLink v1.13 daemon a server still starting at the deadline is not stopped; it stays starting until a started line matches or it exits, and the daemon logs the console line [halvo] no started line after <n> s once. Older daemons keep the forced stop.
+	// StartupTimeoutSeconds Seconds the daemon waits for the started detection. A server still starting at the deadline is not stopped; it stays starting until a started line matches or it exits, and the daemon logs the console line [halvo] no started line after <n> s once. A daemon of an older release stops the server instead.
 	StartupTimeoutSeconds int `json:"startup_timeout_seconds"`
 
-	// Stop kind signal requires signal and a null command; kind command the reverse. TASK-0510 (F1-05, Wings ProcessStopNativeStop): kind native requires a null signal and a null command and stops the container with the runtime's own stop (Docker ContainerStop: the image's STOPSIGNAL, SIGTERM by default), escalating to SIGKILL after stop_timeout_seconds like every stop. Imports use it for an empty or missing stop. NodeLink v1.13 only: a server whose egg uses native, SIGABRT or SIGKILL is never sent to an older node (create, start, install and reinstall answer 503 feature_unavailable, Server.node_outdated true).
+	// Stop kind signal requires signal and a null command; kind command the reverse. kind native requires a null signal and a null command and stops the container with the runtime's own stop (Docker ContainerStop: the image's STOPSIGNAL, SIGTERM by default), escalating to SIGKILL after stop_timeout_seconds like every stop. Imports use it for an empty or missing stop. NodeLink v1.13 only: a server whose egg uses native, SIGABRT or SIGKILL is never sent to an older node (create, start, install and reinstall answer 503 feature_unavailable, Server.node_outdated true).
 	Stop EggStop `json:"stop"`
 
-	// StopTimeoutSeconds Seconds from the stop method to SIGKILL. TASK-0510 (F1-05, for TASK-0556): imports default to 600, the 10 minutes Wings waits (WaitForStop) before it kills, instead of 30 s, so a large world can finish saving.
+	// StopTimeoutSeconds Seconds from the stop method to SIGKILL. Imports default to 600, the 10 minutes Wings waits (WaitForStop) before it kills, instead of 30 s, so a large world can finish saving.
 	StopTimeoutSeconds int           `json:"stop_timeout_seconds"`
 	Tags               []EggTag      `json:"tags"`
 	Variables          []EggVariable `json:"variables"`
 }
 
-// EggDefinitionRuntime JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer. TASK-0510 (SPEC-0002 D63): jvm requires startup_mode argv.
+// EggDefinitionRuntime JVM requires java_major on every image, exactly one whole {{JVM_OPTS}} startup element at index ≥ 1 preceded only by dash-prefixed options, and no planner-owned flags outside the splice (D20, D59). Forbidden splice locations fail validation_failed at their pointer. SPEC-0002 D63: jvm requires startup_mode argv.
 type EggDefinitionRuntime string
 
 // EggDuplicateRequest defines model for EggDuplicateRequest.
@@ -9685,9 +9685,9 @@ type EggExportDockerImages map[string]ImageRef
 // EggExportEncoding defines model for EggExportEncoding.
 type EggExportEncoding string
 
-// EggExportFile ADR-0048 §1 (TASK-0510): the export file of format halvo. Importing it gives back the same canonical definition, with source.format halvo.egg/v1, source_uuid uuid and update_url. It holds egg-level data only (AC-06): never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
+// EggExportFile ADR-0048 §1: the export file of format halvo. Importing it gives back the same canonical definition, with source.format halvo.egg/v1, source_uuid uuid and update_url. It holds egg-level data only: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
 type EggExportFile struct {
-	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this schema. Byte limits on strings are checked by the panel; maxLength bounds characters.
+	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). Byte limits on strings are checked by the panel; maxLength bounds characters.
 	Definition EggDefinition       `json:"definition"`
 	ExportedAt time.Time           `json:"exported_at"`
 	Format     EggExportFileFormat `json:"format"`
@@ -9706,7 +9706,7 @@ type EggExportFileFormat string
 // EggExportFileDenylist defines model for EggExportFileDenylist.
 type EggExportFileDenylist = []string
 
-// EggExportFormat ADR-0048 §1 (TASK-0510): halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican).
+// EggExportFormat ADR-0048 §1: halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican).
 type EggExportFormat string
 
 // EggExportIconDataURI The egg icon as a PNG data URI; null without an icon. The bound is the 22-byte prefix data:image/png;base64, plus the base64 form of the largest stored icon (IconInfo.size_bytes at most 1048576, so ceil(1048576 / 3) × 4 = 1398104 characters): 1398126.
@@ -9714,7 +9714,7 @@ type EggExportIconDataURI = string
 
 // EggExportLossyEntry defines model for EggExportLossyEntry.
 type EggExportLossyEntry struct {
-	// Code ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks; also an update URL no file may hold, because it carries user info), hidden_default_blanked, update_url_has_query (nothing is left out: the file holds the update URL in full, and the URL has parameters or a fragment, which may contain an access token; check it before you pass the file on).
+	// Code ADR-0048 §1.4: startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks; also an update URL no file may hold, because it carries user info), hidden_default_blanked, update_url_has_query (nothing is left out: the file holds the update URL in full, and the URL has parameters or a fragment, which may contain an access token; check it before you pass the file on).
 	Code EggExportReportCode `json:"code"`
 
 	// MessageKey A catalog key the SPA renders in the user's language; never stored text.
@@ -9724,7 +9724,7 @@ type EggExportLossyEntry struct {
 	Pointer string `json:"pointer"`
 }
 
-// EggExportPlcnV3File ADR-0048 §1.4 (TASK-0510): the export file of format plcn_v3, the PLCN_v3 document of Pelican 1.0's egg export (app/Services/Eggs/Sharing/EggExporterService.php), in JSON or, with encoding yaml, the same document as YAML. Pelican imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
+// EggExportPlcnV3File ADR-0048 §1.4: the export file of format plcn_v3, the PLCN_v3 document of Pelican 1.0's egg export, in JSON or, with encoding yaml, the same document as YAML. Pelican imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. Egg-level data only, under the same rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
 type EggExportPlcnV3File struct {
 	UnderscoreComment string `json:"_comment"`
 	Author            string `json:"author"`
@@ -9778,7 +9778,7 @@ type EggExportPlcnV3Variable struct {
 	UserViewable bool     `json:"user_viewable"`
 }
 
-// EggExportPtdlV2File ADR-0048 §1.4 (TASK-0510): the export file of format ptdl_v2, the PTDL_v2 document of Pterodactyl 1.12's egg export (app/Services/Eggs/Sharing/EggExporterService.php), JSON only. Pterodactyl imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. uuid is Halvo's addition so a re-export upserts in Pelican and Halvo; Pterodactyl ignores it. Egg-level data only, under the same AC-06 rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
+// EggExportPtdlV2File ADR-0048 §1.4: the export file of format ptdl_v2, the PTDL_v2 document of Pterodactyl 1.12's egg export, JSON only. Pterodactyl imports it; Halvo's importer reads it back with exactly the fields getEggExportReport lists left out. uuid is Halvo's addition so a re-export upserts in Pelican and Halvo; Pterodactyl ignores it. Egg-level data only, under the same rules as EggExportFile: never server variable values or other server data, row IDs, timestamps other than exported_at, the panel's URL or instance identity, node data, import provenance other than uuid and meta.update_url, settings or secrets; the defaults of hidden variables are empty unless the export was asked with include_hidden_defaults.
 type EggExportPtdlV2File struct {
 	UnderscoreComment string `json:"_comment"`
 	Author            string `json:"author"`
@@ -9833,7 +9833,7 @@ type EggExportPtdlV2VariableFieldType string
 
 // EggExportReport defines model for EggExportReport.
 type EggExportReport struct {
-	// Format ADR-0048 §1 (TASK-0510): halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican).
+	// Format ADR-0048 §1: halvo (EggExportFile, lossless), ptdl_v2 (Pterodactyl, JSON only) or plcn_v3 (Pelican).
 	Format EggExportFormat `json:"format"`
 
 	// HiddenDefaults env_name of every hidden variable whose default the export blanks.
@@ -9841,7 +9841,7 @@ type EggExportReport struct {
 	Lossy          []EggExportLossyEntry `json:"lossy"`
 }
 
-// EggExportReportCode ADR-0048 §1.4 (TASK-0510): startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks; also an update URL no file may hold, because it carries user info), hidden_default_blanked, update_url_has_query (nothing is left out: the file holds the update URL in full, and the URL has parameters or a fragment, which may contain an access token; check it before you pass the file on).
+// EggExportReportCode ADR-0048 §1.4: startup_extra_dropped (ptdl_v2 carries only the default startup command), rule_unrepresentable (a variable rule without an upstream form, such as a pattern containing | in a pipe string), parser_unsupported (a config parser the target lacks), stop_unrepresentable, started_regex_dropped, field_unsupported (a Halvo-only field such as runtime, the timeouts, Java major hints or a parser edit the target lacks; also an update URL no file may hold, because it carries user info), hidden_default_blanked, update_url_has_query (nothing is left out: the file holds the update URL in full, and the URL has parameters or a fragment, which may contain an access token; check it before you pass the file on).
 type EggExportReportCode string
 
 // EggExportUUID The imported source_uuid, else a random UUID stored at the egg's first export, so re-exports upsert at the destination.
@@ -9861,14 +9861,14 @@ type EggExportUpstreamConfig struct {
 // EggExportUpstreamScripts defines model for EggExportUpstreamScripts.
 type EggExportUpstreamScripts struct {
 	Installation struct {
-		// Container [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
+		// Container [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). A reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
 		Container  ImageRef `json:"container"`
 		Entrypoint string   `json:"entrypoint"`
 		Script     string   `json:"script"`
 	} `json:"installation"`
 }
 
-// EggFeature Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of contracts/egg/features.yaml for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12). SPEC-0013 D35 (TASK-0510) adds hytale_oauth, the Hytale device sign-in prompt (Pterodactyl 1.12.1's id): its event carries params.user_code; NodeLink v1.13 only, never sent to an older node.
+// EggFeature Stored in SPEC-0002; SPEC-0013 D10-D12 activates them: the daemon matches the fixed patterns of the feature catalog for the ids the server's egg enables (NodeLink ServerSpec.features) and emits the console event feature_detected; eggs never supply patterns (S-12). SPEC-0013 D35 adds hytale_oauth, the Hytale device sign-in prompt (Pterodactyl 1.12.1's id): its event carries params.user_code; NodeLink v1.13 only, never sent to an older node.
 type EggFeature string
 
 // EggFormat defines model for EggFormat.
@@ -9883,7 +9883,7 @@ type EggImage struct {
 	JavaMajor *int     `json:"java_major,omitempty"`
 	Label     EggLabel `json:"label"`
 
-	// Ref [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
+	// Ref [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). A reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
 	Ref ImageRef `json:"ref"`
 }
 
@@ -9902,7 +9902,7 @@ type EggImportID = string
 
 // EggImportIssue defines model for EggImportIssue.
 type EggImportIssue struct {
-	// Code TASK-0510 severity changes (SPEC-0002 D67 and F1-05 to F1-07): startup_shell_construct and startup_shell_interpreter are warnings ("imported in shell mode") when the egg is imported in shell mode; script_references_renamed also covers shell startup lines ($NAME or ${NAME} of a renamed variable, at /startup/<i>/argv/0); stop_unsupported is a warning when an empty or missing stop becomes kind native or another ^SIG value becomes SIGKILL; default_invalid is a warning (the default is kept, EggVariable.default); edit_unsupported no longer covers regex: values and [n] or [] keys, which translate to when_current_matches and array paths; path_invalid no longer covers {{…}} placeholders of declared variables in a config file name, which translate to path_template; inheritance_unresolved is resolved from EggImportRequest.parent_egg_id. A shell_reserved_env name is renamed with variable_renamed in shell mode or with a writable installer. No code is removed or renamed.
+	// Code SPEC-0002 D67: startup_shell_construct and startup_shell_interpreter are warnings ("imported in shell mode") when the egg is imported in shell mode; script_references_renamed also covers shell startup lines ($NAME or ${NAME} of a renamed variable, at /startup/<i>/argv/0); stop_unsupported is a warning when an empty or missing stop becomes kind native or another ^SIG value becomes SIGKILL; default_invalid is a warning (the default is kept, EggVariable.default); edit_unsupported no longer covers regex: values and [n] or [] keys, which translate to when_current_matches and array paths; path_invalid no longer covers {{…}} placeholders of declared variables in a config file name, which translate to path_template; inheritance_unresolved is resolved from EggImportRequest.parent_egg_id. A shell_reserved_env name is renamed with variable_renamed in shell mode or with a writable installer.
 	Code EggImportIssueCode `json:"code"`
 
 	// Detail Generated text, at most 512 bytes; at most 128 bytes of it are source text.
@@ -9919,7 +9919,7 @@ type EggImportIssue struct {
 // EggImportIssueSeverity defines model for EggImportIssue.Severity.
 type EggImportIssueSeverity string
 
-// EggImportIssueCode TASK-0510 severity changes (SPEC-0002 D67 and F1-05 to F1-07): startup_shell_construct and startup_shell_interpreter are warnings ("imported in shell mode") when the egg is imported in shell mode; script_references_renamed also covers shell startup lines ($NAME or ${NAME} of a renamed variable, at /startup/<i>/argv/0); stop_unsupported is a warning when an empty or missing stop becomes kind native or another ^SIG value becomes SIGKILL; default_invalid is a warning (the default is kept, EggVariable.default); edit_unsupported no longer covers regex: values and [n] or [] keys, which translate to when_current_matches and array paths; path_invalid no longer covers {{…}} placeholders of declared variables in a config file name, which translate to path_template; inheritance_unresolved is resolved from EggImportRequest.parent_egg_id. A shell_reserved_env name is renamed with variable_renamed in shell mode or with a writable installer. No code is removed or renamed.
+// EggImportIssueCode SPEC-0002 D67: startup_shell_construct and startup_shell_interpreter are warnings ("imported in shell mode") when the egg is imported in shell mode; script_references_renamed also covers shell startup lines ($NAME or ${NAME} of a renamed variable, at /startup/<i>/argv/0); stop_unsupported is a warning when an empty or missing stop becomes kind native or another ^SIG value becomes SIGKILL; default_invalid is a warning (the default is kept, EggVariable.default); edit_unsupported no longer covers regex: values and [n] or [] keys, which translate to when_current_matches and array paths; path_invalid no longer covers {{…}} placeholders of declared variables in a config file name, which translate to path_template; inheritance_unresolved is resolved from EggImportRequest.parent_egg_id. A shell_reserved_env name is renamed with variable_renamed in shell mode or with a writable installer.
 type EggImportIssueCode string
 
 // EggImportMatch The existing egg with the same source UUID, or the refreshed egg.
@@ -9936,7 +9936,7 @@ type EggImportPreview struct {
 	ErrorCount int                      `json:"error_count"`
 	ExpiresAt  time.Time                `json:"expires_at"`
 
-	// Format Supported egg import markers; PLCN_v1 and PLCN_v2 added by Jonas on 2026-12-02 (TASK-0414).
+	// Format Supported egg import markers; PLCN_v1 and PLCN_v2 are accepted too.
 	Format          EggSourceFormat  `json:"format"`
 	Id              EggImportID      `json:"id"`
 	Issues          []EggImportIssue `json:"issues"`
@@ -9953,10 +9953,10 @@ type EggImportPreviewEncoding string
 
 // EggImportRequest Exactly one of content and url is non-null, and it matches source_kind; the panel checks this (422 otherwise).
 type EggImportRequest struct {
-	// Content The source file text, 1–2097152 bytes (TASK-0510: raised from 1 MiB to the exportEgg bound, so every export imports back; the importer ceiling follows in TASK-0569). Accepted: PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs, a halvo.egg/v1 definition, and an exportEgg file: the envelope halvo.egg-export/v1 (EggExportFile) in JSON or YAML, imported as its definition with source.format halvo.egg/v1, source_uuid its uuid and its update_url.
+	// Content The source file text, 1–2097152 bytes (the bound of exportEgg, so every export imports back). Accepted: PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs, a halvo.egg/v1 definition, and an exportEgg file: the envelope halvo.egg-export/v1 (EggExportFile) in JSON or YAML, imported as its definition with source.format halvo.egg/v1, source_uuid its uuid and its update_url.
 	Content *string `json:"content"`
 
-	// ParentEggId TASK-0510 (F1-07, for TASK-0566; Pterodactyl's Copy Settings From and Copy Script From, the config_from and copy_script_from egg columns): a stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent.
+	// ParentEggId A stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent.
 	ParentEggId *EggID                     `json:"parent_egg_id,omitempty"`
 	SourceKind  EggImportRequestSourceKind `json:"source_kind"`
 
@@ -10022,10 +10022,10 @@ type EggIndexURL = string
 
 // EggInstall The install script is literal and never templated (SPEC-0002 D3).
 type EggInstall struct {
-	// Image [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
+	// Image [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). A reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
 	Image ImageRef `json:"image"`
 
-	// Rootfs SPEC-0002 D68 (TASK-0510): absent means read_only; canonical JSON writes it only for writable, so stored eggs and goldens stay byte-identical. NodeLink v1.13 only (InstallSpec.rootfs).
+	// Rootfs SPEC-0002 D68: absent means read_only; canonical JSON writes it only for writable, so stored eggs and goldens stay byte-identical. NodeLink v1.13 only (InstallSpec.rootfs).
 	Rootfs         *EggInstallRootfs `json:"rootfs,omitempty"`
 	Script         string            `json:"script"`
 	Shell          EggInstallShell   `json:"shell"`
@@ -10035,7 +10035,7 @@ type EggInstall struct {
 // EggInstallShell defines model for EggInstall.Shell.
 type EggInstallShell string
 
-// EggInstallRootfs SPEC-0002 D68 (TASK-0510): read_only (default; D12, D32 unchanged) or writable: the installer gets its own writable container layer, bounded by the daemon's --installer-scratch budget (D69), and CapAdd SETUID and SETGID in addition; every other installer control stays. The layer is removed after the install and never committed; only the volume carries over to the runtime (D70). Only admin.eggs.manage sets it; imported eggs with an install script get writable (Q11).
+// EggInstallRootfs SPEC-0002 D68: read_only (default; D12, D32 unchanged) or writable: the installer gets its own writable container layer, bounded by the daemon's --installer-scratch budget (D69), and CapAdd SETUID and SETGID in addition; every other installer control stays. The layer is removed after the install and never committed; only the volume carries over to the runtime (D70). Only admin.eggs.manage sets it; imported eggs with an install script get writable (Q11).
 type EggInstallRootfs string
 
 // EggLabel defines model for EggLabel.
@@ -10045,22 +10045,22 @@ type EggLabel = string
 type EggRecord struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this schema. Byte limits on strings are checked by the panel; maxLength bounds characters.
+	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). Byte limits on strings are checked by the panel; maxLength bounds characters.
 	Definition EggDefinition `json:"definition"`
 
-	// IconUpdatedAt TASK-0510 (F2-UI-01): the time the egg icon was last set; null without an icon (getEggIcon answers 404).
+	// IconUpdatedAt The time the egg icon was last set; null without an icon (getEggIcon answers 404).
 	IconUpdatedAt *time.Time `json:"icon_updated_at,omitempty"`
 	Id            EggID      `json:"id"`
 
-	// ImportWarnings SPEC-0014 D35 (TASK-0136): parser_reimport when the egg's import record lists parser_unsupported entries (dropped ini, xml or toml config files); re-import the egg to restore them. Re-import is an explicit admin action; the egg is never changed automatically.
+	// ImportWarnings SPEC-0014 D35: parser_reimport when the egg's import record lists parser_unsupported entries (dropped ini, xml or toml config files); re-import the egg to restore them. Re-import is an explicit admin action; the egg is never changed automatically.
 	ImportWarnings *[]EggImportWarning `json:"import_warnings,omitempty"`
 	ServerCount    int                 `json:"server_count"`
 	Source         *EggSource          `json:"source"`
 
-	// UpdateAvailable TASK-0510 (F2-ER-19, for TASK-0570; Pelican 1.0 CheckEggUpdatesCommand): true when the daily update check (once per 24 h for every egg with source.update_url, fetched through safehttp) or applyEggUpdates found that update_url yields a canonical definition different from the stored one; false when it matched. A failed check keeps the previous value. Absent for an egg without update_url or before its first check.
+	// UpdateAvailable true when the daily update check (once per 24 h for every egg with source.update_url, fetched through safehttp) or applyEggUpdates found that the source has changed since the last import and its definition differs from the stored one; false otherwise. A failed check keeps the previous value. Absent for an egg without update_url or before its first check.
 	UpdateAvailable *bool `json:"update_available,omitempty"`
 
-	// UpdateCheckedAt TASK-0510: the time of the last update check of this egg, successful or not; null before the first one.
+	// UpdateCheckedAt The time of the last update check of this egg, successful or not; null before the first one.
 	UpdateCheckedAt *time.Time `json:"update_checked_at,omitempty"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 	Version         int        `json:"version"`
@@ -10068,7 +10068,7 @@ type EggRecord struct {
 
 // EggSource Where an imported egg came from; null for eggs created through the API.
 type EggSource struct {
-	// Format Supported egg import markers; PLCN_v1 and PLCN_v2 added by Jonas on 2026-12-02 (TASK-0414).
+	// Format Supported egg import markers; PLCN_v1 and PLCN_v2 are accepted too.
 	Format     EggSourceFormat `json:"format"`
 	ImportedAt time.Time       `json:"imported_at"`
 	Sha256     SHA256          `json:"sha256"`
@@ -10078,7 +10078,7 @@ type EggSource struct {
 	UpdateUrl  *string `json:"update_url"`
 }
 
-// EggSourceFormat Supported egg import markers; PLCN_v1 and PLCN_v2 added by Jonas on 2026-12-02 (TASK-0414).
+// EggSourceFormat Supported egg import markers; PLCN_v1 and PLCN_v2 are accepted too.
 type EggSourceFormat string
 
 // EggStarted At least one substring or regex in total; regexes are RE2.
@@ -10088,17 +10088,17 @@ type EggStarted struct {
 	Substrings []string `json:"substrings"`
 }
 
-// EggStartupCommand An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59). TASK-0510 (D63, Q15): when EggDefinition.startup_mode is shell, argv holds exactly one element, the startup line, rendered in the template location startup_shell (D65) and never tokenized; § Startup tokenization and § Program rule do not apply to it, and it contains no newline, NUL or control character other than tab.
+// EggStartupCommand An argv without a shell (SPEC-0002 D34); argv[0] follows the program rule (D50). With runtime jvm, exactly one whole JVM_OPTS splice is required at index >= 1 after options only; no planner-owned heap, processor count, GC or THP flags outside the splice, including after rendering (D59). D63: when EggDefinition.startup_mode is shell, argv holds exactly one element, the startup line, rendered in the template location startup_shell (D65) and never tokenized; § Startup tokenization and § Program rule do not apply to it, and it contains no newline, NUL or control character other than tab.
 type EggStartupCommand struct {
 	// Argv Argv mode: 1–64 templates. Shell mode (SPEC-0002 D63): exactly one element, the startup line.
 	Argv  []Template `json:"argv"`
 	Label EggLabel   `json:"label"`
 }
 
-// EggStartupMode SPEC-0002 D63 (TASK-0510): argv (default; D34 unchanged) runs startup argv without a shell; shell keeps one startup line per command and runs it through the image's own ENTRYPOINT and CMD with the rendered line in STARTUP (D64, D65), inside the unchanged container hardening. Only admin.eggs.manage sets it (egg editor, egg API, or a confirmed import preview that shows it, D67); no server, client or subuser endpoint accepts it.
+// EggStartupMode SPEC-0002 D63: argv (default; D34 unchanged) runs startup argv without a shell; shell keeps one startup line per command and runs it through the image's own ENTRYPOINT and CMD with the rendered line in STARTUP (D64, D65), inside the unchanged container hardening. Only admin.eggs.manage sets it (egg editor, egg API, or a confirmed import preview that shows it, D67); no server, client or subuser endpoint accepts it.
 type EggStartupMode string
 
-// EggStop kind signal requires signal and a null command; kind command the reverse. TASK-0510 (F1-05, Wings ProcessStopNativeStop): kind native requires a null signal and a null command and stops the container with the runtime's own stop (Docker ContainerStop: the image's STOPSIGNAL, SIGTERM by default), escalating to SIGKILL after stop_timeout_seconds like every stop. Imports use it for an empty or missing stop. NodeLink v1.13 only: a server whose egg uses native, SIGABRT or SIGKILL is never sent to an older node (create, start, install and reinstall answer 503 feature_unavailable, Server.node_outdated true).
+// EggStop kind signal requires signal and a null command; kind command the reverse. kind native requires a null signal and a null command and stops the container with the runtime's own stop (Docker ContainerStop: the image's STOPSIGNAL, SIGTERM by default), escalating to SIGKILL after stop_timeout_seconds like every stop. Imports use it for an empty or missing stop. NodeLink v1.13 only: a server whose egg uses native, SIGABRT or SIGKILL is never sent to an older node (create, start, install and reinstall answer 503 feature_unavailable, Server.node_outdated true).
 type EggStop struct {
 	// Command A console line, 1–2048 bytes without control characters.
 	Command *string        `json:"command"`
@@ -10109,12 +10109,12 @@ type EggStop struct {
 // EggStopKind defines model for EggStop.Kind.
 type EggStopKind string
 
-// EggStopSignal TASK-0510 (F1-05) adds SIGABRT and SIGKILL, the signals Wings honours besides SIGINT and SIGTERM (environment/docker/power.go); Wings sends SIGKILL for every other ^SIG value, and imports map such values to SIGKILL with a stop_unsupported warning.
+// EggStopSignal SIGABRT, SIGINT, SIGKILL and SIGTERM are the signals Wings honours; Wings sends SIGKILL for every other ^SIG value, and imports map such values to SIGKILL with a stop_unsupported warning.
 type EggStopSignal string
 
 // EggSummary defines model for EggSummary.
 type EggSummary struct {
-	// IconUpdatedAt TASK-0510 (F2-UI-01), as EggRecord.icon_updated_at.
+	// IconUpdatedAt As EggRecord.icon_updated_at.
 	IconUpdatedAt *time.Time `json:"icon_updated_at,omitempty"`
 	Id            EggID      `json:"id"`
 	ImageCount    int        `json:"image_count"`
@@ -10124,11 +10124,11 @@ type EggSummary struct {
 	// SourceFormat null for eggs created through the API.
 	SourceFormat *EggSourceFormat `json:"source_format"`
 
-	// StartupMode TASK-0510 (SPEC-0002 D67), as EggDefinition.startup_mode; absent means argv.
+	// StartupMode SPEC-0002 D67, as EggDefinition.startup_mode; absent means argv.
 	StartupMode *EggStartupMode `json:"startup_mode,omitempty"`
 	Tags        []EggTag        `json:"tags"`
 
-	// UpdateAvailable TASK-0510 (F2-ER-19), as EggRecord.update_available; the egg list's update marker.
+	// UpdateAvailable As EggRecord.update_available; the egg list's update marker.
 	UpdateAvailable *bool     `json:"update_available,omitempty"`
 	UpdatedAt       time.Time `json:"updated_at"`
 	Version         int       `json:"version"`
@@ -10145,14 +10145,14 @@ type EggTag = string
 
 // EggUpdateRequest defines model for EggUpdateRequest.
 type EggUpdateRequest struct {
-	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). gen/egg/egg.v1.schema.json is the standalone form of this schema. Byte limits on strings are checked by the panel; maxLength bounds characters.
+	// Definition The Halvo egg document, format halvo.egg/v1 (SPEC-0002 § Behavior 1, ADR-0012). Byte limits on strings are checked by the panel; maxLength bounds characters.
 	Definition      EggDefinition `json:"definition"`
 	ExpectedVersion int           `json:"expected_version"`
 }
 
 // EggVariable defines model for EggVariable.
 type EggVariable struct {
-	// Default TASK-0510 (F1-05, for TASK-0565): an imported default that violates the variable's rules is kept with a default_invalid warning (Pterodactyl and Pelican check a value only when a server is created or the variable is changed); server creation and variable updates still validate the value (validation_failed).
+	// Default An imported default that violates the variable's rules is kept with a default_invalid warning (Pterodactyl and Pelican check a value only when a server is created or the variable is changed); server creation and variable updates still validate the value (validation_failed).
 	Default     string `json:"default"`
 	Description string `json:"description"`
 	EnvName     string `json:"env_name"`
@@ -10210,7 +10210,7 @@ type Enrollment struct {
 	Command   string    `json:"command"`
 	ExpiresAt time.Time `json:"expires_at"`
 
-	// PanelFingerprint TASK-0186 (audit J-02): the SHA-256 fingerprint of the panel's self-signed certificate (upper-case hex pairs separated by colons), present only while the panel serves that certificate for the host of its public URL; the node pins it (halvod enroll --fingerprint, node.sh --fingerprint).
+	// PanelFingerprint The SHA-256 fingerprint of the panel's self-signed certificate (upper-case hex pairs separated by colons), present only while the panel serves that certificate for the host of its public URL; the node pins it (halvod enroll --fingerprint, node.sh --fingerprint).
 	PanelFingerprint *string `json:"panel_fingerprint,omitempty"`
 	Token            string  `json:"token"`
 }
@@ -10237,7 +10237,7 @@ type FeatureLimitsUpdate struct {
 
 // FieldError defines model for FieldError.
 type FieldError struct {
-	// Code A code from contracts/errors.yaml.
+	// Code A code from the error catalog.
 	Code apierrors.Code `json:"code"`
 
 	// Pointer RFC 6901 JSON Pointer into the request body.
@@ -10364,7 +10364,7 @@ type HostedDatabaseList struct {
 // IPAddress A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
 type IPAddress = string
 
-// IconInfo F2-UI-01 (TASK-0510): a stored server or egg icon, always a re-encoded PNG of at most 512 × 512.
+// IconInfo A stored server or egg icon, always a re-encoded PNG of at most 512 × 512.
 type IconInfo struct {
 	ContentType IconInfoContentType `json:"content_type"`
 	Height      int                 `json:"height"`
@@ -10503,7 +10503,7 @@ type IdentityProviderUpdate struct {
 	Scopes       *[]string `json:"scopes,omitempty"`
 }
 
-// ImageRef [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). TASK-0510 (F1-05, for TASK-0556): a reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
+// ImageRef [registry/]path(:tag)?(@sha256:<64 hex>)? with a tag or a digest (SPEC-0002 § Egg validation rules, rule 7; checked by the panel). A reference without a registry host resolves like Docker and Wings, name to docker.io/library/name and user/name to docker.io/user/name; the image allowlist (D15, D46) is checked on the resolved name only. The daemon's default trusted prefixes gain ghcr.io/ptero-eggs/yolks and ghcr.io/ptero-eggs/installers (the renamed parkervcp organization); Docker Hub images still need an operator --allowed-image-prefix entry.
 type ImageRef = string
 
 // IndexEgg defines model for IndexEgg.
@@ -10511,7 +10511,7 @@ type IndexEgg struct {
 	// Description Plain text, never rendered as HTML.
 	Description string `json:"description"`
 
-	// Format Supported egg import markers; PLCN_v1 and PLCN_v2 added by Jonas on 2026-12-02 (TASK-0414).
+	// Format Supported egg import markers; PLCN_v1 and PLCN_v2 are accepted too.
 	Format EggSourceFormat `json:"format"`
 
 	// Id The ID of an entry within its index.
@@ -10661,7 +10661,7 @@ type LoginResult struct {
 // LoginResultState SPEC-0009 D1, D39: mfa_pending when the user has a second factor (the client then calls the /api/client/auth/mfa/* route of one of factors), mfa_setup_required when auth.mfa_required covers the user but no factor is enrolled (only /api/client/auth/setup/* and logout are reachable), authenticated otherwise. A pending session lives at most 10 min. mfa_required is the M1 placeholder and is never returned.
 type LoginResultState string
 
-// MacvlanPool SPEC-0013 D1, D23, D25(19), D28, D32(2): a node's macvlan pool, NodeLink NodeSettings.macvlan = 14. IPv4 only in v1: the daemon disables IPv6 in every macvlan sandbox netns (net.ipv6.conf.all.disable_ipv6=1), so a macvlan server has exactly one IPv4 address; dual-stack macvlan is post-v1. Canonical CIDR and address text; gateway lies in subnet and outside ip_range; ip_range lies inside subnet and holds the server addresses (at most 65 536 addresses are used). ip_range never contains the address of a kind=port allocation of the node, a host address the node reports, or the panel's address (D32(3), 409 allocation_conflict). Validated by the panel (TASK-0123) and again by the daemon.
+// MacvlanPool SPEC-0013 D1, D23, D25(19), D28, D32(2): a node's macvlan pool, NodeLink NodeSettings.macvlan = 14. IPv4 only in v1: the daemon disables IPv6 in every macvlan sandbox netns (net.ipv6.conf.all.disable_ipv6=1), so a macvlan server has exactly one IPv4 address; dual-stack macvlan is post-v1. Canonical CIDR and address text; gateway lies in subnet and outside ip_range; ip_range lies inside subnet and holds the server addresses (at most 65 536 addresses are used). ip_range never contains the address of a kind=port allocation of the node, a host address the node reports, or the panel's address (D32(3), 409 allocation_conflict). Validated by the panel and again by the daemon.
 type MacvlanPool struct {
 	// Gateway IPv4 address in subnet.
 	Gateway string `json:"gateway"`
@@ -10673,7 +10673,7 @@ type MacvlanPool struct {
 	Subnet string `json:"subnet"`
 }
 
-// MacvlanPoolChange SPEC-0013 D1, D28, D32(2), D32(3) (TASK-0123): pool sets or replaces the node's pool, null removes it. Refused with 409 allocation_in_use when an assigned or held macvlan address (including a transfer's pending target address) would fall outside the new pool, and when subnet or gateway change while a macvlan server of the node is not offline (the daemon recreates halvo-macvlan and the parent filter, D2, D23); refused with 409 allocation_conflict when ip_range would contain the address of a kind=port allocation of the node. A change bumps settings_revision and pushes ApplyNodeSettings in its transaction (SPEC-0007 D67) and is recorded by admin:node.update with changed [macvlan] (D30(1)).
+// MacvlanPoolChange SPEC-0013 D1, D28, D32(2), D32(3): pool sets or replaces the node's pool, null removes it. Refused with 409 allocation_in_use when an assigned or held macvlan address (including a transfer's pending target address) would fall outside the new pool, and when subnet or gateway change while a macvlan server of the node is not offline (the daemon recreates halvo-macvlan and the parent filter, D2, D23); refused with 409 allocation_conflict when ip_range would contain the address of a kind=port allocation of the node. A change bumps settings_revision and pushes ApplyNodeSettings in its transaction (SPEC-0007 D67) and is recorded by admin:node.update with changed [macvlan] (D30(1)).
 type MacvlanPoolChange struct {
 	Pool *MacvlanPool `json:"pool"`
 }
@@ -10686,7 +10686,7 @@ type MailDeliveryStatus struct {
 	// Detail Scrubbed, without credentials, at most 512 bytes.
 	Detail *string `json:"detail"`
 
-	// ErrorType Catalog problem type URN from contracts/errors.yaml, never a bare code, detail or SQL text; null when no error is recorded.
+	// ErrorType Catalog problem type URN from the error catalog, never a bare code, detail or SQL text; null when no error is recorded.
 	ErrorType *NullableProblemType `json:"error_type"`
 	FailedAt  *NullableDateTime    `json:"failed_at"`
 
@@ -10710,7 +10710,7 @@ type MailTestRequest struct {
 type MailTestResult struct {
 	Detail string `json:"detail"`
 
-	// ErrorType Catalog problem type URN from contracts/errors.yaml, never a bare code, detail or SQL text; null when no error is recorded.
+	// ErrorType Catalog problem type URN from the error catalog, never a bare code, detail or SQL text; null when no error is recorded.
 	ErrorType *NullableProblemType `json:"error_type"`
 	Ok        bool                 `json:"ok"`
 }
@@ -10770,7 +10770,7 @@ type Mount struct {
 	// SourcePath An absolute, normalized host path (D16, D47(5)): UTF-8, every segment at most 255 bytes, at most 4096 bytes in total; no empty, . or .. segment, no trailing slash, no control character (C0, DEL and C1, U+0080–U+009F); spaces, non-ASCII and dot-prefixed names are allowed. maxLength and the pattern bound characters (at most 255 per segment, 4096 in total); the panel and the daemon additionally count UTF-8 bytes per segment and in total and refuse more with mount_invalid. The daemon re-validates the path beneath its --mount-root allowlist (no symlink, no container-writable parent) and never mounts a forbidden root (D33).
 	SourcePath MountSourcePath `json:"source_path"`
 
-	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0535 and TASK-0558) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
+	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
 	TargetPath MountTargetPath `json:"target_path"`
 
 	// UserMountable Users with server.mounts.update may enable and disable it on fitting servers (P-UI-12).
@@ -10795,7 +10795,7 @@ type MountCreate struct {
 	// SourcePath An absolute, normalized host path (D16, D47(5)): UTF-8, every segment at most 255 bytes, at most 4096 bytes in total; no empty, . or .. segment, no trailing slash, no control character (C0, DEL and C1, U+0080–U+009F); spaces, non-ASCII and dot-prefixed names are allowed. maxLength and the pattern bound characters (at most 255 per segment, 4096 in total); the panel and the daemon additionally count UTF-8 bytes per segment and in total and refuse more with mount_invalid. The daemon re-validates the path beneath its --mount-root allowlist (no symlink, no container-writable parent) and never mounts a forbidden root (D33).
 	SourcePath MountSourcePath `json:"source_path"`
 
-	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0535 and TASK-0558) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
+	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
 	TargetPath MountTargetPath `json:"target_path"`
 
 	// UserMountable Defaults to false.
@@ -10820,7 +10820,7 @@ type MountName = string
 // MountSourcePath An absolute, normalized host path (D16, D47(5)): UTF-8, every segment at most 255 bytes, at most 4096 bytes in total; no empty, . or .. segment, no trailing slash, no control character (C0, DEL and C1, U+0080–U+009F); spaces, non-ASCII and dot-prefixed names are allowed. maxLength and the pattern bound characters (at most 255 per segment, 4096 in total); the panel and the daemon additionally count UTF-8 bytes per segment and in total and refuse more with mount_invalid. The daemon re-validates the path beneath its --mount-root allowlist (no symlink, no container-writable parent) and never mounts a forbidden root (D33).
 type MountSourcePath = string
 
-// MountTargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0535 and TASK-0558) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
+// MountTargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
 type MountTargetPath = string
 
 // MountUpdate defines model for MountUpdate.
@@ -10835,17 +10835,17 @@ type MountUpdate struct {
 	// SourcePath An absolute, normalized host path (D16, D47(5)): UTF-8, every segment at most 255 bytes, at most 4096 bytes in total; no empty, . or .. segment, no trailing slash, no control character (C0, DEL and C1, U+0080–U+009F); spaces, non-ASCII and dot-prefixed names are allowed. maxLength and the pattern bound characters (at most 255 per segment, 4096 in total); the panel and the daemon additionally count UTF-8 bytes per segment and in total and refuse more with mount_invalid. The daemon re-validates the path beneath its --mount-root allowlist (no symlink, no container-writable parent) and never mounts a forbidden root (D33).
 	SourcePath *MountSourcePath `json:"source_path,omitempty"`
 
-	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0535 and TASK-0558) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
+	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
 	TargetPath    *MountTargetPath `json:"target_path,omitempty"`
 	UserMountable *bool            `json:"user_mountable,omitempty"`
 }
 
-// NetworkMode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0535 and TASK-0559) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node, and on the target node when a transfer moves a server that will run in the mode there; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it.
+// NetworkMode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node, and on the target node when a transfer moves a server that will run in the mode there; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it.
 type NetworkMode string
 
 // Node A daemon node. Never contains a token or key.
 type Node struct {
-	// AdvertisedIps TASK-0512 (implemented by TASK-0580): addresses an admin added because the node does not report them, for example the public address behind NAT; set with updateNodeSettings. Suggestions for the allocation form, like interface_addresses.
+	// AdvertisedIps Addresses an admin added because the node does not report them, for example the public address behind NAT; set with updateNodeSettings. Suggestions for the allocation form, like interface_addresses.
 	AdvertisedIps *[]IPAddress `json:"advertised_ips,omitempty"`
 
 	// AdvisoriesIssuedAt SPEC-0012 D54; issued_at of the list the node matched against; null without a verified list.
@@ -10868,20 +10868,20 @@ type Node struct {
 	// CpuOverallocationPercent Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores.
 	CpuOverallocationPercent *int `json:"cpu_overallocation_percent,omitempty"`
 
-	// CustomNetworks SPEC-0017 D4 (S-15; TASK-0513, implemented by TASK-0535 and TASK-0559): the Docker networks the node's operator allows for network_mode custom with the local flag --custom-network. The panel cannot change the list. Servers on such a network reach every other container on it. Null until a node with NodeLink v1.13 or newer reported it, which counts as none.
+	// CustomNetworks SPEC-0017 D4 (S-15): the Docker networks the node's operator allows for network_mode custom with the local flag --custom-network. The panel cannot change the list. Servers on such a network reach every other container on it. Null until a node with NodeLink v1.13 or newer reported it, which counts as none.
 	CustomNetworks *[]NodeCustomNetwork `json:"custom_networks,omitempty"`
 	DaemonVersion  *NullableString      `json:"daemon_version"`
 
-	// DataDirectories SPEC-0017 D13 (TASK-0512, implemented by TASK-0583): the daemon's data directories as configured and as resolved at its last start. The panel cannot change them. Null until a node with NodeLink v1.13 or newer reported them.
+	// DataDirectories SPEC-0017 D13: the daemon's data directories as configured and as resolved at its last start. The panel cannot change them. Null until a node with NodeLink v1.13 or newer reported them.
 	DataDirectories *[]NodeDataDirectory `json:"data_directories,omitempty"`
 
-	// DataMountTargetsAllowed SPEC-0017 D6 (TASK-0513, implemented by TASK-0535 and TASK-0558): the node's operator allows mount targets below /home/container with the local flag --allow-data-mount-targets. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed.
+	// DataMountTargetsAllowed SPEC-0017 D6: the node's operator allows mount targets below /home/container with the local flag --allow-data-mount-targets. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed.
 	DataMountTargetsAllowed *bool `json:"data_mount_targets_allowed,omitempty"`
 
-	// DecommissionedAt SPEC-0006 D114 (TASK-0218): when the node was decommissioned (fenced, its servers purged); null otherwise and after a re-enrollment.
+	// DecommissionedAt SPEC-0006 D114: when the node was decommissioned (fenced, its servers purged); null otherwise and after a re-enrollment.
 	DecommissionedAt *time.Time `json:"decommissioned_at,omitempty"`
 
-	// Deployment SPEC-0017 D14 (TASK-0512, implemented by TASK-0584): how the daemon is installed. image: the daemon runs from the container image and is updated with Compose, never by the panel. Null until a node with NodeLink v1.13 or newer reported it.
+	// Deployment SPEC-0017 D14: how the daemon is installed. image: the daemon runs from the container image and is updated with Compose, never by the panel. Null until a node with NodeLink v1.13 or newer reported it.
 	Deployment *NodeDeployment `json:"deployment,omitempty"`
 
 	// Description Operator description. Null clears it.
@@ -10889,41 +10889,41 @@ type Node struct {
 	DiskQuotaMode          *DiskQuotaMode `json:"disk_quota_mode,omitempty"`
 	DockerDataRootSeparate *bool          `json:"docker_data_root_separate,omitempty"`
 
-	// DockerMode SPEC-0017 D15 (TASK-0512, implemented by TASK-0585): whether the node's Docker daemon runs as root or rootless. A rootless node offers no macvlan, no egress IP and no host network mode. Null until a node with NodeLink v1.13 or newer reported it.
+	// DockerMode SPEC-0017 D15: whether the node's Docker daemon runs as root or rootless. A rootless node offers no macvlan, no egress IP and no host network mode. Null until a node with NodeLink v1.13 or newer reported it.
 	DockerMode *NodeDockerMode   `json:"docker_mode,omitempty"`
 	EnrolledAt *NullableDateTime `json:"enrolled_at"`
 
-	// HostNetworkAllowed SPEC-0017 D3 (S-15; TASK-0513, implemented by TASK-0535 and TASK-0559): the node's operator allows servers with network_mode host: the daemon runs with the local flag --allow-host-network and does not reach the panel through an address of this node. The panel cannot change it. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed.
+	// HostNetworkAllowed SPEC-0017 D3 (S-15): the node's operator allows servers with network_mode host: the daemon runs with the local flag --allow-host-network and does not reach the panel through an address of this node. The panel cannot change it. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed.
 	HostNetworkAllowed *bool  `json:"host_network_allowed,omitempty"`
 	Id                 NodeID `json:"id"`
 
-	// InterfaceAddresses TASK-0512 (implemented by TASK-0580): the addresses of the node's own interfaces, without loopback, link-local addresses and the bridges of Docker and Halvo. Suggestions for the allocation form; they never change what the daemon binds. Null until a node with NodeLink v1.13 or newer reported them.
+	// InterfaceAddresses The addresses of the node's own interfaces, without loopback, link-local addresses and the bridges of Docker and Halvo. Suggestions for the allocation form; they never change what the daemon binds. Null until a node with NodeLink v1.13 or newer reported them.
 	InterfaceAddresses *[]NodeInterfaceAddress `json:"interface_addresses,omitempty"`
 
 	// IoWeightSupported SPEC-0014 D23, D49; null until the node reported it.
 	IoWeightSupported *bool `json:"io_weight_supported,omitempty"`
 
-	// LastOutageEndedAt SPEC-0015 D36 (W1): the first contact after the latest outage (the Hello or heartbeat that brought the node back online); null while the outage is ongoing or when there was none. Absent before W1.
+	// LastOutageEndedAt SPEC-0015 D36: the first contact after the latest outage (the Hello or heartbeat that brought the node back online); null while the outage is ongoing or when there was none.
 	LastOutageEndedAt *time.Time `json:"last_outage_ended_at,omitempty"`
 
-	// LastOutageStartedAt SPEC-0015 D36 (Nachtwache, implementation task W1 of D41): the start of the node's latest outage, i.e. its last contact before a period in which status was offline. While status is offline it equals last_seen_at and last_outage_ended_at is null (the outage is ongoing, derived on read); after the node's return it is the stored start of the finished outage. Null when the node never had an outage the panel observed, while pending_enrollment and after a re-enrollment. Absent before W1.
+	// LastOutageStartedAt SPEC-0015 D36: the start of the node's latest outage, i.e. its last contact before a period in which status was offline. While status is offline it equals last_seen_at and last_outage_ended_at is null (the outage is ongoing, derived on read); after the node's return it is the stored start of the finished outage. Null when the node never had an outage the panel observed, while pending_enrollment and after a re-enrollment.
 	LastOutageStartedAt *time.Time        `json:"last_outage_started_at,omitempty"`
 	LastSeenAt          *NullableDateTime `json:"last_seen_at"`
 	LegacyVolumeCount   *int              `json:"legacy_volume_count,omitempty"`
 
-	// MaintenanceMode SPEC-0014 D70, D73 (TASK-0183): the node is in maintenance mode (default false, panel-only, never sent to the node): the client operations of its servers that reach the node (x-halvo-node-maintenance: refused) answer 409 node_maintenance for every caller, root admins included; the client mutations that only change panel state and reach the node later through the reconciler (allocations, mounts, startup, settings) are x-halvo-node-maintenance: allowed; the application API and the halvo CLI are never refused, and no new server is placed on the node automatically. Console, file and SFTP sessions opened before it was switched on end at their token or lease expiry (at most 10 min); commands queued before it still run.
+	// MaintenanceMode SPEC-0014 D70, D73: the node is in maintenance mode (default false, panel-only, never sent to the node): the client operations of its servers that reach the node (x-halvo-node-maintenance: refused) answer 409 node_maintenance for every caller, root admins included; the client mutations that only change panel state and reach the node later through the reconciler (allocations, mounts, startup, settings) are x-halvo-node-maintenance: allowed; the application API and the halvo CLI are never refused, and no new server is placed on the node automatically. Console, file and SFTP sessions opened before it was switched on end at their token or lease expiry (at most 10 min); commands queued before it still run.
 	MaintenanceMode *bool              `json:"maintenance_mode,omitempty"`
 	Migrations      *[]MigrationStatus `json:"migrations,omitempty"`
 	Name            string             `json:"name"`
 
-	// OrphanContainers SPEC-0014 D2, D37 (TASK-0136) from NodeRuntimeReport; null until the node reported it (never a v1.9 node).
+	// OrphanContainers SPEC-0014 D2, D37 from NodeRuntimeReport; null until the node reported it (never a v1.9 node).
 	OrphanContainers *[]OrphanContainer `json:"orphan_containers,omitempty"`
 
 	// Public Eligible for automatic placement, subject to availability and capacity. Defaults to true.
 	Public    *bool  `json:"public,omitempty"`
 	PublicUrl string `json:"public_url"`
 
-	// ReducedIsolation SPEC-0017 D3 (TASK-0513, implemented by TASK-0535): true while at least one server of this node has network_mode host. The panel marks the node with it.
+	// ReducedIsolation SPEC-0017 D3: true while at least one server of this node has network_mode host. The panel marks the node with it.
 	ReducedIsolation *bool `json:"reduced_isolation,omitempty"`
 
 	// RemoteSettingsDisabled SPEC-0014 D7, D37, D59; null until the node reported it.
@@ -10949,17 +10949,17 @@ type Node struct {
 	// SftpPort The node's SFTP port from Hello; null until then or when SFTP is disabled (SPEC-0003 D37).
 	SftpPort *int `json:"sftp_port,omitempty"`
 
-	// SftpReadOnlyState SPEC-0010 D46 (TASK-0093): pending from a change of the setting until the node acknowledged the settings_revision carrying it (in both directions, so a node may still be read-only while pending); then applied for true and off for false.
+	// SftpReadOnlyState SPEC-0010 D46: pending from a change of the setting until the node acknowledged the settings_revision carrying it (in both directions, so a node may still be read-only while pending); then applied for true and off for false.
 	SftpReadOnlyState *NodeSftpReadOnlyState `json:"sftp_read_only_state,omitempty"`
 	Status            NodeStatus             `json:"status"`
 
-	// StoragePool SPEC-0011 D52 (TASK-0511, implemented by TASK-0553); the shared storage pool the node reported. Absent when the node is in no pool or did not report one.
+	// StoragePool SPEC-0011 D52; the shared storage pool the node reported. Absent when the node is in no pool or did not report one.
 	StoragePool *NodeStoragePool `json:"storage_pool,omitempty"`
 
-	// SwapAccounting TASK-0512 (implemented by TASK-0580): whether the kernel of the node accounts swap per container, so that a server's swap limit is enforced. unknown until a node with NodeLink v1.13 or newer reported it; only unsupported is a reason for a warning.
+	// SwapAccounting Whether the kernel of the node accounts swap per container, so that a server's swap limit is enforced. unknown until a node with NodeLink v1.13 or newer reported it; only unsupported is a reason for a warning.
 	SwapAccounting *SwapAccounting `json:"swap_accounting,omitempty"`
 
-	// Tags SPEC-0014 D20 (TASK-0136); sorted, at most 16.
+	// Tags SPEC-0014 D20; sorted, at most 16.
 	Tags                 *[]NodeTag     `json:"tags,omitempty"`
 	TransparentHugePages *ThpMode       `json:"transparent_huge_pages,omitempty"`
 	Usage                *NodeUsage     `json:"usage,omitempty"`
@@ -10969,7 +10969,7 @@ type Node struct {
 	UsernsRemap *bool `json:"userns_remap,omitempty"`
 }
 
-// NodeSftpReadOnlyState SPEC-0010 D46 (TASK-0093): pending from a change of the setting until the node acknowledged the settings_revision carrying it (in both directions, so a node may still be read-only while pending); then applied for true and off for false.
+// NodeSftpReadOnlyState SPEC-0010 D46: pending from a change of the setting until the node acknowledged the settings_revision carrying it (in both directions, so a node may still be read-only while pending); then applied for true and off for false.
 type NodeSftpReadOnlyState string
 
 // NodeStatus defines model for Node.Status.
@@ -11001,21 +11001,21 @@ type NodeBackupTargetRequest struct {
 
 // NodeCheck defines model for NodeCheck.
 type NodeCheck struct {
-	// FirewallBlockedPorts TASK-0240: only on the firewall check with status warning; halvod's inbound TCP ports (data path, SFTP) that the manager does not allow, or all of them when its rules could not be read.
+	// FirewallBlockedPorts Only on the firewall check with status warning; halvod's inbound TCP ports (data path, SFTP) that the manager does not allow, or all of them when its rules could not be read.
 	FirewallBlockedPorts *[]int `json:"firewall_blocked_ports,omitempty"`
 
-	// FirewallManager TASK-0240 (audit J-10): only on the firewall check with status warning; the active firewall manager.
+	// FirewallManager Only on the firewall check with status warning; the active firewall manager.
 	FirewallManager *NodeCheckFirewallManager `json:"firewall_manager,omitempty"`
 
-	// Id runtime_advisories (SPEC-0012 D54, S-14) and firewall (TASK-0240, audit J-10) are ok or warning, never failed (warn only).
+	// Id runtime_advisories (SPEC-0012 D54, S-14) and firewall are ok or warning, never failed (warn only).
 	Id     NodeCheckId     `json:"id"`
 	Status NodeCheckStatus `json:"status"`
 }
 
-// NodeCheckFirewallManager TASK-0240 (audit J-10): only on the firewall check with status warning; the active firewall manager.
+// NodeCheckFirewallManager Only on the firewall check with status warning; the active firewall manager.
 type NodeCheckFirewallManager string
 
-// NodeCheckId runtime_advisories (SPEC-0012 D54, S-14) and firewall (TASK-0240, audit J-10) are ok or warning, never failed (warn only).
+// NodeCheckId runtime_advisories (SPEC-0012 D54, S-14) and firewall are ok or warning, never failed (warn only).
 type NodeCheckId string
 
 // NodeCheckStatus defines model for NodeCheck.Status.
@@ -11031,7 +11031,7 @@ type NodeCpuCore struct {
 	ServerId               *ServerID `json:"server_id"`
 }
 
-// NodeCrashDefaults SPEC-0017 D2 (TASK-0513); see NodeSettings.crash_defaults. Defaults: true, true, 60 and 2.
+// NodeCrashDefaults SPEC-0017 D2; see NodeSettings.crash_defaults. Defaults: true, true, 60 and 2.
 type NodeCrashDefaults struct {
 	CleanExitIsCrash bool `json:"clean_exit_is_crash"`
 	Enabled          bool `json:"enabled"`
@@ -11070,7 +11070,7 @@ type NodeCreated struct {
 	Node Node `json:"node"`
 }
 
-// NodeCustomNetwork SPEC-0017 D4 (TASK-0513), as the node reports it; see Node.custom_networks.
+// NodeCustomNetwork SPEC-0017 D4, as the node reports it; see Node.custom_networks.
 type NodeCustomNetwork struct {
 	// Driver Every other driver, overlay included, is refused by the daemon.
 	Driver NodeCustomNetworkDriver `json:"driver"`
@@ -11081,7 +11081,7 @@ type NodeCustomNetwork struct {
 	// IpRange macvlan and ipvlan: the IPv4 range the panel takes server addresses from, as canonical CIDR text; null for bridge.
 	IpRange *string `json:"ip_range"`
 
-	// Name SPEC-0017 D4 (TASK-0513): the name of a Docker network in Node.custom_networks. Never a path, an option or a shell word: the daemon compares it with its own list (S-12). host, none, halvo, halvo-macvlan and container: forms are never allowed.
+	// Name SPEC-0017 D4: the name of a Docker network in Node.custom_networks. Never a path, an option or a shell word: the daemon compares it with its own list (S-12). host, none, halvo, halvo-macvlan and container: forms are never allowed.
 	Name CustomNetworkName `json:"name"`
 
 	// Subnet macvlan and ipvlan: the IPv4 subnet as canonical CIDR text; null for bridge.
@@ -11097,7 +11097,7 @@ type NodeDaemonEdge string
 // NodeDaemonLogLevel defines model for NodeDaemonLogLevel.
 type NodeDaemonLogLevel string
 
-// NodeDaemonOpenListener SPEC-0017 D9 (TASK-0512).
+// NodeDaemonOpenListener SPEC-0017 D9.
 type NodeDaemonOpenListener struct {
 	Address string `json:"address"`
 
@@ -11109,7 +11109,7 @@ type NodeDaemonOpenListener struct {
 // NodeDaemonOpenListenerField defines model for NodeDaemonOpenListener.Field.
 type NodeDaemonOpenListenerField string
 
-// NodeDaemonSettingRow SPEC-0017 D9 (TASK-0512); one value in force on the node.
+// NodeDaemonSettingRow SPEC-0017 D9; one value in force on the node.
 type NodeDaemonSettingRow struct {
 	// EnvKey The key in the daemon's env file that sets or unlocks it; null for a setting without one.
 	EnvKey *string `json:"env_key"`
@@ -11136,9 +11136,9 @@ type NodeDaemonSettingRowScope string
 // NodeDaemonSettingRowSource remote: set in the panel; env and flag: set on the node.
 type NodeDaemonSettingRowSource string
 
-// NodeDaemonSettings SPEC-0017 D9 (TASK-0512).
+// NodeDaemonSettings SPEC-0017 D9.
 type NodeDaemonSettings struct {
-	// Configured SPEC-0017 D9 (TASK-0512); the daemon settings configured in the panel. Null: not set in the panel, so the node uses its local value or its default.
+	// Configured SPEC-0017 D9; the daemon settings configured in the panel. Null: not set in the panel, so the node uses its local value or its default.
 	Configured NodeDaemonSettingsValues `json:"configured"`
 
 	// Effective The values in force on the node: the operator-tunable fields of NodeSettings, every daemon setting and the local flags. Null until a node with NodeLink v1.13 or newer reported them.
@@ -11157,7 +11157,7 @@ type NodeDaemonSettings struct {
 // NodeDaemonSettingsStatus What the node did with these settings. pending: it did not answer for the last change yet, or it answered without processing them. applied: configured is in force, except locked fields. rejected: it refused them and kept all its previous values, see rejected_fields. rolled_back: it applied them, could not reach the panel for 5 minutes and went back to its previous values; it does not try the same values again, only a changed set. A node that never got a change is applied.
 type NodeDaemonSettingsStatus string
 
-// NodeDaemonSettingsUpdate SPEC-0017 D9 (TASK-0512). Submit at least one field. An absent field stays unchanged; null goes back to the default of the node.
+// NodeDaemonSettingsUpdate SPEC-0017 D9. Submit at least one field. An absent field stays unchanged; null goes back to the default of the node.
 type NodeDaemonSettingsUpdate struct {
 	// CpuBurst Whether a server may burst above its CPU limit for a moment (--cpu-burst). Default true. Null goes back to the default.
 	CpuBurst *bool `json:"cpu_burst,omitempty"`
@@ -11205,7 +11205,7 @@ type NodeDaemonSettingsUpdate struct {
 	TrustedProxies *[]string `json:"trusted_proxies,omitempty"`
 }
 
-// NodeDaemonSettingsValues SPEC-0017 D9 (TASK-0512); the daemon settings configured in the panel. Null: not set in the panel, so the node uses its local value or its default.
+// NodeDaemonSettingsValues SPEC-0017 D9; the daemon settings configured in the panel. Null: not set in the panel, so the node uses its local value or its default.
 type NodeDaemonSettingsValues struct {
 	// CpuBurst Whether a server may burst above its CPU limit for a moment (--cpu-burst). Default true.
 	CpuBurst *bool `json:"cpu_burst"`
@@ -11253,7 +11253,7 @@ type NodeDaemonSettingsValues struct {
 	TrustedProxies *[]string `json:"trusted_proxies"`
 }
 
-// NodeDataDirectory SPEC-0017 D13 (TASK-0512); one data directory of the daemon. path and resolved_path are equal unless path contains a symlink.
+// NodeDataDirectory SPEC-0017 D13; one data directory of the daemon. path and resolved_path are equal unless path contains a symlink.
 type NodeDataDirectory struct {
 	// Kind The flag it comes from: --state-dir, --servers-dir, --backups-dir, --install-log-dir or --update-dir.
 	Kind NodeDataDirectoryKind `json:"kind"`
@@ -11268,7 +11268,7 @@ type NodeDataDirectory struct {
 // NodeDataDirectoryKind The flag it comes from: --state-dir, --servers-dir, --backups-dir, --install-log-dir or --update-dir.
 type NodeDataDirectoryKind string
 
-// NodeDecommissionRequest SPEC-0006 D114 (TASK-0218).
+// NodeDecommissionRequest SPEC-0006 D114.
 type NodeDecommissionRequest struct {
 	// ConfirmName The node's name, typed by the admin; anything else is 422 validation_failed.
 	ConfirmName string `json:"confirm_name"`
@@ -11277,7 +11277,7 @@ type NodeDecommissionRequest struct {
 	KeepBackups *bool `json:"keep_backups,omitempty"`
 }
 
-// NodeDecommissionResult SPEC-0006 D114 (TASK-0218); counts of this call.
+// NodeDecommissionResult SPEC-0006 D114; counts of this call.
 type NodeDecommissionResult struct {
 	NodeId                    NodeID `json:"node_id"`
 	NodeLocalRepositoriesLost int    `json:"node_local_repositories_lost"`
@@ -11293,19 +11293,19 @@ type NodeDecommissionResult struct {
 	TransfersFinished int `json:"transfers_finished"`
 }
 
-// NodeDefaultNetwork SPEC-0017 D5 (TASK-0513); see NodeSettings.default_network.
+// NodeDefaultNetwork SPEC-0017 D5; see NodeSettings.default_network.
 type NodeDefaultNetwork struct {
-	// Mode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0535 and TASK-0559) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node, and on the target node when a transfer moves a server that will run in the mode there; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it.
+	// Mode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node, and on the target node when a transfer moves a server that will run in the mode there; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it.
 	Mode NetworkMode `json:"mode"`
 
 	// NetworkName Required with mode custom, refused otherwise (422 validation_failed).
 	NetworkName *CustomNetworkName `json:"network_name,omitempty"`
 }
 
-// NodeDeployment SPEC-0017 D14 (TASK-0512); see Node.deployment.
+// NodeDeployment SPEC-0017 D14; see Node.deployment.
 type NodeDeployment string
 
-// NodeDiagnostics TASK-0512 (SPEC-0010 D58).
+// NodeDiagnostics SPEC-0010 D58.
 type NodeDiagnostics struct {
 	// Bytes The size of content in UTF-8.
 	Bytes int `json:"bytes"`
@@ -11320,7 +11320,7 @@ type NodeDiagnostics struct {
 	Sha256 string `json:"sha256"`
 }
 
-// NodeDiagnosticsRequest TASK-0512 (SPEC-0010 D58).
+// NodeDiagnosticsRequest SPEC-0010 D58.
 type NodeDiagnosticsRequest struct {
 	// IncludeEndpoints Also name the panel URL and the node's addresses; otherwise they are redacted. Absent means false.
 	IncludeEndpoints *bool `json:"include_endpoints,omitempty"`
@@ -11332,11 +11332,11 @@ type NodeDiagnosticsRequest struct {
 	LogLines *int `json:"log_lines,omitempty"`
 }
 
-// NodeDiagnosticsRun TASK-0512 (SPEC-0010 D58); one diagnostics bundle of a node. result is null until state is succeeded. include_endpoints, include_logs and log_lines are what was requested, or the defaults, in every state.
+// NodeDiagnosticsRun SPEC-0010 D58; one diagnostics bundle of a node. result is null until state is succeeded. include_endpoints, include_logs and log_lines are what was requested, or the defaults, in every state.
 type NodeDiagnosticsRun struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
+	// ErrorType RFC 9457 Problem type URI from the error catalog for a failed run; null otherwise.
 	ErrorType        *string    `json:"error_type"`
 	FinishedAt       *time.Time `json:"finished_at"`
 	IncludeEndpoints bool       `json:"include_endpoints"`
@@ -11346,11 +11346,11 @@ type NodeDiagnosticsRun struct {
 	LogLines int              `json:"log_lines"`
 	Result   *NodeDiagnostics `json:"result"`
 
-	// State TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+	// State The state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
 	State NodeRunState `json:"state"`
 }
 
-// NodeDisk TASK-0512; one mount of the node that holds a directory Halvo uses. Never a device name.
+// NodeDisk One mount of the node that holds a directory Halvo uses. Never a device name.
 type NodeDisk struct {
 	MountPoint string `json:"mount_point"`
 
@@ -11365,7 +11365,7 @@ type NodeDisk struct {
 // NodeDiskPurposes defines model for NodeDisk.Purposes.
 type NodeDiskPurposes string
 
-// NodeDockerDiskUsage TASK-0512; what Docker uses on the node, counted like docker system df.
+// NodeDockerDiskUsage What Docker uses on the node, counted like docker system df.
 type NodeDockerDiskUsage struct {
 	BuildCacheBytes int64 `json:"build_cache_bytes"`
 
@@ -11381,26 +11381,26 @@ type NodeDockerDiskUsage struct {
 	MeasuredAt  time.Time `json:"measured_at"`
 }
 
-// NodeDockerDiskUsageRun TASK-0512; one measurement of the Docker disk usage of a node. result is null until state is succeeded.
+// NodeDockerDiskUsageRun One measurement of the Docker disk usage of a node. result is null until state is succeeded.
 type NodeDockerDiskUsageRun struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
+	// ErrorType RFC 9457 Problem type URI from the error catalog for a failed run; null otherwise.
 	ErrorType  *string              `json:"error_type"`
 	FinishedAt *time.Time           `json:"finished_at"`
 	Result     *NodeDockerDiskUsage `json:"result"`
 
-	// State TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+	// State The state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
 	State NodeRunState `json:"state"`
 }
 
-// NodeDockerMode SPEC-0017 D15 (TASK-0512); see Node.docker_mode.
+// NodeDockerMode SPEC-0017 D15; see Node.docker_mode.
 type NodeDockerMode string
 
 // NodeID defines model for NodeID.
 type NodeID = string
 
-// NodeImagePrune TASK-0512; with dry_run the counts and names are what a prune would remove.
+// NodeImagePrune With dry_run the counts and names are what a prune would remove.
 type NodeImagePrune struct {
 	DryRun bool `json:"dry_run"`
 
@@ -11410,29 +11410,29 @@ type NodeImagePrune struct {
 	ReclaimedBytes int64    `json:"reclaimed_bytes"`
 }
 
-// NodeImagePruneRequest TASK-0512.
+// NodeImagePruneRequest defines model for NodeImagePruneRequest.
 type NodeImagePruneRequest struct {
 	// DryRun Only report what would be removed. Absent means false.
 	DryRun *bool `json:"dry_run,omitempty"`
 }
 
-// NodeImagePruneRun TASK-0512; one image prune on a node. result is null until state is succeeded.
+// NodeImagePruneRun One image prune on a node. result is null until state is succeeded.
 type NodeImagePruneRun struct {
 	CreatedAt time.Time `json:"created_at"`
 
 	// DryRun What was requested, in every state.
 	DryRun bool `json:"dry_run"`
 
-	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
+	// ErrorType RFC 9457 Problem type URI from the error catalog for a failed run; null otherwise.
 	ErrorType  *string         `json:"error_type"`
 	FinishedAt *time.Time      `json:"finished_at"`
 	Result     *NodeImagePrune `json:"result"`
 
-	// State TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+	// State The state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
 	State NodeRunState `json:"state"`
 }
 
-// NodeInterfaceAddress TASK-0512; see Node.interface_addresses.
+// NodeInterfaceAddress See Node.interface_addresses.
 type NodeInterfaceAddress struct {
 	// Address A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
 	Address   IPAddress `json:"address"`
@@ -11450,7 +11450,7 @@ type NodePowerAccepted struct {
 	Queued int `json:"queued"`
 }
 
-// NodeRunState TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+// NodeRunState The state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
 type NodeRunState string
 
 // NodeSettings defines model for NodeSettings.
@@ -11459,36 +11459,36 @@ type NodeSettings struct {
 	BackupArchiveDigest    *BackupArchiveDigest `json:"backup_archive_digest,omitempty"`
 	BackupDownloadLimitKib *int64               `json:"backup_download_limit_kib,omitempty"`
 
-	// BackupExportMaxBytes SPEC-0006 D124 (TASK-0511, implemented by TASK-0551); the node's budget for resumable backup exports in bytes. Zero turns exports off, so every download streams. Absent: the default of the node, the smaller of 100 GiB and 20 percent of the backups filesystem.
+	// BackupExportMaxBytes SPEC-0006 D124; the node's budget for resumable backup exports in bytes. Zero turns exports off, so every download streams. Absent: the default of the node, the smaller of 100 GiB and 20 percent of the backups filesystem.
 	BackupExportMaxBytes *int64                            `json:"backup_export_max_bytes,omitempty"`
 	BackupLocalMaxBytes  *NodeSettings_BackupLocalMaxBytes `json:"backup_local_max_bytes,omitempty"`
 	BackupUploadLimitKib *int64                            `json:"backup_upload_limit_kib,omitempty"`
 
-	// BridgeMtu TASK-0508 F2-ER-10 (Wings Docker network configuration). Zero and an absent value both mean Docker’s bridge default (TASK-0512); any other value is 1280 to 65535. Applies to the Halvo bridge only.
+	// BridgeMtu Zero and an absent value both mean Docker’s bridge default; any other value is 1280 to 65535. Applies to the Halvo bridge only.
 	BridgeMtu *int `json:"bridge_mtu,omitempty"`
 
-	// ChownOnStart TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root.
+	// ChownOnStart Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root.
 	ChownOnStart *bool `json:"chown_on_start,omitempty"`
 
-	// ConsoleBacklogLines TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server.
+	// ConsoleBacklogLines Effective default 500, with the existing 1 MiB cap per server.
 	ConsoleBacklogLines *int `json:"console_backlog_lines,omitempty"`
 
-	// ConsoleLinesPerSecond TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled.
+	// ConsoleLinesPerSecond Effective default 2000, with burst twice this rate. Throttling stays enabled.
 	ConsoleLinesPerSecond *int `json:"console_lines_per_second,omitempty"`
 
-	// CrashDefaults SPEC-0017 D2 (TASK-0513, implemented by TASK-0535); the crash policy of every server of this node that has no value of its own. A change reaches those servers without a restart.
+	// CrashDefaults SPEC-0017 D2; the crash policy of every server of this node that has no value of its own. A change reaches those servers without a restart.
 	CrashDefaults *NodeCrashDefaults `json:"crash_defaults,omitempty"`
 
-	// DefaultNetwork SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable). A createServer request that gets host or custom from here needs admin.servers.allocations as if it had named the mode (S-01).
+	// DefaultNetwork SPEC-0017 D5; the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable). A createServer request that gets host or custom from here needs admin.servers.allocations as if it had named the mode (S-01).
 	DefaultNetwork *NodeDefaultNetwork `json:"default_network,omitempty"`
 
 	// DiskOverallocationPercent Enforced by the daemon for disk admission and by the panel pre-check (D60).
 	DiskOverallocationPercent int `json:"disk_overallocation_percent"`
 
-	// DnsServers TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration.
+	// DnsServers Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration.
 	DnsServers *[]string `json:"dns_servers,omitempty"`
 
-	// Macvlan SPEC-0013 D1, D28 (TASK-0123): the node's macvlan pool (NodeLink NodeSettings.macvlan = 14), null without one. A pool alone does not enable macvlan: the daemon also needs --macvlan-parent (D1).
+	// Macvlan SPEC-0013 D1, D28: the node's macvlan pool (NodeLink NodeSettings.macvlan = 14), null without one. A pool alone does not enable macvlan: the daemon also needs --macvlan-parent (D1).
 	Macvlan *MacvlanPool `json:"macvlan,omitempty"`
 
 	// MemoryOverallocationPercent Panel-only memory admission; not enforced by the daemon (D60).
@@ -11500,7 +11500,7 @@ type NodeSettings struct {
 	// NodeOutdated True when the node last reported a contract older than NodeLink v1.11. The v1.11 settings are unapplied on that node. A v1.10 node can still connect and receive updates. Omitted until the first Hello.
 	NodeOutdated *bool `json:"node_outdated,omitempty"`
 
-	// Pids TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap.
+	// Pids Default game container PID limit is 512. The daemon always enforces a finite cap.
 	Pids *int `json:"pids,omitempty"`
 
 	// PullMaxRedirects SPEC-0014 D78; redirects a remote pull follows, each checked again. Defaults to 5. A node older than NodeLink v1.13 keeps its built-in limit; a non-default value is then listed in unapplied_fields.
@@ -11509,7 +11509,7 @@ type NodeSettings struct {
 	// PullPlainHttp SPEC-0014 D78; whether a remote pull may use http://. Defaults to off.
 	PullPlainHttp *PullPlainHttpMode `json:"pull_plain_http,omitempty"`
 
-	// PullPrivateAllowlist SPEC-0014 D78 (TASK-0511, implemented by TASK-0579); private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15).
+	// PullPrivateAllowlist SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15).
 	PullPrivateAllowlist *[]PullAllowEntry `json:"pull_private_allowlist,omitempty"`
 
 	// ReservedSharedCores Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1.
@@ -11524,13 +11524,13 @@ type NodeSettings struct {
 	// SftpMaxSessionsPerUserServer Concurrent authenticated SFTP sessions per user and server. Defaults to 4. Wings counts per user across servers, so its value of 32 is only comparable per user.
 	SftpMaxSessionsPerUserServer *int `json:"sftp_max_sessions_per_user_server,omitempty"`
 
-	// SftpReadOnly SPEC-0010 D46, D29 (TASK-0093 panel, TASK-0094 daemon): NodeLink NodeSettings.sftp_read_only = 11; true makes the daemon refuse every SFTP write on this node, open sessions and write handles included.
+	// SftpReadOnly SPEC-0010 D46, D29: NodeLink NodeSettings.sftp_read_only = 11; true makes the daemon refuse every SFTP write on this node, open sessions and write handles included.
 	SftpReadOnly *bool `json:"sftp_read_only,omitempty"`
 
-	// TmpfsExec TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply.
+	// TmpfsExec Effective default false (noexec). Admin-only. nosuid and nodev always apply.
 	TmpfsExec *bool `json:"tmpfs_exec,omitempty"`
 
-	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100.
+	// TmpfsSizeMib Size of the game container /tmp in MiB. Effective default 100.
 	TmpfsSizeMib *int `json:"tmpfs_size_mib,omitempty"`
 
 	// UnappliedFields Non-default node overrides omitted for an older contract (node_outdated) or unsupported by the connected daemon build (feature_unavailable). Omitted when support is unknown, including before the current stream's first report. An empty list does not acknowledge the settings revision. The field-specific minimum is v1.11 for fields 17–24, v1.12 for 25–28 and v1.13 for 29–33.
@@ -11553,7 +11553,7 @@ type NodeSettings_BackupLocalMaxBytes struct {
 
 // NodeSettingsUpdate Submit at least one setting. Null preserves a setting unless its field description specifies clearing. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42).
 type NodeSettingsUpdate struct {
-	// AdvertisedIps TASK-0512 (implemented by TASK-0580); see Node.advertised_ips. Literal addresses, compared canonically; the wildcards, loopback, link-local and multicast addresses are 422. Absent or null preserves the list. An empty list removes every address.
+	// AdvertisedIps See Node.advertised_ips. Literal addresses, compared canonically; the wildcards, loopback, link-local and multicast addresses are 422. Absent or null preserves the list. An empty list removes every address.
 	AdvertisedIps *[]IPAddress `json:"advertised_ips,omitempty"`
 
 	// AutoAllocation SPEC-0005 D8: the client auto-allocation range; absent or null preserves it.
@@ -11563,21 +11563,21 @@ type NodeSettingsUpdate struct {
 	BackupArchiveDigest    *BackupArchiveDigest `json:"backup_archive_digest,omitempty"`
 	BackupDownloadLimitKib *int64               `json:"backup_download_limit_kib,omitempty"`
 
-	// BackupExportMaxBytes SPEC-0006 D124 (TASK-0511, implemented by TASK-0551); the node's budget for resumable backup exports in bytes. Zero turns exports off, so every download streams. Absent or null preserves the configured value.
+	// BackupExportMaxBytes SPEC-0006 D124; the node's budget for resumable backup exports in bytes. Zero turns exports off, so every download streams. Absent or null preserves the configured value.
 	BackupExportMaxBytes *int64                                  `json:"backup_export_max_bytes,omitempty"`
 	BackupLocalMaxBytes  *NodeSettingsUpdate_BackupLocalMaxBytes `json:"backup_local_max_bytes,omitempty"`
 	BackupUploadLimitKib *int64                                  `json:"backup_upload_limit_kib,omitempty"`
 
-	// BridgeMtu TASK-0508 F2-ER-10 (Wings Docker network configuration). 1280 to 65535 sets a fixed MTU; zero goes back to Docker’s bridge default (TASK-0512); 1 to 1279 is 422 validation_failed. Applies to the Halvo bridge only; an existing bridge keeps its MTU until its network is recreated during maintenance. Absent or null preserves the configured value.
+	// BridgeMtu 1280 to 65535 sets a fixed MTU; zero goes back to Docker’s bridge default; 1 to 1279 is 422 validation_failed. Applies to the Halvo bridge only; an existing bridge keeps its MTU until its network is recreated during maintenance. Absent or null preserves the configured value.
 	BridgeMtu *int `json:"bridge_mtu,omitempty"`
 
-	// ChownOnStart TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. Absent or null preserves the configured value.
+	// ChownOnStart Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. Absent or null preserves the configured value.
 	ChownOnStart *bool `json:"chown_on_start,omitempty"`
 
-	// ConsoleBacklogLines TASK-0508 F2-ER-14 (Wings system.websocket_log_count). Effective default 500, with the existing 1 MiB cap per server. Absent or null preserves the configured value.
+	// ConsoleBacklogLines Effective default 500, with the existing 1 MiB cap per server. Absent or null preserves the configured value.
 	ConsoleBacklogLines *int `json:"console_backlog_lines,omitempty"`
 
-	// ConsoleLinesPerSecond TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled. Absent or null preserves the configured value.
+	// ConsoleLinesPerSecond Effective default 2000, with burst twice this rate. Throttling stays enabled. Absent or null preserves the configured value.
 	ConsoleLinesPerSecond *int `json:"console_lines_per_second,omitempty"`
 
 	// CpuCapacityPercent 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit.
@@ -11586,10 +11586,10 @@ type NodeSettingsUpdate struct {
 	// CpuOverallocationPercent Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores.
 	CpuOverallocationPercent *int `json:"cpu_overallocation_percent,omitempty"`
 
-	// CrashDefaults SPEC-0017 D2 (TASK-0513, implemented by TASK-0535); the crash policy of every server of this node that has no value of its own. A change reaches those servers without a restart. Absent or null preserves the configured value.
+	// CrashDefaults SPEC-0017 D2; the crash policy of every server of this node that has no value of its own. A change reaches those servers without a restart. Absent or null preserves the configured value.
 	CrashDefaults *NodeCrashDefaults `json:"crash_defaults,omitempty"`
 
-	// DefaultNetwork SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable); host, custom and a changed network_name need admin.servers.allocations on the node in addition (S-01, 403 forbidden). Absent or null preserves the configured value.
+	// DefaultNetwork SPEC-0017 D5; the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable); host, custom and a changed network_name need admin.servers.allocations on the node in addition (S-01, 403 forbidden). Absent or null preserves the configured value.
 	DefaultNetwork *NodeDefaultNetwork `json:"default_network,omitempty"`
 
 	// Description Operator description. Null clears it.
@@ -11598,13 +11598,13 @@ type NodeSettingsUpdate struct {
 	// DiskOverallocationPercent Enforced by the daemon for disk admission and by the panel pre-check (D60).
 	DiskOverallocationPercent *int `json:"disk_overallocation_percent"`
 
-	// DnsServers TASK-0508 F2-ER-10 (Wings docker.network.dns). Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration. Absent or null preserves the configured value.
+	// DnsServers Literal IPv4 or IPv6 resolver addresses, compared canonically. Refuse loopback, link-local, unspecified and multicast addresses, 0.0.0.0/8, 255.255.255.255, and IPv4-compatible (::/96) and IPv4-mapped IPv6 addresses. Apply the protected-destination rules of SPEC-0007 D41 and leave S-15 firewall restrictions in force. Empty uses Docker’s default resolver configuration. Absent or null preserves the configured value.
 	DnsServers *[]string `json:"dns_servers,omitempty"`
 
-	// Macvlan SPEC-0013 D1, D28 (TASK-0123): absent keeps the pool; see MacvlanPoolChange.
+	// Macvlan SPEC-0013 D1, D28: absent keeps the pool; see MacvlanPoolChange.
 	Macvlan *MacvlanPoolChange `json:"macvlan,omitempty"`
 
-	// MaintenanceMode SPEC-0014 D70, D73 (TASK-0183): absent or null keeps it; a change is recorded by admin:node.update with changed [maintenance_mode] and takes effect with the next request (no settings_revision, nothing is pushed to the node). It is never a D59 locked field: a maintenance-only change is not refused with remote_settings_disabled.
+	// MaintenanceMode SPEC-0014 D70, D73: absent or null keeps it; a change is recorded by admin:node.update with changed [maintenance_mode] and takes effect with the next request (no settings_revision, nothing is pushed to the node). It is never a D59 locked field: a maintenance-only change is not refused with remote_settings_disabled.
 	MaintenanceMode *bool `json:"maintenance_mode,omitempty"`
 
 	// MemoryOverallocationPercent Panel-only memory admission; not enforced by the daemon (D60).
@@ -11613,7 +11613,7 @@ type NodeSettingsUpdate struct {
 	// MemoryReserveMib Panel-only; daemon does not enforce this reserve (D60). Panel checks at most node RAM minus 1024 MiB (D50); unknown RAM permits only 1024.
 	MemoryReserveMib *int `json:"memory_reserve_mib"`
 
-	// Pids TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. Absent or null preserves the configured value.
+	// Pids Default game container PID limit is 512. The daemon always enforces a finite cap. Absent or null preserves the configured value.
 	Pids *int `json:"pids,omitempty"`
 
 	// Public Eligible for automatic placement, subject to availability and capacity. Defaults to true.
@@ -11625,7 +11625,7 @@ type NodeSettingsUpdate struct {
 	// PullPlainHttp SPEC-0014 D78; whether a remote pull may use http://. Defaults to off. Absent or null preserves the configured value.
 	PullPlainHttp *PullPlainHttpMode `json:"pull_plain_http,omitempty"`
 
-	// PullPrivateAllowlist SPEC-0014 D78 (TASK-0511, implemented by TASK-0579); private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15). Absent or null preserves the configured value. An empty list removes every entry.
+	// PullPrivateAllowlist SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15). Absent or null preserves the configured value. An empty list removes every entry.
 	PullPrivateAllowlist *[]PullAllowEntry `json:"pull_private_allowlist,omitempty"`
 
 	// ReservedSharedCores Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1.
@@ -11643,16 +11643,16 @@ type NodeSettingsUpdate struct {
 	// SftpMaxSessionsPerUserServer Concurrent authenticated SFTP sessions per user and server. Defaults to 4. Wings counts per user across servers, so its value of 32 is only comparable per user. Absent or null preserves the configured value.
 	SftpMaxSessionsPerUserServer *int `json:"sftp_max_sessions_per_user_server,omitempty"`
 
-	// SftpReadOnly SPEC-0010 D46 (TASK-0093): absent or null preserves it; a change bumps settings_revision and pushes ApplyNodeSettings (SPEC-0007 D67).
+	// SftpReadOnly SPEC-0010 D46: absent or null preserves it; a change bumps settings_revision and pushes ApplyNodeSettings (SPEC-0007 D67).
 	SftpReadOnly *bool `json:"sftp_read_only,omitempty"`
 
-	// Tags SPEC-0014 D20 (TASK-0136): absent or null keeps the tags; a list replaces them (an empty list removes all).
+	// Tags SPEC-0014 D20: absent or null keeps the tags; a list replaces them (an empty list removes all).
 	Tags *[]NodeTag `json:"tags,omitempty"`
 
-	// TmpfsExec TASK-0508 F2-ER-08 (Pelican Wings Docker environment). Effective default false (noexec). Admin-only. nosuid and nodev always apply. Absent or null preserves the configured value.
+	// TmpfsExec Effective default false (noexec). Admin-only. nosuid and nodev always apply. Absent or null preserves the configured value.
 	TmpfsExec *bool `json:"tmpfs_exec,omitempty"`
 
-	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value.
+	// TmpfsSizeMib Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value.
 	TmpfsSizeMib *int `json:"tmpfs_size_mib,omitempty"`
 
 	// UploadLimitMib HTTP upload limit per file in MiB, before reservation and streaming. Zero (default) adds no per-node cap. Absent or null preserves the configured value.
@@ -11672,7 +11672,7 @@ type NodeSettingsUpdate_BackupLocalMaxBytes struct {
 
 // NodeStats defines model for NodeStats.
 type NodeStats struct {
-	// Disks TASK-0512 (implemented by TASK-0580): the disks of the latest report, sorted by mount_point. Absent for a node below NodeLink v1.13.
+	// Disks The disks of the latest report, sorted by mount_point. Absent for a node below NodeLink v1.13.
 	Disks  *[]NodeDisk `json:"disks,omitempty"`
 	NodeId NodeID      `json:"node_id"`
 
@@ -11690,7 +11690,7 @@ type NodeStatsSample struct {
 	// LoadAvg15Permille The load average of the last 15 minutes.
 	LoadAvg15Permille *int `json:"load_avg15_permille,omitempty"`
 
-	// LoadAvg1Permille TASK-0512 (implemented by TASK-0580): the load average of the last minute, 1000 = load 1.0. This field and the next four are absent for a node below NodeLink v1.13.
+	// LoadAvg1Permille The load average of the last minute, 1000 = load 1.0. This field and the next four are absent for a node below NodeLink v1.13.
 	LoadAvg1Permille *int `json:"load_avg1_permille,omitempty"`
 
 	// LoadAvg5Permille The load average of the last 5 minutes.
@@ -11704,7 +11704,7 @@ type NodeStatsSample struct {
 	SwapUsedBytes  *int64 `json:"swap_used_bytes,omitempty"`
 }
 
-// NodeStoragePool SPEC-0011 D52 (TASK-0511); declared by the operator with --storage-pool, never a remote setting. Every member can read and change every server's data on the pool.
+// NodeStoragePool SPEC-0011 D52; declared by the operator with --storage-pool, never a remote setting. Every member can read and change every server's data on the pool.
 type NodeStoragePool struct {
 	Name   string `json:"name"`
 	PoolId string `json:"pool_id"`
@@ -11811,7 +11811,7 @@ type NullableExternalID = string
 // NullableNotes Free text without control characters; at most 256 characters.
 type NullableNotes = string
 
-// NullableProblemType Catalog problem type URN from contracts/errors.yaml, never a bare code, detail or SQL text; null when no error is recorded.
+// NullableProblemType Catalog problem type URN from the error catalog, never a bare code, detail or SQL text; null when no error is recorded.
 type NullableProblemType = string
 
 // NullableString defines model for NullableString.
@@ -11851,7 +11851,7 @@ type OrphanedDatabase struct {
 	Id                 DatabaseID           `json:"id"`
 	LastCleanupAt      *NullableDateTime    `json:"last_cleanup_at"`
 
-	// LastErrorType Catalog problem type URN from contracts/errors.yaml, never a bare code, detail or SQL text; null when no error is recorded.
+	// LastErrorType Catalog problem type URN from the error catalog, never a bare code, detail or SQL text; null when no error is recorded.
 	LastErrorType *NullableProblemType `json:"last_error_type"`
 	OrphanedAt    time.Time            `json:"orphaned_at"`
 	Schema        string               `json:"schema"`
@@ -11982,7 +11982,7 @@ type PendingResourceUpdate struct {
 // PendingResourceUpdateState defines model for PendingResourceUpdate.State.
 type PendingResourceUpdateState string
 
-// Permission A key of contracts/permissions.yaml.
+// Permission A key of the permission catalog.
 type Permission = string
 
 // PermissionCatalog defines model for PermissionCatalog.
@@ -12024,7 +12024,7 @@ type PowerRequestAction string
 
 // Problem RFC 9457 problem details with a catalog-backed code extension.
 type Problem struct {
-	// Code Stable extension member from contracts/errors.yaml.
+	// Code Stable extension member from the error catalog.
 	Code apierrors.Code `json:"code"`
 
 	// DeployRejections SPEC-0014 D21, D65; present only with no_deployable_node (422).
@@ -12047,13 +12047,13 @@ type ProblemStatus int
 // ProblemType defines model for Problem.Type.
 type ProblemType string
 
-// PublicSetting Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: contracts/settings.yaml.
+// PublicSetting Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: the settings catalog.
 type PublicSetting struct {
 	HasValue bool             `json:"has_value"`
 	Key      PublicSettingKey `json:"key"`
 	Locked   bool             `json:"locked"`
 
-	// RootOnly True for auth-trust keys that only a human root admin in sudo mode may change (contracts/settings.yaml root_only, SPEC-0009 D49, D84); 403 root_session_required otherwise.
+	// RootOnly True for auth-trust keys that only a human root admin in sudo mode may change (the settings catalog root_only, SPEC-0009 D49, D84); 403 root_session_required otherwise.
 	RootOnly *bool               `json:"root_only,omitempty"`
 	Source   PublicSettingSource `json:"source"`
 	Type     PublicSettingType   `json:"type"`
@@ -12080,7 +12080,7 @@ type PublicSettingValue1 = int64
 // PublicSettingValue2 defines model for PublicSetting.Value.2.
 type PublicSettingValue2 = bool
 
-// PullAllowEntry SPEC-0014 D78 (TASK-0511); one private pull target. A literal or prefix lies inside RFC 1918, RFC 6598 or RFC 4193 space (IPv4 /8 to /32, IPv6 /48 to /128); a DNS name has no wildcard and must resolve to such addresses only. Anything else is 422 validation_failed.
+// PullAllowEntry SPEC-0014 D78; one private pull target. A literal or prefix lies inside RFC 1918, RFC 6598 or RFC 4193 space (IPv4 /8 to /32, IPv6 /48 to /128); a DNS name has no wildcard and must resolve to such addresses only. Anything else is 422 validation_failed.
 type PullAllowEntry struct {
 	// Host An IPv4 or IPv6 address, a prefix or a DNS name.
 	Host string `json:"host"`
@@ -12089,7 +12089,7 @@ type PullAllowEntry struct {
 	Ports []int `json:"ports"`
 }
 
-// PullPlainHttpMode SPEC-0014 D78 (TASK-0511); off refuses http://, private allows it only when every hop matches an allowlist entry, all also for public targets. https never redirects to http.
+// PullPlainHttpMode SPEC-0014 D78; off refuses http://, private allows it only when every hop matches an allowlist entry, all also for public targets. https never redirects to http.
 type PullPlainHttpMode string
 
 // RecoveryCodeVerify defines model for RecoveryCodeVerify.
@@ -12147,9 +12147,9 @@ type RecoveryTicketRedeem struct {
 	Ticket *string `json:"ticket,omitempty"`
 }
 
-// RejectedNodeDaemonSetting SPEC-0017 D9 (TASK-0512); one field the node refused, and why.
+// RejectedNodeDaemonSetting SPEC-0017 D9; one field the node refused, and why.
 type RejectedNodeDaemonSetting struct {
-	// Code A code from contracts/errors.yaml; internal for any other reason.
+	// Code A code from the error catalog; internal for any other reason.
 	Code apierrors.Code `json:"code"`
 
 	// Field The name of the field in NodeDaemonSettingsUpdate or NodeSettings.
@@ -12225,13 +12225,13 @@ type Restore struct {
 	BackupId  BackupID  `json:"backup_id"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml; null without an error.
+	// ErrorType RFC 9457 Problem type URI from the error catalog; null without an error.
 	ErrorType    *string             `json:"error_type"`
 	Id           RestoreID           `json:"id"`
 	Mode         BackupRestoreMode   `json:"mode"`
 	PhaseReached *BackupRestorePhase `json:"phase_reached"`
 
-	// PreBackupId SPEC-0015 D39 (W2): the pre-backup a restoreBackupWithSafetyBackup restore waits for or waited for; null for a plain restore. Absent before W2.
+	// PreBackupId SPEC-0015 D39: the pre-backup a restoreBackupWithSafetyBackup restore waits for or waited for; null for a plain restore.
 	PreBackupId *BackupID `json:"pre_backup_id,omitempty"`
 	ServerId    ServerID  `json:"server_id"`
 
@@ -12416,7 +12416,7 @@ type ScheduleList struct {
 // SchedulePausedReason ASCII reason code, at most 64 UTF-8 bytes; SPEC-0007 defines only schedule_authority_lost. A manual pause records null in Schedule.paused_reason.
 type SchedulePausedReason string
 
-// ScheduleRun Frozen tasks/authority. Console uncertain counts as failure; late results never un-fence timed_out steps. Effect acknowledgement <=10 minutes; steps finish <=1 hour after last offset. Latest missed slot <=15 minutes only; queued/waiting/running exclude overlap. History kept 30 days. Panel-synthesized command_expired -> failed (never accepted, never written); command_lost -> uncertain unless daemon Hello proves it never journaled the command, then failed; never replay. These transport settlements can lack ConsoleCommandOutcome and are outside the daemon-origin D59 result-code set.
+// ScheduleRun Console uncertain counts as failure; late results never un-fence timed_out steps. Effect acknowledgement <=10 minutes; steps finish <=1 hour after last offset. Latest missed slot <=15 minutes only; queued/waiting/running exclude overlap. History kept 30 days. Panel-synthesized command_expired -> failed (never accepted, never written); command_lost -> uncertain unless daemon Hello proves it never journaled the command, then failed; never replay. These transport settlements can lack ConsoleCommandOutcome and are outside the daemon-origin D59 result-code set.
 type ScheduleRun struct {
 	FinishedAt   *NullableDateTime `json:"finished_at"`
 	Id           ScheduleRunID     `json:"id"`
@@ -12443,7 +12443,7 @@ type ScheduleRunState string
 
 // ScheduleRunStep defines model for ScheduleRunStep.
 type ScheduleRunStep struct {
-	// ErrorType SPEC-0014 D1, D67: a power start or restart step of a crash-locked server is skipped with urn:halvo:problem:crash_locked (the panel never sends it, so the lock holds; like server_transferring of SPEC-0011 D29). SPEC-0002 D72 (TASK-0513, implemented by TASK-0564): a power start or restart step of a server whose egg needs NodeLink v1.13 (see Server.node_outdated) on an older node fails with urn:halvo:problem:feature_unavailable and is never sent.
+	// ErrorType SPEC-0014 D1, D67: a power start or restart step of a crash-locked server is skipped with urn:halvo:problem:crash_locked (the panel never sends it, so the lock holds; like server_transferring of SPEC-0011 D29). SPEC-0002 D72: a power start or restart step of a server whose egg needs NodeLink v1.13 (see Server.node_outdated) on an older node fails with urn:halvo:problem:feature_unavailable and is never sent.
 	ErrorType  *NullableProblemType `json:"error_type"`
 	FinishedAt *NullableDateTime    `json:"finished_at"`
 	Sequence   int64                `json:"sequence"`
@@ -12471,13 +12471,13 @@ type ScheduleUpdate struct {
 	Timezone *ScheduleTimezone `json:"timezone,omitempty"`
 }
 
-// SecretSetting Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: contracts/settings.yaml.
+// SecretSetting Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: the settings catalog.
 type SecretSetting struct {
 	HasValue bool             `json:"has_value"`
 	Key      SecretSettingKey `json:"key"`
 	Locked   bool             `json:"locked"`
 
-	// RootOnly True for auth-trust keys that only a human root admin in sudo mode may change (contracts/settings.yaml root_only, SPEC-0009 D49, D84); 403 root_session_required otherwise.
+	// RootOnly True for auth-trust keys that only a human root admin in sudo mode may change (the settings catalog root_only, SPEC-0009 D49, D84); 403 root_session_required otherwise.
 	RootOnly *bool               `json:"root_only,omitempty"`
 	Source   SecretSettingSource `json:"source"`
 	Type     SecretSettingType   `json:"type"`
@@ -12498,7 +12498,7 @@ type Server struct {
 	// Access How the caller reaches the server (D22).
 	Access *ServerAccess `json:"access,omitempty"`
 
-	// AppliedResources Always present after TASK-0033, including stopped servers: container, CPU and memory values then null, storage facts remain. Applied values and per-field generations reflect read-back, including failed rollback (D74).
+	// AppliedResources Always present, also for a stopped server: container, CPU and memory values then null, storage facts remain. Applied values and per-field generations reflect read-back, including failed rollback (D74).
 	AppliedResources *AppliedResources `json:"applied_resources,omitempty"`
 	BackupLimit      *int64            `json:"backup_limit,omitempty"`
 	BridgeAddress    *string           `json:"bridge_address,omitempty"`
@@ -12511,7 +12511,7 @@ type Server struct {
 	ContainerPort   *int       `json:"container_port,omitempty"`
 	Cpu             *ServerCpu `json:"cpu,omitempty"`
 
-	// CrashLocked SPEC-0014 D1, D37 (TASK-0136) from ServerRuntimeReport; the server stays offline after a crash within CrashPolicy.lock_seconds of the previous one until a manual start (the panel shows "crash loop").
+	// CrashLocked SPEC-0014 D1, D37 from ServerRuntimeReport; the server stays offline after a crash within CrashPolicy.lock_seconds of the previous one until a manual start (the panel shows "crash loop").
 	CrashLocked   *bool     `json:"crash_locked,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	DatabaseLimit *int64    `json:"database_limit,omitempty"`
@@ -12519,7 +12519,7 @@ type Server struct {
 	// Description Optional until a later contract task; the panel always sends it (SPEC-0005).
 	Description *ServerDescription `json:"description,omitempty"`
 
-	// EffectiveIconUpdatedAt TASK-0571 (F2-UI-01): the time the icon that getServerIcon serves was last set: the server's own, else its egg's; null when neither exists (getServerIcon answers 404). A change of the value means a new picture.
+	// EffectiveIconUpdatedAt The time the icon that getServerIcon serves was last set: the server's own, else its egg's; null when neither exists (getServerIcon answers 404). A change of the value means a new picture.
 	EffectiveIconUpdatedAt *time.Time `json:"effective_icon_updated_at,omitempty"`
 
 	// EffectivePermissions The caller's grant set on this server, including the implicit server.details.read and the suspension rule (D15, D43). The SPA derives server rights from it, never from owner_id.
@@ -12534,7 +12534,7 @@ type Server struct {
 	Generation *int   `json:"generation,omitempty"`
 	HeapMib    *int   `json:"heap_mib,omitempty"`
 
-	// IconUpdatedAt TASK-0510 (F2-UI-01): the time the server icon was last set; null without a server icon (getServerIcon then serves the egg icon, if any).
+	// IconUpdatedAt The time the server icon was last set; null without a server icon (getServerIcon then serves the egg icon, if any).
 	IconUpdatedAt *time.Time `json:"icon_updated_at,omitempty"`
 	Id            ServerID   `json:"id"`
 	ImageLabel    *string    `json:"image_label,omitempty"`
@@ -12560,19 +12560,19 @@ type Server struct {
 	NodeId         NodeID            `json:"node_id"`
 	NodeLastSeenAt *NullableDateTime `json:"node_last_seen_at"`
 
-	// NodeMaintenance SPEC-0014 D70, D73 (TASK-0183): the server's node is in maintenance mode (Node.maintenance_mode), so the client operations that are x-halvo-node-maintenance: refused answer 409 node_maintenance for every caller, root included. It never names the node or carries other node state.
+	// NodeMaintenance SPEC-0014 D70, D73: the server's node is in maintenance mode (Node.maintenance_mode), so the client operations that are x-halvo-node-maintenance: refused answer 409 node_maintenance for every caller, root included. It never names the node or carries other node state.
 	NodeMaintenance *bool `json:"node_maintenance,omitempty"`
 	NodeOnline      bool  `json:"node_online"`
 
-	// NodeOutdated SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11. TASK-0510 (SPEC-0002 D72): true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields.
+	// NodeOutdated SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. v1.10 keeps these features and uses legacy container defaults. Non-default container or node settings require v1.11. SPEC-0002 D72: true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields.
 	NodeOutdated *bool `json:"node_outdated,omitempty"`
 
-	// OomKiller SPEC-0017 D1 (TASK-0513, implemented by TASK-0535): stored and returned unchanged, true by default, and without any effect. Every node runs cgroup v2, where the OOM killer cannot be switched off for a container, so the value is never sent to the node. A server that exceeds its memory limit is killed, which counts as a crash.
+	// OomKiller SPEC-0017 D1: stored and returned unchanged, true by default, and without any effect. Every node runs cgroup v2, where the OOM killer cannot be switched off for a container, so the value is never sent to the node. A server that exceeds its memory limit is killed, which counts as a crash.
 	OomKiller             *bool                  `json:"oom_killer,omitempty"`
 	OwnerId               UserID                 `json:"owner_id"`
 	PendingResourceUpdate *PendingResourceUpdate `json:"pending_resource_update,omitempty"`
 
-	// PendingStart TASK-0653: the start that the node is going to make by itself while the server is offline; null when none waits. Stop and kill cancel it. Absent when the node does not report it (NodeLink below v1.13): a start may wait there without a sign of it.
+	// PendingStart The start that the node is going to make by itself while the server is offline; null when none waits. Stop and kill cancel it. Absent when the node does not report it (NodeLink below v1.13): a start may wait there without a sign of it.
 	PendingStart *ServerPendingStart `json:"pending_start,omitempty"`
 
 	// PrimaryAllocation Visible with server.details.read.
@@ -12603,7 +12603,7 @@ type Server struct {
 	SubuserId *SubuserID `json:"subuser_id,omitempty"`
 	Suspended *bool      `json:"suspended,omitempty"`
 
-	// Transferring SPEC-0011 D1, D29, D49 (P-SRV-04): the server has a transfer in the transfer conflict state (pending up to committing, canceling, commit_failed or reverting; not committed or source_cleaned, see TransferState); absent before TASK-0105.
+	// Transferring SPEC-0011 D1, D29, D49 (P-SRV-04): the server has a transfer in the transfer conflict state (pending up to committing, canceling, commit_failed or reverting; not committed or source_cleaned, see TransferState).
 	Transferring *bool `json:"transferring,omitempty"`
 }
 
@@ -12644,7 +12644,7 @@ type ServerActivityEvent struct {
 	Ip         *string      `json:"ip"`
 	OccurredAt time.Time    `json:"occurred_at"`
 
-	// Properties Catalog vocabulary only; exact required keys depend on event in contracts/activity.yaml. Compact encoding/json with HTML escaping off <=12288 bytes; entire event <=16384 bytes as gen/activity CanonicalEnvelope (D53). String values never contain U+0000 (D59).
+	// Properties Catalog vocabulary only; exact required keys depend on event in the activity catalog. Compact encoding/json with HTML escaping off <=12288 bytes; entire event <=16384 bytes (D53). String values never contain U+0000 (D59).
 	Properties     ActivityProperties      `json:"properties"`
 	ReportedByNode bool                    `json:"reported_by_node"`
 	Subjects       []ServerActivitySubject `json:"subjects"`
@@ -12752,18 +12752,18 @@ type ServerCommandRequest struct {
 	Line string `json:"line"`
 }
 
-// ServerContainerSettings TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
+// ServerContainerSettings Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
 type ServerContainerSettings struct {
-	// DockerLabels TASK-0508 F2-ER-03 (Pelican app/Models/Server.php docker_labels). An empty list sets no custom labels. Reject duplicate keys and the case-sensitive prefixes halvo., com.docker., io.containerd. and org.opencontainers. (including the trailing dot).
+	// DockerLabels An empty list sets no custom labels. Reject duplicate keys and the case-sensitive prefixes halvo., com.docker., io.containerd. and org.opencontainers. (including the trailing dot).
 	DockerLabels *[]struct {
 		Key   string `json:"key"`
 		Value string `json:"value"`
 	} `json:"docker_labels,omitempty"`
 
-	// TmpfsExec TASK-0508 F2-ER-08. Optional admin-only /tmp execution, inheriting the node setting. The default is noexec. nosuid and nodev always apply.
+	// TmpfsExec Optional admin-only /tmp execution, inheriting the node setting. The default is noexec. nosuid and nodev always apply.
 	TmpfsExec *bool `json:"tmpfs_exec,omitempty"`
 
-	// TmpfsSizeMib TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Overrides the node’s size, which defaults to 100 MiB.
+	// TmpfsSizeMib Overrides the node’s size, which defaults to 100 MiB.
 	TmpfsSizeMib *int `json:"tmpfs_size_mib,omitempty"`
 }
 
@@ -12793,7 +12793,7 @@ type ServerCrash struct {
 // ServerCrashDecision defines model for ServerCrash.Decision.
 type ServerCrashDecision string
 
-// ServerCreateRequest SPEC-0014 D21, D65 (TASK-0136); exactly one of node_id and deploy (422 validation_failed otherwise).
+// ServerCreateRequest SPEC-0014 D21, D65; exactly one of node_id and deploy (422 validation_failed otherwise).
 type ServerCreateRequest struct {
 	// AllocationLimit Client self-service additions (D8), counting every allocation incl. the primary; null or absent disables them.
 	AllocationLimit *int `json:"allocation_limit,omitempty"`
@@ -12813,7 +12813,7 @@ type ServerCreateRequest struct {
 	// ContainerPort Defaults to the egg's default_port (SPEC-0002 D45).
 	ContainerPort *int `json:"container_port,omitempty"`
 
-	// ContainerSettings TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
+	// ContainerSettings Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
 	ContainerSettings *ServerContainerSettings `json:"container_settings,omitempty"`
 
 	// Cpu Defaults to shared. Dedicated mode requires 1–64 whole cores and cpu_percent = dedicated_cores × 100; shared requires null.
@@ -12825,7 +12825,7 @@ type ServerCreateRequest struct {
 	// DatabaseLimit Optional; absent means 0 (databases disabled).
 	DatabaseLimit *int64 `json:"database_limit,omitempty"`
 
-	// Deploy SPEC-0014 D21, D65 (TASK-0136); see createServer. SPEC-0017 D5 (TASK-0513, implemented by TASK-0535): a node whose default_network would give the server network_mode host or custom is a candidate only when the caller holds admin.servers.allocations there (S-01).
+	// Deploy SPEC-0014 D21, D65; see createServer. SPEC-0017 D5: a node whose default_network would give the server network_mode host or custom is a candidate only when the caller holds admin.servers.allocations there (S-01).
 	Deploy *ServerDeploy `json:"deploy,omitempty"`
 
 	// Description At most 500 characters of valid UTF-8; no control characters except a line feed (D24).
@@ -12871,10 +12871,10 @@ type ServerCreateRequest struct {
 	// OwnerId Defaults to the caller.
 	OwnerId *UserID `json:"owner_id,omitempty"`
 
-	// SkipInstall Do not run the egg's install script; install_state becomes skipped. From TASK-0535 on the value is stored and also applies to every later install, see AdminServer.skip_install.
+	// SkipInstall Do not run the egg's install script; install_state becomes skipped. Once a panel stores the value (AdminServer.skip_install), it also applies to every later install.
 	SkipInstall *bool `json:"skip_install,omitempty"`
 
-	// StartOnCompletion TASK-0508 F2-API-11 (Pelican ServerCreationService). Queue one start after successful provisioning, including provisioning with the install script skipped. Authorize this provisioning option with admin.servers.create on the selected node. The option permits only the initial start of the newly created server. An unsuccessful create or install queues no start. An absent value preserves manual start.
+	// StartOnCompletion Queue one start after successful provisioning, including provisioning with the install script skipped. Authorize this provisioning option with admin.servers.create on the selected node. The option permits only the initial start of the newly created server. An unsuccessful create or install queues no start. An absent value preserves manual start.
 	StartOnCompletion *bool `json:"start_on_completion,omitempty"`
 
 	// StartupCommand SPEC-0002 D66, D72; needs admin.servers.startup in addition (S-01). Absent or null: the line of the egg.
@@ -12899,7 +12899,7 @@ type ServerDeletion struct {
 	State DeletionState `json:"state"`
 }
 
-// ServerDeploy SPEC-0014 D21, D65 (TASK-0136); see createServer. SPEC-0017 D5 (TASK-0513, implemented by TASK-0535): a node whose default_network would give the server network_mode host or custom is a candidate only when the caller holds admin.servers.allocations there (S-01).
+// ServerDeploy SPEC-0014 D21, D65; see createServer. SPEC-0017 D5: a node whose default_network would give the server network_mode host or custom is a candidate only when the caller holds admin.servers.allocations there (S-01).
 type ServerDeploy struct {
 	// DedicatedIp The primary allocation's IP address is used by no other server; default false.
 	DedicatedIp *bool `json:"dedicated_ip,omitempty"`
@@ -12907,7 +12907,7 @@ type ServerDeploy struct {
 	// PortRange SPEC-0014 D21; start ≤ end (422 at the range otherwise).
 	PortRange *DeployPortRange `json:"port_range,omitempty"`
 
-	// PortRanges SPEC-0017 D8 (TASK-0513, implemented by TASK-0535); a free allocation matches when its port lies in any of the ranges, overlapping ranges count once and their order has no meaning. Never together with port_range (422 /deploy/port_ranges).
+	// PortRanges SPEC-0017 D8; a free allocation matches when its port lies in any of the ranges, overlapping ranges count once and their order has no meaning. Never together with port_range (422 /deploy/port_ranges).
 	PortRanges *[]DeployPortRange `json:"port_ranges,omitempty"`
 
 	// Tags The node must carry every tag (AND).
@@ -12925,10 +12925,10 @@ type ServerDescriptionUpdate struct {
 
 // ServerDetailsResult defines model for ServerDetailsResult.
 type ServerDetailsResult struct {
-	// Autostart TASK-0513 (F2-ER-07); see AdminServer.autostart.
+	// Autostart See AdminServer.autostart.
 	Autostart *bool `json:"autostart,omitempty"`
 
-	// CrashPolicy SPEC-0014 D1 (TASK-0136).
+	// CrashPolicy SPEC-0014 D1.
 	CrashPolicy *CrashPolicy `json:"crash_policy,omitempty"`
 
 	// CrashPolicySources SPEC-0017 D2; see AdminServer.crash_policy_sources.
@@ -12946,19 +12946,19 @@ type ServerDetailsResult struct {
 	OomKiller *bool  `json:"oom_killer,omitempty"`
 	OwnerId   UserID `json:"owner_id"`
 
-	// Timezone TASK-0513 (F2-ER-05); null: the time zone of the node. Applies at the next start.
+	// Timezone null: the time zone of the node. Applies at the next start.
 	Timezone *ServerTimezone `json:"timezone,omitempty"`
 }
 
 // ServerDetailsUpdate At least one property (checked by the panel, 422 /). Body limit 64 KiB.
 type ServerDetailsUpdate struct {
-	// Autostart TASK-0513 (F2-ER-07); see AdminServer.autostart.
+	// Autostart See AdminServer.autostart.
 	Autostart *bool `json:"autostart,omitempty"`
 
 	// CrashOverrides SPEC-0017 D2; never together with crash_policy (422 /crash_overrides).
 	CrashOverrides *CrashPolicyOverrides `json:"crash_overrides,omitempty"`
 
-	// CrashPolicy SPEC-0014 D1 (TASK-0136); sets the server's own enabled and clean_exit_is_crash. SPEC-0017 D2: crash_overrides sets all four values and can give one back to the node.
+	// CrashPolicy SPEC-0014 D1; sets the server's own enabled and clean_exit_is_crash. SPEC-0017 D2: crash_overrides sets all four values and can give one back to the node.
 	CrashPolicy *CrashPolicy `json:"crash_policy,omitempty"`
 
 	// Description At most 500 characters of valid UTF-8; no control characters except a line feed (D24).
@@ -12972,7 +12972,7 @@ type ServerDetailsUpdate struct {
 	OomKiller *bool   `json:"oom_killer,omitempty"`
 	OwnerId   *UserID `json:"owner_id,omitempty"`
 
-	// Timezone TASK-0513 (F2-ER-05); null: the time zone of the node. Applies at the next start.
+	// Timezone null: the time zone of the node. Applies at the next start.
 	Timezone *ServerTimezone `json:"timezone,omitempty"`
 }
 
@@ -12981,11 +12981,11 @@ type ServerExit struct {
 	ExitCode   *int      `json:"exit_code"`
 	OccurredAt time.Time `json:"occurred_at"`
 
-	// Reason SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23), or a host or custom server whose guard failed (SPEC-0017 D3, D4). port_conflict (SPEC-0017 D3, TASK-0513) is EXIT_REASON_PORT_CONFLICT = 8: the daemon stopped a host-mode server that held a port the node itself needs; it stays offline until a manual start.
+	// Reason SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23), or a host or custom server whose guard failed (SPEC-0017 D3, D4). port_conflict (SPEC-0017 D3) is EXIT_REASON_PORT_CONFLICT = 8: the daemon stopped a host-mode server that held a port the node itself needs; it stays offline until a manual start.
 	Reason ServerExitReason `json:"reason"`
 }
 
-// ServerExitReason SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23), or a host or custom server whose guard failed (SPEC-0017 D3, D4). port_conflict (SPEC-0017 D3, TASK-0513) is EXIT_REASON_PORT_CONFLICT = 8: the daemon stopped a host-mode server that held a port the node itself needs; it stays offline until a manual start.
+// ServerExitReason SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23), or a host or custom server whose guard failed (SPEC-0017 D3, D4). port_conflict (SPEC-0017 D3) is EXIT_REASON_PORT_CONFLICT = 8: the daemon stopped a host-mode server that held a port the node itself needs; it stays offline until a manual start.
 type ServerExitReason string
 
 // ServerID defines model for ServerID.
@@ -13012,10 +13012,10 @@ type ServerLimits struct {
 	// MemoryMib Container RAM (memory.max), ADR-0037; the heap is derived from it.
 	MemoryMib int `json:"memory_mib"`
 
-	// Pids TASK-0508 F2-ER-09 (Wings docker.container_pid_limit). Use this per-server limit instead of the node default. Omit on create to inherit and on update to keep the current override. Halvo retains a finite PID cap.
+	// Pids Use this per-server limit instead of the node default. Omit on create to inherit and on update to keep the current override. Halvo retains a finite PID cap.
 	Pids *int `json:"pids,omitempty"`
 
-	// SwapMib TASK-0508 F2-ER-01 (Pelican app/Models/Server.php, ADR-0037). -1 permits unlimited swap, 0 disables swap, and a positive value is extra swap in MiB above RAM. Absent on create is 0 and absent on update preserves the existing setting.
+	// SwapMib -1 permits unlimited swap, 0 disables swap, and a positive value is extra swap in MiB above RAM. Absent on create is 0 and absent on update preserves the existing setting.
 	SwapMib   *int             `json:"swap_mib,omitempty"`
 	Unlimited *ServerUnlimited `json:"unlimited,omitempty"`
 }
@@ -13037,7 +13037,7 @@ type ServerMount struct {
 	Name     MountName `json:"name"`
 	ReadOnly bool      `json:"read_only"`
 
-	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0535 and TASK-0558) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
+	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
 	TargetPath    MountTargetPath `json:"target_path"`
 	UserMountable bool            `json:"user_mountable"`
 }
@@ -13058,7 +13058,7 @@ type ServerMountsUpdate struct {
 	MountIds []MountID `json:"mount_ids"`
 }
 
-// ServerPendingStart TASK-0653: from NodeLink ServerRuntimeReport.pending_start.
+// ServerPendingStart from NodeLink ServerRuntimeReport.pending_start.
 type ServerPendingStart struct {
 	// NextAttemptAt The start does not come before this time (the node's clock); null while the node cannot know it.
 	NextAttemptAt *time.Time `json:"next_attempt_at"`
@@ -13099,12 +13099,12 @@ type ServerResourcesDiskState string
 type ServerResourcesUpdate struct {
 	ConfirmUnlimitedCpuContention bool `json:"confirm_unlimited_cpu_contention"`
 
-	// ContainerSettings TASK-0508. Absent preserves overrides. A supplied object replaces the overrides, with omitted members inheriting node defaults.
+	// ContainerSettings Absent preserves overrides. A supplied object replaces the overrides, with omitted members inheriting node defaults.
 	ContainerSettings  *ServerContainerSettings `json:"container_settings,omitempty"`
 	Cpu                *ServerCpuRequest        `json:"cpu"`
 	ExpectedGeneration int                      `json:"expected_generation"`
 
-	// IoWeight SPEC-0014 D23, D49 (TASK-0136): 10–1000; absent or null keeps it.
+	// IoWeight SPEC-0014 D23, D49: 10–1000; absent or null keeps it.
 	IoWeight *int               `json:"io_weight,omitempty"`
 	Jvm      *ServerJvmSettings `json:"jvm"`
 	Limits   *ServerLimits      `json:"limits"`
@@ -13140,7 +13140,7 @@ type ServerStartup struct {
 	Variables    []StartupVariable `json:"variables"`
 }
 
-// ServerStartupCommand SPEC-0002 D63–D66, D72 (S-12; TASK-0513, F2-ER-04): a server's own startup line, or null. Only an admin sets it, with admin.servers.startup; no client operation and no subuser permission can. It follows the startup mode of the egg: a server whose egg is not in shell mode refuses it (422 validation_failed at /startup_command). One line under the rules of a shell-mode EggStartupCommand: at most 4096 bytes of UTF-8 without a newline, NUL or another control character except tab, with the {{key}} placeholders of the template location startup_shell. The panel and the daemon never pass it to a shell on the host: it reaches the container as one environment value of the Docker create request, and only the shell inside the server's own container reads it. The text is visible to everyone who may read the server's startup, so it is no place for a secret.
+// ServerStartupCommand SPEC-0002 D63–D66, D72 (S-12): a server's own startup line, or null. Only an admin sets it, with admin.servers.startup; no client operation and no subuser permission can. It follows the startup mode of the egg: a server whose egg is not in shell mode refuses it (422 validation_failed at /startup_command). One line under the rules of a shell-mode EggStartupCommand: at most 4096 bytes of UTF-8 without a newline, NUL or another control character except tab, with the {{key}} placeholders of the template location startup_shell. The panel and the daemon never pass it to a shell on the host: it reaches the container as one environment value of the Docker create request, and only the shell inside the server's own container reads it. The text is visible to everyone who may read the server's startup, so it is no place for a secret.
 type ServerStartupCommand = string
 
 // ServerStartupUpdate variables may name only write variables; image_label needs server.startup.image in addition (S-01). An absent property keeps its value. Body limit 64 KiB.
@@ -13164,14 +13164,14 @@ type ServerStateCounts struct {
 	Unknown    int64 `json:"unknown"`
 }
 
-// ServerTimezone TASK-0513 (F2-ER-05, implemented by TASK-0535 and TASK-0558): an IANA time zone name, or null for the time zone of the node. It becomes the value of the container's environment variable TZ and nothing else: the node looks it up in its own zone list and never builds a path from it (S-12). A name the node does not know fails the start with daemon_timezone_unknown. Applies at the next start.
+// ServerTimezone An IANA time zone name, or null for the time zone of the node. It becomes the value of the container's environment variable TZ and nothing else: the node looks it up in its own zone list and never builds a path from it (S-12). A name the node does not know fails the start with daemon_timezone_unknown. Applies at the next start.
 type ServerTimezone = string
 
 // ServerTombstone defines model for ServerTombstone.
 type ServerTombstone struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// DeletionErrorType RFC 9457 Problem type URI from contracts/errors.yaml; null without an error.
+	// DeletionErrorType RFC 9457 Problem type URI from the error catalog; null without an error.
 	DeletionErrorType *string                      `json:"deletion_error_type"`
 	DeletionState     ServerTombstoneDeletionState `json:"deletion_state"`
 	Id                ServerID                     `json:"id"`
@@ -13531,13 +13531,13 @@ type StartupUpdateResult struct {
 	Generation  int     `json:"generation"`
 	ImageLabel  *string `json:"image_label"`
 
-	// NetworkMode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0535 and TASK-0559) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node, and on the target node when a transfer moves a server that will run in the mode there; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it.
+	// NetworkMode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node, and on the target node when a transfer moves a server that will run in the mode there; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it.
 	NetworkMode        *NetworkMode       `json:"network_mode,omitempty"`
 	NetworkName        *CustomNetworkName `json:"network_name,omitempty"`
 	ReinstallCommandId *CommandID         `json:"reinstall_command_id"`
 	SkipInstall        *bool              `json:"skip_install,omitempty"`
 
-	// StartupCommand SPEC-0002 D63–D66, D72 (S-12; TASK-0513, F2-ER-04): a server's own startup line, or null. Only an admin sets it, with admin.servers.startup; no client operation and no subuser permission can. It follows the startup mode of the egg: a server whose egg is not in shell mode refuses it (422 validation_failed at /startup_command). One line under the rules of a shell-mode EggStartupCommand: at most 4096 bytes of UTF-8 without a newline, NUL or another control character except tab, with the {{key}} placeholders of the template location startup_shell. The panel and the daemon never pass it to a shell on the host: it reaches the container as one environment value of the Docker create request, and only the shell inside the server's own container reads it. The text is visible to everyone who may read the server's startup, so it is no place for a secret.
+	// StartupCommand SPEC-0002 D63–D66, D72 (S-12): a server's own startup line, or null. Only an admin sets it, with admin.servers.startup; no client operation and no subuser permission can. It follows the startup mode of the egg: a server whose egg is not in shell mode refuses it (422 validation_failed at /startup_command). One line under the rules of a shell-mode EggStartupCommand: at most 4096 bytes of UTF-8 without a newline, NUL or another control character except tab, with the {{key}} placeholders of the template location startup_shell. The panel and the daemon never pass it to a shell on the host: it reaches the container as one environment value of the Docker create request, and only the shell inside the server's own container reads it. The text is visible to everyone who may read the server's startup, so it is no place for a secret.
 	StartupCommand *ServerStartupCommand `json:"startup_command,omitempty"`
 	StartupLabel   EggLabel              `json:"startup_label"`
 }
@@ -13661,7 +13661,7 @@ type SuspiciousSnapshotList struct {
 	NextCursor *string              `json:"next_cursor"`
 }
 
-// SwapAccounting TASK-0512; see Node.swap_accounting.
+// SwapAccounting See Node.swap_accounting.
 type SwapAccounting string
 
 // SystemBannerKind SPEC-0013 D14, D30(4): system banners the panel derives from its state; each has an EN and a DE catalog text. Fixed severity per kind: node_guard_failed and release_keys_missing are critical (not dismissible); maintenance, update_index_expired and mail_delivery_paused are warning; update_in_progress is info. maintenance and update_in_progress (SPEC-0012 D13), release_keys_missing and update_index_expired (SPEC-0012 D48), node_guard_failed (D6, D8, D23), mail_delivery_paused (admins, from the SPEC-0008 D63 status, SPEC-0012 D45(10)), node_runtime_vulnerable (critical, not dismissible: one banner while any node the caller holds admin.nodes.read on matches a runtime advisory, with node_name for one node and node_count for several, until fixed; SPEC-0012 D54, ADR-0030).
@@ -13840,7 +13840,7 @@ type TelemetryCounts struct {
 	Users             int `json:"users"`
 }
 
-// TelemetryEnableRequest SPEC-0010 D59 (TASK-0512).
+// TelemetryEnableRequest SPEC-0010 D59.
 type TelemetryEnableRequest struct {
 	// PreviewSha256 The sha256 of the preview the admin saw.
 	PreviewSha256 string `json:"preview_sha256"`
@@ -13899,7 +13899,7 @@ type TelemetryPanel struct {
 	Version       string `json:"version"`
 }
 
-// TelemetryPayloadV1 SPEC-0010 D59 (TASK-0512); everything telemetry sends, as canonical JSON of at most 64 KiB: no white space, object members sorted by name. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
+// TelemetryPayloadV1 SPEC-0010 D59; everything telemetry sends, as canonical JSON of at most 64 KiB: no white space, object members sorted by name. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
 type TelemetryPayloadV1 struct {
 	Counts   TelemetryCounts   `json:"counts"`
 	Features TelemetryFeatures `json:"features"`
@@ -13919,7 +13919,7 @@ type TelemetryPayloadV1 struct {
 // TelemetryPayloadV1Schema defines model for TelemetryPayloadV1.Schema.
 type TelemetryPayloadV1Schema string
 
-// TelemetryPreview SPEC-0010 D59 (TASK-0512).
+// TelemetryPreview SPEC-0010 D59.
 type TelemetryPreview struct {
 	// LastSentAt The time of the last send, also of a failed one; null before the first.
 	LastSentAt *time.Time `json:"last_sent_at"`
@@ -13927,17 +13927,17 @@ type TelemetryPreview struct {
 	// LastStatus Null before the first send.
 	LastStatus *TelemetrySendStatus `json:"last_status"`
 
-	// Payload SPEC-0010 D59 (TASK-0512); everything telemetry sends, as canonical JSON of at most 64 KiB: no white space, object members sorted by name. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
+	// Payload SPEC-0010 D59; everything telemetry sends, as canonical JSON of at most 64 KiB: no white space, object members sorted by name. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
 	Payload TelemetryPayloadV1 `json:"payload"`
 
 	// Sha256 SHA-256 of the payload's canonical JSON with instance_id and sent_at empty.
 	Sha256 string `json:"sha256"`
 }
 
-// TelemetrySendStatus SPEC-0010 D59 (TASK-0512); failed is retried on the next day.
+// TelemetrySendStatus SPEC-0010 D59; failed is retried on the next day.
 type TelemetrySendStatus string
 
-// Template A startup argv element or config edit value with {{key}} placeholders, rendered once by the daemon (contracts/egg/template.yaml). At most 4096 bytes of UTF-8; maxLength bounds characters, the panel checks bytes.
+// Template A startup argv element or config edit value with {{key}} placeholders, rendered once by the daemon (the template rules). At most 4096 bytes of UTF-8; maxLength bounds characters, the panel checks bytes.
 type Template = string
 
 // ThpMode defines model for ThpMode.
@@ -13965,14 +13965,14 @@ type Transfer struct {
 	BytesTotal int64     `json:"bytes_total"`
 	CreatedAt  time.Time `json:"created_at"`
 
-	// ErrorCode A code of contracts/errors.yaml for failed, commit_failed and a failed attempt; otherwise null.
+	// ErrorCode A code of the error catalog for failed, commit_failed and a failed attempt; otherwise null.
 	ErrorCode *string `json:"error_code"`
 
 	// FinishedAt When the transfer reached a terminal state.
 	FinishedAt *NullableDateTime `json:"finished_at"`
 	Id         TransferID        `json:"id"`
 
-	// Mode SPEC-0011 D52 (TASK-0511); absent means stream.
+	// Mode SPEC-0011 D52; absent means stream.
 	Mode *TransferMode `json:"mode,omitempty"`
 
 	// Phase Null before the first progress sample of the current attempt.
@@ -13996,7 +13996,7 @@ type Transfer struct {
 	// State SPEC-0011 D1, D24, D37: pending → claimed → source_stopped → streaming → verified → committing → committed → source_cleaned → done; failed or canceling → canceled before committing; commit_failed → reverting → reverted. done, failed, canceled and reverted are terminal, every other state is non-terminal. SPEC-0011 D49: the transfer conflict state (x-halvo-transfer, D29) holds from pending up to committing and in canceling, commit_failed and reverting; it ends at committed, when the server is live on the target and start_on_completion fires (only the D25 backup refusal stays until the repository probe). Removing the server from the source is a per-node pending_transfer_cleanup record, reconciled from Hello whenever the source node returns (deleting the source node drops its records); the transfer becomes source_cleaned when that record is done, so a source that never returns no longer blocks the server.
 	State TransferState `json:"state"`
 
-	// TakeBackupIds SPEC-0011 D51 (TASK-0511); the selection of the request, absent without one.
+	// TakeBackupIds SPEC-0011 D51; the selection of the request, absent without one.
 	TakeBackupIds           *[]BackupID `json:"take_backup_ids,omitempty"`
 	TakeNodeLocalRepository bool        `json:"take_node_local_repository"`
 	TargetNodeId            NodeID      `json:"target_node_id"`
@@ -14066,13 +14066,13 @@ type TransferCreate struct {
 	// Allocations Free allocations of the target node, or automatic selection of as many allocations as the server has (primary first); the source allocations stay held until the transfer is final (D36). SPEC-0013 D32(3): for a macvlan server only auto is allowed (explicit is 422 validation_failed); auto.ip, if set, must be a free address in the target pool's ip_range, the port fields are ignored, and the panel takes one pool address on the target at admission as a pending kind=macvlan allocation; the source address is released at commit, a revert in commit_failed restores it and deletes the pending target address. A bridge server's auto selection never picks a pool address.
 	Allocations ServerAllocationSelection `json:"allocations"`
 
-	// Mode SPEC-0011 D52 (TASK-0511, implemented by TASK-0553); absent means stream. shared moves no server data and needs both nodes online in the same usable storage pool, else 409 transfer_shared_unavailable.
+	// Mode SPEC-0011 D52; absent means stream. shared moves no server data and needs both nodes online in the same usable storage pool, else 409 transfer_shared_unavailable.
 	Mode *TransferMode `json:"mode,omitempty"`
 
 	// StartOnCompletion Start the server on the target after a successful transfer (D9). Defaults to false.
 	StartOnCompletion *bool `json:"start_on_completion,omitempty"`
 
-	// TakeBackupIds SPEC-0011 D51 (TASK-0511, implemented by TASK-0552): the node-local backups that survive the move. Present: the node-local repository is taken, and every node-local backup not listed is deleted after the transfer is committed (recorded as server:backup.delete with reason transfer). Absent: take_node_local_repository decides as before. Together with take_node_local_repository false, or with an ID that is not a backup in the server's current node-local repository (gateway backups always travel), 422 validation_failed. A locked backup that is not listed is 409 backup_locked.
+	// TakeBackupIds SPEC-0011 D51: the node-local backups that survive the move. Present: the node-local repository is taken, and every node-local backup not listed is deleted after the transfer is committed (recorded as server:backup.delete with reason transfer). Absent: take_node_local_repository decides as before. Together with take_node_local_repository false, or with an ID that is not a backup in the server's current node-local repository (gateway backups always travel), 422 validation_failed. A locked backup that is not listed is 409 backup_locked.
 	TakeBackupIds *[]BackupID `json:"take_backup_ids,omitempty"`
 
 	// TakeNodeLocalRepository Move the server's node-local backup repository along as the second stream section (D26, D47(1)–(3)), admitted against the target's backup repository budget; without it the repository is deleted with the source cleanup. Defaults to false.
@@ -14091,7 +14091,7 @@ type TransferList struct {
 	NextCursor *NullableString `json:"next_cursor"`
 }
 
-// TransferMode SPEC-0011 D52 (TASK-0511); stream copies the data between the nodes, shared hands the same directories over inside one storage pool.
+// TransferMode SPEC-0011 D52; stream copies the data between the nodes, shared hands the same directories over inside one storage pool.
 type TransferMode string
 
 // TransferPhase The latest progress phase a node reported for the current attempt (NodeLink TransferProgress, D22).
@@ -14116,7 +14116,7 @@ type UnappliedNodeSettingReason string
 type UpdateIndexState struct {
 	CheckedAt *NullableDateTime `json:"checked_at"`
 
-	// ErrorCode A code of contracts/errors.yaml for invalid and unreachable; otherwise null.
+	// ErrorCode A code of the error catalog for invalid and unreachable; otherwise null.
 	ErrorCode *string               `json:"error_code"`
 	ExpiresAt *NullableDateTime     `json:"expires_at"`
 	IssuedAt  *NullableDateTime     `json:"issued_at"`
@@ -14212,7 +14212,7 @@ type UpdateRun struct {
 	// Detail The failing step's output, redacted (no tokens, keys or credentials), at most 64 KiB; null on success.
 	Detail *string `json:"detail"`
 
-	// ErrorCode A code of contracts/errors.yaml for failed, rolled_back and rollback_failed (the verifier codes of UpdateIndexState, D49(4)); otherwise null.
+	// ErrorCode A code of the error catalog for failed, rolled_back and rollback_failed (the verifier codes of UpdateIndexState, D49(4)); otherwise null.
 	ErrorCode  *string           `json:"error_code"`
 	FailedStep *UpdateStep       `json:"failed_step"`
 	FinishedAt *NullableDateTime `json:"finished_at"`
@@ -14256,7 +14256,7 @@ type UpdateRunState string
 // UpdateStep The step of a run: panel runs D11 (preflight, maintenance_on, dump, cache, install, migrate, restart, health, maintenance_off), node runs D16 (fetch, verify, stage, install, restart, check), both rollback.
 type UpdateStep string
 
-// UploadPreview SPEC-0010 D57, D58 (TASK-0512); the text an upload would send.
+// UploadPreview SPEC-0010 D57, D58; the text an upload would send.
 type UploadPreview struct {
 	// Bytes The size of content in UTF-8.
 	Bytes int `json:"bytes"`
@@ -14269,7 +14269,7 @@ type UploadPreview struct {
 	Sha256 string `json:"sha256"`
 }
 
-// UploadRequest SPEC-0010 D57, D58 (TASK-0512).
+// UploadRequest SPEC-0010 D57, D58.
 type UploadRequest struct {
 	// ContentSha256 The sha256 of the preview the admin saw.
 	ContentSha256 string `json:"content_sha256"`
@@ -14281,7 +14281,7 @@ type UploadRequest struct {
 // UploadRequestExpires How long the paste target keeps the text. Default 14d.
 type UploadRequestExpires string
 
-// UploadResult SPEC-0010 D57, D60 (TASK-0512).
+// UploadResult SPEC-0010 D57, D60.
 type UploadResult struct {
 	// Url The share URL the paste target returned. Shown once and not stored.
 	Url string `json:"url"`
@@ -14297,20 +14297,20 @@ type User struct {
 
 // UserDirectoryEntry defines model for UserDirectoryEntry.
 type UserDirectoryEntry struct {
-	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	// AvatarUrl SPEC-0009 D102, D104: where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent from a panel without account pictures.
 	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
 	Email     string     `json:"email"`
 	Id        UserID     `json:"id"`
 
-	// Roles SPEC-0010 D8 (TASK-0092).
+	// Roles SPEC-0010 D8.
 	Roles     *[]RoleRef `json:"roles,omitempty"`
 	RootAdmin bool       `json:"root_admin"`
 
 	// SetupPending A passwordless account created by a subuser invitation (D17).
 	SetupPending bool `json:"setup_pending"`
 
-	// Suspended SPEC-0010 D8, D9 (TASK-0092).
+	// Suspended SPEC-0010 D8, D9.
 	Suspended *bool  `json:"suspended,omitempty"`
 	Username  string `json:"username"`
 }
@@ -14639,7 +14639,7 @@ type WebhookList struct {
 type WebhookTestResult struct {
 	DurationMs int64 `json:"duration_ms"`
 
-	// ErrorType Catalog problem type URN from contracts/errors.yaml, never a bare code, detail or SQL text; null when no error is recorded.
+	// ErrorType Catalog problem type URN from the error catalog, never a bare code, detail or SQL text; null when no error is recorded.
 	ErrorType     *NullableProblemType `json:"error_type"`
 	SecretVersion int64                `json:"secret_version"`
 	StatusCode    *int64               `json:"status_code"`
@@ -14984,13 +14984,13 @@ type ListAdminServersParams struct {
 	Query  *AdminServerQuery      `form:"query,omitempty" json:"query,omitempty"`
 	NodeId *AdminServerNodeFilter `form:"node_id,omitempty" json:"node_id,omitempty"`
 
-	// OwnerId Only the servers this user owns (TASK-0221, audit J-13).
+	// OwnerId Only the servers this user owns.
 	OwnerId *AdminServerOwnerFilter `form:"owner_id,omitempty" json:"owner_id,omitempty"`
 
-	// EggId Only the servers of this egg (TASK-0321); an unknown egg lists nothing.
+	// EggId Only the servers of this egg; an unknown egg lists nothing.
 	EggId *AdminServerEggFilter `form:"egg_id,omitempty" json:"egg_id,omitempty"`
 
-	// State TASK-0321: running, offline and unknown match runtime_state; transitioning matches starting or stopping; installing matches an install that is pending or running; suspended matches a suspended server. The states may overlap (an installing server is also offline).
+	// State running, offline and unknown match runtime_state; transitioning matches starting or stopping; installing matches an install that is pending or running; suspended matches a suspended server. The states may overlap (an installing server is also offline).
 	State *ListAdminServersParamsState `form:"state,omitempty" json:"state,omitempty"`
 
 	// Cursor Opaque cursor from next_cursor of the previous page.
@@ -15063,13 +15063,13 @@ type ListUsersParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Suspended SPEC-0010 D8 (TASK-0092)
+	// Suspended SPEC-0010 D8
 	Suspended *UserSuspendedFilter `form:"suspended,omitempty" json:"suspended,omitempty"`
 
-	// RootAdmin SPEC-0010 D8 (TASK-0092)
+	// RootAdmin SPEC-0010 D8
 	RootAdmin *UserRootAdminFilter `form:"root_admin,omitempty" json:"root_admin,omitempty"`
 
-	// RoleId SPEC-0010 D8 (TASK-0092); only users holding this role.
+	// RoleId SPEC-0010 D8; only users holding this role.
 	RoleId *UserRoleFilter `form:"role_id,omitempty" json:"role_id,omitempty"`
 }
 
@@ -15103,7 +15103,7 @@ type ListAccountActivityParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Event TASK-0508 F2-API-09. Exact account activity event name.
+	// Event Exact account activity event name.
 	Event *ActivityName `form:"event,omitempty" json:"event,omitempty"`
 
 	// Ip Exact IPv4 or IPv6 address, parsed and compared canonically. Requires admin.activity.ips or returns 403 forbidden before applying the filter.

@@ -45,7 +45,7 @@ func TestSPEC0012OperationsAndCatalogs(t *testing.T) {
 			t.Errorf("%s is in the transfer conflict state", op.ID)
 		}
 		node := operationNode(t, paths, op.ID)
-		if !strings.HasPrefix(lookup(node, "description").Value, op.Owner+" implements this SPEC-0012 operation") {
+		if !strings.HasPrefix(lookup(node, "description").Value, "SPEC-0012") {
 			t.Errorf("%s owner", op.ID)
 		}
 		success := lookup(lookup(node, "responses"), fmt.Sprint(op.Status))

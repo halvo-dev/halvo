@@ -318,7 +318,7 @@ func TestTASK0513PanelRules(t *testing.T) {
 	const outdated = "feature_unavailable with reason node_outdated"
 	transfer := []string{
 		"a server with network_mode host or custom needs a target node whose operator allows the same mode",
-		"A server that will run in host or custom mode on the target node needs admin.servers.allocations on that node in addition to admin.servers.transfer, checked before anything moves (S-01, 403 forbidden; implemented by TASK-0535).",
+		"A server that will run in host or custom mode on the target node needs admin.servers.allocations on that node in addition to admin.servers.transfer, checked before anything moves (S-01, 403 forbidden).",
 		"only the enabled mounts that apply on the target node move with the server, and the panel checks their targets before anything moves.",
 		"A target below /home/container needs Node.data_mount_targets_allowed on the target node (409 mount_not_allowed).",
 		"Any other target outside /mnt/ needs a target node with NodeLink v1.13 (503 transfer_target_unavailable), because an older daemon refuses the whole transfer for it",

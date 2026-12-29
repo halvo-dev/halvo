@@ -1196,7 +1196,7 @@
       "description_en": "External service turned off.",
       "description_de": "Externer Dienst ausgeschaltet.",
       "node_allowed": false,
-      "emitted_by": "panel/platform"
+      "emitted_by": "panel/settings"
     },
     {
       "name": "admin:integration.enable",
@@ -1221,7 +1221,7 @@
       "description_en": "External service turned on.",
       "description_de": "Externer Dienst eingeschaltet.",
       "node_allowed": false,
-      "emitted_by": "panel/platform"
+      "emitted_by": "panel/settings"
     },
     {
       "name": "admin:logs.delete",
@@ -1477,7 +1477,7 @@
       "description_en": "Node diagnostics bundle requested.",
       "description_de": "Knoten-Diagnose angefordert.",
       "node_allowed": false,
-      "emitted_by": "panel/admin"
+      "emitted_by": "panel/infra"
     },
     {
       "name": "admin:node.diagnostics-download",
@@ -1495,7 +1495,7 @@
       "description_en": "Node diagnostics bundle downloaded.",
       "description_de": "Knoten-Diagnose heruntergeladen.",
       "node_allowed": false,
-      "emitted_by": "panel/admin"
+      "emitted_by": "panel/infra"
     },
     {
       "name": "admin:node.diagnostics-upload",
@@ -1562,7 +1562,7 @@
       "description_en": "Unused Docker images of a node pruned.",
       "description_de": "Ungenutzte Docker-Images eines Knotens entfernt.",
       "node_allowed": false,
-      "emitted_by": "panel/admin"
+      "emitted_by": "panel/infra"
     },
     {
       "name": "admin:node.power",
