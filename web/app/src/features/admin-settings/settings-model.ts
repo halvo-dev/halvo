@@ -5,7 +5,7 @@
 // Secrets (D11 `mail.password`) are write-only: the panel only says whether a
 // value is stored (`has_value`); the UI never receives, caches or stores one.
 import { type SettingKey, settingsCatalog } from "@halvo/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { api, type Schemas, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -109,6 +109,17 @@ function fetchSettings() {
  */
 export type SettingsList = Awaited<ReturnType<typeof fetchSettings>>;
 export type Setting = SettingsList["data"][number];
+
+/** Puts the answer of a save into the cached settings. */
+export async function storeSettings(queryClient: QueryClient, saved: SettingsList) {
+  const query = { queryKey: settingsKeys.all, exact: true };
+  const reading = queryClient.isFetching(query) > 0;
+  // An answer from before the save must not undo it here.
+  await queryClient.cancelQueries(query);
+  queryClient.setQueryData<SettingsList>(settingsKeys.all, saved);
+  // The cancelled read may have carried another change: ask again.
+  if (reading) void queryClient.invalidateQueries(query);
+}
 
 /** The current value of a non-secret key; `null` for a secret (never sent, D11). */
 export function currentValue(setting: Setting | undefined): string | number | boolean | null {

@@ -5,6 +5,7 @@ package archive
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"compress/flate"
 	"compress/gzip"
 	"context"
@@ -15,6 +16,9 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/dsnet/compress/bzip2"
+	"github.com/ulikunitz/xz"
 
 	"github.com/halvo/halvo/internal/daemon/fs"
 )
@@ -32,16 +36,21 @@ type member struct {
 	mtime time.Time
 }
 
-// Compress writes the inputs as an archive of format f (zip or tar.gz) to
-// dest through fs.Create (no-replace). Each input contributes its base name
+// xzDictionary is the dictionary of xz preset 6 (D59).
+const xzDictionary = 8 << 20
+
+// Compress writes the inputs as an archive of format f (zip, tar.gz, tar.bz2
+// or tar.xz) to dest through fs.Create (no-replace). Each input contributes its base name
 // as a top-level member; inputs must have pairwise different base names and
 // must not overlap, and dest must not exist and not lie inside an input
 // (ErrInvalid, ErrDestination). Symlinks and special files are skipped and
-// counted. The reservation passed to fs.Create is the exact worst-case size
-// of the archive (S2), computed with overflow-checked arithmetic (overflow →
-// ErrLimit); a file that grows beyond its accounted size during the walk
-// stops Compress with ErrInvalid. A failure publishes nothing: fs removes its
-// own temporary file by identity (D48) and never touches dest.
+// counted. For zip and tar.gz the reservation passed to fs.Create is the
+// exact worst-case size of the archive (S2), computed with overflow-checked
+// arithmetic (overflow → ErrLimit); tar.bz2 and tar.xz reserve in windows
+// while they are written (D59). A file that grows beyond its accounted size
+// during the walk stops Compress with ErrInvalid. A failure publishes
+// nothing: fs removes its own temporary file by identity (D48) and never
+// touches dest.
 func Compress(ctx context.Context, root *fs.Root, inputs []string, dest string, f Format, lim Limits, report func(Progress)) (Result, error) {
 	if !root.RecoveryActive() {
 		return Result{}, fs.ErrNoRecovery // D48 needs identity-proven temps
@@ -49,7 +58,9 @@ func Compress(ctx context.Context, root *fs.Root, inputs []string, dest string, 
 	lim = lim.normalized()
 	g, stop := newGuard(ctx, lim)
 	defer stop()
-	if f != FormatZip && f != FormatTarGzip {
+	switch f {
+	case FormatZip, FormatTarGzip, FormatTarBzip2, FormatTarXz:
+	default:
 		return Result{}, errorf(ErrInvalid, "unsupported output format")
 	}
 	if err := checkInputs(inputs, dest); err != nil {
@@ -81,7 +92,7 @@ func Compress(ctx context.Context, root *fs.Root, inputs []string, dest string, 
 		if f == FormatZip {
 			err = c.writeZip(pw)
 		} else {
-			err = c.writeTarGzip(pw)
+			err = c.writeTar(pw, f)
 		}
 		_ = pw.CloseWithError(err)
 		produced <- err
@@ -108,14 +119,18 @@ func Compress(ctx context.Context, root *fs.Root, inputs []string, dest string, 
 }
 
 // bound is the reservation for format f over the collected members; an
-// overflow or a value beyond MaxInt64 is ErrLimit.
+// overflow or a value beyond MaxInt64 is ErrLimit. bzip2 and xz have no
+// stable worst case: fs then reserves in windows (S-06, D59).
 func (c *compressor) bound(f Format) (int64, error) {
 	var bound uint64
 	var ok bool
-	if f == FormatZip {
+	switch f {
+	case FormatZip:
 		bound, ok = zipBound(c.members)
-	} else {
+	case FormatTarGzip:
 		bound, ok = tarGzipBound(c.members)
+	default:
+		return fs.SizeUnknown, nil
 	}
 	if !ok || bound > math.MaxInt64 {
 		return 0, errorf(ErrLimit, "archive size bound overflows")
@@ -375,12 +390,39 @@ func (c *compressor) copyMember(w io.Writer, m member) error {
 	return nil
 }
 
-func (c *compressor) writeTarGzip(w io.Writer) error {
-	gz, err := gzip.NewWriterLevel(w, flate.DefaultCompression)
+// tarCompressor is the compressor around the tar of format f.
+func tarCompressor(w io.Writer, f Format) (io.WriteCloser, error) {
+	switch f {
+	case FormatTarBzip2:
+		return bzip2.NewWriter(w, &bzip2.WriterConfig{Level: bzip2.BestCompression})
+	case FormatTarXz:
+		// The xz package writes many small pieces; the pipe passes each one on.
+		buf := bufio.NewWriterSize(w, 64<<10)
+		z, err := xz.WriterConfig{DictCap: xzDictionary}.NewWriter(buf)
+		return &bufferedCompressor{WriteCloser: z, buf: buf}, err
+	}
+	return gzip.NewWriterLevel(w, flate.DefaultCompression)
+}
+
+// bufferedCompressor flushes the buffer behind a compressor when it closes.
+type bufferedCompressor struct {
+	io.WriteCloser
+	buf *bufio.Writer
+}
+
+func (b *bufferedCompressor) Close() error {
+	if err := b.WriteCloser.Close(); err != nil {
+		return err
+	}
+	return b.buf.Flush()
+}
+
+func (c *compressor) writeTar(w io.Writer, f Format) error {
+	z, err := tarCompressor(w, f)
 	if err != nil {
 		return err
 	}
-	tw := tar.NewWriter(gz)
+	tw := tar.NewWriter(z)
 	for _, m := range c.members {
 		hdr := &tar.Header{
 			Name:    m.name,
@@ -407,7 +449,7 @@ func (c *compressor) writeTarGzip(w io.Writer) error {
 	if err := tw.Close(); err != nil {
 		return err
 	}
-	return gz.Close()
+	return z.Close()
 }
 
 func (c *compressor) writeZip(w io.Writer) error {

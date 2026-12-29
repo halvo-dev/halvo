@@ -170,7 +170,11 @@ On the node's page, **Settings** (**Einstellungen**) has the section **SFTP and 
 
 A lower limit or key-only login applies to new connections. Open sessions stay open, also those that began with a password. To end them, suspend the server, change the user's password or restart `halvod`.
 
-SFTP clients can set permissions, modification times (`sftp put -p`, "preserve timestamp" in WinSCP and FileZilla) and the size of files. Owners cannot be changed. A write that exceeds the disk limit of the server ends with status 15, `quota exceeded`; a node without free space above its reserve answers `disk reserve exceeded`. Changing the size writes a new copy of the file, so making a file smaller also needs free disk limit for the part that stays; a server changes the size of one file at a time.
+SFTP clients can set permissions, modification times (`sftp put -p`, "preserve timestamp" in WinSCP and FileZilla) and the size of files. Owners cannot be changed. A write that exceeds the disk limit of the server ends with status 15, `quota exceeded`; a node without free space above its reserve answers `disk reserve exceeded`. Changing the size writes a new copy of the file, so making a file smaller also needs free disk limit for the part that stays; a server copies one file at a time in this way. A second change of a size meanwhile fails with `another file of this server is being copied, try again later`.
+
+`scp` of OpenSSH 9.0 and later uses SFTP and works for new and existing files. A program that opens an existing file without emptying it and writes from its start keeps the part it did not overwrite; that part is copied when the file is closed, waits up to 20 seconds for another copy of the same server, and needs free disk limit. If another file took the name during such an upload, the upload fails and the new file stays. OpenSSH has no text for status 15, so `scp` and `sftp` show a full disk limit as `Unknown status`.
+
+Clients can create and read symbolic links (`ln -s` in `sftp`). The target must be an existing file or folder of the same server that is reached without another link; the link is stored with a relative path. Halvo itself does not follow links: a link can be listed, read and deleted, but not opened, renamed or replaced through SFTP or the file manager.
 
 ### MTU of the server network
 
@@ -187,6 +191,12 @@ Docker cannot change the MTU of a network that exists, so `halvod` removes its n
 - If Docker refuses the new value, `halvod` creates the network with the former one, or with Docker's default, and tries again every 10 minutes. `halvod doctor` names the reason.
 - A host route over the subnets of the network, for example of a VPN that sends all traffic through its tunnel (OpenVPN `redirect-gateway def1`), keeps `halvod` from creating the network again, so it leaves the present one alone and servers go on with it. `halvod doctor` names the route. Take the VPN down at a quiet time with all servers of the node stopped; within 10 minutes `halvod` recreates the network, and the VPN can start again.
 - `halvod` changes only a network that it created itself, and only for its MTU. For any other difference it refuses to start servers and leaves the network alone.
+
+## Upload limit
+
+The same section has **Upload limit per file** (**Upload-Limit je Datei**): the largest file, in MiB, that a user can upload in the file manager. The default 0 sets no limit; the disk limit of the server and the reserve of the node always count. The node refuses a larger file before it reads or reserves anything, also for administrators and API clients, and also when someone saves a file in the editor. The browser refuses it before it sends anything. A change applies to the next upload.
+
+The limit does not count for SFTP and scp, for files that are pulled from a URL (`--pull-max-bytes` limits those) and for unpacking an archive. Users can bring in a large world by SFTP.
 
 ## Behind a reverse proxy
 

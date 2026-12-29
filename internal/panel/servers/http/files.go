@@ -46,9 +46,14 @@ func (h *Handlers) CreateFilesToken(w http.ResponseWriter, r *http.Request, serv
 	for _, p := range tok.Perms {
 		perms = append(perms, openapi.FilePermission(p))
 	}
+	var limit *int
+	if tok.UploadLimitMiB > 0 {
+		limit = new(int(tok.UploadLimitMiB))
+	}
 	// The only place the files token leaves secret.Secret: this response.
 	jsonbody.Write(w, http.StatusOK, openapi.FilesToken{
-		Token: tok.Token.Reveal(), ExpiresAt: tok.ExpiresAt.UTC(), Access: openapi.FilesAccess(tok.Access),
+		UploadLimitMib: limit,
+		Token:          tok.Token.Reveal(), ExpiresAt: tok.ExpiresAt.UTC(), Access: openapi.FilesAccess(tok.Access),
 		Perms: perms, BaseUrl: tok.BaseURL,
 	})
 }

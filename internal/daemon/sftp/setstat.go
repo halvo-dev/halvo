@@ -3,6 +3,7 @@
 package sftp
 
 import (
+	"context"
 	"errors"
 	iofs "io/fs"
 	"math"
@@ -127,7 +128,7 @@ func (h *handlers) setstat(r *sftp.Request) error {
 // already or ended: then its path is free on return, and c is still to be
 // applied. No later handle takes the path meanwhile (holdPath).
 func (h *handlers) setOnWriter(root *fs.Root, w *writeStream, c attrChange) (done bool, err error) {
-	if c.hasSize && c.size != w.written.Load() {
+	if c.hasSize && !w.size.cut(c.size) {
 		return false, errBeingWriten
 	}
 	// The handle of another session may fail and leave the old file, which
@@ -213,7 +214,8 @@ func (ss *session) partly(p string, done []string, failed string, err error) err
 // when it grows, with the mode and the times of c if it has any. It is a write handle like any other: one per path, counted
 // against the handle limit, streamed through fs with its reservation and
 // quota, aborted with the session, published atomically. A server has one
-// resize at a time; another one is refused and does not wait.
+// copy at a time (beginCopy); a resize next to another one is refused and does
+// not wait.
 func (h *handlers) resize(root *fs.Root, p string, c attrChange) error {
 	ss, srv, size := h.ss, h.ss.srv, c.size
 	epoch, err := srv.writeEpoch()
@@ -223,10 +225,11 @@ func (h *handlers) resize(root *fs.Root, p string, c attrChange) error {
 	if known, _, _ := root.UsageState(); !known {
 		return failure("disk usage unknown")
 	}
-	if !srv.beginResize(ss.info.ServerID) {
-		return errResizing
+	endCopy, err := srv.beginCopy(ss.ctx, ss.info.ServerID, 0)
+	if err != nil {
+		return err
 	}
-	defer srv.endResize(ss.info.ServerID)
+	defer endCopy()
 	// Before any byte is copied: a few bytes of a request must not make the
 	// node write up to the limit of the disk only to throw it away (S-06).
 	if err := root.CheckSpace(ss.ctx, size); err != nil {
@@ -263,8 +266,8 @@ func (h *handlers) resize(root *fs.Root, p string, c attrChange) error {
 	}
 	w.mu.Lock() // a stat of the path finds the handle since registerWriter
 	w.kind, w.keepMode = writeResize, e.Perm()
-	w.existing, w.sourceSize, w.total = min(e.Size, size), e.Size, size
-	w.written.Store(w.existing)
+	w.existing, w.sourceSize, w.total, w.source = min(e.Size, size), e.Size, size, e.Identity
+	w.size.set(w.existing, -1)
 	w.mu.Unlock()
 	w.keepPendingMode(e.Perm())
 	if err := w.start(); err != nil {
@@ -289,19 +292,60 @@ func (h *handlers) resize(root *fs.Root, p string, c attrChange) error {
 	return err
 }
 
-// beginResize takes the one resize of a server.
-func (s *Server) beginResize(serverID string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, busy := s.resizing[serverID]; busy {
-		return false
-	}
-	s.resizing[serverID] = struct{}{}
-	return true
+// copyWait is how long the close of a handle waits for the copy of another
+// file. fs ends a stream after 30 s without a byte, so a longer wait would
+// only fail later and say less.
+const copyWait = 20 * time.Second
+
+// copySlot is the one place of a server for a copy of kept content.
+type copySlot struct {
+	taken chan struct{} // holds one value while a copy runs
+	users int           // the copy and those who wait, guarded by Server.mu
 }
 
-func (s *Server) endResize(serverID string) {
+// beginCopy takes the place of a server for a copy of content that stays, of a
+// resize or of the close of a handle: such a copy writes up to the size of the
+// file for a request of a few bytes, and two at a time need the space of both
+// next to the old files. It waits up to wait, in the order of the calls, and
+// answers errCopying after it.
+func (s *Server) beginCopy(ctx context.Context, serverID string, wait time.Duration) (end func(), err error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.resizing, serverID)
+	slot := s.copying[serverID]
+	if slot == nil {
+		slot = &copySlot{taken: make(chan struct{}, 1)}
+		s.copying[serverID] = slot
+	}
+	slot.users++
+	s.mu.Unlock()
+	leave := func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if slot.users--; slot.users == 0 {
+			delete(s.copying, serverID)
+		}
+	}
+	end = func() {
+		<-slot.taken
+		leave()
+	}
+	select {
+	case slot.taken <- struct{}{}:
+		return end, nil
+	default:
+	}
+	if wait > 0 {
+		s.testHook("Copy.wait")
+		timeout := time.NewTimer(wait)
+		defer timeout.Stop()
+		select {
+		case slot.taken <- struct{}{}:
+			return end, nil
+		case <-timeout.C:
+		case <-ctx.Done():
+			leave()
+			return nil, failure("session closed")
+		}
+	}
+	leave()
+	return nil, errCopying
 }

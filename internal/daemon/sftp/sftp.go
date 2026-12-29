@@ -330,7 +330,8 @@ type Server struct {
 	slotsIP    map[string]int // sessions per client IP (/64)
 	writers    map[string]*writeStream
 	held       map[string]chan struct{} // paths with a setstat under way (holdPath)
-	resizing   map[string]struct{}      // servers with a setstat size under way
+	copying    map[string]*copySlot     // servers with a copy of kept content under way
+	copyWait   time.Duration            // how long a close waits for that place
 	access     Access                   // of the node settings (SetAccess)
 
 	budgets  *budgets
@@ -377,7 +378,7 @@ func New(cfg Config, a Authenticator, r Roots, u UsageSource, z Authorizer) (*Se
 		cfg: cfg, lim: lim, auth: a, roots: r, usage: u, authz: z, logger: logger,
 		preauth: map[*preauthConn]struct{}{}, perIP: map[string]int{}, perNet: map[string]int{},
 		sessions: map[string]*session{}, slotsUS: map[string]int{}, slotsIP: map[string]int{},
-		writers: map[string]*writeStream{}, held: map[string]chan struct{}{}, resizing: map[string]struct{}{},
+		writers: map[string]*writeStream{}, held: map[string]chan struct{}{}, copying: map[string]*copySlot{}, copyWait: copyWait,
 		budgets:  newBudgets(lim.SessionBuffer, lim.NodeBuffer, lim.BufferFairShare),
 		inflight: newInflightBudget(lim),
 	}, nil

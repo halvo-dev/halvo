@@ -258,6 +258,60 @@ func TestAttackRemoveTreeSwap(t *testing.T) {
 	assertSnapshot(t, outside, before)
 }
 
+// The container moves a denied entry into the tree after the tree was checked
+// and before it is removed: the entry stays, whichever call removes the tree.
+//
+// Task: TASK-0578 AC-01
+func TestAttackRemoveDeniedAfterTheCheck(t *testing.T) {
+	ctx := context.Background()
+	for name, tt := range map[string]struct {
+		swap   func(dir string) error
+		remove func(r *Root) error
+		denied string
+	}{
+		"a file moved into a directory": {
+			swap:   func(dir string) error { return os.Rename(dir+"/secret.yml", dir+"/w/d/e/secret.yml") },
+			remove: func(r *Root) error { return r.RemoveAll(ctx, "w/d") },
+			denied: "w/d/e/secret.yml",
+		},
+		"a file moved into a directory without a valid name": {
+			swap: func(dir string) error { return os.Rename(dir+"/secret.yml", dir+`/v/u\1/secret.yml`) },
+			remove: func(r *Root) error {
+				_, err := r.RemoveTree(ctx, "v", RemoveOptions{KeepDenied: true})
+				return err
+			},
+			denied: `v/u\1/secret.yml`,
+		},
+		"a file replaced by a directory that is denied": {
+			swap: func(dir string) error {
+				return errors.Join(os.Remove(dir+"/w/d/keys"), os.Mkdir(dir+"/w/d/keys", 0o700))
+			},
+			remove: func(r *Root) error { return r.Remove(ctx, "w/d/keys") },
+			denied: "w/d/keys",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, dir := fixture(t, Config{})
+			putFiles(t, dir, "secret.yml", "w/d/e/x.txt", "w/d/keys", `v/u\1/x.txt`)
+			denyList(t, r, "secret.yml", "keys/")
+			swapped := false
+			r.onRemove = func() {
+				if !swapped {
+					must(t, tt.swap(dir))
+				}
+				swapped = true
+			}
+			wantDenied(t, name, tt.remove(r))
+			if !swapped {
+				t.Fatal("nothing was swapped")
+			}
+			if _, err := os.Lstat(filepath.Join(dir, tt.denied)); err != nil {
+				t.Fatal("the denied entry is gone:", err)
+			}
+		})
+	}
+}
+
 // The write fence of a restore or transfer refuses the walk.
 func TestRemoveTreeFenced(t *testing.T) {
 	g := NewRepairGate()

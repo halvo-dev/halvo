@@ -15,6 +15,8 @@ import (
 	"github.com/halvo/halvo/gen/permissions"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/hook"
@@ -91,6 +93,8 @@ type filesTokenJSON struct {
 	Access    string    `json:"access"`
 	Perms     []string  `json:"perms"`
 	BaseURL   string    `json:"base_url"`
+
+	UploadLimitMiB *int `json:"upload_limit_mib"`
 }
 
 func (w *filesWorld) filesToken(cookie, access string) paneltest.Response {
@@ -570,4 +574,61 @@ func TestSftpDetails(t *testing.T) {
 	if _, d = get(w.cookie, srv6); !d.Enabled || *d.Host != "::1" || *d.Port != 2222 {
 		t.Fatalf("IPv6: %+v", d)
 	}
+}
+
+// The write token tells the browser the upload limit the node applies, so that
+// it refuses a larger file before it sends anything. It says nothing for a node
+// without a limit and for one that does not apply the stored value.
+//
+// Task: TASK-0578 AC-02
+func TestFilesTokenUploadLimit(t *testing.T) {
+	w := newFilesWorld(t)
+	want := func(step, access string, limit int) {
+		t.Helper()
+		res := w.filesToken(w.cookie, access)
+		if res.Status != http.StatusOK {
+			t.Fatalf("%s: %d %s", step, res.Status, res.Body)
+		}
+		var tok filesTokenJSON
+		res.JSON(t, &tok)
+		if got := tok.UploadLimitMiB; limit == 0 && got != nil || limit != 0 && (got == nil || *got != limit) {
+			t.Fatalf("%s: want %d, got %s", step, limit, res.Body)
+		}
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := w.p.Pool.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.d.Contract = infra.UploadSFTPContractVersion
+	w.d.MustHello(t)
+	want("no limit", "write", 0)
+	exec(`UPDATE infra.nodes SET upload_limit_mib = 50 WHERE id = $1`, w.d.NodeID)
+	want("limit", "write", 50)
+	want("a read token uploads nothing", "read", 0)
+
+	node, err := w.p.App.Infra.GetNode(t.Context(), nil, w.d.NodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, ok := w.p.App.Registry.(*nodelink.MemRegistry)
+	if !ok {
+		t.Fatal("unexpected registry")
+	}
+	conn := registry.Attach(w.d.NodeID, node.Epoch)
+	registry.SetUnsupportedNodeSettings(conn, node.HelloSession, []string{"upload_limit_mib"})
+	want("reported as unsupported", "write", 0)
+	registry.SetUnsupportedNodeSettings(conn, node.HelloSession, []string{"sftp_key_only"})
+	want("another field is unsupported", "write", 50)
+	registry.Detach(conn)
+
+	exec(`UPDATE infra.nodes SET runtime_reported_at = now(), remote_settings_locked_fields = '{upload_limit_mib}' WHERE id = $1`, w.d.NodeID)
+	want("locked on the node", "write", 0)
+	exec(`UPDATE infra.nodes SET remote_settings_locked_fields = '{pids}' WHERE id = $1`, w.d.NodeID)
+	want("another field is locked", "write", 50)
+
+	w.d.Contract = infra.ContractVersion
+	w.d.MustHello(t)
+	want("a node below v1.12", "write", 0)
 }
