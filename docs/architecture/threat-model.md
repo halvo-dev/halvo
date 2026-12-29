@@ -335,6 +335,8 @@ Context: The CNCF names user namespaces as the most important additional layer a
 
 **Decision: A** ([ADR-0028](../decisions/0028-user-namespaces-default-on-new-nodes.md)), with the same fallback: if the M2 test with the default eggs fails, B applies.
 
+The Docker image of `halvod` (SPEC-0017 D14) runs on such a node as well. Docker unpacks it with the first remapped UID as the owner, which is root in the containers of the servers. `halvod` does not trust that UID anywhere: before it reads its first file, it gives the directories of its own container and its copy of restic to root and leaves everything that is mounted into the container as it is (TASK-0699).
+
 ### T-E3 – Two-factor or passkey mandatory for admins? (**decided 2026-11-22: Option B, [ADR-0029](../decisions/0029-two-factor-for-admins-configurable.md)**)
 
 - **A – Mandatory for all admin accounts** (passkey or TOTP); enforced at the first login after setup. Configurable for normal users as in Pelican.
