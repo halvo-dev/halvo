@@ -8114,6 +8114,8 @@ export interface components {
             /** Format: date-time */
             finished_at: string | null;
             deletion_state: components["schemas"]["BackupDeletionState"] | null;
+            /** @description SPEC-0006 D89: whether the backup takes a slot of its server's backup_limit, by the rule createBackup counts with. False for a failed backup, for one whose server is gone and for a rotated backup whose deletion failed. Absent from an older panel. */
+            counts_toward_limit?: boolean;
             /**
              * Format: int64
              * @description Files plus directories in the snapshot, as counted by the node at backup time (SPEC-0006 D111). Absent/null for older outcomes or before the backup succeeded.
@@ -8421,6 +8423,8 @@ export interface components {
             /** Format: date-time */
             finished_at: string | null;
             deletion_state: components["schemas"]["BackupDeletionState"] | null;
+            /** @description SPEC-0006 D89: whether the backup takes a slot of its server's backup_limit, by the rule createBackup counts with. False for a failed backup, for one whose server is gone and for a rotated backup whose deletion failed. Absent from an older panel. */
+            counts_toward_limit?: boolean;
             repository_id: components["schemas"]["BackupRepositoryID"];
             origin_server_id: components["schemas"]["ServerID"];
             origin_server_name: string;
