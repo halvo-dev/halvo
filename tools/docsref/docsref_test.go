@@ -357,6 +357,56 @@ func TestCheckLinksFindsBrokenTargets(t *testing.T) {
 	}
 }
 
+// A link of the product to the guide on GitHub names a page and a heading of
+// this tree.
+//
+// Task: TASK-0707 AC-02
+func TestCheckFindsBrokenProductLink(t *testing.T) {
+	const blob = "https://github.com/halvo-dev/halvo/blob/main/"
+	root := fixtureCopy(t)
+	writeFile(t, root, OperatorDir+"/nodes.md", "# nodes\n\n## Hard quotas\n\n```sh\n# In code\n```\n")
+	for name, tc := range map[string]struct{ file, text, want string }{
+		"page":              {"web/app/src/a.ts", `const a = "` + blob + `docs/operator/nodes.md";`, ""},
+		"heading":           {"web/app/src/a.ts", `const a = "` + blob + `docs/operator/nodes.md#hard-quotas";`, ""},
+		"end of a sentence": {"deploy/example/README.md", "See " + blob + "docs/operator/nodes.md#hard-quotas.", ""},
+		"Markdown link":     {"deploy/example/README.md", "[nodes](" + blob + "docs/operator/nodes.md), then", ""},
+		"directory":         {"cmd/halvo/a.go", `"https://github.com/halvo-dev/halvo/tree/main/docs/operator/"`, ""},
+		"other version":     {"cmd/halvo/a.go", `"https://github.com/halvo-dev/halvo/blob/v0.1.0/docs/gone.md"`, ""},
+		"missing page":      {"internal/panel/a.go", `"` + blob + `docs/operator/gone.md"`, "internal/panel/a.go:3: link \"" + blob + "docs/operator/gone.md\": target does not exist"},
+		"missing heading":   {"web/app/src/a.ts", `"` + blob + `docs/operator/nodes.md#soft-quotas"`, "no heading with anchor #soft-quotas in docs/operator/nodes.md"},
+		"comment in code":   {"web/app/e2e/a.spec.ts", `"` + blob + `docs/operator/nodes.md#in-code"`, "no heading with anchor #in-code"},
+		"template":          {"web/app/src/a.ts", "`" + blob + "docs/operator/nodes.md#${anchor}`", "no heading with anchor #${anchor}"},
+		"heading of a file": {"packaging/a.txt", blob + "go.mod#module", "anchor on a non-Markdown file"},
+		"outside":           {"contracts/a.yaml", blob + "../x.md", "no path of the repository"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			writeFile(t, root, tc.file, "\n\n"+tc.text+"\n")
+			defer func() {
+				if err := os.Remove(filepath.Join(root, filepath.FromSlash(tc.file))); err != nil {
+					t.Error(err)
+				}
+			}()
+			findings, err := checkProductLinks(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if len(findings) != 0 {
+					t.Errorf("findings: %v", findings)
+				}
+				return
+			}
+			if len(findings) != 1 {
+				t.Fatalf("want 1 finding, got %v", findings)
+			}
+			wantFinding(t, findings, tc.want)
+		})
+	}
+	// The command runs the check.
+	writeFile(t, root, "web/app/src/a.ts", `"`+blob+`docs/operator/gone.md"`)
+	wantFinding(t, runCheck(t, root), "web/app/src/a.ts:1: link")
+}
+
 func TestHygieneRefusesRealHosts(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "docs", "operator")
