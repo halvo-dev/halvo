@@ -6,6 +6,7 @@
 // new views, with screenshots for the task's Results.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
+import { clickMenuItem } from "./helpers";
 
 const NODE = "/admin/nodes/node_01jd0000000000000000000001";
 const SETTINGS = `${NODE}?tab=settings&mock=servers`;
@@ -74,7 +75,7 @@ test.describe("keyboard and flows", () => {
     const table = page.getByRole("table", { name: "Ports of node-1" });
     const menu = table.getByRole("button", { name: "Actions for 203.0.113.5:25566" });
     await menu.click();
-    await page.getByRole("menuitem", { name: "Edit port" }).click();
+    await clickMenuItem(page, "Edit port");
     const edit = page.getByRole("dialog", { name: "Edit 203.0.113.5:25566" });
     await edit.getByRole("checkbox", { name: "Locked" }).check();
     await edit.getByRole("checkbox", { name: "Show the port in the address" }).uncheck();

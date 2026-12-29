@@ -7,7 +7,7 @@
 // layout (header, tiles, then a console that is tall enough to read).
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
-import { recordCspViolations, unexpectedCspViolations } from "./helpers";
+import { clickMenuItem, recordCspViolations, unexpectedCspViolations } from "./helpers";
 
 const OVERVIEW = "/servers/srv_01jd0000000000000000000001?mock=servers";
 
@@ -282,7 +282,7 @@ test.describe("1440x900", () => {
       };
     });
     await page.getByRole("button", { name: "More server actions" }).click();
-    await page.getByRole("menuitem", { name: "Kill", exact: true }).click();
+    await clickMenuItem(page, "Kill");
     await page.getByRole("button", { name: "Kill now", exact: true }).click();
     // The confirmation is still closing (it hides the page from the accessibility tree).
     await expect(

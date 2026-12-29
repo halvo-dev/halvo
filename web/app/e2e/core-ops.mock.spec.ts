@@ -3,6 +3,7 @@
 // invite and permission dialogs with the keyboard only.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll } from "./axe";
+import { clickMenuItem } from "./helpers";
 
 const SERVER = "/servers/srv_01jd0000000000000000000001";
 const ADMIN_SERVER = "/admin/servers/srv_01jd0000000000000000000001";
@@ -63,7 +64,7 @@ const states: PageState[] = [
       await page.goto(`${SERVER}?mock=servers`);
       // TASK-0292 (P-02): kill sits in the power group's overflow menu.
       await page.getByRole("button", { name: "More server actions" }).click();
-      await page.getByRole("menuitem", { name: "Kill" }).click();
+      await clickMenuItem(page, "Kill");
       await expect(page.getByRole("alertdialog")).toBeVisible();
     },
   },
@@ -160,7 +161,7 @@ test.describe("keyboard only (AC-35 W)", () => {
     const trigger = page.getByRole("button", { name: "Actions for player@example.com" });
     await trigger.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("menuitem", { name: "Edit permissions" }).click();
+    await clickMenuItem(page, "Edit permissions");
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeHidden();
