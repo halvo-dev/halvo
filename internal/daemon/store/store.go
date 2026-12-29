@@ -413,10 +413,17 @@ func open(ctx context.Context, dir string, epoch uint64) (*Store, error) {
 		return nil, err
 	}
 	u := url.URL{Scheme: "file", Path: path}
-	db, err := sql.Open("sqlite", u.String()+"?_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(5000)")
+	// A transaction takes the write lock when it begins and waits for it there. If
+	// it took the lock at its first write, and a command beside the daemon had
+	// written since its first read, SQLite would fail it at once, whatever
+	// busy_timeout says. The driver leaves the lock out for sql.TxOptions{ReadOnly:
+	// true}, but does not stop such a transaction from writing: only one that never
+	// writes may say so.
+	db, err := sql.Open("sqlite", u.String()+"?_txlock=immediate&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, err
 	}
+	// So a call of the store inside a transaction would wait for itself.
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db, epoch: epoch, Wake: make(chan struct{}, 1)}
 	if err = s.initialize(ctx); err != nil {
@@ -466,9 +473,9 @@ CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY,data BLOB NOT NULL);`
 }
 
 // add inserts rows if missing says so. An insert takes the lock of the writer
-// even if it changes nothing, and a transaction of the daemon that wants it then
-// fails at once. So a command that opens a complete store only reads (OpenBeside);
-// the statements that create a table do the same if the table is there.
+// even if it changes nothing, and the daemon waits for it. So a command that opens
+// a complete store only reads (OpenBeside); the statements that create a table do
+// the same if the table is there.
 func (s *Store) add(ctx context.Context, missing, insert string, args ...any) error {
 	var yes bool
 	if err := s.db.QueryRowContext(ctx, missing).Scan(&yes); err != nil || !yes {
