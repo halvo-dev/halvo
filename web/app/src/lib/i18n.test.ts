@@ -180,6 +180,134 @@ describe("activateLocale (lazy catalogs)", () => {
   });
 });
 
+// Task: TASK-0690 AC-02
+// Here the second half of a catalog is empty (scripts/catalog-split.ts), so it is mocked.
+describe("the texts of the signed-in pages", () => {
+  const signedInPart = (locale: string) => `@/locales/${locale}/messages.po?signed-in`;
+  /** Opens or fails the load of a language's second half. */
+  let answers: Record<string, { ok: () => void; fail: () => void }>;
+  let loads: string[];
+
+  async function freshModule() {
+    vi.resetModules();
+    answers = {};
+    loads = [];
+    for (const locale of ["en", "de"]) {
+      vi.doMock(`@/locales/${locale}/messages.po`, () => ({
+        messages: { "t0690.sign-in": `sign-in-${locale}` },
+      }));
+      mockSignedIn(locale);
+    }
+    return import("@/lib/i18n");
+  }
+
+  function mockSignedIn(locale: string) {
+    const answer = new Promise<void>((resolve, reject) => {
+      answers[locale] = { ok: resolve, fail: () => reject(new Error("chunk failed")) };
+    });
+    answer.catch(() => undefined);
+    vi.doMock(signedInPart(locale), async () => {
+      loads.push(locale);
+      await answer;
+      return { messages: { "t0690.servers": `servers-${locale}` } };
+    });
+  }
+
+  afterEach(() => {
+    for (const locale of ["en", "de"]) {
+      vi.doUnmock(`@/locales/${locale}/messages.po`);
+      vi.doUnmock(signedInPart(locale));
+    }
+    vi.resetModules();
+  });
+
+  it("do not hold up the sign-in page, also after a change of the language", async () => {
+    const mod = await freshModule();
+    await mod.activateLocale("en");
+    expect(mod.i18n._("t0690.sign-in")).toBe("sign-in-en");
+    await mod.activateLocale("de");
+    expect(mod.i18n._("t0690.sign-in")).toBe("sign-in-de");
+    expect(loads).toEqual([]);
+  });
+
+  it("are there before a signed-in page goes on, loaded once", async () => {
+    const mod = await freshModule();
+    await mod.activateLocale("de");
+    mod.preloadSignedInTexts();
+    const ready = vi.fn();
+    const waiting = mod.activateSignedInTexts().then(ready);
+    await vi.waitFor(() => expect(loads).toEqual(["de"]));
+    expect(ready).not.toHaveBeenCalled();
+    answers.de?.ok();
+    await waiting;
+    expect(mod.i18n._("t0690.servers")).toBe("servers-de");
+    expect(mod.i18n._("t0690.sign-in")).toBe("sign-in-de");
+    await mod.activateSignedInTexts();
+    expect(loads).toEqual(["de"]);
+  });
+
+  it("a language chosen on a signed-in page shows only with all its texts", async () => {
+    const mod = await freshModule();
+    await mod.activateLocale("en");
+    answers.en?.ok();
+    await mod.activateSignedInTexts();
+    const switching = mod.activateLocale("de");
+    await vi.waitFor(() => expect(loads).toEqual(["en", "de"]));
+    expect(mod.i18n.locale).toBe("en");
+    answers.de?.ok();
+    await switching;
+    expect(mod.i18n._("t0690.servers")).toBe("servers-de");
+  });
+
+  it("a language chosen right before the sign-in waits for them too", async () => {
+    const mod = await freshModule();
+    await mod.activateLocale("en");
+    // Both start in the same tick: German asked for its first half only.
+    const switching = mod.activateLocale("de");
+    const ready = mod.activateSignedInTexts();
+    answers.en?.ok();
+    await ready;
+    expect([mod.i18n.locale, mod.i18n._("t0690.servers")]).toEqual(["en", "servers-en"]);
+    answers.de?.ok();
+    await switching;
+    expect([mod.i18n.locale, mod.i18n._("t0690.servers")]).toEqual(["de", "servers-de"]);
+  });
+
+  it("falls back to English as a whole, and rejects without that", async () => {
+    const mod = await freshModule();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await mod.activateLocale("de");
+    answers.de?.fail();
+    answers.en?.ok();
+    await mod.activateSignedInTexts();
+    expect(mod.i18n.locale).toBe("en");
+    expect(mod.i18n._("t0690.servers")).toBe("servers-en");
+    expect(errors).toHaveBeenCalledOnce();
+
+    const other = await freshModule();
+    await other.activateLocale("en");
+    answers.en?.fail();
+    await expect(other.activateSignedInTexts()).rejects.toThrow();
+    // "Try again" on the error page loads them again.
+    mockSignedIn("en");
+    answers.en?.ok();
+    await other.activateSignedInTexts();
+    expect(other.i18n._("t0690.servers")).toBe("servers-en");
+  });
+
+  it("a failure in the background is silent and tried again", async () => {
+    const mod = await freshModule();
+    await mod.activateLocale("en");
+    answers.en?.fail();
+    mod.preloadSignedInTexts();
+    await vi.waitFor(() => expect(loads).toEqual(["en"]));
+    mockSignedIn("en");
+    answers.en?.ok();
+    await mod.activateSignedInTexts();
+    expect(mod.i18n._("t0690.servers")).toBe("servers-en");
+  });
+});
+
 // Task: TASK-0602 AC-01
 describe("the languages of Halvo", () => {
   const all = Object.keys(localeNames) as Locale[];

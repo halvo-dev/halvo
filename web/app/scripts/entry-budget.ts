@@ -4,9 +4,9 @@ import type { Plugin } from "vite";
 
 export const ENTRY_BYTES_LIMIT = 350_000;
 export const LOGIN_SCRIPT_LIMIT = 40;
-// Whole decoded graphs, including each catalog; approximately 5% above
-// the reviewed baselines (en 1,072,034 B; de 1,140,186 B, TASK-0688).
-export const LOGIN_BYTES_LIMITS = { en: 1_126_000, de: 1_197_000 } as const;
+// Whole decoded graphs, including the texts of the signed-out pages; approximately
+// 5% above the reviewed baselines (en 736,092 B; de 748,814 B, TASK-0690).
+export const LOGIN_BYTES_LIMITS = { en: 773_000, de: 786_000 } as const;
 
 interface Chunk {
   fileName: string;
@@ -73,10 +73,15 @@ export function checkEntryBudget(chunks: Chunk[]) {
   const scripts: Record<string, number> = {};
   const decodedBytes: Record<string, number> = {};
   for (const locale of ["en", "de"] as const) {
-    const catalog = chunks.find((chunk) =>
-      moduleIds(chunk).some((id) => id.endsWith(`/locales/${locale}/messages.po`)),
-    );
-    if (catalog === undefined) throw new Error(`Login budget: separate ${locale} catalog missing`);
+    const part = (query: string) =>
+      chunks.find((chunk) =>
+        moduleIds(chunk).some((id) => id.endsWith(`/locales/${locale}/messages.po?${query}`)),
+      );
+    const catalog = part("signed-out");
+    const signedIn = part("signed-in");
+    if (catalog === undefined || signedIn === undefined || catalog === signedIn) {
+      throw new Error(`Login budget: separate ${locale} catalog missing`);
+    }
     const graph = staticGraph(chunks, [
       entry.fileName,
       application.fileName,
@@ -103,11 +108,8 @@ export function checkEntryBudget(chunks: Chunk[]) {
       );
       if (heavy !== undefined) throw new Error(`Login budget: route-only module loaded: ${heavy}`);
     }
-    if (
-      staticGraph(chunks, [entry.fileName, application.fileName, login.fileName]).has(
-        catalog.fileName,
-      )
-    ) {
+    const eager = staticGraph(chunks, [entry.fileName, application.fileName, login.fileName]);
+    if (eager.has(catalog.fileName) || graph.has(signedIn.fileName)) {
       throw new Error(`Login budget: ${locale} catalog is eagerly loaded`);
     }
   }
