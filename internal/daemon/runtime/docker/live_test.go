@@ -3,8 +3,10 @@ package docker
 import (
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -35,6 +37,53 @@ func TestContainerValuesAreReadPerContainer(t *testing.T) {
 	check("20m", "5", "Europe/Berlin")
 	values = ContainerValues{LogMaxSize: "30m", LogMaxFile: 1}
 	check("30m", "1", "UTC")
+}
+
+// Only a container with one log file gets a third option: Docker does not start
+// it with the compression that the log driver uses by default.
+//
+// Task: TASK-0728 AC-01
+func TestLogOptionsForEveryNumberOfFiles(t *testing.T) {
+	s := dockerSpec()
+	for files := 1; files <= 10; files++ {
+		r := &Runtime{config: Config{UID: 988, GID: 988, Policy: testPolicy(s.GetImage()), LogMaxSize: "10m", LogMaxFile: files}}
+		o, err := r.createOptions(s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]string{"max-size": "10m", "max-file": strconv.Itoa(files)}
+		if files == 1 {
+			want["compress"] = "false"
+		}
+		if log := o.HostConfig.LogConfig; log.Type != "local" || !maps.Equal(log.Config, want) {
+			t.Errorf("%d files: %+v, want %v", files, log, want)
+		}
+	}
+}
+
+// A container from before the option stays the container of its server: halvod
+// neither creates a second one nor removes it.
+//
+// Task: TASK-0728 AC-02
+func TestLogOptionsKeepTheContainer(t *testing.T) {
+	s := dockerSpec()
+	transport := dockerTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		body := fmt.Sprintf(`{"Id":"before","Config":{"Labels":{"halvo.server_id":%q,"halvo.generation":"%d"}},"State":{"Running":false,"ExitCode":0},"HostConfig":{"LogConfig":{"Type":"local","Config":{"max-size":"10m","max-file":"1"}}}}`, s.GetServerId(), s.GetGeneration())
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+	c, err := client.New(client.WithHost("http://docker.test"), client.WithAPIVersion("1.56"), client.WithHTTPClient(&http.Client{Transport: transport}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Runtime{client: c, config: Config{UID: 988, GID: 988, Policy: testPolicy(s.GetImage()), LogMaxSize: "10m", LogMaxFile: 1}}
+	defer func() { _ = r.Close() }()
+	got, err := r.Create(t.Context(), s, runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32})
+	if err != nil || got == nil || got.ID != "before" {
+		t.Errorf("%+v, %v", got, err)
+	}
 }
 
 // The log options of a container give the space it may use.
