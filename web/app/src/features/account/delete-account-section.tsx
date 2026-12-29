@@ -220,8 +220,10 @@ function DeleteAccount({ account }: { account: Account }) {
           setOpen(next);
         }}
       >
-        {/* Opened after the sudo dialog, not by a trigger: return focus to the button explicitly. */}
-        <AlertDialogContent size="md" finalFocus={triggerRef}>
+        {/* Opened after the sudo dialog, not by a trigger: return focus to the button
+            explicitly. Not while it is hidden for the sudo dialog: that would pull the
+            focus out of it, to a button behind that modal. */}
+        <AlertDialogContent size="md" finalFocus={hidden ? false : triggerRef}>
           <form
             noValidate
             onSubmit={(event) => void handleSubmit(event)}
