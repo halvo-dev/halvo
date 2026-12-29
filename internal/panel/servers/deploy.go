@@ -59,8 +59,9 @@ func mergePortRanges(ranges []PortRange) []PortRange {
 }
 
 // createPermissions are the admin permissions a create needs on the server's
-// node: an unlimited flag and the server's own startup line have their own
-// (S-01, D40).
+// node: an unlimited flag, the server's own startup line and the network modes
+// host and custom have their own (S-01, D40). A mode that comes from the
+// default network of the node is only known under its lock (networkForCreate).
 func createPermissions(in CreateInput) []permissions.Permission {
 	need := []permissions.Permission{permissions.AdminServersCreate}
 	if in.Limits.UnlimitedDisk || in.Limits.UnlimitedCPU {
@@ -68,6 +69,9 @@ func createPermissions(in CreateInput) []permissions.Permission {
 	}
 	if in.StartupCommand != nil {
 		need = append(need, permissions.AdminServersStartup)
+	}
+	if needsNetworkConsent(in.NetworkMode) {
+		need = append(need, permissions.AdminServersAllocations)
 	}
 	return need
 }
@@ -118,6 +122,31 @@ type deployCandidate struct {
 	freeMiB int64
 }
 
+// networkCandidates drops the nodes whose default network would give the server
+// a mode that the caller may not use there: such a node is outside the caller's
+// scope for this request and is not named, and without another one the request
+// is forbidden (S-01, P-PERM-04). The caller holds the node rows.
+func (s *Service) networkCandidates(ctx context.Context, tx pgx.Tx, subj authz.Subject, in *CreateInput, nodes []string) ([]string, error) {
+	allowed := make([]string, 0, len(nodes))
+	for _, id := range nodes {
+		d, err := s.requestedNetwork(ctx, tx, *in, id)
+		if err != nil {
+			return nil, err
+		}
+		err = s.checkNetworkPermission(ctx, tx, subj, id, d.Mode)
+		if err != nil && problem.CodeOf(err) != apierrors.Forbidden {
+			return nil, err
+		}
+		if err == nil {
+			allowed = append(allowed, id)
+		}
+	}
+	if len(allowed) == 0 && len(nodes) > 0 {
+		return nil, denied(authz.ErrDenied)
+	}
+	return allowed, nil
+}
+
 // placeDeploy picks the node of a deploy create in tx (D21, S-11): every
 // node in scope that carries every tag is locked (LockNode) in node-ID
 // order, then each is checked under its lock (online, server count, memory,
@@ -148,6 +177,9 @@ func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject
 	// is no candidate either.
 	nodes, err := s.lockedCandidates(ctx, tx, scope, d.Tags, tagged)
 	if err != nil {
+		return err
+	}
+	if nodes, err = s.networkCandidates(ctx, tx, subj, in, nodes); err != nil {
 		return err
 	}
 	// Unlocked: the create locks the egg after the node and checks it again.
@@ -241,6 +273,30 @@ func (s *Service) probeNode(ctx context.Context, tx pgx.Tx, node infra.Node, in 
 	if err != nil || reason != "" {
 		return 0, reason, err
 	}
+	want, err := s.requestedNetwork(ctx, tx, *in, nodeID)
+	if err != nil {
+		return 0, "", err
+	}
+	network, err := s.resolveNetwork(ctx, tx, node, want.Mode, want.Name)
+	switch code := problem.CodeOf(err); {
+	case code == apierrors.MacvlanUnavailable, code == apierrors.NetworkModeUnavailable:
+		return 0, code, nil
+	case err != nil:
+		return 0, "", err
+	case in.ForceOutgoingIP && checkForcedEgress(network.Mode) != nil:
+		return 0, apierrors.AllocationUnavailable, nil
+	}
+	// A server with an own address has no port yet: its egg is locked later.
+	if network.pool != nil {
+		ip, err := wantedAddress(&AllocationSelection{Auto: &auto})
+		if err == nil {
+			_, err = s.freeAddress(ctx, tx, nodeID, network, ip)
+		}
+		if err != nil {
+			return rejection(err, apierrors.AllocationUnavailable)
+		}
+		return free, "", nil
+	}
 	// The allocation choice of the create in a savepoint, whose rollback
 	// frees the allocation rows it locks.
 	sp, err := tx.Begin(ctx)
@@ -248,7 +304,7 @@ func (s *Service) probeNode(ctx context.Context, tx pgx.Tx, node infra.Node, in 
 		return 0, "", err
 	}
 	defer func() { _ = sp.Rollback(ctx) }()
-	if _, err := s.pickIDs(ctx, sp, nodeID, r, auto); err != nil {
+	if _, err = s.pickIDs(ctx, sp, nodeID, r, auto); err != nil {
 		return rejection(err, apierrors.AllocationUnavailable)
 	}
 	return free, "", nil

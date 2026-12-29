@@ -116,6 +116,7 @@ func withView(out *openapi.Node, v servers.NodeView) {
 	cd := v.CrashDefaults
 	out.Settings.CrashDefaults = &openapi.NodeCrashDefaults{Enabled: cd.Enabled, CleanExitIsCrash: cd.CleanExitIsCrash,
 		LockSeconds: int(cd.LockSeconds), ExcerptLines: int(cd.ExcerptLines)}
+	withNetwork(out, v)
 	// Absent while the node uses its own default (SPEC-0006 D124).
 	out.Settings.BackupExportMaxBytes = v.BackupExports.MaxBytes
 	digest := openapi.BackupArchiveDigest(v.BackupExports.ArchiveDigest)
@@ -132,6 +133,29 @@ func withView(out *openapi.Node, v servers.NodeView) {
 		DiskUsedBytes: intPtr(a.DiskUsedBytes), MemoryAllocatedMib: int(a.MemoryAllocatedMiB), MemoryAllowedMib: intPtr(a.MemoryAllowedMiB),
 		MemoryReserveMib: int(a.MemoryReserveMiB), MemoryTotalMib: intPtr(a.MemoryTotalMiB), UnlimitedDiskServers: a.UnlimitedDiskServers,
 		OverAllowed: a.OverAllowed}
+}
+
+// withNetwork adds the default network and what the node's operator allows
+// (SPEC-0017 D3 to D6): null until a node with NodeLink v1.13 reported it.
+func withNetwork(out *openapi.Node, v servers.NodeView) {
+	d := openapi.NodeDefaultNetwork{Mode: openapi.NetworkMode(v.DefaultNetwork.Mode)}
+	if v.DefaultNetwork.Name != "" {
+		d.NetworkName = &v.DefaultNetwork.Name
+	}
+	out.Settings.DefaultNetwork, out.ReducedIsolation = &d, &v.ReducedIsolation
+	c := v.Consent
+	if !c.Reported {
+		return
+	}
+	networks := make([]openapi.NodeCustomNetwork, 0, len(c.CustomNetworks))
+	for _, n := range c.CustomNetworks {
+		network := openapi.NodeCustomNetwork{Name: n.Name, Driver: openapi.NodeCustomNetworkDriver(n.Driver)}
+		if p := n.Pool(); p != nil {
+			network.Subnet, network.Gateway, network.IpRange = &p.Subnet, &p.Gateway, &p.IPRange
+		}
+		networks = append(networks, network)
+	}
+	out.HostNetworkAllowed, out.CustomNetworks, out.DataMountTargetsAllowed = &c.HostNetwork, &networks, &c.DataMountTargets
 }
 
 // withContainer adds the container defaults (TASK-0534, TASK-0675).
@@ -333,7 +357,7 @@ func parseBackupExports(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.Ba
 func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	var f jsonbody.Fields
 	f.Only("", obj, append([]string{"disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "auto_allocation", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "sftp_read_only", "macvlan", "maintenance_mode",
-		"tags", "crash_defaults", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField,
+		"tags", "crash_defaults", "default_network", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField,
 		nodesettings.TmpfsSizeField, nodesettings.TmpfsExecField, nodesettings.PidsField, nodesettings.DNSServersField,
 		nodesettings.BridgeMTUField, nodesettings.ChownOnStartField, nodesettings.ConsoleLinesField, nodesettings.ConsoleBacklogField, nodesettings.BackupExportMaxBytesField, nodesettings.BackupArchiveDigestField, infra.AdvertisedIPsField}, profileFields...)...)
 	u := servers.SettingsUpdate{
@@ -410,6 +434,9 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	if obj["crash_defaults"] != nil {
 		u.CrashDefaults = parseCrashDefaults(&f, obj)
 	}
+	if obj["default_network"] != nil {
+		u.DefaultNetwork = parseDefaultNetwork(&f, obj)
+	}
 	// SPEC-0013 D1, D28 (TASK-0123): absent keeps the pool.
 	if _, present := obj["macvlan"]; present {
 		u.Macvlan = parseMacvlanChange(&f, obj)
@@ -420,7 +447,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	}
 	if u.DiskOverallocationPercent == nil && u.MemoryOverallocationPercent == nil && u.ReservedSharedCores == nil && u.MemoryReserveMiB == nil &&
 		u.Macvlan == nil && obj["macvlan"] == nil && u.MaintenanceMode == nil && obj["maintenance_mode"] == nil && u.Tags == nil && obj["tags"] == nil &&
-		u.CrashDefaults == nil && obj["crash_defaults"] == nil &&
+		u.CrashDefaults == nil && obj["crash_defaults"] == nil && u.DefaultNetwork == nil && obj["default_network"] == nil &&
 		u.AutoAllocation == nil && u.SftpReadOnly == nil && obj["sftp_read_only"] == nil && u.BackupUploadLimitKiB == nil && u.BackupDownloadLimitKiB == nil && u.BackupLocalMaxBytes == nil && obj["disk_overallocation_percent"] == nil && obj["memory_overallocation_percent"] == nil &&
 		obj["reserved_shared_cores"] == nil && obj["memory_reserve_mib"] == nil && obj["auto_allocation"] == nil &&
 		u.UploadSFTP == (nodesettings.UploadSFTPUpdate{}) && u.Container == (nodesettings.ContainerUpdate{}) && u.BackupExports == (nodesettings.BackupExportsUpdate{}) && u.Profile == (infra.NodeProfileUpdate{}) {
@@ -486,6 +513,28 @@ func parseCrashDefaults(f *jsonbody.Fields, obj jsonbody.Object) *infra.CrashPol
 	lines, _ := f.Int(p, c, "excerpt_lines", 0, servers.MaxCrashExcerptLines)
 	return &infra.CrashPolicy{Enabled: flag("enabled"), CleanExitIsCrash: flag("clean_exit_is_crash"),
 		LockSeconds: int32(lock), ExcerptLines: int32(lines)} //nolint:gosec // range-checked
+}
+
+// parseDefaultNetwork reads NodeSettingsUpdate.default_network (SPEC-0017 D5):
+// network_name belongs to the mode custom and to no other.
+func parseDefaultNetwork(f *jsonbody.Fields, obj jsonbody.Object) *infra.DefaultNetwork {
+	d, ok := f.Object("", obj, "default_network")
+	if !ok {
+		return nil
+	}
+	const p = "/default_network"
+	f.Only(p, d, "mode", "network_name")
+	mode, ok := f.String(p, d, "mode", true)
+	if ok && !openapi.NetworkMode(mode).Valid() {
+		f.Add(p+"/mode", apierrors.ValidationFailed)
+		return nil
+	}
+	name, present := d["network_name"].(string)
+	custom := mode == infra.NetworkCustom
+	if custom != (d["network_name"] != nil) || custom && (!present || !infra.ValidCustomNetworkName(name)) {
+		f.Add(p+"/network_name", apierrors.ValidationFailed)
+	}
+	return &infra.DefaultNetwork{Mode: mode, Name: name}
 }
 
 // parseTags reads NodeSettingsUpdate.tags: at most 16 distinct node tags

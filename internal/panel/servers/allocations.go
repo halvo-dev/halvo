@@ -91,9 +91,10 @@ func primaryFirst(srv Server, allocs []infra.Allocation) []infra.Allocation {
 // Bindings builds ServerSpec.ports (§ Behavior 2.5, D6): the primary first
 // with the server's container_port, every other allocation 1:1.
 //
-// A macvlan server publishes no host port (SPEC-0013 D3, D31(1)): its
-// bindings are the empty set, which is also what its port-set hash covers
-// (D25(19)); a macvlan address is never a binding.
+// A server with its own address publishes no host port (SPEC-0013 D3, D31(1);
+// SPEC-0017 D4): its bindings are the empty set, which is also what its
+// port-set hash covers (D25(19)); an own address is never a binding. A host
+// server publishes nothing either, but binds these ports itself.
 func Bindings(srv Server, allocs []infra.Allocation) []*daemonv1.PortBinding {
 	out := make([]*daemonv1.PortBinding, 0, len(allocs))
 	if srv.NetworkMode == NetworkMacvlan {
@@ -171,7 +172,7 @@ func (s *Service) addNetwork(ctx context.Context, tx pgx.Tx, spec *daemonv1.Serv
 	}
 	spec.Ports = Bindings(srv, allocs)
 	spec.Suspended = srv.SuspendedAt != nil
-	if srv.ForceOutgoingIP && srv.NetworkMode != NetworkMacvlan {
+	if srv.ForceOutgoingIP && checkForcedEgress(srv.NetworkMode) == nil {
 		for _, a := range allocs {
 			if srv.PrimaryAllocationID != nil && a.ID == *srv.PrimaryAllocationID {
 				spec.EgressIp = a.IP
@@ -332,8 +333,13 @@ func (s *Service) pickIDs(ctx context.Context, tx pgx.Tx, nodeID string, r infra
 // the server row exists without a primary, the allocations are assigned,
 // the primary is set last; then the network settings.
 func (s *Service) assignForCreate(ctx context.Context, tx pgx.Tx, srv Server, allocs []infra.Allocation, limit *int32, force bool) error {
-	if err := s.Infra.CheckCapacity(ctx, tx, srv.NodeID, len(allocs)); err != nil {
+	if err := s.Infra.CheckCapacity(ctx, tx, srv.NodeID, portCount(allocs)); err != nil {
 		return err
+	}
+	if force {
+		if err := checkForcedEgress(srv.NetworkMode); err != nil {
+			return err
+		}
 	}
 	for _, a := range allocs {
 		if err := s.Infra.Assign(ctx, tx, a.ID, srv.ID); err != nil {
@@ -421,16 +427,17 @@ func (s *Service) UpdateAllocations(ctx context.Context, subj authz.Subject, ser
 		if srv.ConfigGeneration != in.ExpectedGeneration {
 			return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
 		}
-		// SPEC-0013 D3, D31(1), D32(3): a macvlan server keeps its one
-		// macvlan allocation and has no forced egress; a macvlan row is never
-		// selectable for another server.
-		if srv.NetworkMode == NetworkMacvlan {
-			if in.Force != nil && *in.Force {
-				return errForceMacvlan
+		// SPEC-0013 D3, D31(1), D32(3), SPEC-0017 D3, D4: a server keeps its
+		// one own address, and only a bridge server has forced egress; an own
+		// address is never selectable for another server.
+		if in.Force != nil && *in.Force {
+			if err := checkForcedEgress(srv.NetworkMode); err != nil {
+				return err
 			}
-			if len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0 || (in.PrimarySet && !eqPtr(in.PrimaryID, srv.PrimaryAllocationID)) {
-				return errMacvlanAllocations
-			}
+		}
+		if (srv.NetworkMode == NetworkMacvlan || ownAddress(current)) &&
+			(len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0 || (in.PrimarySet && !eqPtr(in.PrimaryID, srv.PrimaryAllocationID))) {
+			return errOwnAddress
 		}
 		for _, id := range in.AddIDs {
 			if a, ok := locked[id]; ok && a.Macvlan() {
@@ -709,9 +716,9 @@ func (s *Service) AddAllocation(ctx context.Context, subj authz.Subject, serverI
 			}
 		}
 		switch {
-		case cur.NetworkMode == NetworkMacvlan:
+		case cur.NetworkMode == NetworkMacvlan, ownAddress(allocs):
 			// SPEC-0013 D32(3): every port is on its own address.
-			return errMacvlanAllocations
+			return errOwnAddress
 		case primary == nil, r.AutoAllocation == nil, !r.AutoAllocation.Enabled:
 			return errAutoUnavailable
 		case cur.AllocationLimit == nil, count >= int(*cur.AllocationLimit):
@@ -960,7 +967,7 @@ func (s *Service) RemoveAllocation(ctx context.Context, subj authz.Subject, serv
 			return err
 		}
 		if a.Macvlan() || cur.NetworkMode == NetworkMacvlan {
-			return errMacvlanAllocations // SPEC-0013 D32(3)
+			return errOwnAddress // SPEC-0013 D32(3)
 		}
 		if cur.PrimaryAllocationID != nil && *cur.PrimaryAllocationID == allocID {
 			return problem.New(apierrors.Conflict, "The primary allocation cannot be removed; set another primary first.")
@@ -1275,7 +1282,7 @@ func (s *Service) UpdateNodeAllocation(ctx context.Context, subj authz.Subject, 
 			return errAllocNotFound
 		}
 		if cur.Macvlan() {
-			return errMacvlanAllocations // SPEC-0013 D31(1)
+			return errOwnAddress // SPEC-0013 D31(1)
 		}
 		next := infra.AllocationDisplay{Alias: in.Alias, ShowPort: cur.ShowPort, Locked: cur.Locked}
 		if in.ShowPort != nil {

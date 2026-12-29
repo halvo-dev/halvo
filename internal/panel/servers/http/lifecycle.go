@@ -11,6 +11,7 @@ import (
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
+	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/nodescope"
 	"github.com/halvo/halvo/internal/panel/platform/page"
@@ -177,7 +178,7 @@ func ParseAdminStartup(obj jsonbody.Object) (servers.AdminStartupInput, error) {
 	var f jsonbody.Fields
 	var in servers.AdminStartupInput
 	f.Only("", obj, "expected_generation", "egg_id", "image_label", "custom_image", "startup_label", "variables", "reinstall", "network_mode",
-		"startup_command", "skip_install")
+		"network_name", "startup_command", "skip_install")
 	if g, ok := f.Int("", obj, "expected_generation", 1, 1<<62); ok {
 		in.ExpectedGeneration = g
 	}
@@ -208,17 +209,25 @@ func ParseAdminStartup(obj jsonbody.Object) (servers.AdminStartupInput, error) {
 		skip := boolMember(&f, "", obj, "skip_install")
 		in.SkipInstall = &skip
 	}
-	// SPEC-0013 D1, D3 (TASK-0123): absent keeps the mode. The contract also
-	// names host and custom (SPEC-0017 D3, D4, TASK-0513). They stay refused
-	// until TASK-0535 and TASK-0559 check the operator's consent and isolate
-	// such a server (S-15).
-	if mode := optionalString(&f, "", obj, "network_mode"); mode != nil {
-		if m := openapi.NetworkMode(*mode); m != openapi.NetworkModeBridge && m != openapi.NetworkModeMacvlan {
-			f.Add("/network_mode", apierrors.ValidationFailed)
-		}
-		in.NetworkMode = mode
+	// SPEC-0013 D1, D3 (TASK-0123): absent keeps the mode. A network_name alone
+	// is for a server that already is in custom mode, which the service knows.
+	in.NetworkMode, in.NetworkName = parseNetwork(&f, obj)
+	if in.NetworkMode != nil && (*in.NetworkMode == servers.NetworkCustom) != (in.NetworkName != nil) {
+		f.Add("/network_name", apierrors.ValidationFailed)
 	}
 	return in, f.Err()
+}
+
+// parseNetwork reads network_mode and network_name; nil: absent. Whether the
+// operator of the node allows them is for the service to check (S-15).
+func parseNetwork(f *jsonbody.Fields, obj jsonbody.Object) (mode, name *string) {
+	if mode = optionalString(f, "", obj, "network_mode"); mode != nil && !openapi.NetworkMode(*mode).Valid() {
+		f.Add("/network_mode", apierrors.ValidationFailed)
+	}
+	if name = optionalString(f, "", obj, "network_name"); name != nil && !infra.ValidCustomNetworkName(*name) {
+		f.Add("/network_name", apierrors.ValidationFailed)
+	}
+	return mode, name
 }
 
 // ParseClientStartup reads a ServerStartupUpdate strictly.
@@ -362,13 +371,15 @@ func (h *Handlers) UpdateAdminServerStartup(w http.ResponseWriter, r *http.Reque
 	mode := openapi.NetworkMode(res.NetworkMode)
 	jsonbody.Write(w, http.StatusOK, startupUpdateResultJSON{StartupUpdateResult: openapi.StartupUpdateResult{Generation: int(res.Generation), EggId: res.EggID,
 		ImageLabel: res.ImageLabel, CustomImage: res.CustomImage, StartupLabel: res.StartupLabel, ReinstallCommandId: res.ReinstallCommandID,
-		NetworkMode: &mode, SkipInstall: &res.SkipInstall}, StartupCommand: res.StartupCommand})
+		NetworkMode: &mode, SkipInstall: &res.SkipInstall}, StartupCommand: res.StartupCommand, NetworkName: res.NetworkName})
 }
 
-// startupUpdateResultJSON sends startup_command also as null: the egg's line.
+// startupUpdateResultJSON sends startup_command also as null, the egg's line,
+// and network_name, which only the mode custom has.
 type startupUpdateResultJSON struct {
 	openapi.StartupUpdateResult
 	StartupCommand *string `json:"startup_command"`
+	NetworkName    *string `json:"network_name"`
 }
 
 // SetServerSuspension implements POST /api/application/servers/{server_id}/suspension.

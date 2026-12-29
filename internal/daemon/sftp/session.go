@@ -280,7 +280,7 @@ func (ss *session) serveRequests(ch ssh.Channel, handlers sftp.Handlers) {
 		ss.finishClose()
 	}()
 	rs := sftp.NewRequestServer(rw, handlers, sftp.WithRSMaxTxPacket(32<<10))
-	err := rs.Serve()
+	err := rs.Serve() // after a clean end every response is written (framer.Read)
 	ss.exitStatus(ch, err, errClientClosed)
 	_ = rs.Close()
 	if ss.conn != nil {

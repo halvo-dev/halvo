@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,6 +15,7 @@ import (
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/eggindex"
+	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/panel/mail"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -251,7 +253,7 @@ func parseStep(step setup.Step, obj jsonbody.Object) (setup.StepInput, error) {
 	need := !in.Skip
 	switch step {
 	case setup.StepLanguage:
-		if v, ok := f.String("", obj, "language", need); ok && v != "en" && v != "de" {
+		if v, ok := f.String("", obj, "language", need); ok && !slices.Contains(i18n.Locales, v) {
 			f.Add("/language", apierrors.ValidationFailed)
 		} else {
 			in.Language = v

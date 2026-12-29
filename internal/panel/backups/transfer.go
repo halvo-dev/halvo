@@ -39,6 +39,16 @@ func (s *Service) serverRepositories(ctx context.Context, tx pgx.Tx, serverID st
 	return out, rows.Err()
 }
 
+// lockTransferTargetsTx locks the targets of the repositories, whose credentials
+// a commit or a revert replaces.
+func lockTransferTargetsTx(ctx context.Context, tx pgx.Tx, repos []transferRepo) error {
+	list := make([]string, len(repos))
+	for i, r := range repos {
+		list[i] = r.id
+	}
+	return lockTargetsTx(ctx, tx, list)
+}
+
 type transferRepo struct {
 	id, kind, node string
 	bound          int64
@@ -136,6 +146,9 @@ func (s *Service) TransferPrepareAccess(ctx context.Context, repositoryID string
 func (s *Service) TransferCommitTx(ctx context.Context, tx pgx.Tx, serverID, targetNode string, takeLocal bool) error {
 	repos, err := s.serverRepositories(ctx, tx, serverID)
 	if err != nil {
+		return err
+	}
+	if err := lockTransferTargetsTx(ctx, tx, repos); err != nil {
 		return err
 	}
 	var taken string
@@ -272,6 +285,9 @@ func (s *Service) TransferCredentialsReady(ctx context.Context, q db.DBTX, serve
 func (s *Service) TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode, targetNode string) error {
 	repos, err := s.serverRepositories(ctx, tx, serverID)
 	if err != nil {
+		return err
+	}
+	if err := lockTransferTargetsTx(ctx, tx, repos); err != nil {
 		return err
 	}
 	for _, r := range repos {
