@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { coreUi, expectNoAccessText, sftpLabels, sftpPanel } from "./ui.ts";
+import { choose, coreUi, expectNoAccessText, sftpLabels, sftpPanel } from "./ui.ts";
 
 // The markup of Settings > "About this server" > "SFTP" (TASK-0439,
 // web/app/src/features/settings/settings-page.tsx `AboutSftp` with the
@@ -97,5 +97,42 @@ describe("server list access text", () => {
     await expect(access).toHaveCount(0);
     await page.setContent(row("srv_b", 'Egg · Node · <span data-row-access="subuser">Subuser</span>'));
     await expect(access).toHaveText("Subuser");
+  });
+});
+
+// A select whose options come from the API is on the page, disabled and with
+// its placeholder only, before the list has arrived (the node of a new server).
+describe("choose() in a native select", () => {
+  const select = (attributes: string, options: string) =>
+    `<label>Node <select ${attributes}><option value="">Choose a node</option>${options}</select></label>`;
+
+  it("waits for an option that arrives after the select", async () => {
+    await page.setContent(select("disabled", ""));
+    const field = page.getByLabel("Node");
+    const chosen = choose(field, /e2e-node/);
+    // The list arrives two frames later.
+    await field.evaluate(
+      (el) =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              const node = el as HTMLSelectElement;
+              node.add(new Option("e2e-node (online)", "nod_1"));
+              node.disabled = false;
+              resolve();
+            }),
+          );
+        }),
+    );
+    await chosen;
+    await expect(field).toHaveValue("nod_1");
+  });
+
+  it("names the option that never arrives", async () => {
+    await page.setContent(select("", '<option value="nod_2">other</option>'));
+    await assert.rejects(
+      choose(page.getByLabel("Node"), /e2e-node/),
+      /no option matching \/e2e-node\/ in the select/,
+    );
   });
 });
