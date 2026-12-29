@@ -135,13 +135,15 @@ Nodes connect to the panel on their own and retry while it is away. A node recon
 sudo halvo node list
 ```
 
-A node retries at most every 30 seconds, so every node must show `online` within a minute or two; the node logs `panel link connected`. For a node that stays offline, read its log on the node (`sudo journalctl -u halvod -n 50`):
+A node retries at most every 30 seconds, so every node must show `online` within a minute or two; the node logs `panel link connected`. It also logs `the panel was restored from an older database` when something had happened on it after the dump. The open file, SFTP and console sessions on it end then; users open them again. For a node that stays offline, read its log on the node (`sudo journalctl -u halvod -n 50`):
 
 | The node logs | Cause | Fix |
 |---|---|---|
 | `panel link disconnected` with `connection refused` or a timeout | the URL does not reach the new host | DNS, address, firewall port 443 |
 | the old and the new certificate fingerprint with a re-pin command | the panel serves another certificate than the node pinned (for example the bundle was not restored) | restore `/var/lib/halvo/tls` from the bundle (step 4), or re-pin the node ([Nodes and a self-signed panel certificate](tls-and-domains.md#nodes-and-a-self-signed-panel-certificate)) |
 | `panel link failed permanently` with `unauthenticated: node authentication failed` | the node was re-enrolled after the dump; the restored database holds its previous key | re-enroll it with a new token (below) |
+| `panel link disconnected` with `event sequence gap`, again and again | the daemon is older than the panel: it cannot go on with a restored one | update the daemon, or re-enroll the node (below) |
+| `halvod stopped` with `epoch moved backwards` | the node was enrolled more than once after the dump, and the restored panel counts the enrollments from there | re-enroll it again until it starts; every time raises the number by one |
 
 Re-enrolling a node keeps its servers and their files:
 
@@ -182,7 +184,7 @@ Everything after the dump is lost to the panel:
 
 - **Servers created after the dump** still exist on their node, but the panel does not know them. `halvod doctor` lists their containers under `orphan_containers`; Halvo never touches them. Copy what you need out of their directories, then remove them.
 - **Backups taken after the dump** stay in their repositories, but the panel has no record of them and does not list or delete them. The recovery words still open them offline ([Drill 2](backups.md#drill-2-offline-recovery-without-the-panel)).
-- **Users, settings and other changes after the dump** are gone; make them again.
+- **Users, settings and other changes after the dump** are gone; make them again. Begin with those that took access away: a password that was changed after the dump is the old one again, and a subuser who was removed has access again.
 - **Activity and audit entries after the dump** are gone.
 
 ## Without a dump or without the master key
