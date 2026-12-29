@@ -451,7 +451,8 @@ function IndexEggRow({
         <Button
           variant="outline"
           className="shrink-0"
-          disabled={importing}
+          aria-busy={importing}
+          aria-disabled={importing}
           aria-label={t`Import ${egg.name}`}
           onClick={() => onImport(egg)}
         >
