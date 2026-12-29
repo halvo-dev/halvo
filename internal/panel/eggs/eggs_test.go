@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -1559,7 +1561,10 @@ func (e *env) service(d eggs.Deps) *eggs.Service {
 		}
 		d.Fetcher = client.Unary()
 	}
-	d.Pool, d.Clock, d.Authz = e.p.Pool, e.p.Clock, e.p.App.Authz
+	if d.Pool == nil {
+		d.Pool = e.p.Pool
+	}
+	d.Clock, d.Authz = e.p.Clock, e.p.App.Authz
 	s, err := eggs.NewService(d)
 	if err != nil {
 		e.t.Fatal(err)
@@ -2210,32 +2215,54 @@ func TestEggBulkUpdateRequest(t *testing.T) {
 	}
 }
 
+// fetcher answers the requests of an eggs service in this process.
+type fetcher func(r *http.Request) (*http.Response, error)
+
+func (f fetcher) Do(r *http.Request) (*http.Response, error) { return f(r) }
+
+// local serves e.files like the fake web, but without a network. A source whose
+// name starts with "slow" never answers.
+func (e *env) local(r *http.Request) (*http.Response, error) {
+	name := strings.TrimPrefix(r.URL.Path, "/files/")
+	if strings.HasPrefix(name, "slow") {
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(e.files[name]))}, nil
+}
+
 // AC-02: a bulk update has its result before the request ends: it fetches the
 // sources side by side, those that do not answer leave time for the others,
 // and an egg that waits for a locked server ends as server_busy.
-// Task: TASK-0570 AC-02
+//
+// The deadlines run in a synctest bubble with the times of the panel. Its clock
+// stands still while a goroutine waits for the database, and moves only when
+// all of them wait for a deadline. So a busy computer cannot use up the time of
+// an egg (TASK-0736).
+// Task: TASK-0570 AC-02, TASK-0736 AC-01
 func TestEggBulkUpdateDeadline(t *testing.T) {
 	if eggs.FetchTimeout+2*time.Second >= eggs.BulkTimeout || eggs.BulkTimeout+2*time.Second >= httpserver.DefaultDeadline {
 		t.Fatal("a bulk update can outlive its request")
 	}
 	e := newEnv(t)
 	ctx := context.Background()
-	svc := func(fetch, bulk time.Duration) *eggs.Service {
-		return e.service(eggs.Deps{FetchTimeout: fetch, BulkTimeout: bulk})
-	}
-	update := func(s *eggs.Service, ids ...string) (out []string) {
+	update := func(s *eggs.Service, ids ...string) string {
 		t.Helper()
 		res, err := s.UpdateFromSources(ctx, paneltest.Subject(e.root), ids)
 		if err != nil {
 			t.Fatal(err)
 		}
+		var out []string
 		for _, r := range res {
 			i := bulkItem{Outcome: string(r.Outcome), Version: r.Version, ErrorCode: (*string)(r.ErrorCode)}
 			out = append(out, i.String())
 		}
-		return out
+		return strings.Join(out, ",")
 	}
 	changed := func(names ...string) (ids []string) {
+		e.p.Clock.Advance(time.Minute) // the limit of imports
 		for _, n := range names {
 			ids = append(ids, e.imported(n))
 			d := named(n)
@@ -2244,46 +2271,68 @@ func TestEggBulkUpdateDeadline(t *testing.T) {
 		}
 		return ids
 	}
+	list := func(parts ...string) string { return strings.Join(parts, ",") }
+	times := func(n int, s string) string { return strings.TrimSuffix(strings.Repeat(s+",", n), ",") }
+	// inBubble updates ids and also returns how long that took on the clock of
+	// the bubble. beforeCommit gets the egg of the transaction.
+	inBubble := func(beforeCommit func(ctx context.Context, tx pgx.Tx, egg string) error, ids ...string) (got string, took time.Duration) {
+		t.Helper()
+		synctest.Test(t, func(t *testing.T) {
+			s := e.service(eggs.Deps{Pool: paneltest.PoolFor(t, e.p.DBURL), Fetcher: fetcher(e.local)})
+			s.SetBeforeCommit(func(ctx context.Context, tx pgx.Tx) error {
+				var egg string
+				if err := tx.QueryRow(ctx, "SELECT id FROM eggs.eggs WHERE xmin = pg_current_xact_id()::xid").Scan(&egg); err != nil {
+					return err
+				}
+				return beforeCommit(ctx, tx, egg)
+			})
+			start := time.Now()
+			got = update(s, ids...)
+			took = time.Since(start)
+		})
+		return got, took
+	}
+	commit := func(context.Context, pgx.Tx, string) error { return nil }
+	wait := func(ctx context.Context, _ pgx.Tx, _ string) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 
 	// Each of three sources answers only while the other two are asked.
 	var together sync.WaitGroup
 	together.Add(3)
 	e.mu.Lock()
-	e.onFile = func(r *http.Request, name string) {
-		if strings.HasPrefix(name, "side") {
-			together.Done()
-			all := make(chan struct{})
-			go func() { together.Wait(); close(all) }()
-			select {
-			case <-all:
-			case <-r.Context().Done():
-			}
-		}
-		if strings.HasPrefix(name, "slow") {
-			<-r.Context().Done()
+	e.onFile = func(r *http.Request, _ string) {
+		together.Done()
+		all := make(chan struct{})
+		go func() { together.Wait(); close(all) }()
+		select {
+		case <-all:
+		case <-r.Context().Done():
 		}
 	}
 	e.mu.Unlock()
-	if got := update(svc(0, 0), changed("side1", "side2", "side3")...); strings.Join(got, ",") != "updated v2,updated v2,updated v2" {
+	if got := update(e.service(eggs.Deps{}), changed("side1", "side2", "side3")...); got != times(3, "updated v2") {
 		t.Errorf("side by side: %q", got)
 	}
 
-	// Twenty sources that never answer, and one behind them: at 6 s for each
-	// it would have no turn before the end.
+	// Twenty sources that never answer, and one behind them: if each of them
+	// had the whole time of a fetch, it would have no turn before the end.
 	var names []string
 	for i := range 20 {
 		names = append(names, fmt.Sprintf("slow%d", i))
 	}
-	got := update(svc(6*time.Second, 9*time.Second), changed(append(names, "behind")...)...)
-	if got[0] != "failed egg_fetch_failed v1" || got[19] != "failed egg_fetch_failed v1" || got[20] != "updated v2" {
-		t.Errorf("behind slow sources: %q", got)
+	got, took := inBubble(commit, changed(append(names, "behind")...)...)
+	if want := list(times(20, "failed egg_fetch_failed v1"), "updated v2"); got != want || took > eggs.FetchTimeout {
+		t.Errorf("behind slow sources: %q after %v", got, took)
 	}
 
-	// A locked server of the first egg.
+	// A locked server of the only egg. This wait is one of the database, so it
+	// takes real time; the server stays locked, so more time changes nothing.
 	d := e.p.EnrollNode("busy")
 	d.MustHello(t)
-	pair := changed("locked", "free")
-	server := e.server(d.NodeID, pair[0], "a")
+	locked := changed("locked")[0]
+	server := e.server(d.NodeID, locked, "a")
 	tx, err := e.p.Pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -2292,56 +2341,43 @@ func TestEggBulkUpdateDeadline(t *testing.T) {
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM servers.servers WHERE id = $1 FOR UPDATE", server); err != nil {
 		t.Fatal(err)
 	}
-	if got := update(svc(0, 6*time.Second), pair...); strings.Join(got, ",") != "failed server_busy v1,updated v2" {
+	if got := update(e.service(eggs.Deps{Fetcher: fetcher(e.local), BulkTimeout: 4 * time.Second}), locked); got != "failed server_busy v1" {
 		t.Errorf("a locked server: %q", got)
 	}
-	if err := tx.Rollback(ctx); err != nil {
-		t.Fatal(err)
-	}
 
-	// Six locked eggs do not use up the time of the last one, and get what it
-	// leaves: its transaction releases their servers.
-	e.p.Clock.Advance(time.Minute) // the limit of imports
+	// Six eggs that wait do not use up the time of the last one, and get what it
+	// leaves: its transaction ends their wait.
 	many := changed("busy1", "busy2", "busy3", "busy4", "busy5", "busy6", "last")
-	var servers []string
-	for _, id := range many[:6] {
-		servers = append(servers, e.server(d.NodeID, id, "a"))
-	}
-	if tx, err = e.p.Pool.Begin(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(ctx, "SELECT 1 FROM servers.servers WHERE id = ANY ($1) FOR UPDATE", servers); err != nil {
-		t.Fatal(err)
-	}
-	fair := svc(0, 5*time.Second)
-	fair.SetBeforeCommit(func(ctx context.Context, own pgx.Tx) error {
-		var last bool
-		if err := own.QueryRow(ctx, "SELECT version = 2 FROM eggs.eggs WHERE id = $1", many[6]).Scan(&last); err != nil || !last {
-			return err
-		}
-		if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
-			return err
+	free := false
+	got, took = inBubble(func(ctx context.Context, tx pgx.Tx, egg string) error {
+		free = free || egg == many[6]
+		if !free {
+			return wait(ctx, tx, egg)
 		}
 		return nil
-	})
-	if got := update(fair, many...); strings.Join(got, ",") != strings.TrimSuffix(strings.Repeat("updated v2,", 7), ",") {
-		t.Errorf("six locked eggs: %q", got)
+	}, many...)
+	if got != times(7, "updated v2") || took >= eggs.BulkTimeout {
+		t.Errorf("six eggs that wait: %q after %v", got, took)
+	}
+
+	// Eggs that all wait for ever have their results at the end of the time.
+	got, took = inBubble(wait, changed("never1", "never2", "never3")...)
+	if got != times(3, "failed server_busy v1") || took != eggs.BulkTimeout {
+		t.Errorf("eggs that wait for ever: %q after %v", got, took)
 	}
 
 	// The time runs out while the commit is on its way: it counts if it did.
 	for committed, want := range map[bool]string{true: "updated v2", false: "failed server_busy v1"} {
-		s := svc(0, 2*time.Second)
-		s.SetBeforeCommit(func(ctx context.Context, tx pgx.Tx) error {
+		got, _ := inBubble(func(ctx context.Context, tx pgx.Tx, egg string) error {
 			if committed {
 				if err := tx.Commit(ctx); err != nil {
 					return err
 				}
 			}
-			<-ctx.Done()
-			return ctx.Err()
-		})
-		if got := update(s, changed(fmt.Sprintf("commit-%v", committed))...); got[0] != want {
-			t.Errorf("time ran out, committed %v: %s, want %s", committed, got[0], want)
+			return wait(ctx, tx, egg)
+		}, changed(fmt.Sprintf("commit-%v", committed))...)
+		if got != want {
+			t.Errorf("time ran out, committed %v: %s, want %s", committed, got, want)
 		}
 	}
 }
