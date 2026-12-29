@@ -27,7 +27,7 @@ const (
 type sample struct {
 	at       time.Time
 	cpu      resources.CPUStat
-	memory   uint64
+	memory   uint64 // memory.current without inactive_file
 	limit    uint64
 	oomKills uint64
 	net      resources.NetCounters
@@ -241,6 +241,12 @@ func readSample(cg resources.Cgroups, dir string, now time.Time) (sample, bool) 
 	s := sample{at: now, cpu: cpu}
 	if b, err = cg.Read(dir, "memory.current"); err == nil {
 		s.memory, _, _ = resources.ParseUintValue(b)
+	}
+	// Without a usable memory.stat the memory includes the page cache.
+	if b, err = cg.Read(dir, "memory.stat"); err == nil {
+		if cache, err := resources.ParseMemoryStat(b); err == nil {
+			s.memory -= min(cache, s.memory) // two reads: the cache can be ahead
+		}
 	}
 	if b, err = cg.Read(dir, "memory.max"); err == nil {
 		s.limit, _, _ = resources.ParseUintValue(b)

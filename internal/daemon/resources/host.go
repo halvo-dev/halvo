@@ -271,6 +271,22 @@ func ParseMemoryEvents(b []byte) (MemoryEvents, error) {
 	return e, nil
 }
 
+// ParseMemoryStat returns inactive_file of memory.stat: the page cache of a
+// cgroup that was not used for a while and that the kernel drops first when
+// the memory runs short.
+func ParseMemoryStat(b []byte) (inactiveFile uint64, err error) {
+	seen := false
+	err = keyValues(b, func(k string, v uint64) {
+		if k == "inactive_file" {
+			inactiveFile, seen = v, true
+		}
+	})
+	if err != nil || !seen {
+		return 0, ErrMalformed
+	}
+	return inactiveFile, nil
+}
+
 func keyValues(b []byte, fn func(string, uint64)) error {
 	if len(b) > MaxFileBytes {
 		return ErrMalformed
