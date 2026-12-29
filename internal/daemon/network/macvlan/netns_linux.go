@@ -134,17 +134,29 @@ func (n *hostNetns) NFT(ctx context.Context, stdin []byte, args ...string) ([]by
 // thread is never returned to the Go scheduler.
 func (n *hostNetns) inNetns(fn func() error) error {
 	result := make(chan error, 1)
-	go func() {
-		goruntime.LockOSThread()
-		// No UnlockOSThread: the thread is in another netns and terminates
-		// with this goroutine.
-		if err := unix.Setns(int(n.file.Fd()), unix.CLONE_NEWNET); err != nil { //nolint:gosec,nolintlint // an fd fits int
-			result <- fmt.Errorf("setns: %w", err)
-			return
-		}
-		result <- fn()
-	}()
+	go n.enter(fn, result)
 	return <-result
+}
+
+func (n *hostNetns) enter(fn func() error, result chan<- error) {
+	goruntime.LockOSThread()
+	if unix.Gettid() == unix.Getpid() {
+		// Go parks the main thread instead of ending it, and /proc/self shows
+		// its namespaces as those of the daemon. It stays here, occupied by
+		// this goroutine, while another thread does the work.
+		defer goruntime.UnlockOSThread()
+		other := make(chan error, 1)
+		go n.enter(fn, other)
+		result <- <-other
+		return
+	}
+	// No UnlockOSThread: the thread is in another netns and terminates with
+	// this goroutine.
+	if err := unix.Setns(int(n.file.Fd()), unix.CLONE_NEWNET); err != nil {
+		result <- fmt.Errorf("setns: %w", err)
+		return
+	}
+	result <- fn()
 }
 
 // Isolate clears IFF_UP on every non-loopback interface of the namespace
