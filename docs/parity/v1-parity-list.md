@@ -203,7 +203,7 @@ As of 2026-12-28. These parts belong to v1 and are not finished on `main`, so do
 - [ ] **D-CONS-03 "Started" detection** (substring or regex, optionally without ANSI) and **egg feature detection** (deterministic with multiple matches). — `PW w1 F-SRV-25/26, §6 No. 38`
 - [ ] **D-CONS-04 Send commands** (HTTP and websocket): control characters forbidden, write timeout, stop command detection per line. — `PW w1 F-SRV-28`, `TW 01 Security`
 - [ ] **D-CONS-05 Read console log** (last N lines) and **daemon messages** in the console. — `PW w1 F-SRV-27/29`
-- [ ] **D-CONS-06 Resource statistics:** RAM (without inactive_file), limit, CPU, network rx/tx, disk IO, uptime, disk usage. — `PW w1 F-SRV-30`
+- [ ] **D-CONS-06 Resource statistics:** RAM (`memory.current` without `inactive_file` of `memory.stat`), limit, CPU, network rx/tx, disk IO, uptime, disk usage. — `PW w1 F-SRV-30`
 
 ## B4 Installation
 

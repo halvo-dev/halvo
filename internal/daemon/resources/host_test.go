@@ -74,6 +74,15 @@ func TestCgroupParsers(t *testing.T) {
 	if err != nil || e.OOMKill != 1 || e.OOM != 2 {
 		t.Fatal(e, err)
 	}
+	cache, err := ParseMemoryStat([]byte("anon 4096\nfile 8192\nactive_file 2048\ninactive_file 6144\nworkingset_refault_file 0\n"))
+	if err != nil || cache != 6144 {
+		t.Fatal(cache, err)
+	}
+	for _, bad := range []string{"", "anon 4096\nactive_file 2048\n", "inactive_file\n", "inactive_file -1\n", "inactive_file 6144\nanon x\n", "inactive_file 1\n" + strings.Repeat("a 1\n", MaxFileBytes/4)} {
+		if cache, err = ParseMemoryStat([]byte(bad)); !errors.Is(err, ErrMalformed) || cache != 0 {
+			t.Errorf("memory.stat %.40q = %d, %v", bad, cache, err)
+		}
+	}
 	p, err := ParsePSI([]byte("some avg10=1.25 avg60=0.50 avg300=0.10 total=1234\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"))
 	if err != nil || p.Avg10 != 13 || p.Avg60 != 5 {
 		t.Fatal(p, err)
@@ -211,16 +220,17 @@ func FuzzDaemonJSON(f *testing.F) {
 	})
 }
 
-// AC-24 (F): FuzzCgroupStat — cpu.stat, memory.events and PSI.
+// AC-24 (F): FuzzCgroupStat — cpu.stat, memory.events, memory.stat and PSI.
 // AC: SPEC-0004 AC-24
 func FuzzCgroupStat(f *testing.F) {
-	for _, seed := range []string{"usage_usec 1\nnr_periods 2\n", "oom_kill 3\n", "some avg10=1.00 avg60=2.00 avg300=0 total=1\n", "usage_usec 18446744073709551615\n", "a b c\n", "max 100000"} {
+	for _, seed := range []string{"usage_usec 1\nnr_periods 2\n", "oom_kill 3\n", "anon 1\ninactive_file 2\n", "some avg10=1.00 avg60=2.00 avg300=0 total=1\n", "usage_usec 18446744073709551615\n", "a b c\n", "max 100000"} {
 		f.Add([]byte(seed))
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {
 		bounded(t, func() {
 			_, _ = ParseCPUStat(b)
 			_, _ = ParseMemoryEvents(b)
+			_, _ = ParseMemoryStat(b)
 			if p, err := ParsePSI(b); err == nil && (p.Avg10 > 1000 || p.Avg60 > 1000) {
 				t.Fatal("PSI out of range", p)
 			}

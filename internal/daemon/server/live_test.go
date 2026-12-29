@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -145,6 +146,53 @@ func TestLiveSourceFields(t *testing.T) {
 	n.set("cpu.stat", "usage_usec 101000000")
 	if got = n.sample(t); got.CpuUsagePermille != 500 {
 		t.Fatalf("CPU after a pause %d, want 500", got.CpuUsagePermille)
+	}
+}
+
+// The memory of a server is what it uses without the page cache the kernel
+// can drop, in the live stats and in the ResourceReport. Without a usable
+// memory.stat it is memory.current. The limit and the OOM kills stay as the
+// kernel reports them.
+// Task: TASK-0709 AC-01
+func TestMemoryIsWithoutThePageCache(t *testing.T) {
+	const current = 1 << 30
+	for name, c := range map[string]struct {
+		stat string
+		want uint64
+	}{
+		"page cache":         {"anon 268435456\nfile 805306368\nactive_file 5242880\ninactive_file 800063488", current - 800063488},
+		"no page cache":      {"anon 1073741824\ninactive_file 0", current},
+		"more than the use":  {"inactive_file 1073741825", 0},
+		"no file":            {"", current},
+		"no inactive_file":   {"anon 268435456\nactive_file 5242880", current},
+		"malformed value":    {"inactive_file x", current},
+		"malformed neighbor": {"inactive_file 800063488\nanon", current},
+		"too long":           {"inactive_file 800063488\nx " + strings.Repeat("1", resources.MaxFileBytes), current},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := newLiveNode()
+			n.run("c1", 42, 42)
+			n.set("memory.current", strconv.Itoa(current))
+			n.set("memory.max", "2147483648")
+			n.set("memory.events", "oom_kill 3")
+			if c.stat != "" {
+				n.set("memory.stat", c.stat)
+			}
+			n.tick()
+			want := fmt.Sprintf("%d of %d", c.want, 2<<30)
+			live := n.sample(t)
+			if got := fmt.Sprintf("%d of %d", live.MemoryCurrentBytes, live.MemoryMaxBytes); got != want {
+				t.Errorf("live stats: memory %s, want %s", got, want)
+			}
+			servers := n.mo.Report(t.Context(), nil, nil).GetServers()
+			if len(servers) != 1 {
+				t.Fatalf("report %v", servers)
+			}
+			s := servers[0]
+			if got := fmt.Sprintf("%d of %d", s.GetMemoryCurrentBytes(), s.GetMemoryMaxBytes()); got != want || s.GetOomKills() != 3 {
+				t.Errorf("report: memory %s, %d OOM kills, want %s and 3", got, s.GetOomKills(), want)
+			}
+		})
 	}
 }
 

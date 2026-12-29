@@ -47,6 +47,10 @@ rates keep the highest sample in that minute; memory keeps the last sample,
 and disk keeps the last known sample. Disk usage is null when no sample in
 that minute has a known value.
 
+The memory of a server is what it uses without the file cache the kernel
+frees first (`memory.current` minus `inactive_file`); the limit still covers
+both.
+
 Network rates come from changes in the container's cumulative byte counters
 and the elapsed sample time. The first sample, a counter reset after restart,
 or a gap longer than 90 seconds produces a zero rate until a new baseline is
