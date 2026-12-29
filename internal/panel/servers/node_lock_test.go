@@ -339,7 +339,7 @@ func TestMountRestrictionVersusTransferEnd(t *testing.T) {
 			w.wantState("before the end", id, servers.TransferCanceling)
 			// The transfer ends: the engine read the mounts and is about to
 			// read the server's rows.
-			s, ready, release := pausedService(t, w.p, "SELECT mount_id, enabled_by, coalesce(skipped_reason, '') FROM servers.server_mounts")
+			s, ready, release := pausedService(t, w.p, "SELECT mount_id, enabled_by FROM servers.server_mounts")
 			errAdvance, errMount := raceNodeLock(t, w.p, ready, release,
 				func() error { return s.Advance(context.Background(), id) },
 				func() error {

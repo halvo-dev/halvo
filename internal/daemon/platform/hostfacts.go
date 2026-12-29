@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -30,22 +29,8 @@ type hostFacts struct {
 	Kernel             string
 }
 
-// hostRoot is the root directory of the host: "/" for its service, the one of
-// Docker's process in the Docker image, whose own is of the container (SPEC-0017
-// D14), and "" if the image does not know the process.
-func hostRoot(image bool, dockerPID int) string {
-	switch {
-	case !image:
-		return "/"
-	case dockerPID == 0:
-		return ""
-	}
-	return "/proc/" + strconv.Itoa(dockerPID) + "/root"
-}
-
-// gatherHost reads the host facts; root is hostRoot, dockerRoot may be empty
-// (unreachable).
-func gatherHost(root, dockerRoot, serversDir string) hostFacts {
+// gatherHost reads the host facts; dockerRoot may be empty (unreachable).
+func gatherHost(dockerRoot, serversDir string) hostFacts {
 	sys := os.DirFS("/sys")
 	proc := os.DirFS("/proc")
 	var h hostFacts
@@ -72,12 +57,12 @@ func gatherHost(root, dockerRoot, serversDir string) hostFacts {
 	if b, err := resources.ReadBounded(proc, "sys/kernel/osrelease"); err == nil {
 		h.Kernel = strings.TrimSpace(string(b))
 	}
-	daemonJSON, jsonErr := readDaemonJSON(filepath.Join(root, "/etc/docker/daemon.json"))
+	daemonJSON, jsonErr := readDaemonJSON("/etc/docker/daemon.json")
 	h.Userland = resources.EffectiveUserlandProxy(scanDockerd(), daemonJSON, jsonErr)
 	if dockerRoot != "" {
-		h.DockerRootSeparate = separate(root, dockerRoot)
+		h.DockerRootSeparate = separate(dockerRoot)
 	}
-	h.ServersDirSeparate = separate(root, serversDir)
+	h.ServersDirSeparate = separate(serversDir)
 	return h
 }
 
@@ -129,11 +114,10 @@ func scanDockerd() []byte {
 	return nil
 }
 
-// separate reports whether path lies on another device than the root directory
-// of the host (hostRoot); nil is unknown.
-func separate(root, path string) *bool {
+// separate reports whether path lies on another device than "/".
+func separate(path string) *bool {
 	var a, b syscall.Stat_t
-	if syscall.Stat(path, &a) != nil || syscall.Stat(root, &b) != nil {
+	if syscall.Stat(path, &a) != nil || syscall.Stat("/", &b) != nil {
 		return nil
 	}
 	v := a.Dev != b.Dev

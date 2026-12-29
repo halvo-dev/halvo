@@ -668,28 +668,3 @@ func TestTheDaemonStartFollowsTheMTU(t *testing.T) {
 		}
 	})
 }
-
-// Also after a recreation, Docker's answer is not enough: no server starts until
-// the interface of the new bridge is in the network namespace of halvod, the one
-// that has the table (S-15). No container was on the bridge, so none is stopped.
-//
-// Task: TASK-0675 AC-03, TASK-0584 AC-01
-func TestAttackRecreatedBridgeInAnotherNamespace(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		b := newBridgeTest(t)
-		var missing error
-		b.g.Interface = func(string) error { return missing }
-		b.d.onCreate = func(context.Context, Config) error {
-			missing = errors.New("no such network interface")
-			return nil
-		}
-		b.g.SetBridgeMTU(1400)
-		b.run(CheckInterval)
-		b.wantNone("the interface is elsewhere", "no such network interface")
-		b.run(CheckInterval)
-		b.wantNone("still elsewhere", "not in the network namespace of halvod")
-		missing = nil
-		b.run(CheckInterval)
-		b.want("the interface is here", BridgeStatus{MTU: 1400, Want: 1400}, 0, 1400)
-	})
-}

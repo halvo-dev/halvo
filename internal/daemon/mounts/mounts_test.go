@@ -15,6 +15,42 @@ import (
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
+// D47(5), TASK-0103 forward notes: UTF-8, ≤ 255 bytes per segment, ≤ 4096
+// in total, no control character (unicode.IsControl incl. C1), no empty,
+// "." or ".." segment, no trailing slash.
+func TestValidPath(t *testing.T) {
+	segment := strings.Repeat("a", 255)
+	long := "/" + strings.Repeat(strings.Repeat("b", 127)+"/", 31) + strings.Repeat("c", 100) // 4069 bytes
+	for _, p := range []string{"/srv/halvo/mounts/data", "/srv/.cache", "/srv/café", "/srv/shared data", "/srv/...", "/" + segment, "/" + strings.Repeat("a", 128) + "/" + strings.Repeat("b", 128), long} {
+		if !ValidPath(p) {
+			t.Errorf("refused %q", p)
+		}
+	}
+	tooLong := "/" + strings.Repeat(strings.Repeat("d", 255)+"/", 16) + "e" // 4098 bytes
+	for _, p := range []string{"", "/", "srv", "srv/a", "/srv/", "/srv//a", "/srv/./a", "/srv/../etc", "/srv/..", "/srv/.", "/srv/a\x00b", "/srv/a\nb", "/srv/a\x7fb", "/srv/a\u0085b", "/srv/a\u009fb", "/srv/\xff", "/" + segment + "a", "/" + strings.Repeat("é", 128), tooLong} {
+		if ValidPath(p) {
+			t.Errorf("accepted %q", p)
+		}
+	}
+	if len(tooLong) <= maxPathBytes {
+		t.Fatal("tooLong is not beyond the total bound")
+	}
+}
+
+// D32: targets only below /mnt/.
+func TestValidTarget(t *testing.T) {
+	for _, p := range []string{"/mnt/data", "/mnt/a/b", "/mnt/.cache"} {
+		if !ValidTarget(p) {
+			t.Errorf("refused %q", p)
+		}
+	}
+	for _, p := range []string{"/mnt", "/mnt/", "/mntx/a", "/home/container/a", "/home/container", "/", "/tmp/a", "/etc/a", "/proc/a", "/mnt/../etc", "/mnt//a"} {
+		if ValidTarget(p) {
+			t.Errorf("accepted %q", p)
+		}
+	}
+}
+
 // D33: refused roots, their children and roots containing them.
 func TestValidateRoots(t *testing.T) {
 	own := []string{"/var/lib/halvo", "/var/lib/halvo/servers", "/var/lib/halvo/backups", "/var/lib/docker-data", "/etc/halvo"}
@@ -122,15 +158,6 @@ func mount(source, target string, readOnly bool) *daemonv1.Mount {
 	return &daemonv1.Mount{MountId: ids.New(ids.Mount), SourcePath: source, TargetPath: target, ReadOnly: readOnly}
 }
 
-// unmoved are the places of targets in an image without symlinks.
-func unmoved(specs ...*daemonv1.Mount) map[string]string {
-	at := map[string]string{}
-	for _, m := range specs {
-		at[m.GetMountId()] = m.GetTargetPath()
-	}
-	return at
-}
-
 func reasons(skipped []*daemonv1.SkippedMount) map[string]string {
 	out := map[string]string{}
 	for _, s := range skipped {
@@ -165,7 +192,7 @@ func TestPrepareSkipsAndStages(t *testing.T) {
 	k.fail[shares.GetMountId()] = errShares
 	k.fail[symlinked.GetMountId()] = errors.New("ELOOP")
 	specs := []*daemonv1.Mount{good, deep, rootItself, outside, prefixTrick, dotdot, home, root, ctrl, overlapA, overlapB, shares, symlinked}
-	binds, skipped := s.Prepare(server, specs, unmoved(specs...), nil)
+	binds, skipped := s.Prepare(server, specs)
 	want := []runtime.Mount{
 		{Source: "/state/mounts/" + server + "/" + good.GetMountId(), Target: "/mnt/maps", ReadOnly: true},
 		{Source: "/state/mounts/" + server + "/" + deep.GetMountId(), Target: "/mnt/deep"},
@@ -181,87 +208,17 @@ func TestPrepareSkipsAndStages(t *testing.T) {
 		t.Fatalf("released %v", k.released)
 	}
 	got := reasons(skipped)
-	for _, m := range []*daemonv1.Mount{outside, prefixTrick, dotdot, root, ctrl, overlapA, overlapB, symlinked} {
+	for _, m := range []*daemonv1.Mount{outside, prefixTrick, dotdot, home, root, ctrl, overlapA, overlapB, symlinked} {
 		if got[m.GetMountId()] != ReasonInvalid {
 			t.Errorf("%s → %q", m.GetTargetPath(), got[m.GetMountId()])
 		}
 	}
-	if got[shares.GetMountId()] != ReasonSharesFS || got[home.GetMountId()] != ReasonNotAllowed || len(skipped) != 10 {
+	if got[shares.GetMountId()] != ReasonSharesFS || len(skipped) != 10 {
 		t.Fatalf("skipped %v", got)
 	}
 	// Spec order is kept.
 	if skipped[0].GetMountId() != outside.GetMountId() || skipped[len(skipped)-1].GetMountId() != symlinked.GetMountId() {
 		t.Fatalf("order %v", skipped)
-	}
-}
-
-// A target outside /mnt/ is staged like any other, a refused one is skipped
-// although the panel sent it.
-//
-// Task: TASK-0558 AC-02, negative case 1
-func TestAttackPrepareRefusesSystemTargets(t *testing.T) {
-	s := &Stager{cfg: Config{Roots: []string{"/srv/mounts"}, DataTargets: true, Logger: defaultLogger()}, os: &fakeKernel{fail: map[string]error{}}}
-	all := func(string) bool { return true }
-	for _, target := range []string{"/", "/proc", "/proc/self", "/sys/fs/cgroup", "/dev", "/dev/shm", "/tmp/x", "/etc", "/etc/passwd", "/etc/group", "/etc/machine-id", "/etc/hosts", "/etc/hostname", "/etc/resolv.conf",
-		"/home", "/home/container", "/home/container/", "/home/container/../container", "/mnt/../proc", "//proc", ""} {
-		m := mount("/srv/mounts/a", target, true)
-		if binds, skipped := s.Prepare(ids.New(ids.Server), []*daemonv1.Mount{m}, unmoved(m), all); len(binds) != 0 || reasons(skipped)[m.GetMountId()] != ReasonInvalid {
-			t.Errorf("%q: %v %v", target, binds, skipped)
-		}
-	}
-	for _, target := range []string{"/data/maps", "/mnt/maps", "/opt/tools", "/etc/ssl"} {
-		m := mount("/srv/mounts/a", target, true)
-		if binds, skipped := s.Prepare(ids.New(ids.Server), []*daemonv1.Mount{m}, unmoved(m), nil); len(binds) != 1 || binds[0].Target != target || len(skipped) != 0 {
-			t.Errorf("%q: %v %v", target, binds, skipped)
-		}
-	}
-}
-
-// A target below the data directory needs the operator's flag and a mount
-// point that the caller vouches for; DataTargets names the ones to prepare.
-//
-// Task: TASK-0558 AC-02
-func TestPrepareDataTargets(t *testing.T) {
-	server := ids.New(ids.Server)
-	a, b, c := mount("/srv/mounts/a", "/home/container/a", true), mount("/srv/mounts/b", "/home/container/b", true), mount("/srv/mounts/c", "/data", true)
-	below := mount("/srv/mounts/d", "/home/container/x/y", true)
-	above := mount("/srv/mounts/e", "/home/container/x", true)
-	outside := mount("relative", "/home/container/z", true)
-	specs := []*daemonv1.Mount{a, b, c, below, above, outside}
-	at := unmoved(specs...)
-	asked := []string{}
-	ready := func(target string) bool { asked = append(asked, target); return target == "/home/container/a" }
-
-	k := &fakeKernel{fail: map[string]error{}}
-	s := &Stager{cfg: Config{Roots: []string{"/srv/mounts"}, Logger: defaultLogger()}, os: k}
-	binds, skipped := s.Prepare(server, specs, at, ready)
-	got := reasons(skipped)
-	if len(binds) != 1 || binds[0].Target != "/data" || len(asked) != 0 || len(s.DataTargets(specs, at)) != 0 {
-		t.Fatalf("without the flag: %v, asked %v", binds, asked)
-	}
-	for _, m := range []*daemonv1.Mount{a, b, below, above} {
-		if got[m.GetMountId()] != ReasonNotAllowed {
-			t.Errorf("without the flag %s: %q", m.GetTargetPath(), got[m.GetMountId()])
-		}
-	}
-
-	s.cfg.DataTargets = true
-	if targets := s.DataTargets(specs, at); !slices.Equal(targets, []string{"/home/container/a", "/home/container/b"}) {
-		t.Fatalf("targets to prepare %v", targets)
-	}
-	binds, skipped = s.Prepare(server, specs, at, ready)
-	if len(binds) != 2 || binds[0].Target != "/home/container/a" || binds[1].Target != "/data" || !slices.Equal(asked, []string{"/home/container/a", "/home/container/b"}) {
-		t.Fatalf("with the flag: %v, asked %v", binds, asked)
-	}
-	if got = reasons(skipped); len(got) != 4 || got[b.GetMountId()] != ReasonInvalid || got[below.GetMountId()] != ReasonInvalid || got[outside.GetMountId()] != ReasonInvalid {
-		t.Fatalf("skipped %v", got)
-	}
-	if binds, _ = s.Prepare(server, []*daemonv1.Mount{a}, at, nil); len(binds) != 0 {
-		t.Fatalf("mounted without anybody vouching for the mount point: %v", binds)
-	}
-	var none *Stager
-	if none.DataTargets(specs, at) != nil {
-		t.Fatal("a nil stager has targets")
 	}
 }
 
@@ -272,27 +229,27 @@ func TestPrepareWithoutRoots(t *testing.T) {
 	m := mount("/srv/mounts/a", "/mnt/a", true)
 	k := &fakeKernel{fail: map[string]error{}}
 	s := &Stager{cfg: Config{Logger: defaultLogger()}, os: k}
-	if binds, skipped := s.Prepare(server, []*daemonv1.Mount{m}, unmoved(m), nil); len(binds) != 0 || reasons(skipped)[m.GetMountId()] != ReasonInvalid || len(k.staged) != 0 {
+	if binds, skipped := s.Prepare(server, []*daemonv1.Mount{m}); len(binds) != 0 || reasons(skipped)[m.GetMountId()] != ReasonInvalid || len(k.staged) != 0 {
 		t.Fatalf("no roots: %v %v", binds, skipped)
 	}
 	var none *Stager
-	if binds, skipped := none.Prepare(server, []*daemonv1.Mount{m}, unmoved(m), nil); len(binds) != 0 || len(skipped) != 1 {
+	if binds, skipped := none.Prepare(server, []*daemonv1.Mount{m}); len(binds) != 0 || len(skipped) != 1 {
 		t.Fatalf("nil stager: %v %v", binds, skipped)
 	}
-	if binds, skipped := none.Prepare(server, nil, nil, nil); binds != nil || skipped != nil {
+	if binds, skipped := none.Prepare(server, nil); binds != nil || skipped != nil {
 		t.Fatal("nil stager without mounts")
 	}
 	k.fail["release"] = errors.New("busy")
 	s.cfg.Roots = []string{"/srv/mounts"}
-	if binds, skipped := s.Prepare(server, []*daemonv1.Mount{m}, unmoved(m), nil); len(binds) != 0 || len(skipped) != 1 || len(k.staged) != 0 {
+	if binds, skipped := s.Prepare(server, []*daemonv1.Mount{m}); len(binds) != 0 || len(skipped) != 1 || len(k.staged) != 0 {
 		t.Fatalf("failed release: %v %v", binds, skipped)
 	}
-	if binds, skipped := s.Prepare("../etc", []*daemonv1.Mount{m}, unmoved(m), nil); len(binds) != 0 || len(skipped) != 1 {
+	if binds, skipped := s.Prepare("../etc", []*daemonv1.Mount{m}); len(binds) != 0 || len(skipped) != 1 {
 		t.Fatal("invalid server ID staged")
 	}
 	dup := &daemonv1.Mount{MountId: m.GetMountId(), SourcePath: "/srv/mounts/b", TargetPath: "/mnt/b"}
 	k.fail["release"] = nil
-	if _, skipped := s.Prepare(server, []*daemonv1.Mount{{MountId: "../x", SourcePath: "/srv/mounts/a", TargetPath: "/mnt/c"}, m, dup}, unmoved(m, dup), nil); len(skipped) != 2 {
+	if _, skipped := s.Prepare(server, []*daemonv1.Mount{{MountId: "../x", SourcePath: "/srv/mounts/a", TargetPath: "/mnt/c"}, m, dup}); len(skipped) != 2 {
 		t.Fatalf("invalid and duplicate IDs: %v", skipped)
 	}
 }
@@ -407,32 +364,19 @@ func TestSameFilesystem(t *testing.T) {
 	}
 }
 
-// Only the peer group of a mount makes it shared; what it receives from a
-// master does not.
-//
-// Task: TASK-0584 AC-03
-func TestMountPeerGroup(t *testing.T) {
-	for tags, want := range map[string]string{"": "", "shared:5 ": "5", "master:5 ": "", "shared:7 master:5 ": "7", "master:5 propagate_from:2 ": "", "unbindable ": ""} {
-		if m, ok := parseMountLine("71 29 0:71 /halvo /run/halvo rw " + tags + "- tmpfs tmpfs rw"); !ok || m.Shared != want {
-			t.Errorf("%q: %v, group %q", tags, ok, m.Shared)
-		}
-	}
-}
-
 // Review L6: Verify reports the binds the container does not see as
 // mount_invalid, resolving in /proc/<pid>/root.
 func TestVerify(t *testing.T) {
 	k := &fakeKernel{fail: map[string]error{"verify:/mnt/b": errors.New("other inode")}}
-	s := &Stager{cfg: Config{Roots: []string{"/srv/m"}, StagingDir: "/run/halvo/mounts", Logger: defaultLogger()}, os: k}
+	s := &Stager{cfg: Config{Roots: []string{"/srv/m"}, Logger: defaultLogger()}, os: k}
 	server := ids.New(ids.Server)
 	a, b := ids.New(ids.Mount), ids.New(ids.Mount)
-	// The binds of a container include the daemon's own, which are no mounts.
-	binds := []runtime.Mount{{Source: "/var/lib/halvo/volume", Target: "/home/container"}, {Source: "/run/halvo/mounts/" + server + "/" + a, Target: "/mnt/a"}, {Source: "/run/halvo/mounts/" + server + "/" + b, Target: "/mnt/b"}}
+	binds := []runtime.Mount{{Source: "/run/halvo/mounts/" + server + "/" + a, Target: "/mnt/a"}, {Source: "/run/halvo/mounts/" + server + "/" + b, Target: "/mnt/b"}}
 	got := s.Verify(server, 4242, binds)
 	if len(got) != 1 || got[0].GetMountId() != b || got[0].GetReason() != ReasonInvalid || !slices.Equal(k.verified, []string{"/proc/4242/root"}) {
 		t.Fatalf("verify %v %v", got, k.verified)
 	}
-	if s.Verify(server, 0, binds) != nil || s.Verify(server, 1, binds[:1]) != nil || len(k.verified) != 1 {
+	if s.Verify(server, 0, binds) != nil || s.Verify(server, 1, nil) != nil {
 		t.Fatal("verified without a process or binds")
 	}
 }

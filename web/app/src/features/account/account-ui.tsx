@@ -338,7 +338,8 @@ export function SudoConfirmDialog({
             variant={destructive ? "destructive-solid" : "default"}
             aria-busy={pending}
             aria-disabled={pending}
-            disabled={confirmDisabled}
+            // Not while it waits: the browser would take the focus away (TASK-0758).
+            disabled={confirmDisabled && !pending}
             onClick={() => void confirm()}
           >
             {pending ? pendingLabel : confirmLabel}

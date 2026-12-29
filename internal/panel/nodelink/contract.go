@@ -7,7 +7,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
-	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/infra"
 )
 
@@ -28,9 +27,9 @@ var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ServerLimits":          {7},
 	"halvo.daemon.v1.ServerSpec":            {30, 31, 32, 33, 34, 35, 36},
 	"halvo.daemon.v1.CrashPolicy":           {3, 4},
-	"halvo.daemon.v1.ServerRuntimeReport":   {9, 10},
+	"halvo.daemon.v1.ServerRuntimeReport":   {9},
 	"halvo.daemon.v1.ServerNetwork":         {4},
-	"halvo.daemon.v1.NodeSettings":          {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35},
+	"halvo.daemon.v1.NodeSettings":          {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34},
 	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
 	"halvo.daemon.v1.NodeRuntimeReport":     {9, 10, 11, 12, 13, 14, 15, 16},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
@@ -98,24 +97,18 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // TASK-0535: what the operator of a node allows (the consent fields 14 to 16
 // of the runtime report) and the network name of a server in custom mode.
 // TASK-0637: the settings for the exports.
-// TASK-0692: the settings for remote pulls.
 // TASK-0555: the startup mode, the installer's rootfs and the node's budget for
 // a writable one (SPEC-0002 D72); the daemon refuses an unknown enum value.
 // TASK-0556: the native stop.
 // TASK-0615: GrantLinkToken (SPEC-0016 D27).
-// TASK-0653: the waiting start of the server runtime report. TASK-0677: the
-// mounts that the last start left out. TASK-0558: the time zone of a server, and
-// that the node allows mount targets below the data directory.
-// TASK-0691: the editor limit; an older node keeps 4 MiB.
-// TASK-0566: the pattern condition of a config edit and config file names with
-// placeholders.
+// TASK-0653: the waiting start of the server runtime report.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.Command":               {48, 52, 53, 54, 55, 56},
 	"halvo.daemon.v1.CommandResult":         {20, 24, 25, 26},
 	"halvo.daemon.v1.ConnectRequest":        {27},
 	"halvo.daemon.v1.BackupOutcome":         {11},
 	"halvo.daemon.v1.SnapshotInfo":          {5},
-	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34, 35},
+	"halvo.daemon.v1.NodeSettings":          {32, 33, 34},
 	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
 	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13, 14, 15, 16},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
@@ -128,9 +121,7 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.InstallSpec":           {5},
 	"halvo.daemon.v1.SystemInfo":            {19},
 	"halvo.daemon.v1.StopMethod":            {3},
-	"halvo.daemon.v1.ServerRuntimeReport":   {9, 10},
-	"halvo.daemon.v1.ConfigEdit":            {5},
-	"halvo.daemon.v1.ConfigFile":            {5},
+	"halvo.daemon.v1.ServerRuntimeReport":   {9},
 }
 
 // v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract
@@ -152,9 +143,9 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 // by its crash policy, and the panel refuses to store another value for a
 // server on such a node.
 var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
-	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34, 35},
+	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34},
 	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13, 14, 15, 16},
-	"halvo.daemon.v1.ServerRuntimeReport":   {9, 10},
+	"halvo.daemon.v1.ServerRuntimeReport":   {9},
 	"halvo.daemon.v1.ServerSpec":            {35, 36},
 	"halvo.daemon.v1.CrashPolicy":           {3, 4},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
@@ -281,9 +272,6 @@ func withoutV113(m protoreflect.Message, contract string, apply bool) (found, ok
 	if !m.IsValid() {
 		return false, true
 	}
-	if contract != infra.DeleteFilesContractVersion && arrayEdits(m) {
-		return true, false
-	}
 	ok = true
 	var clear []protoreflect.FieldDescriptor
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
@@ -311,23 +299,6 @@ func withoutV113(m protoreflect.Message, contract string, apply bool) (found, ok
 		}
 	}
 	return found, ok
-}
-
-// arrayEdits reports whether m is a config file with an edit of an array
-// element. No field tells it apart: a node before v1.13 takes the key as the
-// name of a property and would write that instead.
-func arrayEdits(m protoreflect.Message) bool {
-	file, ok := m.Interface().(*daemonv1.ConfigFile)
-	return ok && slices.ContainsFunc(file.GetEdits(), func(e *daemonv1.ConfigEdit) bool {
-		return format.ArrayKey(treeParsers[file.GetParser()], e.GetKey())
-	})
-}
-
-// treeParsers are the parsers whose keys may address array elements.
-var treeParsers = map[daemonv1.ConfigParser]string{
-	daemonv1.ConfigParser_CONFIG_PARSER_JSON: "json",
-	daemonv1.ConfigParser_CONFIG_PARSER_YAML: "yaml",
-	daemonv1.ConfigParser_CONFIG_PARSER_TOML: "toml",
 }
 
 // v113Within is withoutV113 for the value v of a field that is not itself

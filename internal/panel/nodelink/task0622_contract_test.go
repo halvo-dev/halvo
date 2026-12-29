@@ -43,12 +43,9 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 // and the values in force (TASK-0539), the startup mode, the installer's rootfs
 // and its scratch budget (TASK-0555), the native stop and the signals SIGABRT
 // and SIGKILL (TASK-0556), the node settings for the backup exports
-// (TASK-0637), the link tokens (TASK-0615), the waiting start (TASK-0653), the
-// network modes host and custom with their consent and the network name
-// (TASK-0535), the consent to mount targets in the data directory (TASK-0558),
-// the mounts that the last start left out (TASK-0677), the editor limit
-// (TASK-0691), and the pattern condition and the file names with placeholders of
-// config files (TASK-0566).
+// (TASK-0637), the link tokens (TASK-0615), the waiting start (TASK-0653), and
+// the consent of the operator, the network modes host and custom and the
+// network name (TASK-0535).
 var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
 	"halvo.daemon.v1.BackupOutcome.tree_id", "halvo.daemon.v1.SnapshotInfo.tree_id",
@@ -70,18 +67,15 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.NodeRuntimeReport.data_mount_targets_allowed",
 	"halvo.daemon.v1.NETWORK_MODE_HOST", "halvo.daemon.v1.NETWORK_MODE_CUSTOM", "halvo.daemon.v1.ServerNetwork.network_name",
 	"halvo.daemon.v1.StopMethod.native", "halvo.daemon.v1.STOP_SIGNAL_SIGABRT", "halvo.daemon.v1.STOP_SIGNAL_SIGKILL",
-	"halvo.daemon.v1.NodeSettings.pull_private_allowlist", "halvo.daemon.v1.NodeSettings.pull_plain_http", "halvo.daemon.v1.NodeSettings.pull_max_redirects",
 	"halvo.daemon.v1.NodeSettings.backup_export_max_bytes", "halvo.daemon.v1.NodeSettings.backup_archive_digest",
-	"halvo.daemon.v1.ServerRuntimeReport.pending_start", "halvo.daemon.v1.ServerRuntimeReport.skipped_mounts",
-	"halvo.daemon.v1.NodeSettings.editor_max_bytes",
-	"halvo.daemon.v1.ConfigEdit.when_current_matches", "halvo.daemon.v1.ConfigFile.path_template",
+	"halvo.daemon.v1.ServerRuntimeReport.pending_start",
 }
 
 // Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
 // unchanged. Every other v1.13 shape stays refused or stripped for it, at
 // every path, and older nodes still get none of them.
 //
-// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0556 AC-01, TASK-0557 AC-01 AC-02, TASK-0558 AC-02 AC-03, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0535 AC-02, TASK-0539 AC-01, TASK-0637 AC-01 AC-03, TASK-0677 AC-01, TASK-0615 AC-01, TASK-0691 AC-01, TASK-0566 AC-02
+// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0556 AC-01, TASK-0557 AC-01 AC-02, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0535 AC-02, TASK-0539 AC-01, TASK-0637 AC-01 AC-03, TASK-0615 AC-01
 func TestTASK0622OnlyBuiltFieldsPassForV113(t *testing.T) {
 	negotiateV113(t)
 	shapes, unbuilt := v113Shapes(), v113Shapes()
@@ -145,12 +139,12 @@ func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
 	want := map[protoreflect.FullName][]protoreflect.FieldNumber{"halvo.daemon.v1.Command": {48, 52, 53, 54, 55, 56},
 		"halvo.daemon.v1.CommandResult": {20, 24, 25, 26}, "halvo.daemon.v1.ConnectRequest": {27},
 		"halvo.daemon.v1.BackupOutcome": {11}, "halvo.daemon.v1.SnapshotInfo": {5},
-		"halvo.daemon.v1.NodeSettings": {29, 30, 31, 32, 33, 34, 35}, "halvo.daemon.v1.NodeSettingsOutcome": {2, 3},
+		"halvo.daemon.v1.NodeSettings": {32, 33, 34}, "halvo.daemon.v1.NodeSettingsOutcome": {2, 3},
 		"halvo.daemon.v1.NodeRuntimeReport": {10, 11, 12, 13, 14, 15, 16}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15},
 		"halvo.daemon.v1.HelloRequest": {17}, "halvo.daemon.v1.PrepareBackupDownload": {10}, "halvo.daemon.v1.OperationEvent": {5, 6},
 		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {33, 35, 36},
 		"halvo.daemon.v1.ServerNetwork": {4}, "halvo.daemon.v1.InstallSpec": {5}, "halvo.daemon.v1.SystemInfo": {19}, "halvo.daemon.v1.StopMethod": {3},
-		"halvo.daemon.v1.ServerRuntimeReport": {9, 10}, "halvo.daemon.v1.ConfigEdit": {5}, "halvo.daemon.v1.ConfigFile": {5}}
+		"halvo.daemon.v1.ServerRuntimeReport": {9}}
 	if len(v113Built) != len(want) {
 		t.Fatalf("v113Built = %v", v113Built)
 	}

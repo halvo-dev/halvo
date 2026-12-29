@@ -57,9 +57,6 @@ export interface FilesContext {
 
 const LONG_GERMAN_FOLDER = "Sicherungskopien-der-Hauptwelt-vom-Wochenende-mit-sehr-langem-Namen";
 
-/** The editor limit of the newer mock node: below the size of `huge.log`. */
-const NEXT_EDITOR_MAX_BYTES = 5 * MiB;
-
 /** The upload limit of the newer mock node, small enough for a test file above it. */
 const NEXT_UPLOAD_LIMIT_MIB = 2;
 const NEXT_KEY = "halvo.mock.files";
@@ -289,12 +286,7 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
           access,
           token: `EXAMPLE.mock-files-${access}.${server.id}.av${authVersion}.${counter}`,
           expires_at: new Date(Date.now() + 600_000).toISOString(),
-          ...(next
-            ? {
-                upload_limit_mib: NEXT_UPLOAD_LIMIT_MIB,
-                editor_max_bytes: NEXT_EDITOR_MAX_BYTES,
-              }
-            : {}),
+          ...(next ? { upload_limit_mib: NEXT_UPLOAD_LIMIT_MIB } : {}),
           base_url: `${ctx.nodeOrigin?.() ?? ctx.origin}/api/servers/${server.id}/fs`,
         }),
       );
@@ -372,8 +364,7 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
       const node = treeOf(params.server_id).get(path);
       if (node === undefined) return daemonProblem("not_found");
       if (node.type !== "file") return daemonProblem("file_type_unsupported");
-      if (sizeOf(node) > (next ? NEXT_EDITOR_MAX_BYTES : 4 * MiB))
-        return daemonProblem("file_too_large");
+      if (sizeOf(node) > 4 * MiB) return daemonProblem("file_too_large");
       if (name(path) === "changed-elsewhere.txt") {
         // Someone else writes the file after every read: the first save conflicts (D35).
         const etag = etagOf(path, node);

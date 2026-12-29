@@ -20,26 +20,8 @@ var (
 // Validate applies the schema bounds of § Contract delta and every rule of
 // § Egg validation rules to d. Each failure is a validation_failed field
 // error with a JSON Pointer into the definition; nil means valid.
-func Validate(d Definition) []problem.FieldError { return (&validator{}).validate(d) }
-
-// ValidateUpdate is Validate for a definition that replaces a stored one. A key
-// of a config edit that the stored definition has in the same file is kept,
-// also if a later version of the panel no longer takes it: the egg must stay
-// editable without repairing that edit first.
-func ValidateUpdate(d, stored Definition) []problem.FieldError {
-	v := &validator{kept: map[storedKey]bool{}}
-	for _, f := range stored.ConfigFiles {
-		for _, e := range f.Edits {
-			v.kept[storedKey{f.Path, f.Parser, e.Key}] = true
-		}
-	}
-	return v.validate(d)
-}
-
-// storedKey is the key of a config edit in its file.
-type storedKey struct{ path, parser, key string }
-
-func (v *validator) validate(d Definition) []problem.FieldError {
+func Validate(d Definition) []problem.FieldError {
+	v := &validator{}
 	v.definition(d)
 	if len(v.errs) == 0 {
 		if b, err := Canonical(d); err != nil || len(b) > MaxCanonicalBytes {
@@ -59,9 +41,7 @@ func WithPrefix(prefix string, errs []problem.FieldError) []problem.FieldError {
 }
 
 type validator struct {
-	errs     []problem.FieldError
-	patterns Patterns
-	kept     map[storedKey]bool // see ValidateUpdate
+	errs []problem.FieldError
 }
 
 func (v *validator) fail(ptr string) {
@@ -120,7 +100,10 @@ func (v *validator) between(ptr string, n, lo, hi int64) {
 }
 
 func (v *validator) regex(ptr, s string) {
-	if v.text(ptr, s, 1, MaxPatternBytes) && v.patterns.Check(s) != nil {
+	if !v.text(ptr, s, 1, MaxPatternBytes) {
+		return
+	}
+	if _, err := regexp.Compile(s); err != nil {
 		v.fail(ptr)
 	}
 }
@@ -217,28 +200,20 @@ func (v *validator) definition(d Definition) {
 	}
 	v.variables(d.Variables, d.Shell() || d.WritableInstaller())
 	if v.count("/file_denylist", len(d.FileDenylist), 0, MaxDenylist) {
+		segments := 0
 		for i, e := range d.FileDenylist {
 			p := idx("/file_denylist", i)
 			if v.text(p, e, 1, MaxDenylistBytes) && hasControl(e) {
 				v.fail(p)
 			}
+			segments += strings.Count(e, "/") + 1
 		}
-		if !DenylistFits(d.FileDenylist) {
+		// The daemon's compile bound (S-07): an upper estimate, since
+		// empty segments and collapsed globstars count here too.
+		if segments > MaxDenylistSegments {
 			v.fail("/file_denylist")
 		}
 	}
-}
-
-// DenylistFits reports whether a file denylist is within the limits for its
-// entries and, as the daemon's compile bound (S-07), for their path segments.
-// The latter is an upper estimate, since empty segments and collapsed
-// globstars count here too.
-func DenylistFits(list []string) bool {
-	segments := 0
-	for _, e := range list {
-		segments += strings.Count(e, "/") + 1
-	}
-	return len(list) <= MaxDenylist && segments <= MaxDenylistSegments
 }
 
 // Java majors of EggImage.java_major (SPEC-0004 § Contract delta).
@@ -321,21 +296,14 @@ func (v *validator) stop(s Stop) {
 		return
 	}
 	switch s.Kind {
-	case StopSignal:
+	case "signal":
 		if s.Signal == nil || !slices.Contains(StopSignals, *s.Signal) {
 			v.fail("/stop/signal")
 		}
 		if s.Command != nil {
 			v.fail("/stop/command")
 		}
-	case StopNative:
-		if s.Signal != nil {
-			v.fail("/stop/signal")
-		}
-		if s.Command != nil {
-			v.fail("/stop/command")
-		}
-	case StopCommand:
+	case "command":
 		if s.Command == nil || !ValidConsoleLine(*s.Command) {
 			v.fail("/stop/command")
 		}
@@ -380,15 +348,32 @@ func ValidConfigPath(p string) bool {
 	return true
 }
 
-var placeholderRe = regexp.MustCompile(`(?s)` + regexp.QuoteMeta(egg.PlaceholderOpen) + `.*?` + regexp.QuoteMeta(egg.PlaceholderClose))
-
-// ValidConfigPathTemplate is rule 4 for a file name with placeholders
-// (path_template): each placeholder stands for one path segment or a part of
-// one, and the text around them is a valid path. The daemon checks the values
-// (S-12).
-func ValidConfigPathTemplate(p string, declared func(string) bool) bool {
-	return len(p) <= MaxConfigPathBytes && ValidTemplate(p, declared) &&
-		ValidConfigPath(placeholderRe.ReplaceAllLiteralString(p, "x"))
+// ValidDotPath is the key syntax of the json and yaml parsers: segments
+// separated by ".", "\." a literal dot, "\\" a backslash, any other
+// backslash invalid; no empty segment.
+func ValidDotPath(key string) bool {
+	if key == "" {
+		return false
+	}
+	segLen := 0
+	for i := 0; i < len(key); i++ {
+		switch key[i] {
+		case '\\':
+			if i+1 >= len(key) || (key[i+1] != '.' && key[i+1] != '\\') {
+				return false
+			}
+			i++
+			segLen++
+		case '.':
+			if segLen == 0 {
+				return false
+			}
+			segLen = 0
+		default:
+			segLen++
+		}
+	}
+	return segLen > 0
 }
 
 // ValidEditKey checks a key for its parser (rule 4).
@@ -397,24 +382,37 @@ func ValidEditKey(parser, key string) bool {
 		return false
 	}
 	switch parser {
-	case "properties", "file":
-		return true
-	case "ini":
-		return validINIKey(key)
-	}
-	k, ok := parseEditKey(key)
-	switch {
-	case !ok:
-		return false
-	case parser == "yaml":
-		return k.validYAML()
-	case parser == "xml":
-		return k.validXML()
-	case parser == "toml":
-		return k.validTOML()
+	case "json":
+		return ValidDotPath(key)
+	case "yaml":
+		return ValidDotPath(key) && !hasYAMLMergeSegment(key)
+	case "xml":
+		// SPEC-0014 D17, D35: an element path of at most 64 levels.
+		return strings.Count(key, ".")+strings.Count(key, "/") < MaxXMLDepth
 	default:
 		return true
 	}
+}
+
+// hasYAMLMergeSegment reports whether a dot path has a segment "<<". Written
+// to YAML it would be a merge key, which the daemon's parser refuses.
+func hasYAMLMergeSegment(key string) bool {
+	var seg []byte
+	for i := 0; i < len(key); i++ {
+		switch key[i] {
+		case '\\':
+			i++
+			seg = append(seg, key[i])
+		case '.':
+			if string(seg) == "<<" {
+				return true
+			}
+			seg = seg[:0]
+		default:
+			seg = append(seg, key[i])
+		}
+	}
+	return string(seg) == "<<"
 }
 
 func (v *validator) configFiles(files []ConfigFile, declared func(string) bool) {
@@ -425,11 +423,7 @@ func (v *validator) configFiles(files []ConfigFile, declared func(string) bool) 
 	total := 0
 	for i, f := range files {
 		p := idx("/config_files", i)
-		validPath := ValidConfigPath(f.Path)
-		if f.PathTemplate {
-			validPath = ValidConfigPathTemplate(f.Path, declared)
-		}
-		if !validPath || seen[f.Path] {
+		if !ValidConfigPath(f.Path) || seen[f.Path] {
 			v.fail(p + "/path")
 		}
 		seen[f.Path] = true
@@ -440,7 +434,7 @@ func (v *validator) configFiles(files []ConfigFile, declared func(string) bool) 
 		total += len(f.Edits)
 		for j, e := range f.Edits {
 			ep := idx(p+"/edits", j)
-			if parserOK && !ValidEditKey(f.Parser, e.Key) && !v.kept[storedKey{f.Path, f.Parser, e.Key}] {
+			if parserOK && !ValidEditKey(f.Parser, e.Key) {
 				v.fail(ep + "/key")
 			}
 			if v.text(ep+"/value", e.Value, 0, egg.MaxTemplateBytes) && !ValidTemplate(e.Value, declared) {
@@ -449,9 +443,6 @@ func (v *validator) configFiles(files []ConfigFile, declared func(string) bool) 
 			v.oneOf(ep+"/type", e.Type, EditTypes)
 			if e.WhenCurrentEquals != nil {
 				v.text(ep+"/when_current_equals", *e.WhenCurrentEquals, 0, MaxWhenBytes)
-			}
-			if e.WhenCurrentMatches != nil && (e.WhenCurrentEquals != nil || v.patterns.CheckEdit(*e.WhenCurrentMatches) != nil) {
-				v.fail(ep + "/when_current_matches")
 			}
 		}
 	}
@@ -488,20 +479,20 @@ func (v *validator) variables(vars []Variable, shell bool) {
 		names[vr.Name] = true
 		v.text(p+"/description", vr.Description, 0, MaxVarDescBytes)
 		v.oneOf(p+"/user_access", vr.UserAccess, UserAccess)
-		v.rules(p+"/rules", vr.Rules)
-		// A default may break the variable's rules, as many community eggs
-		// have it (a required token without a default): the value is checked
-		// when a server gets it. It must be storable text (D19).
-		if !ValidValueText(vr.Default) {
-			v.fail(p + "/default")
+		if v.rules(p+"/rules", vr.Rules) && v.text(p+"/default", vr.Default, 0, MaxValueBytes) {
+			if CheckValue(vr.Rules, vr.Default) != nil {
+				v.fail(p + "/default") // § Variable semantics, row "default"
+			}
 		}
 	}
 }
 
-// rules checks rule 5.
-func (v *validator) rules(p string, r Rules) {
+// rules checks rule 5 and reports whether the rules are usable for value
+// checks.
+func (v *validator) rules(p string, r Rules) bool {
+	n := len(v.errs)
 	if !v.oneOf(p+"/type", r.Type, VariableTypes) {
-		return
+		return false
 	}
 	lengths := func(allowed bool) {
 		for _, f := range []struct {
@@ -608,4 +599,5 @@ func (v *validator) rules(p string, r Rules) {
 		patterns(false)
 		values(true)
 	}
+	return len(v.errs) == n
 }

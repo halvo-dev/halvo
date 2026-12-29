@@ -379,7 +379,6 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 	}
 	type planned struct {
 		edit   Edit
-		regex  *regexEdit
 		index  int // of the edit
 		target xmlTarget
 		// create is the path of a missing target; target has only its attribute.
@@ -392,12 +391,8 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 		if err != nil {
 			return nil, keyFail(e.Key, fail("invalid key"))
 		}
-		regex, err := compileRegexEdit(e)
-		if err != nil {
-			return nil, keyFail(e.Key, err)
-		}
 		targets := matchXML(root, segments)
-		if len(targets) == 0 && !e.conditional() && !slices.ContainsFunc(segments, func(s xmlSegment) bool { return s.wildcard }) {
+		if len(targets) == 0 && e.When == nil && !slices.ContainsFunc(segments, func(s xmlSegment) bool { return s.wildcard }) {
 			p := planned{edit: e, index: i, create: segments}
 			if last := segments[len(segments)-1]; last.attr {
 				p.target.attr, p.create = last.name, segments[:len(segments)-1]
@@ -405,7 +400,7 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 			expanded = append(expanded, p)
 		}
 		for _, t := range targets {
-			expanded = append(expanded, planned{edit: e, regex: regex, index: i, target: t})
+			expanded = append(expanded, planned{edit: e, index: i, target: t})
 		}
 		if len(expanded) > MaxNodes {
 			return nil, keyFail(e.Key, fail("too many targets"))
@@ -423,9 +418,6 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 	}
 	cache := make([]escaped, len(edits))
 	escape := func(p planned) (string, error) {
-		if p.regex != nil { // every target has its own value
-			return escapeXML(p.edit.Value, p.target.attr != "")
-		}
 		c := &cache[p.index]
 		if !c.done {
 			c.done = true
@@ -470,19 +462,11 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 		if decided[id] {
 			continue
 		}
-		if p.edit.conditional() {
+		if p.edit.When != nil {
 			v, ok := p.target.current()
-			if !ok {
+			if !ok || v != *p.edit.When {
 				continue
 			}
-			value, applies, err := p.edit.evaluate(p.regex, v)
-			if err != nil {
-				return nil, keyFail(p.edit.Key, err)
-			}
-			if !applies {
-				continue
-			}
-			p.edit.Value = value
 		}
 		decided[id] = true
 		e := p.target.elem

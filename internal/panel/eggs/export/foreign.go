@@ -118,13 +118,12 @@ func (x *exporter) foreign(in Input) any {
 		x.lose(CodeFieldUnsupported, iconPointer)
 	}
 	images := x.images(d.Images)
-	declared := importer.NewVariables(x.sourceRules(d.Variables))
-	startup := x.startup(d, declared)
+	startup := x.startup(d)
 	// Upstream runs every line in a shell and knows no mode; an importer reads
 	// the mode from the lines, and every installer upstream is writable.
 	shell := slices.ContainsFunc(startup, func(m member) bool {
 		line, _ := m.value.(string)
-		return declared.NeedsShell(line)
+		return importer.NeedsShell(line)
 	})
 	if shell != d.Shell() {
 		x.lose(CodeFieldUnsupported, "/startup_mode")
@@ -356,19 +355,9 @@ func shellLine(line string) (up string, exact bool) {
 	return b.String(), exact
 }
 
-// sourceRules returns the rules of the variables as the file has them. The
-// report gets nothing here; it lists the variables in their place.
-func (x *exporter) sourceRules(vars []format.Variable) map[string][]string {
-	silent, out := exporter{opt: x.opt}, map[string][]string{}
-	for _, v := range vars {
-		out[v.EnvName] = silent.rules(v.Rules, "")
-	}
-	return out
-}
-
 // startup returns the commands by label; PTDL_v2 has only the default one
 // and no label for it.
-func (x *exporter) startup(d format.Definition, declared *importer.Variables) object {
+func (x *exporter) startup(d format.Definition) object {
 	out := object{}
 	for i, c := range d.Startup {
 		p := at("/startup", i)
@@ -385,11 +374,6 @@ func (x *exporter) startup(d format.Definition, declared *importer.Variables) ob
 			w, ok := argument(el)
 			if d.Shell() {
 				w, ok = shellLine(el)
-			} else if ok && declared.NeedsShell("x "+w) {
-				// A variable for optional arguments: bare, the importer would
-				// take the egg for one that needs a shell. In quotes it is one
-				// argument for both panels too, also when it is empty.
-				w = `"` + w + `"`
 			}
 			if ok || d.Shell() {
 				words = append(words, w)
@@ -415,8 +399,8 @@ func (x *exporter) stop(s format.Stop) string {
 		switch *s.Signal {
 		case "SIGINT":
 			return "^C"
-		case "SIGTERM", "SIGABRT", "SIGKILL":
-			return "^" + *s.Signal
+		case "SIGTERM":
+			return "^SIGTERM"
 		}
 	}
 	limit := maxPtdlChars
@@ -441,8 +425,8 @@ func (x *exporter) started(s format.Started) string {
 		}
 		done = append(done, text)
 	}
-	for _, pattern := range s.Regexes { // the daemons compile them with the same engine
-		done = append(done, "regex:"+pattern)
+	for i := range s.Regexes {
+		x.lose(CodeStartedRegexDropped, at("/started/regexes", i))
 	}
 	doc := object{{"done", done}}
 	if len(done) == 1 {
@@ -475,22 +459,13 @@ func (x *exporter) files(list []format.ConfigFile) string {
 			x.lose(CodeParserUnsupported, p)
 			continue
 		}
-		path, ok := f.Path, true
-		if f.PathTemplate {
-			path, ok = x.configTemplate(f.Path)
-			ok = ok && format.HasPlaceholderOpen(path) // the importer knows a template by its placeholders
-		}
-		if !ok {
-			x.lose(CodeFieldUnsupported, p)
-			continue
-		}
 		mark := len(x.report.Lossy)
+		if !f.Create {
+			x.lose(CodeFieldUnsupported, p+"/create")
+		}
 		find, bytes := x.find(f, p+"/edits")
 		entry := object{{"parser", f.Parser}, {"find", find}}
-		if !f.Create {
-			entry = append(entry, member{"create_file", false})
-		}
-		grown := size + len(text(object{{path, entry}}))
+		grown := size + len(text(object{{f.Path, entry}}))
 		if len(find) == 0 || grown > importer.MaxEmbeddedBytes ||
 			(importer.PatchBounded(f.Parser) && bytes > importer.MaxPatchEntryBytes) {
 			x.report.Lossy = x.report.Lossy[:mark]
@@ -498,7 +473,7 @@ func (x *exporter) files(list []format.ConfigFile) string {
 			continue
 		}
 		size = grown
-		out = append(out, member{path, entry})
+		out = append(out, member{f.Path, entry})
 	}
 	return text(out)
 }
@@ -512,15 +487,14 @@ func (x *exporter) find(f format.ConfigFile, p string) (object, int) {
 	size, count := 0, 0
 	for j, e := range f.Edits {
 		value, typed, ok := x.edit(f.Parser, e)
-		when, hasWhen := condition(e)
 		var group object
 		if ok && used[e.Key] {
 			// Another edit of the same key joins the previous one only if
 			// both are conditional on different values.
 			last := &out[len(out)-1]
 			group, _ = last.value.(object)
-			ok = last.key == e.Key && group != nil && hasWhen &&
-				!slices.ContainsFunc(group, func(m member) bool { return m.key == when })
+			ok = last.key == e.Key && group != nil && e.WhenCurrentEquals != nil &&
+				!slices.ContainsFunc(group, func(m member) bool { return m.key == *e.WhenCurrentEquals })
 		}
 		if !ok || (importer.PatchBounded(f.Parser) && count >= importer.MaxPatchEntries) {
 			x.lose(CodeFieldUnsupported, at(p, j))
@@ -533,11 +507,11 @@ func (x *exporter) find(f format.ConfigFile, p string) (object, int) {
 		size += len(text(value))
 		switch {
 		case group != nil:
-			size += len(when)
-			out[len(out)-1].value = append(group, member{when, value})
-		case hasWhen:
-			size += len(e.Key) + len(when)
-			out = append(out, member{e.Key, object{{when, value}}})
+			size += len(*e.WhenCurrentEquals)
+			out[len(out)-1].value = append(group, member{*e.WhenCurrentEquals, value})
+		case e.WhenCurrentEquals != nil:
+			size += len(e.Key) + len(*e.WhenCurrentEquals)
+			out = append(out, member{e.Key, object{{*e.WhenCurrentEquals, value}}})
 		default:
 			size += len(e.Key)
 			out = append(out, member{e.Key, value})
@@ -549,50 +523,20 @@ func (x *exporter) find(f format.ConfigFile, p string) (object, int) {
 
 var integerText = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,15})$`)
 
-// condition returns the upstream form of the condition of e, if it has one.
-func condition(e format.ConfigEdit) (string, bool) {
-	switch {
-	case e.WhenCurrentEquals != nil:
-		return *e.WhenCurrentEquals, true
-	case e.WhenCurrentMatches != nil:
-		return "regex:" + *e.WhenCurrentMatches, true
-	}
-	return "", false
+// conditional reports whether the upstream daemons edit a value only if it
+// equals when: they take an empty condition as none, and ini, file and xml
+// edits have no condition there.
+func conditional(parser, when string) bool {
+	return when != "" && !strings.HasPrefix(when, "regex:") && parser != "ini" && parser != "file" && parser != "xml"
 }
 
-// conditional reports whether the upstream daemons check the condition of e:
-// they take an empty one as none and a literal one with the prefix as a
-// regular expression, ini, file and xml edits have no condition there, and
-// only json and yaml edits know regular expressions.
-func conditional(parser string, e format.ConfigEdit) bool {
-	if e.WhenCurrentMatches != nil {
-		return parser == "json" || parser == "yaml"
-	}
-	when := e.WhenCurrentEquals
-	return when == nil || *when != "" && !strings.HasPrefix(*when, "regex:") && parser != "ini" && parser != "file" && parser != "xml"
-}
-
-// arrayKeyRe is the array path the upstream daemons read: one index, below
-// which only member names follow.
-var arrayKeyRe = regexp.MustCompile(`^[^\[\]\\]+\[\d+\](\.[^\[\]\\]+)?$`)
-
-// upstreamKey reports whether the upstream daemons and the importer read key
-// as this egg means it.
-func upstreamKey(parser, key string) bool {
-	if strings.HasPrefix(key, "regex:") {
-		return false
-	}
-	if parser != "json" && parser != "yaml" {
-		return true
-	}
-	return !strings.ContainsAny(key, "[]") || arrayKeyRe.MatchString(key)
-}
-
-// edit returns the upstream value of one edit, whether upstream infers the
-// type that the edit names, and whether there is an upstream form at all.
-func (x *exporter) edit(parser string, e format.ConfigEdit) (any, bool, bool) {
-	value, ok := x.configTemplate(e.Value)
-	if !ok || !upstreamKey(parser, e.Key) || strings.HasPrefix(e.Value, "regex:") || !conditional(parser, e) {
+// edit returns the upstream value of one edit. typed is false if upstream
+// infers another type than the edit names.
+func (x *exporter) edit(parser string, e format.ConfigEdit) (value any, typed, ok bool) {
+	segs, ok := segments(e.Value, x.configKey)
+	if !ok || strings.HasPrefix(e.Key, "regex:") || strings.HasPrefix(e.Value, "regex:") ||
+		(e.WhenCurrentEquals != nil && !conditional(parser, *e.WhenCurrentEquals)) ||
+		((parser == "json" || parser == "yaml") && strings.ContainsAny(e.Key, "[]")) {
 		return nil, false, false
 	}
 	switch e.Type {
@@ -606,17 +550,11 @@ func (x *exporter) edit(parser string, e format.ConfigEdit) (any, bool, bool) {
 			return e.Value == "true", true, true
 		}
 	}
-	return value, e.Type == "auto", true
-}
-
-// configTemplate returns a template of a config file in upstream form.
-func (x *exporter) configTemplate(tpl string) (string, bool) {
-	segs, ok := segments(tpl, x.configKey)
 	var b strings.Builder
 	for _, s := range segs {
 		b.WriteString(s.text)
 	}
-	return b.String(), ok
+	return b.String(), e.Type == "auto", true
 }
 
 // install returns the install script. sameRootfs is false if an importer would

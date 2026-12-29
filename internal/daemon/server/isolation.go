@@ -112,7 +112,7 @@ func (a *actor) flushRecovery() error {
 func (a *actor) observe() (*runtime.Container, error) {
 	ctx, cancel := context.WithTimeout(a.ctx(), 2*time.Second)
 	defer cancel()
-	return a.manager.options.Runtime.Find(ctx, a.id) // the deletion asks from outside the actor
+	return a.manager.options.Runtime.Find(ctx, a.record.ID)
 }
 
 // containerWriteTimeout bounds one server container write (create, start,
@@ -122,11 +122,11 @@ func (a *actor) observe() (*runtime.Container, error) {
 // hung Docker to this server's actor.
 const containerWriteTimeout = 10 * time.Second
 
-// createContainer creates the server container. points are the mount points of
-// a start, which stages the SPEC-0011 admin mounts; the CreateServer container
-// has none (nil): it never runs and the first start removes it. For the same
-// reason only a start needs a time zone that the node knows.
-func (a *actor) createContainer(command string, points *mountPoints) (*runtime.Container, error) {
+// createContainer creates the server container. withMounts stages the
+// SPEC-0011 admin mounts: only a start's container gets them, the
+// CreateServer container is removed by the first start anyway (no staging
+// for a server that never starts).
+func (a *actor) createContainer(command string, withMounts bool) (*runtime.Container, error) {
 	launch, err := a.launch(command)
 	if err != nil {
 		return nil, err
@@ -136,15 +136,9 @@ func (a *actor) createContainer(command string, points *mountPoints) (*runtime.C
 		// deletion stopped its workers.
 		return nil, runtime.Failure("server_deleting")
 	}
-	zone, known := a.zone()
-	if !known && points != nil {
-		return nil, runtime.Failure(codeZoneUnknown)
-	}
-	launch.Timezone = zone
 	var skipped []store.SkippedMount
-	if points != nil {
-		launch.Mounts, skipped = a.prepareMounts(points)
-		launch.ImageID = points.imageID
+	if withMounts {
+		launch.Mounts, skipped = a.prepareMounts()
 	}
 	ctx, cancel := context.WithTimeout(a.ctx(), containerWriteTimeout)
 	defer cancel()
@@ -154,12 +148,12 @@ func (a *actor) createContainer(command string, points *mountPoints) (*runtime.C
 		// identity (D44, D60; SPEC-0011 D19): journaled with the record, so
 		// a start resumed after a daemon restart still reports them.
 		a.record.Ports = storeBindings(launch.Ports)
-		a.record.SkippedMounts = skipped
+		a.record.SkippedMounts, a.stagedMounts = skipped, launch.Mounts
 		// SPEC-0014 D49: the weight Docker kept for this container, read
 		// back from its inspection (review L3: Docker discards a weight its
 		// cgroup cannot apply, with only a create warning).
 		a.record.IOWeight = observed.IOWeight
-	} else if points != nil {
+	} else if withMounts {
 		a.releaseMounts()
 	}
 	return observed, err

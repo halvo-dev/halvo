@@ -3,29 +3,25 @@
 //
 // The parsers here are pure functions over bytes; all file I/O goes through
 // internal/daemon/fs (plan.go). Every parser has size, depth, node and time
-// limits. Edit conditions are evaluated against the file as read, never
-// against the result of earlier edits. File names may hold placeholders
-// (path.go).
-//
-// when_current_equals compares the current value literally. With
-// when_current_matches every match of the pattern in the current value is
-// replaced by the edit value, which may name groups as $1 or ${name} and
-// writes a dollar sign as $$. Only the text of the egg names groups, never the
-// value of a placeholder. A result equal to the current text leaves the value
-// as it is. In a file of the parser file the current value is the first line
-// that starts with the key.
+// limits. Edit conditions (when_current_equals) are evaluated against the file
+// as read, never against the result of earlier edits. File names may hold
+// placeholders (path.go).
 //
 // A json or yaml key is a dot path. `name[n]` is element n of an array and
 // `name[]` every element of an existing array; like `*`, `name[]` never
 // creates or appends anything, so that a start does not grow the file.
 // `name[0]` creates a missing array with one element, and any other index
-// outside the array fails with config_patch_failed. The type of an edit
-// applies to the whole result of a pattern: auto knows integers and booleans,
-// so a changed decimal number (1.5 to 2.5) is written as the string "2.5".
+// outside the array fails with config_patch_failed. A condition
+// "regex:<pattern>" replaces every match in the current value; the edit value
+// may name groups as $1 or ${name} and writes a dollar sign as $$. Only the
+// text of the egg names groups, never the value of a placeholder. A result
+// equal to the current text leaves the scalar as it is. Otherwise the type of
+// the edit applies to the whole result: auto knows integers and booleans, so
+// a changed decimal number (1.5 to 2.5) is written as the string "2.5".
 //
 // In toml `name[n]` works the same way for the n-th `[[name]]` table and for
-// array values; `name[]` and `*` do not exist there (toml.go). In xml a path
-// names elements, and missing ones are created (xml.go).
+// array values; `name[]`, `*` and "regex:" do not exist there (toml.go). In
+// xml a path names elements, and missing ones are created (xml.go).
 package configfile
 
 import (
@@ -67,16 +63,13 @@ type Edit struct {
 	Key   string
 	Value string
 	Type  ValueType
-	// When is when_current_equals and Matches when_current_matches; without
-	// both the edit is unconditional.
-	When    *string
-	Matches *string
-	// Replacement is the rendered replacement of an edit with Matches
+	// When is when_current_equals; nil is an unconditional edit. For json and
+	// yaml "regex:<pattern>" is a regex edit, which writes Replacement.
+	When *string
+	// Replacement is the rendered replacement of a regex edit
 	// (RenderReplacement); every other edit writes Value.
 	Replacement []ReplacementPart
 }
-
-func (e Edit) conditional() bool { return e.When != nil || e.Matches != nil }
 
 // Limits of § Behavior 8 and § Limits.
 const (
@@ -147,12 +140,8 @@ func Apply(ctx context.Context, parser Parser, content []byte, edits []Edit) ([]
 		return nil, fail("file too large")
 	}
 	for _, e := range edits {
-		if !utf8.ValidString(e.Key) || !utf8.ValidString(e.Value) || (e.When != nil && !utf8.ValidString(*e.When)) ||
-			(e.Matches != nil && !utf8.ValidString(*e.Matches)) {
+		if !utf8.ValidString(e.Key) || !utf8.ValidString(e.Value) || (e.When != nil && !utf8.ValidString(*e.When)) {
 			return nil, fail("edit is not UTF-8")
-		}
-		if e.When != nil && e.Matches != nil {
-			return nil, keyFail(e.Key, fail("edit has two conditions"))
 		}
 		for _, p := range e.Replacement {
 			if !utf8.ValidString(p.Text) {
@@ -200,54 +189,25 @@ func Apply(ctx context.Context, parser Parser, content []byte, edits []Edit) ([]
 // winners selects, per key, the first edit whose condition matches the value
 // in the snapshot (the file as read). current reports the snapshot value of a
 // key; a missing key never matches a condition, an unconditional edit always
-// matches. The result keeps edit order, has the values to write and leaves out
-// a pattern that changes nothing.
-func winners(ctx context.Context, edits []Edit, key func(Edit) string, current func(string) (string, bool)) ([]Edit, error) {
+// matches. The result keeps edit order.
+func winners(edits []Edit, key func(Edit) string, current func(string) (string, bool)) []Edit {
 	decided := map[string]bool{}
 	var out []Edit
 	for _, e := range edits {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		pattern, err := compileRegexEdit(e)
-		if err != nil {
-			return nil, keyFail(e.Key, err)
-		}
 		k := key(e)
 		if decided[k] {
 			continue
 		}
-		if e.conditional() {
+		if e.When != nil {
 			v, ok := current(k)
-			if !ok {
+			if !ok || v != *e.When {
 				continue
 			}
-			value, applies, err := e.evaluate(pattern, v)
-			if err != nil {
-				return nil, keyFail(e.Key, err)
-			}
-			if !applies {
-				continue
-			}
-			if e.Matches != nil && value == v {
-				decided[k] = true
-				continue
-			}
-			e.Value = value
 		}
 		decided[k] = true
 		out = append(out, e)
 	}
-	return out, nil
-}
-
-// evaluate checks the condition of e against the current value and returns the
-// value to write. pattern is compileRegexEdit of e.
-func (e Edit) evaluate(pattern *regexEdit, current string) (value string, applies bool, err error) {
-	if pattern != nil {
-		return pattern.replace(current)
-	}
-	return e.Value, e.When == nil || *e.When == current, nil
+	return out
 }
 
 var (

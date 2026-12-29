@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -16,7 +15,7 @@ import (
 )
 
 func regexEdits(key, pattern, value string) []Edit {
-	return []Edit{{Key: key, Value: value, Type: TypeAuto, Matches: when(pattern), Replacement: replacement(value)}}
+	return []Edit{{Key: key, Value: value, Type: TypeAuto, When: when("regex:" + pattern), Replacement: replacement(value)}}
 }
 
 // replacement is the replacement of a template without placeholders.
@@ -89,8 +88,8 @@ var regexArrayCases = []struct {
 	{name: "group text is not expanded again", json: `{"a":"$2 b"}`, yaml: "a: $2 b\n", edits: regexEdits("a", `(\S+) (\S+)`, "$1!"), wantJ: "{\n  \"a\": \"$2!\"\n}\n", wantY: "a: $2!\n"},
 	{name: "regex on an array element", json: `{"l":["a1","b2"]}`, yaml: "l:\n  - a1\n  - b2\n", edits: regexEdits("l[]", `^a(\d)$`, "c$1"), wantJ: "{\n  \"l\": [\n    \"c1\",\n    \"b2\"\n  ]\n}\n", wantY: "l:\n  - c1\n  - b2\n"},
 	{name: "regex on a number", json: `{"a":1024}`, yaml: "a: 1024\n", edits: regexEdits("a", `^1`, "2"), wantJ: "{\n  \"a\": 2024\n}\n", wantY: "a: 2024\n"},
-	{name: "regex result of type string", json: `{"a":"1"}`, yaml: "a: \"1\"\n", edits: []Edit{{Key: "a", Replacement: replacement("2"), Type: TypeString, Matches: when("1")}}, wantJ: "{\n  \"a\": \"2\"\n}\n", wantY: "a: \"2\"\n"},
-	{name: "regex result does not fit the type", json: `{"a":"1"}`, yaml: "a: \"1\"\n", edits: []Edit{{Key: "a", Replacement: replacement("x"), Type: TypeInteger, Matches: when("1")}}, fails: true},
+	{name: "regex result of type string", json: `{"a":"1"}`, yaml: "a: \"1\"\n", edits: []Edit{{Key: "a", Replacement: replacement("2"), Type: TypeString, When: when("regex:1")}}, wantJ: "{\n  \"a\": \"2\"\n}\n", wantY: "a: \"2\"\n"},
+	{name: "regex result does not fit the type", json: `{"a":"1"}`, yaml: "a: \"1\"\n", edits: []Edit{{Key: "a", Replacement: replacement("x"), Type: TypeInteger, When: when("regex:1")}}, fails: true},
 	{name: "regex without a match", json: `{"a":"b"}`, yaml: "a: b\n", edits: regexEdits("a", `^c$`, "d"), wantJ: `{"a":"b"}`, wantY: "a: b\n"},
 	{name: "regex on a missing key", json: `{"x":1}`, yaml: "x: 1\n", edits: regexEdits("a", ``, "d"), wantJ: `{"x":1}`, wantY: "x: 1\n"},
 	{name: "regex on null", json: `{"a":null}`, yaml: "a: null\n", edits: regexEdits("a", ``, "d"), wantJ: `{"a":null}`, wantY: "a: null\n"},
@@ -119,7 +118,7 @@ func TestProxyConfigEdits(t *testing.T) {
 	edits := []Edit{
 		{Key: "listeners[0].query_port", Value: "25577", Type: TypeAuto},
 		{Key: "listeners[0].host", Value: "0.0.0.0:25577", Type: TypeAuto},
-		{Key: "servers.*.address", Replacement: replacement("172.30.0.1$2"), Type: TypeAuto, Matches: when(`^(127\.0\.0\.1|localhost)(:\d{1,5})?$`)},
+		{Key: "servers.*.address", Replacement: replacement("172.30.0.1$2"), Type: TypeAuto, When: when(`regex:^(127\.0\.0\.1|localhost)(:\d{1,5})?$`)},
 	}
 	run(t, []parserCase{
 		{name: "missing", parser: YAML, in: "<missing>", edits: edits, want: "listeners:\n  - query_port: 25577\n    host: \"0.0.0.0:25577\"\n"},
@@ -129,67 +128,16 @@ func TestProxyConfigEdits(t *testing.T) {
 	})
 }
 
-// A pattern works in every parser, and "regex:" in a literal condition is
-// text like any other.
-// Task: TASK-0566 AC-02
-func TestPatternInEveryParser(t *testing.T) {
-	literal := func(key string) []Edit {
-		return []Edit{{Key: key, Value: "$1", Type: TypeAuto, When: when("regex:^(o)ld")}, {Key: key, Value: "$2", Type: TypeAuto, When: when("regex:")}}
-	}
-	for _, c := range []struct {
-		name          string
-		parser        Parser
-		key, line, in string // in has one %s for the value
-	}{
-		{"properties", Properties, "a", "", "a=%s\nb=1\n"},
-		{"file", File, "a ", "a ", "x\n%s\n"},
-		{"json", JSON, "a", "", "{\n  \"a\": \"%s\"\n}\n"},
-		{"yaml", YAML, "a", "", "a: %s # keep\n"},
-		{"ini", INI, "s.a", "", "[s]\na=%s\n"},
-		{"xml", XML, "r.*", "", "<r><a>%s</a><!-- keep --></r>"},
-		{"xml attribute", XML, "r.a.@b", "", "<r><a b=\"%s\"/></r>"},
-		{"toml", TOML, "a", "", "a = \"%s\" # keep\n"},
-	} {
-		file := func(value string) string { return fmt.Sprintf(c.in, c.line+value) }
-		run(t, []parserCase{
-			{name: c.name + " match", parser: c.parser, in: file("old-1"), edits: regexEdits(c.key, `(o)ld-(\d)`, "${2}n$1"), want: file("1no")},
-			{name: c.name + " no match", parser: c.parser, in: file("old-1"), edits: regexEdits(c.key, `^x$`, "new"), want: file("old-1")},
-			{name: c.name + " same result", parser: c.parser, in: file("old-1"), edits: append(regexEdits(c.key, `old`, "old"), set1(c.key, "new")...), want: file("old-1")},
-			{name: c.name + " literal prefix", parser: c.parser, in: file("old-1"), edits: literal(c.key), want: file("old-1")},
-			{name: c.name + " invalid pattern", parser: c.parser, in: file("old-1"), edits: regexEdits(c.key, `(`, "new"), fails: true},
-			{name: c.name + " two conditions", parser: c.parser, in: file("old-1"), edits: []Edit{{Key: c.key, Type: TypeAuto, When: when("old-1"), Matches: when("old")}}, fails: true},
-		})
-	}
-	run(t, []parserCase{
-		{name: "literal prefix equals", parser: YAML, in: "a: regex:x\n", edits: []Edit{{Key: "a", Value: "$1", Type: TypeAuto, When: when("regex:x")}}, want: "a: $1\n"},
-		{name: "each xml element has its own result", parser: XML, in: "<r><a>1</a><a>2</a><a>x</a></r>", edits: regexEdits("r.a", `^(\d)$`, "n$1"), want: "<r><a>n1</a><a>n2</a><a>x</a></r>"},
-		{name: "the same result keeps the type", parser: TOML, in: "a = 1.50 # keep\nb = 'x'\n", edits: append(regexEdits("a", `^1`, "1"), regexEdits("b", `x`, "x")...), want: "a = 1.50 # keep\nb = 'x'\n"},
-		{name: "a pattern creates nothing", parser: XML, in: "<r></r>", edits: regexEdits("r.a", ``, "n"), want: "<r></r>"},
-		{name: "a missing key is no match", parser: Properties, in: "b=1\n", edits: regexEdits("a", ``, "n"), want: "b=1\n"},
-	})
-}
-
-// The time limit also ends a list of patterns that all belong to one key.
-// Task: TASK-0566 AC-02
-func TestPatternsEndWithTheContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	reads := 0
-	_, err := winners(ctx, append(regexEdits("a", `x`, "y"), regexEdits("a", `z`, "y")...), func(e Edit) string { return e.Key }, func(string) (string, bool) {
-		reads++
-		cancel()
-		return "old", true
-	})
-	if !errors.Is(err, context.Canceled) || reads != 1 {
-		t.Errorf("%d values read, %v", reads, err)
-	}
-}
-
-// Except for toml, the other parsers keep brackets in their keys.
+// The other parsers keep comparing a condition literally, whatever it says,
+// and, except for toml, keep brackets in their keys.
 // Task: TASK-0562 AC-01
-func TestArraysOnlyInTreeKeys(t *testing.T) {
+func TestRegexAndArraysOnlyInJSONAndYAML(t *testing.T) {
 	run(t, []parserCase{
+		{name: "properties condition", parser: Properties, in: "a=x\nb=regex:x\n", edits: append(regexEdits("a", "x", "y"), regexEdits("b", "x", "$1y")...), want: "a=x\nb=$1y\n"},
 		{name: "properties key", parser: Properties, in: "a[0]=x\n", edits: set1("a[0]", "y"), want: "a[0]=y\n"},
-		{name: "ini key", parser: INI, in: "[s]\na[0]=x\n", edits: set1("s.a[0]", "y"), want: "[s]\na[0]=y\n"},
+		{name: "file condition", parser: File, in: "a x\n", edits: regexEdits("a", "x", "a y"), want: "a x\n"},
+		{name: "toml condition", parser: TOML, in: "a = \"x\"\nb = \"regex:x\"\n", edits: append(regexEdits("a", "x", "y"), regexEdits("b", "x", "$1y")...), want: "a = \"x\"\nb = \"$1y\"\n"},
+		{name: "ini condition and key", parser: INI, in: "[s]\na[0]=x\n", edits: append(regexEdits("s.a[0]", "x", "z"), set1("s.a[0]", "y")...), want: "[s]\na[0]=y\n"},
 	})
 	for _, p := range []Parser{INI, XML} {
 		if ValidKey(p, `a\[0\]`) {
@@ -376,7 +324,8 @@ func FuzzConfigRegex(f *testing.F) {
 	f.Add(`^(?P<n>old)(-x)$`, "$$${{var.S}}$n{{var.S}}", "{n}", "old-x")
 	f.Add(`(o)`, "${1{{var.S}}", "}", "old")
 	f.Fuzz(func(t *testing.T, pattern, tpl, variable, current string) {
-		if !utf8.ValidString(pattern+tpl+variable+current) || strings.Contains(tpl+variable+current, mark) {
+		condition := regexPrefix + pattern
+		if !utf8.ValidString(condition+tpl+variable+current) || strings.Contains(tpl+variable+current, mark) {
 			return // Apply refuses invalid UTF-8; the mark must be unique
 		}
 		render := func(s string) (string, error) {
@@ -390,7 +339,7 @@ func FuzzConfigRegex(f *testing.F) {
 			t.Fatalf("a valid template is refused in parts: %v", err)
 		}
 		start := time.Now()
-		edit, err := compileRegexEdit(Edit{Replacement: parts, Matches: &pattern})
+		edit, err := compileRegexEdit(Edit{Replacement: parts, When: &condition})
 		got, matched := "", false
 		if err == nil {
 			got, matched, err = edit.replace(current)

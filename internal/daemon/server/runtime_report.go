@@ -54,15 +54,12 @@ func (a *actor) ioWeightState() daemonv1.IoWeightState {
 
 // runtimeReport is the server's report; nil for a server without a spec
 // (a labeled container the daemon does not know, or a transfer target
-// before its commit). Fields 3–6 describe the last crash only. The skipped
-// mounts are those of the last container, also of one that a crash or a reboot
-// of the host made the daemon start by itself (TASK-0677).
+// before its commit). Fields 3–6 describe the last crash only.
 func (a *actor) runtimeReport() *daemonv1.ServerRuntimeReport {
 	if a.spec == nil || len(a.record.Spec) == 0 {
 		return nil
 	}
-	r := &daemonv1.ServerRuntimeReport{ServerId: a.record.ID, ConsoleDetached: a.detached, IoWeightState: a.ioWeightState(), PendingStart: a.pendingStart(),
-		SkippedMounts: skippedMounts(a.record.SkippedMounts)}
+	r := &daemonv1.ServerRuntimeReport{ServerId: a.record.ID, ConsoleDetached: a.detached, IoWeightState: a.ioWeightState(), PendingStart: a.pendingStart()}
 	if c := a.record.Crash; c != nil {
 		r.CrashLocked = c.Locked
 		if !c.At.IsZero() {

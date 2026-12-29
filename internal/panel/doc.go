@@ -52,8 +52,7 @@
 //     takes authz.revocation_log_head; Hello, a resource report, the sweeps
 //     of deletions and transfer cleanups, a new transfer batch and the
 //     deletion of a node lock every server they can reach at once, in ID
-//     order, see below). The rows of servers.server_mounts are only written
-//     under the lock of their server;
+//     order, see below);
 //     6a. servers.resource_updates and servers.dedicated_cores (SPEC-0004
 //     D49: node row, then server row, then the node's core rows; server
 //     create, resource update, node settings update, results and Hello

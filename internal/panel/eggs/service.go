@@ -757,13 +757,7 @@ func (s *Service) Update(ctx context.Context, subj authz.Subject, eggID string, 
 		return Egg{}, err
 	}
 	if errs := format.Validate(def); len(errs) > 0 {
-		// The transaction refuses the update if another version is stored then.
-		if stored, err := s.Load(ctx, s.Pool, eggID); err == nil && stored.Version == expected {
-			errs = format.ValidateUpdate(def, stored.Definition)
-		}
-		if len(errs) > 0 {
-			return Egg{}, invalid(errs)
-		}
+		return Egg{}, invalid(errs)
 	}
 	var out Egg
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -832,57 +826,31 @@ func (s *Service) Delete(ctx context.Context, subj authz.Subject, eggID string) 
 	})
 }
 
-// ImportInput is a validated EggImportRequest: the source text, or the URL to
-// fetch it from, and the egg that the source inherits from, if any.
-type ImportInput struct {
-	Content     []byte
-	URL         string
-	ParentEggID string
-}
-
-// ImportContent is Import of a source text without a parent.
+// ImportContent creates a preview from source text (admin.eggs.manage).
 func (s *Service) ImportContent(ctx context.Context, subj authz.Subject, content []byte) (Preview, error) {
-	return s.Import(ctx, subj, ImportInput{Content: content})
-}
-
-// Import creates a preview from a source (admin.eggs.manage); a URL is fetched
-// through safehttp (D27).
-func (s *Service) Import(ctx context.Context, subj authz.Subject, in ImportInput) (Preview, error) {
 	if err := s.check(ctx, subj, permissions.AdminEggsManage); err != nil {
 		return Preview{}, err
-	}
-	if in.ParentEggID != "" { // the preview shows parts of the parent (S-01)
-		if err := s.check(ctx, subj, permissions.AdminEggsRead); err != nil {
-			return Preview{}, err
-		}
 	}
 	if err := s.rate(ctx, subj); err != nil {
 		return Preview{}, err
 	}
-	var parent *Egg
-	if in.ParentEggID != "" {
-		e, err := s.Load(ctx, s.Pool, in.ParentEggID)
-		if problem.CodeOf(err) == apierrors.NotFound {
-			return Preview{}, errParent
-		}
-		if err != nil {
-			return Preview{}, err
-		}
-		parent = &e
-	}
-	data := in.Content
-	if in.URL != "" {
-		var err error
-		if data, err = s.fetch(ctx, in.URL); err != nil {
-			return Preview{}, err
-		}
-	}
-	return s.preview(ctx, subj, data, parent, nil)
+	return s.preview(ctx, subj, content, nil)
 }
 
-// errParent refuses a parent egg that does not exist or that the source itself
-// would replace: an egg cannot inherit from itself.
-var errParent = problem.Validation(problem.Field("/parent_egg_id", apierrors.ValidationFailed))
+// ImportURL fetches a source through safehttp (D27) and creates a preview.
+func (s *Service) ImportURL(ctx context.Context, subj authz.Subject, rawURL string) (Preview, error) {
+	if err := s.check(ctx, subj, permissions.AdminEggsManage); err != nil {
+		return Preview{}, err
+	}
+	if err := s.rate(ctx, subj); err != nil {
+		return Preview{}, err
+	}
+	data, err := s.fetch(ctx, rawURL)
+	if err != nil {
+		return Preview{}, err
+	}
+	return s.preview(ctx, subj, data, nil)
+}
 
 // Refresh fetches the stored update_url of an egg and creates a preview
 // that matches this egg (§ Behavior 3.7).
@@ -905,7 +873,7 @@ func (s *Service) Refresh(ctx context.Context, subj authz.Subject, eggID string)
 	if err != nil {
 		return Preview{}, err
 	}
-	return s.preview(ctx, subj, data, nil, &Match{EggID: e.ID, Version: e.Version})
+	return s.preview(ctx, subj, data, &Match{EggID: e.ID, Version: e.Version})
 }
 
 // rate is the per-user import limit (S-09: the key is the user, never
@@ -969,14 +937,9 @@ func (s *Service) fetch(ctx context.Context, raw string) ([]byte, error) {
 	return data, nil
 }
 
-// translate runs the importer on a fetched or uploaded source; parent is the
-// egg it inherits from, or nil.
-func (s *Service) translate(ctx context.Context, data []byte, parent *Egg) (importer.Result, error) {
-	opt := importer.Options{Now: s.Clock.Now}
-	if parent != nil {
-		opt.Parent = &parent.Definition
-	}
-	res, err := importer.ImportContext(ctx, data, opt)
+// translate runs the importer on a fetched or uploaded source.
+func (s *Service) translate(ctx context.Context, data []byte) (importer.Result, error) {
+	res, err := importer.ImportContext(ctx, data, importer.Options{Now: s.Clock.Now})
 	if se, ok := errors.AsType[*importer.SourceError](err); ok {
 		return importer.Result{}, problem.New(apierrors.EggSourceInvalid, se.Detail)
 	}
@@ -993,8 +956,8 @@ type storedIssue struct {
 
 // preview runs the importer and stores the preview under the per-user
 // quota (D26: ≤ 20 open, checked under a row lock on the user, S-11).
-func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, parent *Egg, match *Match) (Preview, error) {
-	res, err := s.translate(ctx, data, parent)
+func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, match *Match) (Preview, error) {
+	res, err := s.translate(ctx, data)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -1035,9 +998,6 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 			case !db.IsNoRows(err):
 				return err
 			}
-		}
-		if parent != nil && matchID == parent.ID {
-			return errParent
 		}
 		p.Match = nil
 		if matchID != "" {
@@ -1366,7 +1326,7 @@ func (s *Service) upstream(ctx context.Context, e Egg) (upstream, error) {
 	if err != nil {
 		return upstream{}, err
 	}
-	res, err := s.translate(ctx, data, nil)
+	res, err := s.translate(ctx, data)
 	if err != nil {
 		return upstream{}, err
 	}

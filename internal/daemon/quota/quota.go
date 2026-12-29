@@ -65,11 +65,6 @@ type Config struct {
 	// MinFreeBytes is the host reserve for XFS ENOSPC classification (D86).
 	// Zero selects the node default of 1 GiB.
 	MinFreeBytes int64
-	// DockerPID is set when halvod runs in its Docker image (SPEC-0017 D14): a
-	// process of dockerd's mount namespace. ServersDir must be a mount shared
-	// with it, and a data directory counts as mounted only if Docker, which
-	// binds it into the servers, sees the mount with its flags, too.
-	DockerPID int
 	// probeTimeout replaces ProbeTimeout in tests; zero selects ProbeTimeout.
 	probeTimeout time.Duration
 }

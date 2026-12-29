@@ -450,11 +450,8 @@ func (g gen) variable(env string, i int) format.Variable {
 func (g gen) configFile(i int, env []string) format.ConfigFile {
 	f := format.ConfigFile{Path: pick(g, "server.properties", "config/paper global.yml", "a.b/c.json", "ü.toml", "[x].ini") + pick(g, "", strconv.Itoa(i)),
 		Parser: pick(g, format.Parsers...), Create: g.chance(90), Edits: []format.ConfigEdit{}}
-	if g.chance(20) {
-		f.Path, f.PathTemplate = pick(g, "worlds/", "")+g.placeholder(env)+f.Path, true
-	}
 	for range 1 + g.IntN(5) {
-		e := format.ConfigEdit{Key: pick(g, "port", "a.b", "a", "x-y", "regex:^a", "a[0]", "a[0].b", "a[1][2]", "a[].b", "listeners.0.host", "a.*.b", "0", `a\.b`), Value: g.template(env),
+		e := format.ConfigEdit{Key: pick(g, "port", "a.b", "a", "x-y", "regex:^a", "a[0]", "listeners.0.host", "a.*.b", "0", `a\.b`), Value: g.template(env),
 			Type: pick(g, "auto", "auto", "auto", "string", "integer", "boolean")}
 		switch {
 		case e.Type == "integer" && g.chance(80):
@@ -466,8 +463,6 @@ func (g gen) configFile(i int, env []string) format.ConfigFile {
 		}
 		if g.chance(35) {
 			e.WhenCurrentEquals = ptr(pick(g, "", "a", "127.0.0.1", "regex:^x", "0", g.word()))
-		} else if g.chance(20) {
-			e.WhenCurrentMatches = ptr(pick(g, "^a$", "(a|b)(:[0-9]+)?", "x"))
 		}
 		f.Edits = append(f.Edits, e)
 	}
@@ -498,7 +493,7 @@ func randomDefinition(r *rand.Rand) format.Definition {
 		}
 		d.Images = append(d.Images, im)
 	}
-	env := []string{"SERVER_JARFILE", "_X1", "EXTRA_ARGS", "MOTD"}[:g.IntN(5)]
+	env := []string{"SERVER_JARFILE", "_X1", "MOTD"}[:g.IntN(4)]
 	for i, name := range env {
 		d.Variables = append(d.Variables, g.variable(name, i))
 	}
@@ -518,11 +513,11 @@ func randomDefinition(r *rand.Rand) format.Definition {
 		}
 		d.Startup = append(d.Startup, c)
 	}
-	switch g.IntN(5) {
-	case 0, 1:
-		d.Stop = format.Stop{Kind: "signal", Signal: ptr(pick(g, format.StopSignals...))}
-	case 2:
-		d.Stop = format.Stop{Kind: "native"}
+	switch g.IntN(4) {
+	case 0:
+		d.Stop = format.Stop{Kind: "signal", Signal: ptr("SIGINT")}
+	case 1:
+		d.Stop = format.Stop{Kind: "signal", Signal: ptr("SIGTERM")}
 	default:
 		d.Stop = format.Stop{Kind: "command", Command: ptr(pick(g, "stop", "end now", g.word(), strings.Repeat("x", 300)))}
 	}

@@ -51,16 +51,11 @@ func (h *Handlers) CreateFilesToken(w http.ResponseWriter, r *http.Request, serv
 		limit = new(int(tok.UploadLimitMiB))
 	}
 	// The only place the files token leaves secret.Secret: this response.
-	out := openapi.FilesToken{
+	jsonbody.Write(w, http.StatusOK, openapi.FilesToken{
 		UploadLimitMib: limit,
 		Token:          tok.Token.Reveal(), ExpiresAt: tok.ExpiresAt.UTC(), Access: openapi.FilesAccess(tok.Access),
 		Perms: perms, BaseUrl: tok.BaseURL,
-	}
-	if tok.EditorMaxBytes > 0 {
-		n := int(tok.EditorMaxBytes)
-		out.EditorMaxBytes = &n
-	}
-	jsonbody.Write(w, http.StatusOK, out)
+	})
 }
 
 // GetSftpDetails implements GET /api/client/servers/{server_id}/sftp

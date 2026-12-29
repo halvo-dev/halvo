@@ -80,9 +80,6 @@ type FilesToken struct {
 	// UploadLimitMiB is the node's limit for one uploaded file, 0 without one
 	// or when the node does not apply the stored value (TASK-0578).
 	UploadLimitMiB int32
-	// EditorMaxBytes is the largest file the node returns to the editor
-	// (TASK-0691); 0 for a node that does not know the setting and keeps 4 MiB.
-	EditorMaxBytes int64
 }
 
 // filesPerms evaluates D18 and D25 for access on res: server.files.read is
@@ -306,12 +303,6 @@ func (s *Service) IssueFilesToken(ctx context.Context, subj authz.Subject, serve
 			return FilesToken{}, err
 		}
 	}
-	var editorMax int64
-	if s.EditorMaxBytes != nil && node.SupportsEditorLimit() {
-		if editorMax, err = s.EditorMaxBytes(ctx, nil); err != nil {
-			return FilesToken{}, err
-		}
-	}
 	s.Hooks.Run(ctx, hook.TokenChecked)
 	var perms []string
 	tok, claims, err := s.signLocked(ctx, subj, srv.ID, func(row lockedServer, c lockedCheck) (tokens.DataPathRequest, error) {
@@ -348,8 +339,7 @@ func (s *Service) IssueFilesToken(ctx context.Context, subj authz.Subject, serve
 	if err != nil {
 		return FilesToken{}, err
 	}
-	return FilesToken{Token: tok, ExpiresAt: claims.ExpiresAt, Access: access, Perms: claims.Perms, BaseURL: FilesBaseURL(node.PublicURL, srv.ID),
-		UploadLimitMiB: limit, EditorMaxBytes: editorMax}, nil
+	return FilesToken{Token: tok, ExpiresAt: claims.ExpiresAt, Access: access, Perms: claims.Perms, BaseURL: FilesBaseURL(node.PublicURL, srv.ID), UploadLimitMiB: limit}, nil
 }
 
 // uploadLimit is the upload limit the node applies in MiB, 0 for none. It only

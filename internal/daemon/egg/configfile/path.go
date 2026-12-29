@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/halvo/halvo/gen/egg"
-	"github.com/halvo/halvo/internal/daemon/fs"
 )
 
 // File names with placeholders (path_template, location config_path of
@@ -19,7 +18,6 @@ import (
 // A refused value leaves the file alone with the warning config_patch_failed,
 // for every parser: there is no file the edits were meant for. The same holds
 // for a name at which the server has a directory or a link instead of a file,
-// for a name that the file denylist covers (RefuseDenied),
 // and for a name that another config file of the egg already has, or that would
 // be a directory of one: both would be patched from the same snapshot, and
 // the later one would undo the first. A name the egg spells out always wins,
@@ -27,8 +25,6 @@ import (
 // interpolated names the first one of the egg wins.
 
 const maxPathComponents = 16
-
-var errDenied = fail("file name is on the file denylist")
 
 var (
 	placeholder = regexp.MustCompile(`(?s)` + regexp.QuoteMeta(egg.PlaceholderOpen) + `.*?` + regexp.QuoteMeta(egg.PlaceholderClose))
@@ -94,16 +90,6 @@ func (t *Target) RenderPath(render func(string) (string, error)) error {
 	}
 	t.Path = out.String()
 	return nil
-}
-
-// RefuseDenied refuses the name if it has placeholders and the server's file
-// denylist covers it: the value of a variable is the tenant's and must not
-// reach a file that the tenant cannot change by hand. A name that the egg
-// spells out stays allowed. Call it after RenderPath.
-func (t *Target) RefuseDenied(denied *fs.Denylist) {
-	if t.template != "" && t.refused == nil && denied.Match(t.Path, false) {
-		t.refused = errDenied
-	}
 }
 
 // refusedNames returns the refusal of each file whose name cannot be used.

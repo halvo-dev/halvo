@@ -40,9 +40,3 @@ func (*system) verifyIn(_, _ string, binds []runtime.Mount) []string {
 
 // SameMountNamespace is true off Linux (no mount namespaces).
 func SameMountNamespace() (bool, error) { return true, nil }
-
-// Shared needs Linux.
-func Shared(string, int) error { return errUnsupported }
-
-// Receives needs Linux.
-func Receives(string, int) error { return errUnsupported }

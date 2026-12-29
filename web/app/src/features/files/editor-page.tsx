@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { CircleAlertIcon, DownloadIcon, SaveIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -24,12 +24,11 @@ import {
   supportsShadowEditor,
   TextareaEditor,
 } from "@/features/files/code-editor";
-import { type EntryList, isDaemonError } from "@/features/files/daemon";
+import { isDaemonError } from "@/features/files/daemon";
 import { DraftHint, EditorDraftNotice } from "@/features/files/draft-notice";
-import { fileErrorMessage, fileProblemMessage } from "@/features/files/file-messages";
+import { fileErrorMessage } from "@/features/files/file-messages";
 import type { FilesApi } from "@/features/files/files-api";
 import { ConnectionLostAlert, FilesUnavailable } from "@/features/files/files-page";
-import { filesKeys } from "@/features/files/files-queries";
 import {
   chooseLanguage,
   chosenLanguage,
@@ -56,16 +55,18 @@ import { isNodeCertificateError } from "@/lib/node-trust";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-/** `refused`: the node returns less than the panel says, because it has not applied a change yet. */
-export type NotEditableReason = "too_large" | "refused" | "not_utf8" | "binary";
+/** Files up to this size can be edited (§ 7.6, the daemon's editor read limit). */
+export const MAX_EDITABLE_BYTES = 4 * 1024 * 1024;
+
+export type NotEditableReason = "too_large" | "not_utf8" | "binary";
 
 export type Decoded =
   | { kind: "text"; text: string }
   | { kind: "not_editable"; reason: NotEditableReason };
 
-/** Editable = at most `maxBytes`, valid UTF-8, no NUL (§ 7.6). A BOM is kept as it is. */
-export function decodeEditable(bytes: ArrayBuffer, maxBytes: number): Decoded {
-  if (bytes.byteLength > maxBytes) return { kind: "not_editable", reason: "too_large" };
+/** Editable = ≤ 4 MiB, valid UTF-8, no NUL (§ 7.6). A BOM is kept as it is. */
+export function decodeEditable(bytes: ArrayBuffer): Decoded {
+  if (bytes.byteLength > MAX_EDITABLE_BYTES) return { kind: "not_editable", reason: "too_large" };
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -79,7 +80,7 @@ export function decodeEditable(bytes: ArrayBuffer, maxBytes: number): Decoded {
 type Loaded =
   | { kind: "loading" }
   | { kind: "text"; text: string; etag: string | null; version: number }
-  | { kind: "not_editable"; reason: NotEditableReason; maxBytes: number }
+  | { kind: "not_editable"; reason: NotEditableReason }
   | { kind: "error"; error: unknown };
 
 /**
@@ -257,7 +258,7 @@ function FileEditor({
   resumable?: boolean;
 }) {
   const { t, i18n } = useLingui();
-  const queryClient = useQueryClient();
+  const editableMax = formatBytes(MAX_EDITABLE_BYTES, i18n.locale);
   const id = useId();
   const name = baseName(path);
   const canSave = api.capabilities.update;
@@ -276,8 +277,6 @@ function FileEditor({
   const savingRef = useRef(false);
   const [status, setStatus] = useState<string | undefined>(undefined);
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
-  // The text outgrew the editor: only a local copy keeps it.
-  const [saveTooLarge, setSaveTooLarge] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [tabIndents, setTabIndents] = useState(false);
   const handle = useRef<EditorHandle | null>(null);
@@ -306,29 +305,18 @@ function FileEditor({
   useEffect(() => {
     void generation;
     const controller = new AbortController();
-    markDirty(false);
-    // The file list knows the size: a file above the limit is not requested. After
-    // a reload of the page, or from another link, the node answers instead.
-    const size = queryClient
-      .getQueryData<EntryList>(filesKeys.entries(api.serverId, parentPath(path)))
-      ?.entries.find((entry) => entry.name === baseName(path))?.size;
-    if (size !== undefined && size > api.editorMaxBytes) {
-      draftOpened(undefined);
-      setLoaded({ kind: "not_editable", reason: "too_large", maxBytes: api.editorMaxBytes });
-      return;
-    }
     setLoaded({ kind: "loading" });
+    markDirty(false);
     api
       .readContent(path, controller.signal)
       .then((content) => {
-        const maxBytes = api.editorMaxBytes;
-        const decoded = decodeEditable(content.bytes, maxBytes);
+        const decoded = decodeEditable(content.bytes);
         etagRef.current = content.etag;
         draftOpened(decoded.kind === "text" ? decoded.text : undefined);
         setLoaded(
           decoded.kind === "text"
             ? { kind: "text", text: decoded.text, etag: content.etag, version: Date.now() }
-            : { ...decoded, maxBytes },
+            : decoded,
         );
       })
       .catch((error: unknown) => {
@@ -336,16 +324,12 @@ function FileEditor({
         draftOpened(undefined);
         setLoaded(
           isDaemonError(error, "file_too_large")
-            ? {
-                kind: "not_editable",
-                reason: size === undefined ? "too_large" : "refused",
-                maxBytes: api.editorMaxBytes,
-              }
+            ? { kind: "not_editable", reason: "too_large" }
             : { kind: "error", error },
         );
       });
     return () => controller.abort();
-  }, [api, path, generation, markDirty, draftOpened, queryClient]);
+  }, [api, path, generation, markDirty, draftOpened]);
 
   // Unsaved changes are guarded on navigation and on leaving the page (§ 7.6).
   useBlocker({
@@ -371,20 +355,10 @@ function FileEditor({
       }
       const text = handle.current.getValue();
       const revision = revisionRef.current;
-      setSaveError(undefined);
-      setSaveTooLarge(false);
-      setStatus(undefined);
-      // The node takes the same request for an upload, so only the editor keeps this limit.
-      const maxBytes = api.editorMaxBytes;
-      if (new Blob([text]).size > maxBytes) {
-        const limit = formatBytes(maxBytes, i18n.locale);
-        setConflict(false);
-        setSaveError(t`The text is larger than ${limit}. The editor cannot save larger files.`);
-        setSaveTooLarge(true);
-        return;
-      }
       savingRef.current = true;
       setSaving(true);
+      setSaveError(undefined);
+      setStatus(undefined);
       try {
         const etag = etagRef.current;
         const result = await api.writeContent({
@@ -509,15 +483,12 @@ function FileEditor({
     );
   }
   if (loaded.kind === "not_editable") {
-    const editableMax = formatBytes(loaded.maxBytes, i18n.locale);
     const reason =
       loaded.reason === "too_large"
         ? t`The file is larger than ${editableMax}.`
-        : loaded.reason === "refused"
-          ? fileProblemMessage(i18n, "file_too_large")
-          : loaded.reason === "binary"
-            ? t`The file contains binary data.`
-            : t`The file is not valid UTF-8 text.`;
+        : loaded.reason === "binary"
+          ? t`The file contains binary data.`
+          : t`The file is not valid UTF-8 text.`;
     return (
       <div
         ref={problemRef}
@@ -646,16 +617,6 @@ function FileEditor({
               <p>
                 <Trans>Your changes are still in the editor.</Trans>
               </p>
-              {saveTooLarge && (
-                <Button
-                  variant="outline"
-                  className="mt-2"
-                  onClick={() => saveLocally(handle.current?.getValue() ?? "", name)}
-                >
-                  <DownloadIcon aria-hidden="true" />
-                  <Trans>Download my version</Trans>
-                </Button>
-              )}
             </AlertDescription>
           </Alert>
         )}

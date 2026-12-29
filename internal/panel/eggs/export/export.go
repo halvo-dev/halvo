@@ -42,7 +42,7 @@ const (
 	CodeRuleUnrepresentable  = "rule_unrepresentable"
 	CodeParserUnsupported    = "parser_unsupported"
 	CodeStopUnrepresentable  = "stop_unrepresentable"
-	CodeStartedRegexDropped  = "started_regex_dropped" // of the contract; every pattern has an upstream form now
+	CodeStartedRegexDropped  = "started_regex_dropped"
 	CodeFieldUnsupported     = "field_unsupported"
 	CodeHiddenDefaultBlanked = "hidden_default_blanked"
 	CodeUpdateURLHasQuery    = "update_url_has_query"

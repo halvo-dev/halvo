@@ -604,8 +604,6 @@ flags:
 ```text
 usage: halvod run [flags]
 flags:
-  -allow-data-mount-targets
-        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -666,12 +664,6 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
-  -pull-max-redirects int
-        redirects one pull from a URL follows (0–10) (default 5)
-  -pull-plain-http string
-        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
-  -pull-private-allowlist value
-        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -registry-auth-file string
@@ -695,7 +687,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -716,7 +708,6 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -747,9 +738,6 @@ flags:
 | `--no-remote-settings` | bool | `false` | keep the operator-tunable node settings at their local values; the panel cannot change them |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
-| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
-| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
-| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
 | `--release-url` | string | `https://get.halvo.dev` | release source of the self-update (https; the panel never supplies it) |
@@ -761,7 +749,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
@@ -778,8 +766,6 @@ flags:
 ```text
 usage: halvod doctor [flags]
 flags:
-  -allow-data-mount-targets
-        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -844,12 +830,6 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
-  -pull-max-redirects int
-        redirects one pull from a URL follows (0–10) (default 5)
-  -pull-plain-http string
-        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
-  -pull-private-allowlist value
-        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -quick
@@ -875,7 +855,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -896,7 +876,6 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -929,9 +908,6 @@ flags:
 | `--probe` | bool | `false` | run the quota enforcement probe (writes a probe directory) |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
-| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
-| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
-| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--quick` | bool | `false` | only the checks a freshly updated daemon must pass (SPEC-0012 D16) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
@@ -944,7 +920,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
@@ -962,8 +938,6 @@ flags:
 usage: halvod maintenance image-prune [--dry-run] | cleanup [flags]
 usage: halvod maintenance image-prune [flags]
 flags:
-  -allow-data-mount-targets
-        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -1026,12 +1000,6 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
-  -pull-max-redirects int
-        redirects one pull from a URL follows (0–10) (default 5)
-  -pull-plain-http string
-        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
-  -pull-private-allowlist value
-        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -registry-auth-file string
@@ -1055,7 +1023,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -1076,7 +1044,6 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -1108,9 +1075,6 @@ flags:
 | `--no-remote-settings` | bool | `false` | keep the operator-tunable node settings at their local values; the panel cannot change them |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
-| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
-| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
-| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
 | `--release-url` | string | `https://get.halvo.dev` | release source of the self-update (https; the panel never supplies it) |
@@ -1122,7 +1086,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
@@ -1140,8 +1104,6 @@ flags:
 usage: halvod maintenance image-prune [--dry-run] | cleanup [flags]
 usage: halvod maintenance cleanup [flags]
 flags:
-  -allow-data-mount-targets
-        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -1202,12 +1164,6 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
-  -pull-max-redirects int
-        redirects one pull from a URL follows (0–10) (default 5)
-  -pull-plain-http string
-        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
-  -pull-private-allowlist value
-        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -registry-auth-file string
@@ -1231,7 +1187,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -1252,7 +1208,6 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -1283,9 +1238,6 @@ flags:
 | `--no-remote-settings` | bool | `false` | keep the operator-tunable node settings at their local values; the panel cannot change them |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
-| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
-| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
-| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
 | `--release-url` | string | `https://get.halvo.dev` | release source of the self-update (https; the panel never supplies it) |
@@ -1297,7 +1249,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
@@ -1353,8 +1305,6 @@ flags:
 ```text
 usage: halvod uninstall [flags]
 flags:
-  -allow-data-mount-targets
-        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -1415,12 +1365,6 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
-  -pull-max-redirects int
-        redirects one pull from a URL follows (0–10) (default 5)
-  -pull-plain-http string
-        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
-  -pull-private-allowlist value
-        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -purge
@@ -1446,7 +1390,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -1467,7 +1411,6 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -1498,9 +1441,6 @@ flags:
 | `--no-remote-settings` | bool | `false` | keep the operator-tunable node settings at their local values; the panel cannot change them |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
-| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
-| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
-| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--purge` | bool | `false` | also delete every server, backup and state directory (asks for a typed confirmation) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
@@ -1513,7 +1453,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |

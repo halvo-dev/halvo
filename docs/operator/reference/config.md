@@ -144,7 +144,6 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 |---|---|---|---|---|
 | `HALVOD_ALLOWED_IMAGE` | `--allowed-image` | – | run, doctor, uninstall | locally allowed image; repeatable |
 | `HALVOD_ALLOWED_IMAGE_PREFIX` | `--allowed-image-prefix` | – | run, doctor, uninstall | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
-| `HALVOD_ALLOW_DATA_MOUNT_TARGETS` | `--allow-data-mount-targets` | `false` | run, doctor, uninstall | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `HALVOD_BACKUPS_DIR` | `--backups-dir` | `/var/lib/halvod/backups` | run, doctor, uninstall | node-local backup repository directory |
 | `HALVOD_BRIDGE_IPV4_SUBNET` | `--bridge-ipv4-subnet` | `172.29.0.0/16` | run, doctor, uninstall | IPv4 subnet of the halvo bridge |
 | `HALVOD_BRIDGE_IPV6_SUBNET` | `--bridge-ipv6-subnet` | `fd48:616c:766f::/64` | run, doctor, uninstall | IPv6 subnet of the halvo bridge |
@@ -173,9 +172,6 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_PANEL` | `--panel` | – | enroll | panel authority |
 | `HALVOD_PROJECT_ID_RANGE` | `--project-id-range` | `1000000-1999999` | run, doctor, uninstall | project quota IDs A-B (B is reserved for the probe) |
 | `HALVOD_PULL_MAX_BYTES` | `--pull-max-bytes` | `10GiB` | run, doctor, uninstall | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
-| `HALVOD_PULL_MAX_REDIRECTS` | `--pull-max-redirects` | `5` | run, doctor, uninstall | redirects one pull from a URL follows (0–10) |
-| `HALVOD_PULL_PLAIN_HTTP` | `--pull-plain-http` | `off` | run, doctor, uninstall | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
-| `HALVOD_PULL_PRIVATE_ALLOWLIST` | `--pull-private-allowlist` | – | run, doctor, uninstall | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `HALVOD_PULL_TIMEOUT` | `--pull-timeout` | `1h0m0s` | run, doctor, uninstall | overall deadline of one pull from a URL (1m–24h) |
 | `HALVOD_REGISTRY_AUTH_FILE` | `--registry-auth-file` | – | run, doctor, uninstall | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
 | `HALVOD_RELEASE_URL` | `--release-url` | `https://get.halvo.dev` | run, doctor, uninstall | release source of the self-update (https; the panel never supplies it) |
@@ -187,7 +183,7 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_SERVERS_DIR` | `--servers-dir` | `/var/lib/halvod/servers` | run, doctor, uninstall | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `HALVOD_SFTP_LISTEN` | `--sftp-listen` | `:2022` | run, doctor, uninstall | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `HALVOD_STATE_DIR` | `--state-dir` | `/var/lib/halvod` | enroll, run, doctor, uninstall | daemon state directory (root 0700; SPEC-0012 D53) |
-| `HALVOD_TIMEZONE` | `--timezone` | – | run, doctor, uninstall | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
+| `HALVOD_TIMEZONE` | `--timezone` | – | run, doctor, uninstall | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
 | `HALVOD_TLS_ACME_CHALLENGE` | `--tls-acme-challenge` | `auto` | run, doctor, uninstall | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `HALVOD_TLS_ACME_DOMAIN` | `--tls-acme-domain` | – | run, doctor, uninstall | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `HALVOD_TLS_ACME_HTTP_LISTEN` | `--tls-acme-http-listen` | `:80` | run, doctor, uninstall | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
@@ -197,12 +193,6 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_UPDATE_DIR` | `--update-dir` | `/var/lib/halvod` | run, doctor, uninstall | root-only self-update directory (state, staging, cache) |
 | `HALVOD_USERNS_REMAP_USER` | `--userns-remap-user` | `dockremap` | run, doctor, uninstall | Docker userns-remap user in /etc/subuid and /etc/subgid |
 | `HALVOD_VOLUME_DIR` | `--volume-dir` | `/var/lib/halvod/volumes` | run, doctor, uninstall | deprecated: SPEC-0002 loop volume images, only read by the automatic migration |
-
-Other names the daemon code declares:
-
-| Variable | Declared as | Description |
-|---|---|---|
-| `HALVOD_DEPLOYMENT` | `DeploymentKey` (`internal/daemon/platform/config/env.go`) | DeploymentKey says how halvod is installed (SPEC-0017 D14). The Docker image sets it to "image"; without it halvod is the service of its host. It describes the process and is no setting: it has no flag, and an env file with it is refused like one with any unknown key. |
 
 ## Test builds and test helpers
 

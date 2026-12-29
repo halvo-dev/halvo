@@ -340,41 +340,6 @@ func TestDeleteStepRetriesBounded(t *testing.T) {
 	})
 }
 
-// The observation of the server is lost while its deletion makes the last
-// attempt at a step. The actor replaces its record and the command then; the
-// deletion goes on without reading them, which the race detector checks.
-//
-// Task: TASK-0558 AC-02
-func TestDeleteWhileTheObservationIsLost(t *testing.T) {
-	for name, fail := range map[string]int{"succeeds": 1, "fails": 1 + DeleteStepRetries} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				d := newDeleteHarness(t, true)
-				defer d.close()
-				d.running(t)
-				d.m.Close()
-				d.f.deprovFail = fail
-				lost, last := make(chan struct{}), min(fail, DeleteStepRetries)
-				d.o.Hook = func(point string, _ *store.Command) error {
-					if point == "delete-step:storage_failed" && d.f.count("deprovision") == last {
-						d.m.mu.Lock()
-						a := d.m.actors[d.spec.GetServerId()]
-						d.m.mu.Unlock()
-						began := make(chan struct{})
-						go func() { defer close(lost); loseObservation(t, a, func() { close(began) }) }()
-						<-began // the deletion cannot end while the actor is busy
-					}
-					return nil
-				}
-				d.reopen(t)
-				c := d.deleteNow(t, d.spec.GetServerId())
-				<-lost
-				want(t, c, "done", map[string]string{"succeeds": "", "fails": "storage_failed"}[name])
-			})
-		})
-	}
-}
-
 // AC-57 (D62): an attempt past its window fails server_delete_timeout with
 // the cursor unchanged; a crash inside the attempt keeps its deadline; a
 // new command ID opens a new window and completes.
@@ -447,7 +412,7 @@ func TestDeleteWorkerFenceBeforeDrain(t *testing.T) {
 		var createErr error
 		if err := a.call(context.Background(), func() error {
 			fenced = a.createFenced
-			_, createErr = a.createContainer("probe", &mountPoints{})
+			_, createErr = a.createContainer("probe", true)
 			return nil
 		}); err != nil {
 			t.Fatal(err)

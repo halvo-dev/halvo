@@ -3,13 +3,11 @@ package servers_test
 import (
 	"context"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"go.yaml.in/yaml/v4"
 	"google.golang.org/protobuf/proto"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -32,52 +30,6 @@ func shellEgg() format.Definition {
 	d.Name, d.StartupMode = "Shell egg", new(format.StartupModeShell)
 	d.Startup[0].Argv = []string{shellLine}
 	return d
-}
-
-// stopEgg is an argv egg with a stop of v1.13.
-func stopEgg(name string, stop format.Stop) format.Definition {
-	d := writableEgg()
-	d.Name, d.Install.Rootfs, d.Stop = name+" egg", nil, stop
-	return d
-}
-
-// currentNodeEggs are the eggs that only a v1.13 node can run. nodelink names
-// the shell mode and the writable installer in its refusal, not the stops.
-func currentNodeEggs() map[string]format.Definition {
-	return map[string]format.Definition{"shell": shellEgg(), "writable installer": writableEgg(),
-		"native stop": stopEgg("Native stop", format.Stop{Kind: format.StopNative}),
-		"SIGABRT":     stopEgg("SIGABRT", format.Stop{Kind: format.StopSignal, Signal: new("SIGABRT")}),
-		"SIGKILL":     stopEgg("SIGKILL", format.Stop{Kind: format.StopSignal, Signal: new("SIGKILL")}),
-		"regex edit":  fileEgg("Regex edit", format.ConfigFile{Path: "a.yml"}, format.ConfigEdit{Key: "a", WhenCurrentMatches: new("^x$")}),
-		"array edit":  fileEgg("Array edit", format.ConfigFile{Path: "a.yml"}, format.ConfigEdit{Key: "a[0]"}),
-		"file name":   fileEgg("File name", format.ConfigFile{Path: "{{server.id}}.yml", PathTemplate: true}, format.ConfigEdit{Key: "a"}),
-	}
-}
-
-// fileEgg is an argv egg with one yaml file and one edit.
-func fileEgg(name string, f format.ConfigFile, e format.ConfigEdit) format.Definition {
-	d := writableEgg()
-	e.Value, e.Type = "$1", "auto"
-	f.Parser, f.Edits = "yaml", []format.ConfigEdit{e}
-	d.Name, d.Install.Rootfs, d.ConfigFiles = name+" egg", nil, []format.ConfigFile{f}
-	return d
-}
-
-// The spec carries the conditions and the file name as the egg has them.
-//
-// Task: TASK-0566 AC-02
-func TestConfigFileSpec(t *testing.T) {
-	t.Parallel()
-	eggs := currentNodeEggs()
-	if f := buildSpec(t, eggs["regex edit"], nil).GetConfigFiles()[0]; f.GetPathTemplate() || f.GetEdits()[0].GetWhenCurrentMatches() != "^x$" || f.GetEdits()[0].WhenCurrentEquals != nil {
-		t.Errorf("regex edit: %v", f)
-	}
-	if f := buildSpec(t, eggs["array edit"], nil).GetConfigFiles()[0]; f.GetEdits()[0].GetKey() != "a[0]" || f.GetEdits()[0].WhenCurrentMatches != nil {
-		t.Errorf("array edit: %v", f)
-	}
-	if f := buildSpec(t, eggs["file name"], nil).GetConfigFiles()[0]; !f.GetPathTemplate() || f.GetPath() != "{{server.id}}.yml" {
-		t.Errorf("file name: %v", f)
-	}
 }
 
 // writableEgg is an argv egg whose installer has a writable root file system.
@@ -151,80 +103,6 @@ func TestArgvSpecIsUnchanged(t *testing.T) {
 	}
 }
 
-// Every stop kind and signal of the API contract has its own form in the spec,
-// and together they use every signal of the node contract. A stop the panel
-// does not know is an error.
-//
-// Task: TASK-0565 AC-01
-func TestSpecStopsOfTheContract(t *testing.T) {
-	t.Parallel()
-	data, err := os.ReadFile("../../../contracts/openapi/panel.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var contract struct {
-		Components struct {
-			Schemas struct {
-				EggStop struct {
-					Properties struct {
-						Kind struct{ Enum []string }
-					}
-				} `yaml:"EggStop"`
-				EggStopSignal struct{ Enum []string } `yaml:"EggStopSignal"`
-			}
-		}
-	}
-	if err := yaml.Unmarshal(data, &contract); err != nil {
-		t.Fatal(err)
-	}
-	kinds, signals := contract.Components.Schemas.EggStop.Properties.Kind.Enum, contract.Components.Schemas.EggStopSignal.Enum
-	if len(kinds) == 0 || len(signals) == 0 {
-		t.Fatalf("the contract has the kinds %q and the signals %q", kinds, signals)
-	}
-	stopOf := func(stop format.Stop) *daemonv1.StopMethod {
-		def := paneltest.EggDefinition()
-		def.Stop = stop
-		return buildSpec(t, def, nil).GetStop()
-	}
-	sent := map[daemonv1.StopSignal]string{}
-	for _, kind := range kinds {
-		switch kind {
-		case "command":
-			if got := stopOf(format.Stop{Kind: kind, Command: new("end")}); got.GetStdinCommand() != "end" {
-				t.Errorf("command: %v", got)
-			}
-		case "native":
-			if got := stopOf(format.Stop{Kind: kind}); got.GetNative() == nil {
-				t.Errorf("native: %v", got)
-			}
-		case "signal":
-			for _, name := range signals {
-				got := stopOf(format.Stop{Kind: kind, Signal: &name}).GetSignal()
-				if got.String() != "STOP_SIGNAL_"+name {
-					t.Errorf("%s: %v", name, got)
-				}
-				sent[got] = name
-			}
-		default:
-			t.Errorf("the contract has the kind %q, which this test does not know", kind)
-		}
-	}
-	for n, name := range daemonv1.StopSignal_name {
-		if _, ok := sent[daemonv1.StopSignal(n)]; ok == (n == 0) {
-			t.Errorf("%s is sent: %v", name, ok)
-		}
-	}
-	for name, stop := range map[string]format.Stop{"no kind": {}, "unknown kind": {Kind: "kill"}, "signal without a signal": {Kind: "signal"},
-		"unknown signal": {Kind: "signal", Signal: new("SIGSTOP")}, "command without a command": {Kind: "command"}} {
-		def := paneltest.EggDefinition()
-		def.Stop = stop
-		srv := servers.Server{ID: "srv_01m834d12we2e8b2v8d8353hcz", Generation: 1, ImageLabel: def.Images[0].Label, StartupLabel: def.Startup[0].Label}
-		if spec, err := servers.BuildSpec(srv, def, nil); err == nil || spec != nil {
-			t.Errorf("%s: spec %v, error %v", name, spec, err)
-		}
-	}
-}
-
 // outdatedReason asserts D72's answer: 503 feature_unavailable with the
 // reason node_outdated.
 func outdatedReason(t *testing.T, what string, res paneltest.Response) {
@@ -235,14 +113,13 @@ func outdatedReason(t *testing.T, what string, res paneltest.Response) {
 	}
 }
 
-// A node before v1.13 never runs an egg that needs a shell, a writable
-// installer or one of the newer stops: create, start, restart and every reinstall are 503, nothing is
+// A node before v1.13 never runs an egg that needs a shell or a writable
+// installer: create, start, restart and every reinstall are 503, nothing is
 // queued, the server shows node_outdated, and the spec does not reach the
 // node. Stopping stays possible, and so does the way out: another egg. Such a
 // server exists only after its node went back to an older daemon.
 //
 // Task: TASK-0564 AC-02, AC-03
-// Task: TASK-0565 AC-01
 func TestShellEggNeedsACurrentNode(t *testing.T) {
 	negotiateV113(t)
 	w := newLW(t)
@@ -250,7 +127,7 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 		w.d.Contract = contract
 		w.d.MustHello(t)
 	}
-	for name, def := range currentNodeEggs() {
+	for name, def := range map[string]format.Definition{"shell": shellEgg(), "writable installer": writableEgg()} {
 		hello("v1.13")
 		plain := paneltest.EggDefinition()
 		plain.Name = name + " before the update"
@@ -314,7 +191,7 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 			t.Errorf("%s: a refused create stored a server", name)
 		}
 		if _, err := w.d.Client().GetServer(t.Context(), &daemonv1.GetServerRequest{ServerId: srv}); paneltest.ErrorCode(err) != "feature_unavailable" ||
-			!strings.Contains(err.Error(), "v1.13") || (def.Shell() || def.WritableInstaller()) && !strings.Contains(err.Error(), name) {
+			!strings.Contains(err.Error(), "v1.13") || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: GetServer: %v", name, err)
 		}
 		wantStatus(t, name+": stop", power("stop"), http.StatusAccepted, "")
@@ -512,7 +389,6 @@ func TestStartOnCompletionDropsAShellEgg(t *testing.T) {
 // the server, and nothing changes.
 //
 // Task: TASK-0564 AC-03
-// Task: TASK-0565 AC-01
 func TestServersKeepOffShellEggsOnAnOlderNode(t *testing.T) {
 	negotiateV113(t)
 	w := newTW(t)
@@ -534,7 +410,7 @@ func TestServersKeepOffShellEggsOnAnOlderNode(t *testing.T) {
 	admin := func(method, path string, body map[string]any) paneltest.Response {
 		return w.p.Do(paneltest.Request{Method: method, Path: "/api/application" + path, Cookie: w.admin, Body: body})
 	}
-	for name, def := range currentNodeEggs() {
+	for name, def := range map[string]format.Definition{"shell": shellEgg(), "writable installer": writableEgg()} {
 		target := w.p.CreateEgg(w.root, def).ID
 		before := state()
 		refused(name+": egg update", admin(http.MethodPut, "/eggs/"+egg, map[string]any{"expected_version": 1, "definition": def}), other)

@@ -1,7 +1,6 @@
 // SPEC-0011 D15–D17, D32, D47(5) (TASK-0109, TASK-0103 forward note): the
 // mount path rules as the editor checks them — UTF-8 bytes per segment and in
 // total, the segment rules and the target below /mnt/ — and the update diff.
-import { setupI18n } from "@lingui/core";
 import { describe, expect, it } from "vitest";
 import {
   checkMountDraft,
@@ -13,9 +12,6 @@ import {
   pathBytes,
   pathProblem,
 } from "@/features/mounts/mount-model";
-import { problemMessage } from "@/lib/problem-messages";
-import { messages as de } from "@/locales/de/messages.po";
-import { messages as en } from "@/locales/en/messages.po";
 
 const segment = (bytes: number) => "a".repeat(bytes);
 
@@ -140,24 +136,5 @@ describe("mount drafts", () => {
       }),
     ).toBe(true);
     expect(narrowsAssignments(saved, { ...mountDraft(saved), userMountable: false })).toBe(true);
-  });
-});
-
-describe("the text of mount_invalid (SPEC-0017 D6)", () => {
-  // Task: TASK-0677 AC-02
-  it.each([
-    ["en", en, /must not overlap/],
-    ["de", de, /dürfen sich nicht überschneiden/],
-  ] as const)("names the paths that no mount can have (%s)", (locale, messages, overlap) => {
-    const text = problemMessage(
-      setupI18n({ locale, messages: { [locale]: messages } }),
-      "mount_invalid",
-    );
-    for (const path of ["/etc", "/home", "/home/container", "/proc", "/sys", "/dev", "/tmp"]) {
-      expect(text.split(/[\s,.]+/)).toContain(path);
-    }
-    expect(text).toMatch(/ \/, /);
-    expect(text).toMatch(overlap);
-    expect(text).not.toContain("/mnt");
   });
 });

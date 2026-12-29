@@ -30,9 +30,6 @@ func WithDirs(c config.Config, command func(config.Config) error) error {
 // its disk may only not be mounted. Other symlinks halvod would not start with
 // make --purge refuse; without it no directory is touched.
 func UninstallDirs(ctx context.Context, c config.Config, in io.Reader, out io.Writer) int {
-	if c.ImageMode {
-		return refuseInImage(out)
-	}
 	resolved, dirs, err := resolveDirs(c, true)
 	if err != nil {
 		if c.Purge {

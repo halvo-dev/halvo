@@ -41,8 +41,6 @@ export interface FilesTokenInfo {
   expiresAt: number;
   /** The node's limit per uploaded file (TASK-0588 AC-03); undefined when it sets or reports none. */
   uploadLimitMib?: number;
-  /** The largest file the node returns to the editor (TASK-0691); undefined for an older panel or node. */
-  editorMaxBytes?: number;
 }
 
 export interface FilesTokenSourceOptions {
@@ -124,7 +122,6 @@ export class FilesTokenSource {
       ...(issued.upload_limit_mib !== undefined && issued.upload_limit_mib > 0
         ? { uploadLimitMib: issued.upload_limit_mib }
         : {}),
-      ...(issued.editor_max_bytes !== undefined ? { editorMaxBytes: issued.editor_max_bytes } : {}),
     };
     this.#info = info;
     this.#schedule(renewDelay(info.expiresAt - this.#now()));

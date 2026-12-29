@@ -324,38 +324,17 @@ func (f *Files) usage(serverID string, root *fs.Root) daemonapi.Usage {
 
 // --- 3.2 Read content ---
 
-// contentReadLimit is the largest file readContent returns now (TASK-0691).
-func (f *Files) contentReadLimit() int64 {
-	if f.EditorMaxBytes != nil {
-		if n := f.EditorMaxBytes(); n > 0 {
-			return min(int64(n), MaxContentReadLimit)
-		}
-	}
-	return ContentReadLimit
-}
-
-// readContent streams the file through the small buffer of io.CopyN, so a read
-// never holds the file in memory; the slot bounds what one server's reads take
-// from the others (S-08).
 func (f *Files) readContent(req *request) {
 	p := req.r.URL.Query().Get("path")
 	if !validPath(p, false) {
 		f.validation(req.w, req.r, "/path")
 		return
 	}
-	free, ok := f.slot(f.reads, &f.readsAll, req.serverID, ContentReadsPerServer, ContentReadsPerNode)
-	if !ok {
-		req.w.Header().Set("Retry-After", "1")
-		f.problem(req.w, req.r, apierrors.RateLimited, nil, false)
-		return
-	}
-	defer free()
 	root, release, ok := f.acquire(req)
 	if !ok {
 		return
 	}
 	defer release()
-	limit := f.contentReadLimit()
 	e, err := lstat(req.ctx, root, p)
 	if err != nil {
 		f.fsError(req, err)
@@ -365,11 +344,11 @@ func (f *Files) readContent(req *request) {
 		f.problem(req.w, req.r, apierrors.FileTypeUnsupported, nil, false)
 		return
 	}
-	if e.Size > limit {
+	if e.Size > ContentReadLimit {
 		f.problem(req.w, req.r, apierrors.FileTooLarge, nil, false)
 		return
 	}
-	reader, err := root.Open(req.ctx, p, limit)
+	reader, err := root.Open(req.ctx, p, ContentReadLimit)
 	if err != nil {
 		if errors.Is(err, fs.ErrLimitExceeded) {
 			f.problem(req.w, req.r, apierrors.FileTooLarge, nil, false)

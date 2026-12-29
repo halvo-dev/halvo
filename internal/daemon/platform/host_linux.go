@@ -34,43 +34,7 @@ func useOf(dir string) (directoryUse, error) {
 	if err != nil {
 		return directoryUse{}, err
 	}
-	use, err := usedBlocks(path)
-	use.path = path
-	return use, err
-}
-
-// useOnHost is useOf in the Docker image, where root is the root directory of the
-// host. A directory that the container does not have from the host is none of the
-// node's: its file system is the one of the container.
-func useOnHost(root string) func(dir string) (directoryUse, error) {
-	return func(dir string) (directoryUse, error) {
-		path, err := filepath.EvalSymlinks(dir)
-		if err != nil {
-			return directoryUse{}, err
-		}
-		if path != "/" {
-			here, err := os.Stat(path)
-			if err != nil {
-				return directoryUse{}, err
-			}
-			there, err := os.Stat(root + path)
-			if err != nil {
-				return directoryUse{}, err
-			}
-			if !os.SameFile(here, there) {
-				return directoryUse{}, errors.New("disk: not a directory of the host")
-			}
-		}
-		use, err := usedBlocks(root + path)
-		use.path = path
-		return use, err
-	}
-}
-
-// usedBlocks is the size and the use of the file system below path.
-func usedBlocks(path string) (directoryUse, error) {
 	var st unix.Statfs_t
-	var err error
 	for {
 		if err = unix.Statfs(path, &st); !errors.Is(err, unix.EINTR) {
 			break
@@ -88,5 +52,5 @@ func usedBlocks(path string) (directoryUse, error) {
 	if !ok {
 		return directoryUse{}, errors.New("disk: file system without usable block counts")
 	}
-	return directoryUse{total: total, used: used}, nil
+	return directoryUse{path: path, total: total, used: used}, nil
 }

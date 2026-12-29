@@ -128,14 +128,15 @@ export function CancelSignIn() {
     <div className="flex flex-col gap-1">
       <button
         type="button"
-        className={`${authLinkClass} cursor-pointer`}
-        disabled={signOut.pending}
+        className={`${authLinkClass} cursor-pointer aria-busy:cursor-progress aria-disabled:opacity-55`}
+        aria-busy={signOut.pending}
+        aria-disabled={signOut.pending}
         onClick={() => void signOut.signOut()}
       >
         <Trans>Cancel and sign in with another account</Trans>
       </button>
-      {signOut.failed && (
-        <p role="alert" className="text-sm text-destructive">
+      {signOut.failures > 0 && (
+        <p key={signOut.failures} role="alert" className="text-sm text-destructive">
           <Trans>Cancelling failed. Check your connection and try again.</Trans>
         </p>
       )}

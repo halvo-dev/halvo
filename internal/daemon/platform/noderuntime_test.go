@@ -54,13 +54,6 @@ func TestNodeRuntimeOrphansAndIOWeight(t *testing.T) {
 	if c := byID["orphan_containers"]; c.Status != doctor.Warning || !strings.Contains(c.Detail, "srv_x") || strings.ContainsRune(c.Detail, '\x1b') {
 		t.Fatalf("doctor orphans %+v", c)
 	}
-	// TASK-0558 AC-02: the panel learns what the operator allows.
-	if r.GetDataMountTargetsAllowed() {
-		t.Fatal("the node allows data mount targets without its flag")
-	}
-	if a := newNodeRuntime(config.Config{StateDir: stateDir, DataMountTargets: true}, resources.IOWeightProbe{}, nil, nil).report(context.Background()); !a.GetDataMountTargetsAllowed() {
-		t.Fatal("the flag is not reported")
-	}
 	// A failed listing keeps the last set; an empty set clears the file.
 	listErr = errors.New("docker down")
 	n.refresh(context.Background())

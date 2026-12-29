@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -81,13 +80,6 @@ func RequireDocker(version string) error {
 		return fmt.Errorf("halvod: Docker %s is too old; install Docker %s or newer (older releases do not block CVE-2026-31431 \"Copy Fail\" in their default seccomp and AppArmor profiles)", version, MinDockerVersion)
 	}
 	return nil
-}
-
-// interfaceHere fails unless halvod's network namespace has the interface. The
-// test of the whole daemon replaces it: its Docker has no interfaces.
-var interfaceHere = func(name string) error {
-	_, err := net.InterfaceByName(name)
-	return err
 }
 
 // HostRoutes lists the host's IPv4 and IPv6 routes (overlap check of D14),

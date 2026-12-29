@@ -113,15 +113,7 @@ var errDeadline = invalid("The import took longer than 2 s.")
 // tick checks the deadline every 64 calls (cheap enough inside loops).
 func (b *budget) tick() error {
 	b.ticks++
-	if b.ticks%64 == 0 {
-		return b.check()
-	}
-	return nil
-}
-
-// check checks the deadline at once, before a step that takes long by itself.
-func (b *budget) check() error {
-	if !b.now().Before(b.deadline) {
+	if b.ticks%64 == 0 && !b.now().Before(b.deadline) {
 		return errDeadline
 	}
 	return nil

@@ -29,34 +29,15 @@ var ErrEmptyStartup = &TokenError{Construct: "empty startup command"}
 // {{…}} are kept verbatim for the rewrite; anything a shell would
 // interpret is an error. It never runs a shell or evaluates anything.
 func Tokenize(s string) ([]string, error) {
-	words, err := tokenize(s)
-	if err != nil {
-		return nil, err
-	}
-	argv := make([]string, len(words))
-	for i, w := range words {
-		argv[i] = w.text
-	}
-	return argv, nil
-}
-
-// token is one word of a startup string. quoted says that a part of it was in
-// quotes, so a shell would keep it one word even with an empty value.
-type token struct {
-	text   string
-	quoted bool
-}
-
-func tokenize(s string) ([]token, error) {
-	var words []token
+	var argv []string
 	var word strings.Builder
-	inWord, quoted := false, false
+	inWord := false
 	end := func() {
 		if inWord {
-			words = append(words, token{word.String(), quoted})
+			argv = append(argv, word.String())
 		}
 		word.Reset()
-		inWord, quoted = false, false
+		inWord = false
 	}
 	fail := func(construct string, off int, hint string) error {
 		return &TokenError{Construct: construct, Offset: off, Hint: hint}
@@ -95,7 +76,7 @@ func tokenize(s string) ([]token, error) {
 				return nil, fail("control character", i+1+off, "")
 			}
 			word.WriteString(lit)
-			inWord, quoted = true, true
+			inWord = true
 			i += closeAt + 2
 		case c == '"':
 			j := i + 1
@@ -133,7 +114,7 @@ func tokenize(s string) ([]token, error) {
 			if !closed {
 				return nil, fail("unterminated double quote", i, "")
 			}
-			inWord, quoted = true, true
+			inWord = true
 			i = j
 		case c == '\\':
 			if i+1 >= len(s) {
@@ -186,10 +167,10 @@ func tokenize(s string) ([]token, error) {
 		}
 	}
 	end()
-	if len(words) == 0 {
+	if len(argv) == 0 {
 		return nil, ErrEmptyStartup
 	}
-	return words, nil
+	return argv, nil
 }
 
 func controlAt(s string) int {

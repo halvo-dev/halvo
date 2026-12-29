@@ -267,25 +267,23 @@ func (a *actor) runDeletion(c *store.Command) {
 		return
 	}
 	a.deletionRunning = true
-	m, id, deadline := a.manager, c.ID, c.ExecutionDeadline
+	m := a.manager
 	m.wg.Go(func() {
 		select {
 		case <-m.deleteReady:
 		case <-m.ctx.Done():
 			return
 		}
-		d := &deletion{a: a, c: c, id: id, deadline: deadline, o: m.deleteOptions()}
+		d := &deletion{a: a, c: c, o: m.deleteOptions()}
 		d.run()
 	})
 }
 
 type deletion struct {
-	a        *actor
-	c        *store.Command // read and written on the actor only
-	id       string         // of c
-	deadline time.Time      // of c
-	o        DeleteOptions
-	rec      *store.Deletion
+	a   *actor
+	c   *store.Command
+	o   DeleteOptions
+	rec *store.Deletion
 }
 
 // deleteFailure is a failed step with its catalog code.
@@ -301,7 +299,7 @@ func (d *deletion) logger() interface{ Warn(string, ...any) } { return d.a.manag
 
 func (d *deletion) run() {
 	a := d.a
-	ctx, cancel := context.WithDeadline(a.ctx(), d.deadline)
+	ctx, cancel := context.WithDeadline(a.ctx(), d.c.ExecutionDeadline)
 	defer cancel()
 	err := d.protocol(ctx)
 	if a.ctx().Err() != nil {
@@ -314,7 +312,7 @@ func (d *deletion) run() {
 	code := ""
 	switch {
 	case err == nil:
-	case errors.Is(err, context.DeadlineExceeded) || !time.Now().Before(d.deadline):
+	case errors.Is(err, context.DeadlineExceeded) || !time.Now().Before(d.c.ExecutionDeadline):
 		// D62: the attempt window passed; the cursor stays as persisted.
 		code = "server_delete_timeout"
 	default:
@@ -328,7 +326,7 @@ func (d *deletion) run() {
 		}
 	}
 	if code != "" {
-		a.manager.options.Logger.Warn("server deletion attempt failed; the next DeleteServer resumes", "server_id", a.id, "command_id", d.id, "error_code", code, "error", err.Error())
+		a.manager.options.Logger.Warn("server deletion attempt failed; the next DeleteServer resumes", "server_id", a.record.ID, "command_id", d.c.ID, "error_code", code, "error", err.Error())
 	}
 	_ = a.call(context.WithoutCancel(a.ctx()), func() error {
 		a.deletionRunning = false
@@ -348,12 +346,12 @@ func (d *deletion) run() {
 // protocol walks the phases after the record's cursor.
 func (d *deletion) protocol(ctx context.Context) error {
 	a := d.a
-	rec, err := a.manager.options.Store.Deletion(ctx, a.id)
+	rec, err := a.manager.options.Store.Deletion(ctx, a.record.ID)
 	if err != nil {
 		return err
 	}
 	if rec == nil {
-		rec = &store.Deletion{ServerID: a.id, Attempts: 1}
+		rec = &store.Deletion{ServerID: a.record.ID, Attempts: 1}
 	}
 	d.rec = rec
 	next := 0
@@ -422,7 +420,7 @@ func (d *deletion) step(ctx context.Context, code string, fn func(context.Contex
 		if isCrash(err) || ctx.Err() != nil {
 			return err
 		}
-		d.logger().Warn("server deletion step failed", "server_id", d.a.id, "step", code, "retry", retry, "error", err.Error())
+		d.logger().Warn("server deletion step failed", "server_id", d.a.record.ID, "step", code, "retry", retry, "error", err.Error())
 	}
 	var f deleteFailure
 	if errors.As(err, &f) {
@@ -448,7 +446,7 @@ func (d *deletion) phase(ctx context.Context, phase string) error {
 			return nil
 		}
 		return d.step(ctx, "storage_failed", func(ctx context.Context) error {
-			return storageFailure(d.o.Data.Deprovision(ctx, d.a.id))
+			return storageFailure(d.o.Data.Deprovision(ctx, d.a.record.ID))
 		})
 	case PhaseStoreCleared:
 		return d.step(ctx, "storage_failed", d.clearStore)
@@ -490,7 +488,7 @@ func (d *deletion) fenced(ctx context.Context) error {
 		return nil
 	}
 	return d.step(ctx, "storage_failed", func(ctx context.Context) error {
-		return storageFailure(d.o.Migration.CancelForDelete(ctx, a.id))
+		return storageFailure(d.o.Migration.CancelForDelete(ctx, a.record.ID))
 	})
 }
 
@@ -507,12 +505,12 @@ func (d *deletion) workersStopped(ctx context.Context) error {
 		return err
 	}
 	if backups := a.manager.options.Backups; backups != nil {
-		if err := backups.CancelDownloads(ctx, a.id); err != nil {
+		if err := backups.CancelDownloads(ctx, a.record.ID); err != nil {
 			return err
 		}
 	}
 	if d.o.Workers != nil {
-		return d.step(ctx, "runtime_failed", func(ctx context.Context) error { return d.o.Workers.CancelServer(ctx, a.id) })
+		return d.step(ctx, "runtime_failed", func(ctx context.Context) error { return d.o.Workers.CancelServer(ctx, a.record.ID) })
 	}
 	return nil
 }
@@ -563,7 +561,7 @@ func (a *actor) stopWorkers() error {
 // drained (2): sessions closed, the root registry entry retired and
 // drained (new acquisitions fail server_deleting).
 func (d *deletion) drained(ctx context.Context) error {
-	id := d.a.id
+	id := d.a.record.ID
 	if d.o.Sessions != nil {
 		d.o.Sessions.CloseServer(id)
 	}
@@ -594,25 +592,25 @@ func (d *deletion) refence(ctx context.Context) error {
 		return err
 	}
 	if d.o.Migration != nil {
-		if err := d.o.Migration.CancelForDelete(ctx, a.id); err != nil {
+		if err := d.o.Migration.CancelForDelete(ctx, a.record.ID); err != nil {
 			return storageFailure(err)
 		}
 	}
 	if d.o.Workers != nil {
-		if err := d.o.Workers.CancelServer(ctx, a.id); err != nil {
+		if err := d.o.Workers.CancelServer(ctx, a.record.ID); err != nil {
 			return err
 		}
 	}
 	if d.o.Sessions != nil {
-		d.o.Sessions.CloseServer(a.id)
+		d.o.Sessions.CloseServer(a.record.ID)
 	}
 	if backups := a.manager.options.Backups; backups != nil {
-		if err := backups.CancelDownloads(ctx, a.id); err != nil {
+		if err := backups.CancelDownloads(ctx, a.record.ID); err != nil {
 			return err
 		}
 	}
 	if d.o.Roots != nil {
-		return d.o.Roots.Retire(ctx, a.id)
+		return d.o.Roots.Retire(ctx, a.record.ID)
 	}
 	return nil
 }
@@ -656,7 +654,7 @@ func (d *deletion) removeContainers(ctx context.Context) error {
 		a.clearEgress()
 		a.dropRunning()
 		a.record.ContainerID, a.record.Ports = "", nil
-		a.manager.options.Admission.Release(a.id)
+		a.manager.options.Admission.Release(a.record.ID)
 		event := a.event(daemonv1.ServerState_SERVER_STATE_OFFLINE, nil)
 		return a.commit(nil, event)
 	}); err != nil {
@@ -672,9 +670,9 @@ func (d *deletion) removeContainers(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	prefix := "halvo-" + a.id + "-"
+	prefix := "halvo-" + a.record.ID + "-"
 	for _, t := range list {
-		if !strings.HasPrefix(t.Name, prefix+"install-") && !strings.HasPrefix(t.Name, prefix+"fixup-") && !strings.HasPrefix(t.Name, prefix+"look-") {
+		if !strings.HasPrefix(t.Name, prefix+"install-") && !strings.HasPrefix(t.Name, prefix+"fixup-") {
 			continue
 		}
 		tctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -731,7 +729,7 @@ func (d *deletion) waitStopped(ctx context.Context) error {
 // persisted before Deprovision (D64, D69).
 func (d *deletion) dataRemoved(ctx context.Context) error {
 	a := d.a
-	id := a.id
+	id := a.record.ID
 	if d.o.Migration != nil {
 		if err := d.step(ctx, "storage_failed", func(ctx context.Context) error {
 			return storageFailure(d.o.Migration.Leftovers(ctx, id, d.purgeStaging))
@@ -786,7 +784,7 @@ func (d *deletion) purgeStaging(ctx context.Context) error {
 		if err := cursor.UnmarshalBinary(d.rec.StagingCursor); err != nil {
 			return err
 		}
-		next, done, err := d.o.Data.PurgeStaging(ctx, a.id, cursor, d.o.Budget)
+		next, done, err := d.o.Data.PurgeStaging(ctx, a.record.ID, cursor, d.o.Budget)
 		if b, e := next.MarshalBinary(); e == nil {
 			d.rec.StagingCursor = b
 		}
@@ -809,14 +807,14 @@ func (d *deletion) purgeStaging(ctx context.Context) error {
 // revocation watermark and the journal; the actor forgets the server.
 func (d *deletion) clearStore(ctx context.Context) error {
 	a := d.a
-	if err := a.manager.options.Store.ClearServer(ctx, a.id); err != nil {
+	if err := a.manager.options.Store.ClearServer(ctx, a.record.ID); err != nil {
 		return err
 	}
 	if d.o.Forget != nil {
-		d.o.Forget(a.id)
+		d.o.Forget(a.record.ID)
 	}
 	return a.call(ctx, func() error {
-		a.record = &store.Server{ID: a.id}
+		a.record = &store.Server{ID: a.record.ID}
 		a.spec, a.running, a.plan, a.argv = nil, nil, nil, nil
 		a.volumeFailed = false
 		return nil

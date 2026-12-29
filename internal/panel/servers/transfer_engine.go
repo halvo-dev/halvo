@@ -651,9 +651,6 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, t *Transfer, now time.T
 	if err := q.MoveServer(ctx, store.MoveServerParams{ID: srv.ID, NodeID: t.TargetNodeID}); err != nil {
 		return dbErr("move server", err)
 	}
-	if err := forgetSkippedMounts(ctx, tx, srv.ID); err != nil {
-		return err
-	}
 	// Review M1: the revert restores exactly this primary.
 	if _, err := tx.Exec(ctx, `UPDATE servers.transfers SET source_primary_id=$2 WHERE id=$1`, t.ID, srv.PrimaryAllocationID); err != nil {
 		return err
@@ -991,9 +988,6 @@ func (s *Service) revert(ctx context.Context, tx pgx.Tx, t *Transfer, now time.T
 	}
 	if err := q.MoveServer(ctx, store.MoveServerParams{ID: srv.ID, NodeID: t.SourceNodeID}); err != nil {
 		return dbErr("move server back", err)
-	}
-	if err := forgetSkippedMounts(ctx, tx, srv.ID); err != nil {
-		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM servers.dedicated_cores WHERE node_id=$1 AND server_id=$2 AND transfer_role IS NULL`, t.TargetNodeID, srv.ID); err != nil {
 		return err

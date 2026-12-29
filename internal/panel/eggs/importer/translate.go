@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/halvo/halvo/gen/egg"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/shared/units"
@@ -38,13 +37,6 @@ type translator struct {
 	rename map[string]string
 	// shell is the startup mode classify decided on (D67).
 	shell bool
-	// vars are the variables of the source; see classify.
-	vars *Variables
-	// parent is Options.Parent, copied the parts taken from it.
-	parent *format.Definition
-	copied []string
-	// patterns bounds the patterns of the source together (S-07).
-	patterns format.Patterns
 }
 
 func optPtr(p string) *string {
@@ -139,26 +131,8 @@ func toJSONTree(n *Node) any {
 
 // validate turns every validator failure of the final definition into an
 // error issue, unless an error issue already covers that pointer or an
-// ancestor of it. A native definition gets the warnings about its defaults
-// here; translate gives them for the other formats. A default is not checked
-// against rules that are invalid themselves: nothing bounds the number and
-// the length of their patterns (S-07).
+// ancestor of it.
 func (t *translator) validate(def format.Definition) {
-	errs := format.Validate(def)
-	if t.format == FormatHalvo {
-		invalidRules := map[string]bool{}
-		for _, e := range errs {
-			if v, _, inRules := strings.Cut(e.Pointer, "/rules"); inRules || v == "/variables" {
-				invalidRules[v] = true
-			}
-		}
-		for i, v := range def.Variables {
-			p := pointerIdx("/variables", i)
-			if !invalidRules["/variables"] && !invalidRules[p] {
-				t.checkDefault(v, t.srcPrefix+p+"/default", p+"/default")
-			}
-		}
-	}
 	covered := func(p string) bool {
 		for _, i := range t.issues {
 			if i.Severity != SeverityError || i.TargetPointer == nil {
@@ -171,7 +145,7 @@ func (t *translator) validate(def format.Definition) {
 		}
 		return false
 	}
-	for _, e := range errs {
+	for _, e := range format.Validate(def) {
 		if covered(e.Pointer) {
 			continue
 		}
@@ -243,18 +217,14 @@ func (t *translator) translate() (format.Definition, error) {
 	if s, ok := r.Get("scripts").Get("installation").Get("script").Str(); ok {
 		script = s
 	}
-	if err := t.classify(); err != nil {
-		return def, err
-	}
+	t.classify()
 	if err := t.variables(&def, script); err != nil {
 		return def, err
 	}
 	if err := t.b.tick(); err != nil {
 		return def, err
 	}
-	if err := t.startup(&def); err != nil {
-		return def, err
-	}
+	t.startup(&def)
 	cfg, err := t.config()
 	if err != nil {
 		return def, err
@@ -264,10 +234,9 @@ func (t *translator) translate() (format.Definition, error) {
 	if err := t.files(&def, cfg); err != nil {
 		return def, err
 	}
-	t.inheritDenylist(&def)
 	t.install(&def)
 	t.ignored(cfg)
-	t.inheritance(&def, cfg)
+	t.inheritance(cfg)
 	return def, t.b.tick()
 }
 
@@ -669,7 +638,7 @@ func (t *translator) variable(e *Node, src string, pos int, env string) (format.
 			v.Default = d.Text
 		case Null:
 		default:
-			t.errorf(CodeDefaultInvalid, src+"/default_value", tgt+"/default", "The default value of %s is not a scalar.", quote(env))
+			t.errorf(CodeDefaultInvalid, src+"/default_value", tgt+"/default", "The default value is not a scalar.")
 		}
 	}
 	viewable, editable := truthy(e.Get("user_viewable")), truthy(e.Get("user_editable"))
@@ -688,78 +657,43 @@ func (t *translator) variable(e *Node, src string, pos int, env string) (format.
 	if err != nil {
 		return v, err
 	}
-	rules, ti, err := translateRules(list, v.Default, &t.patterns, t.b.check)
-	if err != nil {
-		return v, err
-	}
+	rules, ti := TranslateRules(list, v.Default)
 	for _, i := range append(ri, ti...) {
 		t.add(i.Severity, i.Code, src+"/rules", tgt+"/rules", i.Detail)
 	}
 	v.Rules = rules
-	t.checkDefault(v, src+"/default_value", tgt+"/default")
+	if format.CheckValue(rules, v.Default) != nil {
+		t.errorf(CodeDefaultInvalid, src+"/default_value", tgt+"/default", "The default value %s violates the translated rules.", quote(v.Default))
+	}
 	if e.Has("field_type") {
 		t.infof(CodeFieldIgnored, src+"/field_type", "", "The field type is not used by Halvo.")
 	}
 	return v, nil
 }
 
-// checkDefault reports a default that breaks the rules of its own variable.
-// The default is kept: a value is checked when a server gets it, so the egg
-// can be used once every server has a value of its own. A default that is no
-// storable text at all stays an error.
-func (t *translator) checkDefault(v format.Variable, src, tgt string) {
-	switch err := t.patterns.CheckValue(v.Rules, v.Default); {
-	case errors.Is(err, format.ErrValueInvalid):
-		t.errorf(CodeDefaultInvalid, src, tgt, "The default value of %s has a line break or another control character, or is longer than %s.",
-			quote(v.EnvName), units.Bound(format.MaxValueBytes))
-	case errors.Is(err, format.ErrValueRequired):
-		t.warnf(CodeDefaultInvalid, src, tgt, "The variable %s is required and has no default; every server needs its own value.", quote(v.EnvName))
-	case err != nil:
-		t.warnf(CodeDefaultInvalid, src, tgt, "The default value of %s breaks the variable's own rules; every server needs its own value.", quote(v.EnvName))
-	}
-}
-
 // placeholderMap is the fixed rewrite table of § Import translation. The
 // four memory placeholders meant the JVM heap; they become server.heap_mib
 // (SPEC-0004 D18), so an imported egg runs with a heap below its container.
-var placeholderMap = func() map[string]string {
-	m := map[string]string{
-		"server.build.memory": "server.heap_mib", "server.build.memory_limit": "server.heap_mib",
-		"server.build.default.port": "server.container_port", "server.allocations.default.port": "server.container_port",
-		"server.build.default.ip": "server.ip", "server.allocations.default.ip": "server.ip",
-		"server.build.cpu": "server.cpu_percent", "server.build.disk": "server.disk_mib", "server.uuid": "server.id",
-		"config.docker.interface": "node.gateway_ipv4", "config.docker.network.interface": "node.gateway_ipv4",
-	}
-	for _, form := range variableForms { // the variables that the panel itself sets
-		m[form+"SERVER_MEMORY"], m[form+"SERVER_PORT"], m[form+"SERVER_IP"] = "server.heap_mib", "server.container_port", "server.ip"
-	}
-	return m
-}()
-
-// variableForms are the prefixes under which a source reads the environment of
-// the server.
-var variableForms = []string{"", "env.", "server.build.env.", "server.build.environment.", "server.environment."}
-
-// variableOf returns the source name of the declared variable that the key of
-// a source placeholder reads. The panel's own names are not variables.
-func variableOf(key string, declared func(string) bool) (string, bool) {
-	if _, fixed := placeholderMap[key]; fixed {
-		return "", false
-	}
-	for _, f := range variableForms {
-		if name, isForm := strings.CutPrefix(key, f); isForm && declared(name) {
-			return name, true
-		}
-	}
-	return "", false
+var placeholderMap = map[string]string{
+	"SERVER_MEMORY": "server.heap_mib", "server.build.memory": "server.heap_mib",
+	"server.build.memory_limit": "server.heap_mib", "env.SERVER_MEMORY": "server.heap_mib",
+	"SERVER_PORT": "server.container_port", "server.build.default.port": "server.container_port",
+	"server.allocations.default.port": "server.container_port", "server.build.env.SERVER_PORT": "server.container_port",
+	"env.SERVER_PORT": "server.container_port",
+	"SERVER_IP":       "server.ip", "server.build.default.ip": "server.ip", "server.allocations.default.ip": "server.ip",
+	"env.SERVER_IP":    "server.ip",
+	"server.build.cpu": "server.cpu_percent", "server.build.disk": "server.disk_mib", "server.uuid": "server.id",
+	"config.docker.interface": "node.gateway_ipv4", "config.docker.network.interface": "node.gateway_ipv4",
 }
 
-// mapKeys replaces the key of every placeholder of a source template by its
-// Halvo key and keeps the text around them. It scans the template once and
-// calls each for every placeholder; one without a Halvo key stays as it is.
-func (t *translator) mapKeys(tpl string, each func(raw, target string, known bool)) string {
+var variableForms = []string{"", "env.", "server.build.env.", "server.build.environment.", "server.environment."}
+
+// rewrite rewrites the placeholders of one source template textually by
+// the fixed table; it never evaluates anything and scans the source once.
+func (t *translator) rewrite(tpl, src, tgt string) string {
 	var out strings.Builder
 	rest := tpl
+	seen := map[string]bool{}
 	for {
 		open := strings.Index(rest, "{{")
 		if open < 0 {
@@ -777,48 +711,36 @@ func (t *translator) mapKeys(tpl string, each func(raw, target string, known boo
 		key := strings.TrimSpace(raw)
 		target, ok := placeholderMap[key]
 		if !ok {
-			var name string
-			if name, ok = variableOf(key, func(name string) bool { _, declared := t.rename[name]; return declared }); ok {
-				target = "var." + t.rename[name]
+			for _, f := range variableForms {
+				if name, isForm := strings.CutPrefix(key, f); isForm {
+					if env, declared := t.rename[name]; declared {
+						target, ok = "var."+env, true
+						break
+					}
+				}
 			}
 		}
-		each(raw, target, ok)
 		if !ok {
-			target = raw
-		}
-		out.WriteString("{{" + target + "}}")
-	}
-}
-
-// rewrite rewrites the placeholders of one source template textually by
-// the fixed table; it never evaluates anything and scans the source once.
-func (t *translator) rewrite(tpl, src, tgt string) string {
-	seen := map[string]bool{}
-	return t.mapKeys(tpl, func(raw, target string, known bool) {
-		if !known {
 			t.errorf(CodePlaceholderUnknown, src, tgt, "The placeholder %s is unknown.", quote("{{"+raw+"}}"))
-			return
+			out.WriteString("{{" + raw + "}}")
+			continue
 		}
-		key := strings.TrimSpace(raw)
 		if !seen[key] {
 			t.infof(CodePlaceholderRewritten, src, tgt, "%s was rewritten to %s.", quote("{{"+raw+"}}"), quote("{{"+target+"}}"))
 		}
 		seen[key] = true
-	})
+		out.WriteString("{{" + target + "}}")
+	}
 }
 
-func (t *translator) startup(def *format.Definition) error {
+func (t *translator) startup(def *format.Definition) {
 	entries, bad := t.startupEntries()
 	for _, e := range bad {
 		t.errorf(CodeFieldInvalid, e.src, "", "The startup command %s is not a string.", quote(e.label))
 	}
-	if t.inheritsStartup(entries) {
-		t.copyStartup(def)
-		return nil
-	}
 	if len(entries) == 0 {
 		t.errorf(CodeFieldMissing, "", "/startup", "The egg has no startup command.")
-		return nil
+		return
 	}
 	if t.shell {
 		def.StartupMode = new(format.StartupModeShell)
@@ -837,11 +759,7 @@ func (t *translator) startup(def *format.Definition) error {
 		labels = append(labels, label)
 		argv := []string{}
 		if t.shell {
-			line, err := t.shellLine(def, e, tgt)
-			if err != nil {
-				return err
-			}
-			argv = line
+			argv = t.shellLine(def, e, tgt)
 		} else if words, err := Tokenize(e.text); err != nil { // classify leaves only the empty line
 			t.errorf(CodeFieldMissing, e.src, tgt+"/argv", "The startup command is empty.")
 		} else {
@@ -858,7 +776,6 @@ func (t *translator) startup(def *format.Definition) error {
 		}
 		def.Startup = append(def.Startup, format.StartupCommand{Label: label, Argv: argv})
 	}
-	return nil
 }
 
 // javaJar reports a startup command whose argv[0] names java and that
@@ -925,36 +842,23 @@ func (t *translator) stop(def *format.Definition, c config) {
 	if c.stop != nil && c.stop.Kind == String {
 		s, ok = c.stop.Text, true
 	}
-	sig := func(name string) { def.Stop = format.Stop{Kind: format.StopSignal, Signal: &name} }
-	// The source's daemon reads a signal in any case.
-	signal, isSignal := strings.CutPrefix(strings.ToUpper(s), "^")
+	sig := func(name string) { def.Stop = format.Stop{Kind: "signal", Signal: &name} }
 	switch {
-	case !ok && c.stop != nil && c.stop.Kind != Null:
-		t.warnf(CodeStopUnsupported, "/config/stop", "/stop", "The stop value is not a string and was ignored; the server is stopped with the stop signal of its image, SIGTERM by default.")
-		def.Stop = format.Stop{Kind: format.StopNative}
-	case s == "" && t.parent != nil && t.inheritsConfig():
-		def.Stop, def.StopTimeoutSeconds = t.parent.Stop, t.parent.StopTimeoutSeconds
-		t.copied = append(t.copied, "the stop")
-	case s == "":
-		t.warnf(CodeStopUnsupported, "/config/stop", "/stop", "The egg has no stop command; the server is stopped with the stop signal of its image, SIGTERM by default.")
-		def.Stop = format.Stop{Kind: format.StopNative}
-	case isSignal && slices.Contains(format.StopSignals, signal):
-		sig(signal)
-	case isSignal && signal == "C":
+	case !ok || s == "":
+		t.errorf(CodeStopUnsupported, "/config/stop", "/stop", "The egg has no stop command.")
+		def.Stop = format.Stop{Kind: "signal"}
+	case s == "^C" || s == "^SIGINT":
 		sig("SIGINT")
-	case isSignal && signal == "^C":
-		// The source's daemon knows no such signal and kills the server. The
-		// author meant Ctrl+C, which lets it save first.
-		t.warnf(CodeStopUnsupported, "/config/stop", "/stop", "The stop value %s is read as ^C; the server is stopped with SIGINT.", quote(s))
-		sig("SIGINT")
-	case isSignal:
-		t.warnf(CodeStopUnsupported, "/config/stop", "/stop", "The stop value %s is no known signal; the server is stopped with SIGKILL and cannot save first.", quote(s))
-		sig("SIGKILL")
+	case s == "^SIGTERM":
+		sig("SIGTERM")
+	case strings.HasPrefix(s, "^"):
+		t.errorf(CodeStopUnsupported, "/config/stop", "/stop", "The stop value %s is not supported (only ^C, ^SIGINT, ^SIGTERM or a console command).", quote(s))
+		def.Stop = format.Stop{Kind: "signal"}
 	default:
 		if !format.ValidConsoleLine(s) {
 			t.errorf(CodeFieldInvalid, "/config/stop", "/stop/command", "The stop command is not a valid console line.")
 		}
-		def.Stop = format.Stop{Kind: format.StopCommand, Command: &s}
+		def.Stop = format.Stop{Kind: "command", Command: &s}
 	}
 }
 
@@ -984,61 +888,21 @@ func (t *translator) started(def *format.Definition, c config) {
 			t.infof(CodeFieldIgnored, src+"/userInteraction", "", "userInteraction is not used by Halvo.")
 		}
 	}
-	if len(subs) == 0 && t.parent != nil && t.inheritsConfig() {
-		def.Started, def.StartupTimeoutSeconds = t.parent.Started, t.parent.StartupTimeoutSeconds
-		t.copied = append(t.copied, "the started detection")
-		return
-	}
 	if len(subs) == 0 {
 		t.errorf(CodeFieldMissing, src+"/done", "/started", "The egg has no started detection (config.startup.done).")
 		return
 	}
-	regexes, substrings := 0, 0
-	for _, s := range subs {
-		if pattern, isRegex := strings.CutPrefix(s, regexPrefix); isRegex {
-			switch regexes++; { // invalid ones count too, which bounds the compiling (S-07)
-			case regexes <= format.MaxStartedEntries:
-				t.startedRegex(def, src+"/done", pattern)
-			case regexes == format.MaxStartedEntries+1:
-				t.warnf(CodeLimitExceeded, src+"/done", "/started/regexes", "More than 8 started patterns; the rest was dropped.")
-			}
-			continue
+	for i, s := range subs {
+		if len(def.Started.Substrings) >= format.MaxStartedEntries {
+			t.warnf(CodeLimitExceeded, src+"/done", "/started/substrings", "More than 8 started strings; the rest was dropped.")
+			break
 		}
-		if substrings++; substrings > format.MaxStartedEntries {
-			if substrings == format.MaxStartedEntries+1 {
-				t.warnf(CodeLimitExceeded, src+"/done", "/started/substrings", "More than 8 started strings; the rest was dropped.")
-			}
-			continue
-		}
-		i := len(def.Started.Substrings)
 		if short := truncateBytes(s, format.MaxStartedBytes); short != s {
 			t.warnf(CodeLimitExceeded, src+"/done", pointerIdx("/started/substrings", i), "A started string was truncated to 1024 bytes.")
 			s = short
 		}
 		def.Started.Substrings = append(def.Started.Substrings, s)
 	}
-	if len(def.Started.Substrings)+len(def.Started.Regexes) == 0 {
-		t.errorf(CodeFieldMissing, src+"/done", "/started", "The egg has no usable started detection (config.startup.done).")
-	}
-}
-
-// startedRegex adds a started string with the prefix "regex:". The source's
-// daemon compiles it with the same engine (RE2), so it is taken as it is.
-func (t *translator) startedRegex(def *format.Definition, src, pattern string) {
-	if len(pattern) > format.MaxStartedBytes {
-		t.warnf(CodeLimitExceeded, src, "/started/regexes", "A started pattern is longer than 1024 bytes and was dropped.")
-		return
-	}
-	err := t.patterns.Check(pattern)
-	if errors.Is(err, format.ErrPatternCost) {
-		t.warnf(CodeLimitExceeded, src, "/started/regexes", "The started pattern %s was dropped: %s.", quote(pattern), tooCostly)
-		return
-	}
-	if err != nil || pattern == "" || strings.ContainsRune(pattern, 0) {
-		t.warnf(CodeFieldInvalid, src, "/started/regexes", "The started pattern %s is no valid regular expression and was dropped.", quote(pattern))
-		return
-	}
-	def.Started.Regexes = append(def.Started.Regexes, pattern)
 }
 
 // parserMap maps Pelican parser names to the format's; ini, xml and toml
@@ -1075,9 +939,6 @@ func entryBytes(n *Node) int {
 
 func (t *translator) files(def *format.Definition, c config) error {
 	if list, ok := items(c.files); ok && len(list) == 0 {
-		if t.parent != nil && t.inheritsConfig() && len(t.parent.ConfigFiles) > 0 {
-			t.copyFiles(def)
-		}
 		return nil
 	}
 	if c.files.Kind != Object {
@@ -1091,8 +952,7 @@ func (t *translator) files(def *format.Definition, c config) error {
 		}
 		src := pointer("/config/files", path)
 		entry := c.files.Vals[i]
-		target, valid := t.configPath(path, def)
-		if !valid {
+		if !format.ValidConfigPath(path) {
 			t.warnf(CodePathInvalid, src, "", "The config file path %s is invalid and was dropped.", quote(path))
 			continue
 		}
@@ -1107,11 +967,7 @@ func (t *translator) files(def *format.Definition, c config) error {
 			continue
 		}
 		tgt := pointerIdx("/config_files", len(def.ConfigFiles))
-		if slices.ContainsFunc(def.ConfigFiles, func(o format.ConfigFile) bool { return o.Path == target }) {
-			t.warnf(CodeDuplicate, src, "", "The config file %s has the same name as another one and was dropped.", quote(path))
-			continue
-		}
-		f := format.ConfigFile{Path: target, Parser: parser, Create: createFile(entry), PathTemplate: format.HasPlaceholderOpen(target), Edits: []format.ConfigEdit{}}
+		f := format.ConfigFile{Path: path, Parser: parser, Create: true, Edits: []format.ConfigEdit{}}
 		find := entry.Get("find")
 		if PatchBounded(parser) && entryBytes(find) > MaxPatchEntryBytes {
 			t.warnf(CodeLimitExceeded, src+"/find", "/config_files", "The config file %s has more than 64 KiB of edits and was dropped.", quote(path))
@@ -1123,10 +979,7 @@ func (t *translator) files(def *format.Definition, c config) error {
 					return err
 				}
 				esrc := pointer(src+"/find", key)
-				edits, err := t.edits(parser, key, find.Vals[j], esrc, tgt, len(f.Edits))
-				if err != nil {
-					return err
-				}
+				edits := t.edits(parser, key, find.Vals[j], esrc, tgt, len(f.Edits))
 				for _, e := range edits {
 					if PatchBounded(parser) && len(f.Edits) >= MaxPatchEntries {
 						t.warnf(CodeLimitExceeded, esrc, tgt+"/edits", "Too many edits (100 per ini, xml or toml file); the rest was dropped.")
@@ -1145,62 +998,9 @@ func (t *translator) files(def *format.Definition, c config) error {
 			t.infof(CodeFieldIgnored, src, "", "The config file %s has no translatable edits and was dropped.", quote(path))
 			continue
 		}
-		t.rewrite(path, src, tgt+"/path") // the same text again, for its issues
-		t.checkPathDefaults(f.Path, src, tgt+"/path", def)
-		t.newConditions(f, path, src, tgt+"/edits")
 		def.ConfigFiles = append(def.ConfigFiles, f)
 	}
 	return nil
-}
-
-// newConditions says that a pattern as a condition starts to work: the source's
-// daemon reads one only in json, yaml and toml files.
-func (t *translator) newConditions(f format.ConfigFile, path, src, tgt string) {
-	if f.Parser == "json" || f.Parser == "yaml" || f.Parser == "toml" {
-		return
-	}
-	if slices.ContainsFunc(f.Edits, func(e format.ConfigEdit) bool { return e.WhenCurrentMatches != nil }) {
-		t.infof(CodeEditUnsupported, src+"/find", tgt, "The config file %s has conditions that start with regex:. Pterodactyl and Pelican ignore them for the parser %s; Halvo reads them as regular expressions and applies them.", quote(path), f.Parser)
-	}
-}
-
-// configPath translates a config file name, whose placeholders may read
-// declared variables and server values.
-func (t *translator) configPath(path string, def *format.Definition) (string, bool) {
-	if !format.HasPlaceholderOpen(path) {
-		return path, format.ValidConfigPath(path)
-	}
-	known := true
-	target := t.mapKeys(path, func(_, _ string, ok bool) { known = known && ok })
-	return target, known && format.ValidConfigPathTemplate(target, func(name string) bool { _, ok := def.Variable(name); return ok })
-}
-
-// pathValueRe is what a node accepts as a value in a config file name.
-var pathValueRe = func() *regexp.Regexp {
-	for _, l := range egg.Locations() {
-		if l.Name == "config_path" {
-			return regexp.MustCompile(l.ValuePattern)
-		}
-	}
-	panic("egg contract without the location config_path")
-}()
-
-// checkPathDefaults warns about a variable in a config file name whose default
-// no node accepts there: every start skips the file until the server has
-// another value.
-func (t *translator) checkPathDefaults(path, src, tgt string, def *format.Definition) {
-	for _, v := range def.Variables {
-		if strings.Contains(path, "{{var."+v.EnvName+"}}") && !pathValueRe.MatchString(v.Default) {
-			t.warnf(CodePathInvalid, src, tgt, "The default value of %s cannot be part of a file name; the config file is skipped until a server has another value.", quote(v.EnvName))
-		}
-	}
-}
-
-// createFile reports whether a missing config file is created: always, unless
-// the source says create_file false.
-func createFile(entry *Node) bool {
-	n := entry.Get("create_file")
-	return n == nil || n.Kind != Bool || n.Bool
 }
 
 func scalarText(n *Node) (string, string, bool) {
@@ -1218,44 +1018,32 @@ func scalarText(n *Node) (string, string, bool) {
 	return "", "", false
 }
 
-// regexPrefix marks a condition or a started string as a regular expression.
-const regexPrefix = "regex:"
-
-// condition translates the old value of a conditional edit. The source's
-// daemon compiles a regular expression with the same engine (RE2) and expands
-// the same group references in the new value.
-func (t *translator) condition(old string) (equals, matches *string, err error) {
-	pattern, isRegex := strings.CutPrefix(old, regexPrefix)
-	if !isRegex {
-		return &old, nil, nil
-	}
-	return nil, &pattern, t.patterns.CheckEdit(pattern)
-}
-
 // edits translates one find entry into edits; unsupported ones are dropped
 // with edit_unsupported.
-func (t *translator) edits(parser, key string, v *Node, src, fileTgt string, next int) ([]format.ConfigEdit, error) {
-	unsupported := func(why string) ([]format.ConfigEdit, error) {
+func (t *translator) edits(parser, key string, v *Node, src, fileTgt string, next int) []format.ConfigEdit {
+	unsupported := func(why string) []format.ConfigEdit {
 		t.warnf(CodeEditUnsupported, src, "", "The edit %s was dropped: %s.", quote(key), why)
-		return nil, nil
+		return nil
 	}
 	switch {
-	case strings.HasPrefix(key, regexPrefix):
+	case strings.HasPrefix(key, "regex:"):
 		return unsupported("regex keys are not supported")
+	case (parser == "json" || parser == "yaml") && (strings.ContainsAny(key, "[]") || !format.ValidDotPath(key)):
+		return unsupported("the key is not a valid dot path")
 	case !format.ValidEditKey(parser, key):
-		return unsupported("the key is invalid for the parser " + parser)
+		return unsupported("the key is invalid")
 	}
-	value := func(text, typ string, j int) format.ConfigEdit {
+	value := func(text, typ string, when *string, j int) format.ConfigEdit {
 		tgt := pointerIdx(fileTgt+"/edits", j) + "/value"
-		return format.ConfigEdit{Key: key, Value: t.rewrite(text, src, tgt), Type: typ}
+		return format.ConfigEdit{Key: key, Value: t.rewrite(text, src, tgt), Type: typ, WhenCurrentEquals: when}
 	}
 	switch v.Kind {
 	case String, Number, Bool:
 		text, typ, _ := scalarText(v)
-		if strings.HasPrefix(text, regexPrefix) {
-			return unsupported("a regular expression is no value")
+		if strings.HasPrefix(text, "regex:") {
+			return unsupported("regex values are not supported")
 		}
-		return []format.ConfigEdit{value(text, typ, next)}, nil
+		return []format.ConfigEdit{value(text, typ, nil, next)}
 	case Object:
 		var out []format.ConfigEdit
 		for i, old := range v.Keys {
@@ -1264,30 +1052,14 @@ func (t *translator) edits(parser, key string, v *Node, src, fileTgt string, nex
 				t.warnf(CodeEditUnsupported, pointer(src, old), "", "A conditional edit of %s was dropped: the new value is not a scalar.", quote(key))
 				continue
 			}
-			if strings.HasPrefix(old, regexPrefix) { // parsed below (S-07)
-				if err := t.b.check(); err != nil {
-					return nil, err
-				}
-			}
-			equals, matches, err := t.condition(old)
-			why := ""
-			switch {
-			case errors.Is(err, format.ErrPatternCost):
-				why = "its regular expression is " + tooCostly
-			case err != nil:
-				why = "its regular expression is invalid, too long or too complex"
-			case strings.HasPrefix(text, regexPrefix):
-				why = "a regular expression is no value"
-			}
-			if why != "" {
-				t.warnf(CodeEditUnsupported, pointer(src, old), "", "A conditional edit of %s was dropped: %s.", quote(key), why)
+			if strings.HasPrefix(old, "regex:") || strings.HasPrefix(text, "regex:") {
+				t.warnf(CodeEditUnsupported, pointer(src, old), "", "A conditional edit of %s was dropped: regex values are not supported.", quote(key))
 				continue
 			}
-			e := value(text, typ, next+len(out))
-			e.WhenCurrentEquals, e.WhenCurrentMatches = equals, matches
-			out = append(out, e)
+			w := old
+			out = append(out, value(text, typ, &w, next+len(out)))
 		}
-		return out, nil
+		return out
 	default:
 		return unsupported("the value is an array or null")
 	}
@@ -1299,9 +1071,6 @@ func (t *translator) install(def *format.Definition) {
 	inst := t.root.Get("scripts").Get("installation")
 	script, _ := inst.Get("script").Str()
 	if strings.TrimSpace(script) == "" {
-		if t.inheritsScript() {
-			t.copyInstall(def)
-		}
 		return
 	}
 	in := &format.Install{Script: script, TimeoutSeconds: DefaultInstallTimeout}
@@ -1345,5 +1114,53 @@ func (t *translator) ignored(c config) {
 	}
 	if c.logs != nil && c.logs.Kind != Null {
 		t.infof(CodeFieldIgnored, "/config/logs", "", "config.logs is not used by Halvo.")
+	}
+}
+
+func nonNull(n *Node) bool {
+	if n == nil || n.Kind == Null {
+		return false
+	}
+	if n.Kind == String && n.Text == "" {
+		return false
+	}
+	return true
+}
+
+// inheritance flattens config_from, copy_script_from and config.extends
+// (D48): with own values for the inherited part a warning, without an
+// error.
+func (t *translator) inheritance(c config) {
+	ownConfig := func() bool {
+		stop, _ := c.stop.Str()
+		done := c.startup.Get("done")
+		hasDone := done != nil && ((done.Kind == String && done.Text != "") || (done.Kind == Array && len(done.Items) > 0))
+		_, hasStartup := t.root.Get("startup").Str()
+		if t.format == FormatPLCNv3 {
+			sc := t.root.Get("startup_commands")
+			hasStartup = sc != nil && sc.Kind == Object && len(sc.Keys) > 0
+		}
+		return stop != "" && hasDone && hasStartup
+	}
+	for _, m := range []struct {
+		src  string
+		node *Node
+	}{{"/config_from", t.root.Get("config_from")}, {"/config/extends", c.extends}} {
+		if !nonNull(m.node) {
+			continue
+		}
+		if ownConfig() {
+			t.warnf(CodeInheritanceDropped, m.src, "", "The egg inherits its configuration; Halvo imports it self-contained with its own values.")
+		} else {
+			t.errorf(CodeInheritanceUnresolved, m.src, "", "The egg inherits its configuration but lacks its own stop, startup or started detection.")
+		}
+	}
+	if nonNull(t.root.Get("copy_script_from")) {
+		script, _ := t.root.Get("scripts").Get("installation").Get("script").Str()
+		if strings.TrimSpace(script) != "" {
+			t.warnf(CodeInheritanceDropped, "/copy_script_from", "", "The egg inherits its install script; Halvo imports its own script.")
+		} else {
+			t.errorf(CodeInheritanceUnresolved, "/copy_script_from", "/install", "The egg inherits its install script but has none of its own.")
+		}
 	}
 }

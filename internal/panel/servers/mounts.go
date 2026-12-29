@@ -61,9 +61,6 @@ func effective(m infra.Mount, by, nodeID, eggID string) bool {
 type ServerMount struct {
 	Mount   infra.Mount
 	Enabled bool
-	// SkippedReason is why the last start of the server left the enabled mount
-	// out; empty when it did not, or when nothing is known.
-	SkippedReason string
 }
 
 // MountsInput is the ID list of setServerMounts.
@@ -323,27 +320,20 @@ func mountOverlap(other string) error {
 	return &problem.Error{Code: apierrors.MountInvalid, Detail: fmt.Sprintf("The target path overlaps the target path of the mount %q on this server.", other)}
 }
 
-// enabledRow is the row of a mount that is enabled on a server.
-type enabledRow struct {
-	by      string // mountByAdmin or mountByUser
-	skipped string // ServerMount.SkippedReason
-}
-
-// enabledRows returns the rows of the server's enabled mounts by mount ID.
-func enabledRows(ctx context.Context, dbtx db.DBTX, serverID string) (map[string]enabledRow, error) {
-	rows, err := dbtx.Query(ctx, `SELECT mount_id, enabled_by, coalesce(skipped_reason, '') FROM servers.server_mounts WHERE server_id = $1`, serverID)
+// enabledRows returns the server's enabled mount IDs with who enabled them.
+func enabledRows(ctx context.Context, dbtx db.DBTX, serverID string) (map[string]string, error) {
+	rows, err := dbtx.Query(ctx, `SELECT mount_id, enabled_by FROM servers.server_mounts WHERE server_id = $1`, serverID)
 	if err != nil {
 		return nil, dbErr("server mounts", err)
 	}
 	defer rows.Close()
-	out := map[string]enabledRow{}
+	out := map[string]string{}
 	for rows.Next() {
-		var id string
-		var r enabledRow
-		if err := rows.Scan(&id, &r.by, &r.skipped); err != nil {
+		var id, by string
+		if err := rows.Scan(&id, &by); err != nil {
 			return nil, dbErr("server mounts", err)
 		}
-		out[id] = r
+		out[id] = by
 	}
 	return out, dbErr2("server mounts", rows.Err())
 }
@@ -361,7 +351,7 @@ func (s *Service) effectiveMounts(ctx context.Context, dbtx db.DBTX, serverID, n
 	}
 	var out []infra.Mount
 	for _, m := range all {
-		if row, ok := enabled[m.ID]; ok && effective(m, row.by, nodeID, eggID) {
+		if by, ok := enabled[m.ID]; ok && effective(m, by, nodeID, eggID) {
 			out = append(out, m)
 		}
 	}
@@ -385,16 +375,12 @@ func (s *Service) serverMounts(ctx context.Context, dbtx db.DBTX, srv Server, us
 		if !m.Fits(srv.NodeID, srv.EggID) {
 			continue
 		}
-		row, on := enabled[m.ID]
-		on = on && effective(m, row.by, srv.NodeID, srv.EggID)
+		by, row := enabled[m.ID]
+		on := row && effective(m, by, srv.NodeID, srv.EggID)
 		if userOnly && !on && !m.UserMountable {
 			continue
 		}
-		sm := ServerMount{Mount: m, Enabled: on}
-		if on {
-			sm.SkippedReason = row.skipped
-		}
-		out = append(out, sm)
+		out = append(out, ServerMount{Mount: m, Enabled: on})
 	}
 	return out, nil
 }
@@ -571,8 +557,8 @@ func (s *Service) SetServerMount(ctx context.Context, subj authz.Subject, server
 		if err != nil {
 			return err
 		}
-		row, on := enabled[mountID]
-		on = on && exists && effective(m, row.by, cur.NodeID, cur.EggID)
+		by, row := enabled[mountID]
+		on := exists && row && effective(m, by, cur.NodeID, cur.EggID)
 		if !exists || !m.Fits(cur.NodeID, cur.EggID) || (!on && !m.UserMountable) {
 			return errMountUnknown
 		}
@@ -581,9 +567,6 @@ func (s *Service) SetServerMount(ctx context.Context, subj authz.Subject, server
 		}
 		out = ServerMount{Mount: m, Enabled: enable}
 		if on == enable {
-			if on {
-				out.SkippedReason = row.skipped
-			}
 			return nil
 		}
 		if enable {
@@ -646,7 +629,7 @@ func (s *Service) pruneMounts(ctx context.Context, tx pgx.Tx, serverID, nodeID, 
 	var drop []string
 	for _, m := range all {
 		known[m.ID] = true
-		if row, on := enabled[m.ID]; on && !effective(m, row.by, nodeID, eggID) {
+		if by, on := enabled[m.ID]; on && !effective(m, by, nodeID, eggID) {
 			drop = append(drop, m.ID)
 		}
 	}
@@ -691,11 +674,11 @@ func (s *Service) addMounts(ctx context.Context, tx pgx.Tx, spec *daemonv1.Serve
 		return err
 	}
 	for _, m := range all {
-		row, on := enabled[m.ID]
+		by, on := enabled[m.ID]
 		if !on {
 			continue
 		}
-		if !effective(m, row.by, srv.NodeID, srv.EggID) {
+		if !effective(m, by, srv.NodeID, srv.EggID) {
 			s.Logger.WarnContext(ctx, "mount dropped from the server spec: it no longer applies to the server's node, egg or user",
 				"server_id", srv.ID, "node_id", srv.NodeID, "mount_id", m.ID)
 			continue

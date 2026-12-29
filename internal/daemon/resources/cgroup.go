@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"github.com/halvo/halvo/internal/daemon/runtime/cgroup"
 )
 
 // Cgroups reads and writes the cgroup files of one container. The production
@@ -27,20 +25,30 @@ var writable = map[string]bool{"cpu.weight": true, "cpu.max.burst": true, "cpu.m
 // (cpu.max.burst before Linux 5.14, D67).
 var ErrFileMissing = errors.New("resources: cgroup file missing")
 
-// ErrCgroupPath is a path outside cgroup.Root or a file the daemon does not
-// write.
-var ErrCgroupPath = errors.New("resources: container cgroup path refused")
-
 // HostCgroups is the production Cgroups.
-type HostCgroups struct{}
+type HostCgroups struct {
+	// Proc is /proc; tests may point it elsewhere.
+	Proc string
+}
 
 // Path implements Cgroups.
-func (HostCgroups) Path(pid int, containerID string) (string, error) {
-	return cgroup.Path(pid, containerID)
+func (h HostCgroups) Path(pid int, containerID string) (string, error) {
+	if pid <= 0 {
+		return "", ErrCgroupPath
+	}
+	proc := h.Proc
+	if proc == "" {
+		proc = "/proc"
+	}
+	b, err := ReadBounded(os.DirFS(proc), strconv.Itoa(pid)+"/cgroup")
+	if err != nil {
+		return "", err
+	}
+	return ContainerCgroup(b, containerID)
 }
 
 func checkDir(dir, file string) error {
-	if !strings.HasPrefix(filepath.Clean(dir), cgroup.Root+"/") || strings.Contains(file, "/") || file == "" {
+	if !strings.HasPrefix(filepath.Clean(dir), CgroupRoot+"/") || strings.Contains(file, "/") || file == "" {
 		return ErrCgroupPath
 	}
 	return nil

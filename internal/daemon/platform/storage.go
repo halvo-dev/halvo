@@ -33,9 +33,9 @@ type storage struct {
 // setupStorage runs SQLite migrations' successors of § 1.1 up to the
 // provider registration; the Verify pass runs in the server manager
 // (Volumes.Remount) after every ledger commitment is restored.
-func setupStorage(ctx context.Context, c config.Config, dockerPID int, db *store.Store, ledger *fs.Ledger, owner idmap.IDs, remapped bool, logger *slog.Logger) (*storage, error) {
+func setupStorage(ctx context.Context, c config.Config, db *store.Store, ledger *fs.Ledger, owner idmap.IDs, remapped bool, logger *slog.Logger) (*storage, error) {
 	q, report, err := quota.Detect(ctx, quota.Config{ServersDir: c.ServersDir, FirstID: c.ProjectFirstID, LastID: c.ProjectLastID, ProjidPath: "/etc/projid",
-		Owner: owner, UsernsRemap: remapped, Store: db, MinFreeBytes: int64(c.DiskReserve), DockerPID: dockerPID}) //nolint:gosec // config bounds the reserve
+		Owner: owner, UsernsRemap: remapped, Store: db, MinFreeBytes: int64(c.DiskReserve)}) //nolint:gosec // config bounds the reserve
 	if err != nil {
 		return nil, fmt.Errorf("halvod: --servers-dir cannot hold data directories: %w", err)
 	}
@@ -172,10 +172,10 @@ func layoutManager(dirs *datadir.Manager, db *store.Store, owner idmap.IDs, logg
 }
 
 // runChecks computes SystemInfo.checks with the doctor's code (D29).
-func runChecks(ctx context.Context, h hostFacts, root, dataRoot string, images docker.ImageDirs, s *storage, db *store.Store) []doctor.Check {
+func runChecks(ctx context.Context, h hostFacts, dataRoot string, images docker.ImageDirs, s *storage, db *store.Store) []doctor.Check {
 	f := doctor.Facts{QuotaMode: modeName(s.quota.Mode()), Probed: true, MemoryBytes: h.MemTotal, DockerReachable: true,
 		Userland: h.Userland, THP: h.THP, Controllers: h.Controllers, ControllersKnown: h.ControllersKnown, Burst: h.Burst, Migrations: map[string]doctor.Migration{}}
-	f.ImageDirs, f.ImageDoubt = imageFacts(root, dataRoot, images)
+	f.ImageDirs, f.ImageDoubt = imageFacts(dataRoot, images)
 	if s.report.ProbeError == quota.ErrProbeIDConflict.Error() {
 		f.ProbeConflict = true
 	}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -302,56 +301,5 @@ func TestParseIsHermeticInTests(t *testing.T) {
 	c, err := Parse(devRun)
 	if err != nil || c.LogMaxFile != 3 {
 		t.Fatalf("%d %v", c.LogMaxFile, err)
-	}
-}
-
-// The switch of the Docker image is part of the process, not a setting: the
-// image sets it in the environment, every other value stops halvod instead of
-// making it the service of a host, and an env file cannot hold it.
-//
-// Task: TASK-0584 AC-01, AC-02
-// SPEC-0017 D14
-func TestDeploymentSwitch(t *testing.T) {
-	enrollment := []string{"enroll", "--panel", "https://panel.example.com", "--token", "t"}
-	commands := [][]string{devRun, {"doctor"}, {"uninstall"}, {"maintenance", "cleanup", "--dev", "--listen", "127.0.0.1:8443"}, enrollment, {"update", "apply", "--run-id", "run_1"}, {"setup-docker"}, {"doctor", "--dev", "--listen", "127.0.0.1:8443"}}
-	for _, command := range commands {
-		if c, err := ParseEnv(command, envOf(nil)); err != nil || c.ImageMode {
-			t.Errorf("%s without the switch: %v, %v", command[0], c.ImageMode, err)
-		}
-		if c, err := ParseEnv(command, envOf(map[string]string{DeploymentKey: "image"})); err != nil || !c.ImageMode {
-			t.Errorf("%s in the image: %v, %v", command[0], c.ImageMode, err)
-		}
-		for _, wrong := range []string{"", "native", "Image", "image ", "compose"} {
-			if _, err := ParseEnv(command, envOf(map[string]string{DeploymentKey: wrong})); err == nil || !strings.Contains(err.Error(), DeploymentKey) {
-				t.Errorf("%s with %q: %v", command[0], wrong, err)
-			}
-		}
-	}
-	// The value for tests is as wrong as any other without --dev, which allows
-	// loopback listeners only.
-	testHost := envOf(map[string]string{DeploymentKey: DeploymentTestHost})
-	for _, command := range commands {
-		dev := slices.Contains(command, "--dev")
-		c, err := ParseEnv(command, testHost)
-		if dev && (err != nil || !c.TestHost || c.ImageMode) {
-			t.Errorf("%v in a test: %v, %v", command, c.TestHost, err)
-		}
-		if !dev && (err == nil || err.Error() != errDeployment.Error() || c.TestHost) {
-			t.Errorf("%v without --dev: %v, %v", command, c.TestHost, err)
-		}
-	}
-	if _, err := ParseEnv([]string{"run", "--dev", "--listen", "0.0.0.0:8443"}, testHost); err == nil {
-		t.Error("a test that listens on every address")
-	}
-	if strings.Contains(errDeployment.Error(), DeploymentTestHost) {
-		t.Errorf("the refusal names the value for tests: %v", errDeployment)
-	}
-	file := writeFile(t, filepath.Join(confDir(t), "halvod.env"), "HALVOD_DEPLOYMENT=image\n", 0o640)
-	if _, err := ParseEnv(args(file), envOf(nil)); err == nil || !strings.Contains(err.Error(), "unknown key HALVOD_DEPLOYMENT") {
-		t.Errorf("env file: %v", err)
-	}
-	c, err := ParseEnv(append([]string{"run", "--self-update", "enabled"}, devRun[1:]...), envOf(map[string]string{DeploymentKey: "image"}))
-	if err != nil || !c.SelfUpdateDisabled {
-		t.Errorf("self-update in the image: disabled %v, %v", c.SelfUpdateDisabled, err)
 	}
 }

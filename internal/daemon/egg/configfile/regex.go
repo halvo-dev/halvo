@@ -7,11 +7,19 @@ import (
 	"strings"
 )
 
-// Regex edits (when_current_matches): the edit applies when the RE2 pattern
-// matches the text of the current value, and every match is replaced by
-// Edit.Replacement. Its references are decided on the template of the egg,
-// before any value is substituted, and neither the substituted values nor the
-// groups of the file are scanned again (S-05).
+// Regex edits of the json and yaml parsers: a condition "regex:<pattern>"
+// matches when the RE2 pattern matches the text of the current scalar, and
+// every match is replaced by Edit.Replacement. Its references are decided on
+// the template of the egg, before any value is substituted, and neither the
+// substituted values nor the groups of the file are scanned again (S-05).
+// The other parsers compare such a condition literally.
+const regexPrefix = "regex:"
+
+// IsRegexCondition reports whether an edit of parser with this condition is a
+// regex edit, whose value is a replacement.
+func IsRegexCondition(parser Parser, condition *string) bool {
+	return (parser == JSON || parser == YAML) && condition != nil && strings.HasPrefix(*condition, regexPrefix)
+}
 
 // ReplacementPart is literal text or, with a Group, a reference to a group of
 // the pattern by number or name.
@@ -84,40 +92,53 @@ type replacementPart struct {
 	group int
 }
 
-// regexSize returns programSize of a pattern within its bounds. It is taken
-// from the syntax tree: compiling first would already expand nested
-// repetitions.
-func regexSize(pattern string) (int, error) {
-	if len(pattern) > MaxRegexPattern {
-		return 0, fail("regular expression too long")
-	}
-	tree, err := syntax.Parse(pattern, syntax.Perl)
-	if err != nil {
-		return 0, fail("invalid regular expression")
-	}
-	size := programSize(tree, maxRegexProgram)
-	if size > maxRegexProgram {
-		return 0, fail("regular expression too complex")
-	}
-	return size, nil
-}
-
-// compileRegexEdit returns nil for an edit without a pattern.
+// compileRegexEdit returns nil for an edit without a regex condition.
 func compileRegexEdit(e Edit) (*regexEdit, error) {
-	if e.Matches == nil {
+	if e.When == nil {
 		return nil, nil
 	}
-	size, err := regexSize(*e.Matches)
-	if err != nil {
-		return nil, err
+	pattern, ok := strings.CutPrefix(*e.When, regexPrefix)
+	if !ok {
+		return nil, nil
 	}
-	re, err := regexp.Compile(*e.Matches)
+	if len(pattern) > MaxRegexPattern {
+		return nil, fail("regular expression too long")
+	}
+	// The size is taken from the syntax tree: compiling first would already
+	// expand nested repetitions.
+	tree, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return nil, fail("invalid regular expression")
+	}
+	size := programSize(tree)
+	if size > maxRegexProgram {
+		return nil, fail("regular expression too complex")
+	}
+	re, err := regexp.Compile(pattern)
 	if err != nil {
 		return nil, fail("invalid regular expression")
 	}
 	// Every live thread of the matcher carries its own copy of the groups.
 	cost := size * (1 + re.NumSubexp()/16)
 	return &regexEdit{re: re, replacement: resolveGroups(re, e.Replacement), cost: cost}, nil
+}
+
+// programSize estimates the instructions of the compiled pattern from above;
+// it stops counting beyond maxRegexProgram.
+func programSize(re *syntax.Regexp) int {
+	size := 2 + len(re.Rune)
+	if re.Op == syntax.OpCharClass {
+		size = 2 // one instruction, however many ranges
+	}
+	for _, sub := range re.Sub {
+		if size += programSize(sub); size > maxRegexProgram {
+			return maxRegexProgram + 1
+		}
+	}
+	if re.Op == syntax.OpRepeat {
+		size *= max(re.Min, re.Max, 1)
+	}
+	return min(size, maxRegexProgram+1)
 }
 
 // resolveGroups finds the groups of re that the references name. As in

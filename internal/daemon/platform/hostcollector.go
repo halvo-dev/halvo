@@ -3,7 +3,6 @@ package platform
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"io"
 	iofs "io/fs"
 	"log/slog"
@@ -95,15 +94,6 @@ func newHostCollector(c config.Config, dockerRoot string, swapAccounting bool, c
 		h.swapAccounting = daemonv1.SwapAccounting_SWAP_ACCOUNTING_SUPPORTED
 	}
 	return h
-}
-
-// fromContainer makes the collector report the disks of the host from the Docker
-// image (SPEC-0017 D14): with the mount table and the root directory of Docker's
-// process. The binds of the container are no mount points of the node. Without
-// that process, after a restart of Docker, no disk is reported.
-func (h *hostCollector) fromContainer(dockerPID int) {
-	h.mountinfo = func() (io.ReadCloser, error) { return os.Open(fmt.Sprintf("/proc/%d/mountinfo", dockerPID)) }
-	h.use = useOnHost(hostRoot(true, dockerPID))
 }
 
 // hostDirectories lists the directories whose mounts are reported. There is

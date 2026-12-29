@@ -17,24 +17,6 @@
    "severity": "warning"
   }
  },
- "config-path-placeholder-default.json": {
-  "issue": {
-   "code": "path_invalid",
-   "severity": "warning"
-  }
- },
- "config-path-placeholder-dotdot.json": {
-  "issue": {
-   "code": "path_invalid",
-   "severity": "warning"
-  }
- },
- "config-path-placeholder-nested.json": {
-  "issue": {
-   "code": "path_invalid",
-   "severity": "warning"
-  }
- },
  "config-path-placeholder.json": {
   "issue": {
    "code": "path_invalid",
@@ -44,30 +26,6 @@
  "config-path-shell.json": {
   "issue": {
    "code": "path_invalid",
-   "severity": "warning"
-  }
- },
- "edit-array-index.json": {
-  "issue": {
-   "code": "edit_unsupported",
-   "severity": "warning"
-  }
- },
- "edit-regex-invalid.json": {
-  "issue": {
-   "code": "edit_unsupported",
-   "severity": "warning"
-  }
- },
- "edit-regex-long.json": {
-  "issue": {
-   "code": "edit_unsupported",
-   "severity": "warning"
-  }
- },
- "edit-regex-program.json": {
-  "issue": {
-   "code": "edit_unsupported",
    "severity": "warning"
   }
  },
@@ -383,17 +341,14 @@
  "stop-empty.json": {
   "issue": {
    "code": "stop_unsupported",
-   "severity": "warning",
+   "severity": "error",
    "target": "/stop"
   }
  },
  "stop-sigkill.json": {
-  "stop_signal": "SIGKILL"
- },
- "stop-unknown-signal.json": {
   "issue": {
    "code": "stop_unsupported",
-   "severity": "warning",
+   "severity": "error",
    "target": "/stop"
   }
  },

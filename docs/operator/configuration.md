@@ -129,24 +129,6 @@ drwxrwxr-x root root       data
 
 If you miss something, an update from the panel is undone by itself: the new daemon does not start, and after about 5 minutes the previous version runs again. Game servers keep running meanwhile. After an update with `node.sh` the daemon stays off until the path is fixed; the journal (`journalctl -u halvod.service`) and `sudo halvod doctor` name it.
 
-### Time zone of servers
-
-A server container gets its time zone in the variable `TZ`. The first of these that is set counts:
-
-1. the server's own time zone (`timezone` in the API);
-2. `--timezone` of `halvod`;
-3. **Time zone of the servers** (**Zeitzone der Server**) in the section **Daemon** of the node's page in the panel, which cannot be changed there while `--timezone` or `--no-remote-settings` is set;
-4. the time zone of the host.
-
-A change applies from the next start of a server. Installers always run in the time zone of the node: they skip the first step.
-
-Halvo sets only this variable and mounts no file into the container. What a program makes of it depends on the program and the image:
-
-- Java and Node.js bring their own time zone data and need nothing from the image.
-- Programs that use the C library, for example `date`, read `/usr/share/zoneinfo` of the image. An image without it (many small ones) shows UTC to them. The server starts all the same.
-
-The daemon looks a server's own time zone up in the time zone data of the host before it starts the server. A name that is not there fails the start with `daemon_timezone_unknown`. A host without the package `tzdata` knows only `UTC`.
-
 ### Registry credentials
 
 A node that pulls images from a private registry gets a Docker-format credentials file (`{"auths": {"<registry prefix>": {"auth": "<base64 user:password>"}}}`, mode `0600`, at most 64 KiB and 64 entries). Hand it to the daemon as a systemd credential with a drop-in (`sudo systemctl edit halvod.service`):

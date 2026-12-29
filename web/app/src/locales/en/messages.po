@@ -2489,11 +2489,6 @@ msgstr "0 to {0}. Largest file a user can upload in the file manager; 0 sets no 
 msgid "0 to {0}. Scales the node's RAM, never the memory reserve."
 msgstr "0 to {0}. Scales the node's RAM, never the memory reserve."
 
-#. placeholder {0}: PULL_DEFAULTS.pull_max_redirects
-#: src/features/nodes/node-pull-form.tsx
-msgid "0 to {PULL_REDIRECTS_MAX}, default {0}. The target of every redirect is checked like the first address."
-msgstr "0 to {PULL_REDIRECTS_MAX}, default {0}. The target of every redirect is checked like the first address."
-
 #: src/features/backups/admin-server-backups.tsx
 msgid "0 to 1,000 backups the owner and subusers may keep. 0 turns backups off; existing backups stay."
 msgstr "0 to 1,000 backups the owner and subusers may keep. 0 turns backups off; existing backups stay."
@@ -3625,10 +3620,6 @@ msgstr "Add a source"
 msgid "Add a target"
 msgstr "Add a target"
 
-#: src/features/nodes/node-pull-list.tsx
-msgid "Add address"
-msgstr "Add address"
-
 #: src/features/eggs/egg-editor.tsx
 msgid "Add allowed value"
 msgstr "Add allowed value"
@@ -3831,14 +3822,6 @@ msgstr "Address of the releases"
 #: src/features/admin-settings/settings-text.ts
 msgid "Address of the telemetry target"
 msgstr "Address of the telemetry target"
-
-#: src/features/nodes/node-pull-list.tsx
-msgid "Address or name"
-msgstr "Address or name"
-
-#: src/features/nodes/node-pull-list.tsx
-msgid "Address or name of entry {number}"
-msgstr "Address or name of entry {number}"
 
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "Address range for servers"
@@ -4277,7 +4260,6 @@ msgstr "Allow users to create databases"
 
 #: src/features/admin-servers/container-fields.tsx
 #: src/features/admin-servers/container-settings.tsx
-#: src/features/nodes/node-pull-form.tsx
 msgid "Allowed"
 msgstr "Allowed"
 
@@ -4798,10 +4780,6 @@ msgstr "As of <0>{when}</0>"
 #: src/features/account/preferences-page.tsx
 msgid "As set for this panel"
 msgstr "As set for this panel"
-
-#: src/features/mounts/server-mounts.tsx
-msgid "Ask an admin if the server needs it."
-msgstr "Ask an admin if the server needs it."
 
 #: src/features/servers/servers-rail.tsx
 msgid "Ask the owner of a server for more rights if an action you need is missing."
@@ -8255,8 +8233,8 @@ msgid "Did your browser warn about the certificate?"
 msgstr "Did your browser warn about the certificate?"
 
 #: src/features/mounts/server-mounts.tsx
-msgid "Directories of the node that an admin shares with servers. Each one appears in the server at the path below its name."
-msgstr "Directories of the node that an admin shares with servers. Each one appears in the server at the path below its name."
+msgid "Directories of the node that an admin shares with servers. They appear below /mnt/ in the server."
+msgstr "Directories of the node that an admin shares with servers. They appear below /mnt/ in the server."
 
 #: src/features/nodes/node-daemon-text.ts
 #: src/features/nodes/node-redactions.ts
@@ -8580,14 +8558,6 @@ msgstr "Downloading the image took too long."
 #: src/features/icons/picture-field.tsx
 msgid "Downloading…"
 msgstr "Downloading…"
-
-#: src/features/nodes/node-settings.tsx
-msgid "Downloads from a URL"
-msgstr "Downloads from a URL"
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "Downloads over http://"
-msgstr "Downloads over http://"
 
 #: src/components/node-trust-hint.tsx
 msgid "Drag the certificate icon to your desktop and open the file. Keychain Access adds it to your login keychain."
@@ -8997,10 +8967,6 @@ msgstr "Enter % for any address, an IP address, or an IPv4 network such as 10.0.
 msgid "Enter 0 or a whole number of {gib}, at least 1."
 msgstr "Enter 0 or a whole number of {gib}, at least 1."
 
-#: src/features/nodes/node-pull-list.tsx
-msgid "Enter 1 to {PULL_PORTS_MAX} ports from 1 to 65535, separated by commas."
-msgstr "Enter 1 to {PULL_PORTS_MAX} ports from 1 to 65535, separated by commas."
-
 #: src/features/servers/create-server-page.tsx
 msgid "Enter 1 to 8 valid node tags."
 msgstr "Enter 1 to 8 valid node tags."
@@ -9231,10 +9197,6 @@ msgstr "Enter a whole number from {lowest} to {highest}."
 #: src/features/backups/node-backups.tsx
 msgid "Enter a whole number from 0 to {0}."
 msgstr "Enter a whole number from 0 to {0}."
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "Enter a whole number from 0 to {PULL_REDIRECTS_MAX}."
-msgstr "Enter a whole number from 0 to {PULL_REDIRECTS_MAX}."
 
 #: src/features/backups/admin-server-backups.tsx
 #: src/features/databases/database-list.tsx
@@ -11150,8 +11112,8 @@ msgid "Host default"
 msgstr "Host default"
 
 #: src/features/mounts/mount-pages.tsx
-msgid "Host directories that servers see in their container, for example shared maps or plugins."
-msgstr "Host directories that servers see in their container, for example shared maps or plugins."
+msgid "Host directories that servers see below /mnt/, for example shared maps or plugins."
+msgstr "Host directories that servers see below /mnt/, for example shared maps or plugins."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Host directory"
@@ -12222,8 +12184,8 @@ msgid "Large uploads are faster over SFTP. The address and your user name are in
 msgstr "Large uploads are faster over SFTP. The address and your user name are in each server's Settings under About this server, for example of {0}."
 
 #: src/features/admin-settings/settings-text.ts
-msgid "Larger files cannot be opened or saved in the editor. Download them instead. Nodes with an older version of Halvo keep 4,194,304 bytes."
-msgstr "Larger files cannot be opened or saved in the editor. Download them instead. Nodes with an older version of Halvo keep 4,194,304 bytes."
+msgid "Larger files cannot be opened or saved in the editor. Download them instead."
+msgstr "Larger files cannot be opened or saved in the editor. Download them instead."
 
 #: src/features/files/file-browser.tsx
 msgid "Larger than the limit of {limitText} per file:"
@@ -15400,18 +15362,15 @@ msgstr "Not affected"
 
 #: src/features/admin-servers/container-fields.tsx
 #: src/features/admin-servers/container-settings.tsx
-#: src/features/nodes/node-pull-form.tsx
 msgid "Not allowed"
 msgstr "Not allowed"
 
 #: src/features/nodes/node-container-form.tsx
-#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
 msgid "Not applied: the node's daemon does not support this setting."
 msgstr "Not applied: the node's daemon does not support this setting."
 
 #: src/features/nodes/node-container-form.tsx
-#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
 msgid "Not applied: the node's daemon is too old for this setting."
 msgstr "Not applied: the node's daemon is too old for this setting."
@@ -15711,7 +15670,6 @@ msgstr "Nothing to save: no field was changed."
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-form.tsx
 #: src/features/nodes/node-general-form.tsx
-#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-remainder.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
@@ -16190,10 +16148,6 @@ msgstr "Only errors (whole day)"
 #: src/features/admin-roles/role-editor.tsx
 msgid "Only for roles on all nodes."
 msgstr "Only for roles on all nodes."
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "Only from the private addresses in the list"
-msgstr "Only from the private addresses in the list"
 
 #: src/features/files/file-remainder.tsx
 msgid "Only https addresses can be used. Plain http works only where the node allows it."
@@ -17177,13 +17131,8 @@ msgstr "Port with or without an address of the node, for example :8443 or 203.0.
 #: src/features/network/network-page.tsx
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
-#: src/features/nodes/node-pull-list.tsx
 msgid "Ports"
 msgstr "Ports"
-
-#: src/features/nodes/node-pull-list.tsx
-msgid "Ports {ports}"
-msgstr "Ports {ports}"
 
 #: src/features/nodes/node-card.tsx
 msgid "Ports assigned"
@@ -17211,10 +17160,6 @@ msgstr "Ports moved from {ip} to {to}: {0}."
 #: src/features/network/network-page.tsx
 msgid "Ports of {0}"
 msgstr "Ports of {0}"
-
-#: src/features/nodes/node-pull-list.tsx
-msgid "Ports of entry {number}"
-msgstr "Ports of entry {number}"
 
 #: src/features/admin-logs/log-table.tsx
 msgid "Position"
@@ -17370,7 +17315,6 @@ msgstr "Primary of"
 msgid "Primary: {address}"
 msgstr "Primary: {address}"
 
-#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-redactions.ts
 msgid "Private addresses allowed for downloads"
 msgstr "Private addresses allowed for downloads"
@@ -17741,10 +17685,6 @@ msgstr "Redeliver"
 msgid "Redirect address"
 msgstr "Redirect address"
 
-#: src/features/nodes/node-pull-form.tsx
-msgid "Redirects per download"
-msgstr "Redirects per download"
-
 #: src/features/nodes/node-isolation.tsx
 msgid "Reduced isolation"
 msgstr "Reduced isolation"
@@ -17932,7 +17872,6 @@ msgid "Remove colour codes before matching"
 msgstr "Remove colour codes before matching"
 
 #: src/features/databases/database-hosts-page.tsx
-#: src/features/nodes/node-pull-list.tsx
 msgid "Remove entry {number}"
 msgstr "Remove entry {number}"
 
@@ -18923,10 +18862,6 @@ msgstr "Save crash policy"
 #: src/features/nodes/node-general-form.tsx
 msgid "Save details"
 msgstr "Save details"
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "Save downloads"
-msgstr "Save downloads"
 
 #: src/features/eggs/import-page.tsx
 msgid "Save egg"
@@ -23404,10 +23339,6 @@ msgstr "The host could not be deleted. Try again."
 msgid "The host could not be saved. Check your connection and try again."
 msgstr "The host could not be saved. Check your connection and try again."
 
-#: src/features/mounts/server-mounts.tsx
-msgid "The host directory or the path in the container breaks a rule of the node, or the directory does not exist there. The daemon log on the node has the details."
-msgstr "The host directory or the path in the container breaks a rule of the node, or the directory does not exist there. The daemon log on the node has the details."
-
 #: src/features/databases/database-hosts-page.tsx
 msgid "The host is removed from the panel. Nothing on the database server changes."
 msgstr "The host is removed from the panel. Nothing on the database server changes."
@@ -23734,10 +23665,6 @@ msgstr "The links to this provider are removed; the user accounts stay and sign 
 msgid "The list could not be loaded."
 msgstr "The list could not be loaded."
 
-#: src/features/nodes/node-pull-list.tsx
-msgid "The list is empty."
-msgstr "The list is empty."
-
 #: src/features/admin-logs/logs-page.tsx
 msgid "The log days could not be loaded"
 msgstr "The log days could not be loaded"
@@ -23864,13 +23791,9 @@ msgstr "The mount could not be saved. Try again."
 msgid "The mount is removed from every server. Running servers keep it until their next start. The host directory and its files stay on the nodes."
 msgstr "The mount is removed from every server. Running servers keep it until their next start. The host directory and its files stay on the nodes."
 
-#: src/features/mounts/server-mounts.tsx
-msgid "The mount is writable and on the same filesystem as the server data or backups. Move the host directory to a filesystem of its own, or make the mount read-only."
-msgstr "The mount is writable and on the same filesystem as the server data or backups. Move the host directory to a filesystem of its own, or make the mount read-only."
-
 #: src/lib/problem-messages.ts
-msgid "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
-msgstr "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
+msgid "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts, the container path must be below /mnt/, and mounts of one server must not overlap."
+msgstr "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts, the container path must be below /mnt/, and mounts of one server must not overlap."
 
 #: src/features/mounts/mount-pages.tsx
 msgid "The mount was saved. Servers apply it at their next start."
@@ -23958,10 +23881,6 @@ msgstr "The node {node_name} runs the outdated version {version}."
 #: src/features/nodes/node-sftp-form.tsx
 msgid "The node applies these settings from daemon protocol version 1.12. For an older node, only the default values can be saved."
 msgstr "The node applies these settings from daemon protocol version 1.12. For an older node, only the default values can be saved."
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "The node applies these settings from daemon protocol version 1.13. For an older node, only the default values can be saved."
-msgstr "The node applies these settings from daemon protocol version 1.13. For an older node, only the default values can be saved."
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
@@ -24429,7 +24348,6 @@ msgstr "The node, its ports and its bindings to mounts are removed. A mount that
 msgid "The node's capacity could not be loaded."
 msgstr "The node's capacity could not be loaded."
 
-#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
 msgid "The node's daemon cannot apply these settings yet. Update the node and try again; nothing was saved."
 msgstr "The node's daemon cannot apply these settings yet. Update the node and try again; nothing was saved."
@@ -24888,10 +24806,6 @@ msgstr "The password is not correct."
 #: src/features/auth/new-password-fields.tsx
 msgid "The passwords do not match."
 msgstr "The passwords do not match."
-
-#: src/features/mounts/server-mounts.tsx
-msgid "The path is among the files of the server. The operator of the node does not allow that."
-msgstr "The path is among the files of the server. The operator of the node does not allow that."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "The path may have at most 4096 bytes."
@@ -25772,10 +25686,6 @@ msgstr "The server is waiting for its operator to sign in to Hytale. Only the ow
 msgid "The server keeps its previous values."
 msgstr "The server keeps its previous values."
 
-#: src/features/mounts/server-mounts.tsx
-msgid "The server last started without this mount"
-msgstr "The server last started without this mount"
-
 #: src/features/servers/server-list.tsx
 msgid "The server list is back after the update"
 msgstr "The server list is back after the update"
@@ -25970,14 +25880,6 @@ msgstr "The settings could not be saved. Check your connection and try again."
 #: src/features/settings/settings-page.tsx
 msgid "The settings could not be saved. Try again."
 msgstr "The settings could not be saved. Try again."
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "The settings for downloads could not be saved. Try again."
-msgstr "The settings for downloads could not be saved. Try again."
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "The settings for downloads were saved."
-msgstr "The settings for downloads were saved."
 
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
@@ -26355,10 +26257,6 @@ msgstr "The test succeeded: the gateway is reachable and a repository could be c
 #: src/features/admin-settings/setting-notices.tsx
 msgid "The text an admin uploads, after seeing it in full: up to 1,000 lines of a panel log or the diagnostics of a node, without passwords and keys. It goes to the paste service below, which also sees the address of the panel. Whoever has the link can usually read it until it expires."
 msgstr "The text an admin uploads, after seeing it in full: up to 1,000 lines of a panel log or the diagnostics of a node, without passwords and keys. It goes to the paste service below, which also sees the address of the panel. Whoever has the link can usually read it until it expires."
-
-#: src/features/files/editor-page.tsx
-msgid "The text is larger than {limit}. The editor cannot save larger files."
-msgstr "The text is larger than {limit}. The editor cannot save larger files."
 
 #: src/features/files/draft-notice.tsx
 msgid "The text is too large for a copy in this browser. Save it so it is not lost."
@@ -26924,10 +26822,6 @@ msgstr "This action is not available with an API key."
 msgid "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
 msgstr "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
 
-#: src/features/nodes/node-pull-list.tsx
-msgid "This address is not allowed. Enter a private address, a range or a DNS name. Private are 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 and fc00::/7, without the metadata addresses of cloud providers. A range has at least /8 (IPv4) or /48 (IPv6) and starts with its first address. A DNS name has no wildcard, protocol or port."
-msgstr "This address is not allowed. Enter a private address, a range or a DNS name. Private are 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 and fc00::/7, without the metadata addresses of cloud providers. A range has at least /8 (IPv4) or /48 (IPv6) and starts with its first address. A DNS name has no wildcard, protocol or port."
-
 #: src/features/files/file-remainder.tsx
 msgid "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
 msgstr "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
@@ -27292,10 +27186,6 @@ msgstr "This node uses the panel's host name {code}"
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
 msgstr "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."
-msgstr "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."
 
 #: src/features/nodes/node-daemon-settings.tsx
 msgid "This page shows the result by itself. You can keep working."
@@ -28427,10 +28317,6 @@ msgstr "Up to {0} networks of the proxies in front of the node, one per line, fo
 #: src/features/resources/resource-fields.tsx
 msgid "Up to {0} of {1} physical cores can become dedicated ({2} stay for shared servers). The panel checks the rest when you save."
 msgstr "Up to {0} of {1} physical cores can become dedicated ({2} stay for shared servers). The panel checks the rest when you save."
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "Up to {PULL_ENTRIES_MAX} addresses, ranges or DNS names, each with its ports. The node always blocks the networks of Docker, but its own addresses and those of the panel only as far as it knows them. So list single addresses instead of ranges. Public addresses need no entry."
-msgstr "Up to {PULL_ENTRIES_MAX} addresses, ranges or DNS names, each with its ports. The node always blocks the networks of Docker, but its own addresses and those of the panel only as far as it knows them. So list single addresses instead of ranges. Public addresses need no entry."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Up to 10 tasks, or fewer if the panel is set so. A failed task stops the run unless it continues on failure."
@@ -29602,10 +29488,6 @@ msgstr "without addresses"
 #: src/features/eggs/egg-list-page.tsx
 msgid "Without category"
 msgstr "Without category"
-
-#: src/features/nodes/node-pull-form.tsx
-msgid "Without encryption, others on the way can read and change a file. A redirect from https:// to http:// is always refused."
-msgstr "Without encryption, others on the way can read and change a file. A redirect from https:// to http:// is always refused."
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Without it, only users who linked the provider in their account settings can sign in."

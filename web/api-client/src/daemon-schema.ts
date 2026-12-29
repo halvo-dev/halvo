@@ -32,8 +32,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read a regular file up to the editor limit
-         * @description A file above the limit answers 413 file_too_large before any byte. The limit is the instance setting files.editor_max_bytes, 1 byte to 16 MiB (delivered as NodeLink NodeSettings.editor_max_bytes and shown as FilesToken.editor_max_bytes), and 4 MiB without it. Too many reads at once on one server or on the node answer 429 rate_limited. Directories, symlinks, special and multiply linked files answer 409 file_type_unsupported. ETag is an opaque validator over the file identity, size and modification time (D35).
+         * Read a regular file of at most 4 MiB (editor)
+         * @description Over 4 MiB answers 413 file_too_large before any byte; directories, symlinks, special and multiply linked files answer 409 file_type_unsupported. ETag is an opaque validator over the file identity, size and modification time (D35).
          */
         get: operations["readContent"];
         /**

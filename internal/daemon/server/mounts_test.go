@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/runtime"
@@ -22,25 +21,9 @@ type fakeMounter struct {
 	released  int
 	verified  []int
 	invisible string // a target the container does not see
-	complete  bool   // stages every mount
 }
 
-func (f *fakeMounter) Resolve(ctx context.Context, _ string, specs []*daemonv1.Mount, open func(context.Context) (runtime.ImageView, error)) (map[string]string, error) {
-	view, err := open(ctx)
-	if err != nil {
-		return nil, err
-	}
-	view.Close(ctx)
-	at := map[string]string{}
-	for _, m := range specs {
-		at[m.GetMountId()] = m.GetTargetPath()
-	}
-	return at, nil
-}
-
-func (f *fakeMounter) DataTargets([]*daemonv1.Mount, map[string]string) []string { return nil }
-
-func (f *fakeMounter) Prepare(serverID string, specs []*daemonv1.Mount, at map[string]string, _ func(string) bool) ([]runtime.Mount, []*daemonv1.SkippedMount) {
+func (f *fakeMounter) Prepare(serverID string, specs []*daemonv1.Mount) ([]runtime.Mount, []*daemonv1.SkippedMount) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var names []string
@@ -51,14 +34,7 @@ func (f *fakeMounter) Prepare(serverID string, specs []*daemonv1.Mount, at map[s
 	if len(specs) == 0 {
 		return nil, nil
 	}
-	if f.complete {
-		var binds []runtime.Mount
-		for _, m := range specs {
-			binds = append(binds, runtime.Mount{Source: "/state/mounts/" + serverID + "/" + m.GetMountId(), Target: at[m.GetMountId()], ReadOnly: m.GetReadOnly()})
-		}
-		return binds, nil
-	}
-	binds := []runtime.Mount{{Source: "/state/mounts/" + serverID + "/" + specs[0].GetMountId(), Target: at[specs[0].GetMountId()], ReadOnly: true}}
+	binds := []runtime.Mount{{Source: "/state/mounts/" + serverID + "/" + specs[0].GetMountId(), Target: specs[0].GetTargetPath(), ReadOnly: true}}
 	var skipped []*daemonv1.SkippedMount
 	for _, m := range specs[1:] {
 		skipped = append(skipped, &daemonv1.SkippedMount{MountId: m.GetMountId(), Reason: "mount_shares_filesystem"})
@@ -264,29 +240,6 @@ func TestStartWithoutMounter(t *testing.T) {
 	})
 }
 
-// The console names a skipped mount by its target, and by its ID when the panel
-// sent a target that is no path.
-//
-// Task: TASK-0558 AC-02
-func TestAttackConsoleNamesSkippedMounts(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h, _ := mountsHarness(t, nil)
-		defer h.close()
-		h.spec.Mounts[1].TargetPath = "/mnt/\x1b[2Jx\nforged"
-		h.send(t, "create")
-		want(t, h.result(t, h.send(t, "start")), "done", "")
-		var got []string
-		for _, line := range tail(t, h.m, h.spec.GetServerId()) {
-			if strings.HasPrefix(line, "[halvo]") {
-				got = append(got, line)
-			}
-		}
-		if !slices.Equal(got, []string{"[halvo] mount /mnt/maps skipped: mount_invalid", "[halvo] mount " + h.spec.GetMounts()[1].GetMountId() + " skipped: mount_invalid"}) {
-			t.Fatalf("console %q", got)
-		}
-	})
-}
-
 // A spec with more than 32 mounts or an invalid or duplicate mount ID is
 // refused before any effect (SPEC-0011 D19, T-P04).
 func TestPolicyRefusesManipulatedMounts(t *testing.T) {
@@ -316,58 +269,4 @@ func TestPolicyRefusesManipulatedMounts(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-}
-
-// The runtime report names the mounts that the last start left out, also after
-// a start that the daemon made by itself, here after a crash, which no outcome of
-// a command covers. The list stays for a stopped server and for the next daemon,
-// and is empty after a start with all of them.
-//
-// Task: TASK-0677 AC-01
-func TestSkippedMountsInTheRuntimeReport(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		mounter := &fakeMounter{complete: true}
-		h, _ := mountsHarness(t, mounter)
-		defer h.close()
-		h.spec.CrashPolicy = crashPolicyOf(0, 0)
-		maps, data := h.spec.GetMounts()[0].GetMountId(), h.spec.GetMounts()[1].GetMountId()
-		wantSkipped := func(when string, want ...string) {
-			t.Helper()
-			synctest.Wait()
-			var got []string
-			reports := h.m.ServerRuntime(true)
-			for _, s := range reports[0].GetSkippedMounts() {
-				got = append(got, s.GetMountId()+" "+s.GetReason())
-			}
-			if len(reports) != 1 || !slices.Equal(got, want) {
-				t.Fatalf("%s: %v, want %v", when, reports, want)
-			}
-		}
-		mounts := func(complete bool, invisible string) {
-			mounter.mu.Lock()
-			defer mounter.mu.Unlock()
-			mounter.complete, mounter.invisible = complete, invisible
-		}
-		h.send(t, "create")
-		want(t, h.result(t, h.send(t, "start")), "done", "")
-		wantSkipped("a start with all of them")
-
-		h.m.ServerRuntime(false)
-		mounts(false, "/mnt/maps")
-		h.rt.exitNow(1)
-		synctest.Sleep(time.Minute)
-		if changed := h.m.ServerRuntime(false); len(changed) != 1 {
-			t.Fatalf("the news is not sent: %v", changed)
-		}
-		wantSkipped("the start after a crash", data+" mount_shares_filesystem", maps+" mount_invalid")
-
-		h.send(t, "stop")
-		wantSkipped("stopped", data+" mount_shares_filesystem", maps+" mount_invalid")
-		h.restartDaemon(t)
-		wantSkipped("the next daemon", data+" mount_shares_filesystem", maps+" mount_invalid")
-
-		mounts(true, "")
-		want(t, h.result(t, h.send(t, "start")), "done", "")
-		wantSkipped("a start with all of them again")
-	})
 }

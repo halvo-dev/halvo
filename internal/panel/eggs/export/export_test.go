@@ -98,111 +98,6 @@ func TestStartupLine(t *testing.T) {
 	}
 }
 
-// The members both panels' daemons read and the importer takes over.
-//
-// Task: TASK-0565 AC-01
-func TestStopStartedAndCreateFile(t *testing.T) {
-	def := base()
-	def.Started = format.Started{Substrings: []string{"Done"}, Regexes: []string{`^Done \(\d+s\)`}}
-	def.ConfigFiles = []format.ConfigFile{{Path: "a.json", Parser: "json", Edits: []format.ConfigEdit{{Key: "k", Value: "v", Type: "auto"}}}}
-	for signal, want := range map[string]string{"SIGINT": "^C", "SIGTERM": "^SIGTERM", "SIGABRT": "^SIGABRT", "SIGKILL": "^SIGKILL"} {
-		def.Stop = format.Stop{Kind: "signal", Signal: ptr(signal)}
-		valid(t, def)
-		for _, f := range foreignFormats {
-			if got := member(t, def, f, "config", "stop"); got != want {
-				t.Errorf("%s %s: stop %v, want %s", f, signal, got, want)
-			}
-			if l := lost(def, f); len(l) != 0 {
-				t.Errorf("%s loses %v", f, l)
-			}
-			if got := member(t, def, f, "config", "startup"); got != `{"done":["Done","regex:^Done \\(\\d+s\\)"]}` {
-				t.Errorf("%s: startup %v", f, got)
-			}
-			if got := member(t, def, f, "config", "files"); got != `{"a.json":{"parser":"json","find":{"k":"v"},"create_file":false}}` {
-				t.Errorf("%s: files %v", f, got)
-			}
-		}
-	}
-}
-
-// A variable for optional arguments keeps its meaning on the way out and
-// back: one argument of an argv egg, which is in quotes, and any number of
-// words in shell mode, which is bare. The words that a panel's shell makes of
-// the line are checked with an empty value and one with blanks.
-//
-// Task: TASK-0565 AC-00
-func TestArgumentVariableRoundTrip(t *testing.T) {
-	for _, value := range []string{"", "-a  -b c"} {
-		argv := base()
-		argv.Variables = []format.Variable{variable("EXTRA_ARGS", value, format.Rules{Type: "string"})}
-		argv.Startup[0].Argv = []string{"./srv", "{{var.EXTRA_ARGS}}", "--port", "{{server.container_port}}"}
-		shell := argv.Clone()
-		shell.StartupMode, shell.Startup[0].Argv = ptr(format.StartupModeShell), []string{"./srv {{var.EXTRA_ARGS}} --port {{server.container_port}}"}
-		if shell.Install != nil {
-			shell.Install.Rootfs = ptr(format.RootfsWritable)
-		}
-		for _, c := range []struct {
-			name, line string
-			def        format.Definition
-			words      []string
-		}{
-			{"argv", `./srv "{{EXTRA_ARGS}}" --port {{SERVER_PORT}}`, argv, []string{"./srv", value, "--port", "1"}},
-			{"shell", `./srv {{EXTRA_ARGS}} --port {{SERVER_PORT}}`, shell, append(append([]string{"./srv"}, strings.Fields(value)...), "--port", "1")},
-		} {
-			valid(t, c.def)
-			for _, v := range variants() {
-				report := export.ReportOf(input(c.def), v.opt)
-				if len(report.Lossy) != 0 {
-					t.Errorf("%s, value %q, %s: loses %v", c.name, value, v, report.Lossy)
-				}
-				if errs := roundTrip(t, c.def, v, report); len(errs) > 0 {
-					t.Errorf("%s, value %q, %s:\n %s", c.name, value, v, strings.Join(errs, "\n "))
-				}
-			}
-			line, _ := member(t, c.def, export.FormatPTDLv2, "startup").(string)
-			if line != c.line {
-				t.Errorf("%s: line %q, want %q", c.name, line, c.line)
-			}
-			words, err := importer.Tokenize(strings.NewReplacer("{{EXTRA_ARGS}}", value, "{{SERVER_PORT}}", "1").Replace(line))
-			if err != nil || !slices.Equal(words, c.words) {
-				t.Errorf("%s, value %q: words %q (%v), want %q", c.name, value, words, err, c.words)
-			}
-		}
-	}
-}
-
-// S-07: a line costs no more because it names a variable with costly patterns
-// again and again: its rules are read once for the whole file. The allocations
-// stand for the work, because a compiled pattern has thousands of them.
-//
-// Task: TASK-0565 AC-00
-func TestExportReadsVariableRulesOnce(t *testing.T) {
-	def := base()
-	def.Startup = nil
-	allocs := func(patterns ...string) float64 {
-		def.Variables = []format.Variable{variable("EXTRA_ARGS", "", format.Rules{Type: "string", Patterns: patterns})}
-		valid(t, def)
-		in := input(def)
-		return testing.AllocsPerRun(1, func() { export.ReportOf(in, export.Options{Format: export.FormatPLCNv3}) })
-	}
-	for i := range format.MaxStartupCommands {
-		argv := slices.Repeat([]string{"{{var.EXTRA_ARGS}}"}, format.MaxArgv)
-		argv[0] = fmt.Sprintf("./srv%d", i)
-		def.Startup = append(def.Startup, format.StartupCommand{Label: argv[0], Argv: argv})
-	}
-	costly := slices.Repeat([]string{"^" + strings.Repeat("(a|b)?", 100) + "$"}, format.MaxPatterns)
-	many, plain := allocs(costly...), allocs()
-	def.Startup = def.Startup[:1]
-	def.Startup[0].Argv = def.Startup[0].Argv[:1]
-	once := allocs(costly...) - allocs()
-	if once < 1000 {
-		t.Fatalf("the patterns cost only %.0f allocations", once)
-	}
-	if extra := many - plain; extra > 2*once {
-		t.Errorf("the patterns cost %.0f allocations in %d words, but %.0f in none", extra, format.MaxStartupCommands*format.MaxArgv, once)
-	}
-}
-
 // The line of a shell-mode egg is shell code: only its placeholders change,
 // and nothing is quoted. The importer reads the mode from the line.
 //
@@ -262,29 +157,13 @@ func TestReportCodes(t *testing.T) {
 		{"toml", func(d *format.Definition) {
 			d.ConfigFiles = []format.ConfigFile{{Path: "a.toml", Parser: "toml", Create: true, Edits: []format.ConfigEdit{{Key: "a", Value: "b", Type: "auto"}}}}
 		}, "/config_files/0 parser_unsupported", ""},
-		{"regular expression", func(d *format.Definition) {
-			d.ConfigFiles = []format.ConfigFile{
-				{Path: "a.json", Parser: "json", Create: true, Edits: []format.ConfigEdit{{Key: "a[0].b", Value: "$1", Type: "auto", WhenCurrentMatches: ptr("^(a)$")}}},
-				{Path: "a.cfg", Parser: "properties", Create: true, Edits: []format.ConfigEdit{{Key: "a", Value: "b", Type: "auto", WhenCurrentMatches: ptr("^a$")}}},
-			}
-		}, "/config_files/1 field_unsupported", "/config_files/1 field_unsupported"},
-		{"array paths", func(d *format.Definition) {
-			d.ConfigFiles = []format.ConfigFile{{Path: "a.json", Parser: "json", Create: true, Edits: []format.ConfigEdit{
-				{Key: "a[1]", Value: "b", Type: "auto"}, {Key: "a[0][1]", Value: "b", Type: "auto"}, {Key: "a[].b", Value: "b", Type: "auto"}}}}
-		}, "/config_files/0/edits/1 field_unsupported; /config_files/0/edits/2 field_unsupported", "/config_files/0/edits/1 field_unsupported; /config_files/0/edits/2 field_unsupported"},
-		{"file name with placeholders", func(d *format.Definition) {
-			d.ConfigFiles = []format.ConfigFile{{Path: "{{server.id}}.json", PathTemplate: true, Parser: "json", Create: true, Edits: []format.ConfigEdit{{Key: "a", Value: "b", Type: "auto"}}},
-				{Path: "{{server.disk_mib}}.json", PathTemplate: true, Parser: "json", Create: true, Edits: []format.ConfigEdit{{Key: "a", Value: "b", Type: "auto"}}}}
-		}, "", "/config_files/1 field_unsupported"},
 		{"typed template", func(d *format.Definition) {
 			d.ConfigFiles = []format.ConfigFile{{Path: "a.json", Parser: "json", Create: true, Edits: []format.ConfigEdit{{Key: "a", Value: "{{server.container_port}}", Type: "integer"}}}}
 		}, "/config_files/0/edits/0/type field_unsupported", "/config_files/0/edits/0/type field_unsupported"},
 		{"stop command like a signal", func(d *format.Definition) { d.Stop.Command = ptr("^SIGKILL") },
 			"/stop stop_unrepresentable", "/stop stop_unrepresentable"},
 		{"started regex", func(d *format.Definition) { d.Started.Regexes = []string{"^Done"} },
-			"", ""},
-		{"native stop", func(d *format.Definition) { d.Stop = format.Stop{Kind: "native"} },
-			"/stop stop_unrepresentable", "/stop stop_unrepresentable"},
+			"/started/regexes/0 started_regex_dropped", "/started/regexes/0 started_regex_dropped"},
 		{"tags and timeouts", func(d *format.Definition) { d.Tags, d.StopTimeoutSeconds = []string{"x"}, 31 },
 			"/tags field_unsupported; /stop_timeout_seconds field_unsupported", "/stop_timeout_seconds field_unsupported"},
 		{"author without an address", func(d *format.Definition) { d.Author = "Halvo" }, "/author field_unsupported", ""},

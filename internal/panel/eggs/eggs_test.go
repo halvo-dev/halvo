@@ -328,7 +328,7 @@ func TestPreviewConfirm(t *testing.T) {
 	}
 	// Errors without a valid edit → egg_import_invalid; with an edit that
 	// validates → saved; an invalid edit → validation_failed with pointers.
-	broken := strings.Replace(sourceEgg("Broken", "X"), `"stop":"stop"`, `"stop":"stop\nnow"`, 1)
+	broken := strings.Replace(sourceEgg("Broken", "X"), `"stop":"stop"`, `"stop":"^SIGKILL"`, 1)
 	broken = strings.Replace(broken, plcnUUID, "7da37ef6-58da-4169-90a6-e683e1721247", 1)
 	p4 := e.previewOf(e.importContent(broken))
 	if p4.ErrorCount == 0 {
@@ -571,7 +571,7 @@ func TestURLImportSlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = svc.Import(context.Background(), paneltest.Subject(e.root), eggs.ImportInput{URL: "https://example.com/slow"})
+	_, err = svc.ImportURL(context.Background(), paneltest.Subject(e.root), "https://example.com/slow")
 	if problem.CodeOf(err) != "egg_fetch_failed" {
 		t.Fatalf("slow response: %v", err)
 	}

@@ -137,7 +137,7 @@ export function useSettingText() {
     },
     "files.editor_max_bytes": {
       label: t`Maximum file editor size (bytes)`,
-      hint: t`Larger files cannot be opened or saved in the editor. Download them instead. Nodes with an older version of Halvo keep 4,194,304 bytes.`,
+      hint: t`Larger files cannot be opened or saved in the editor. Download them instead.`,
     },
     "files.pull_enabled": {
       label: t`Allow pulling files from a URL`,

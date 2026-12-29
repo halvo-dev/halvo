@@ -243,9 +243,7 @@ func TestValidateRules(t *testing.T) {
 			d.Stop = format.Stop{Kind: "signal", Signal: ptr("SIGTERM"), Command: ptr("x")}
 		}, "/stop/command"},
 		{"2 signal missing", func(d *format.Definition) { d.Stop = format.Stop{Kind: "signal"} }, "/stop/signal"},
-		{"2 unknown signal", func(d *format.Definition) { d.Stop = format.Stop{Kind: "signal", Signal: ptr("SIGSTOP")} }, "/stop/signal"},
-		{"2 native with signal", func(d *format.Definition) { d.Stop = format.Stop{Kind: "native", Signal: ptr("SIGTERM")} }, "/stop/signal"},
-		{"2 native with command", func(d *format.Definition) { d.Stop = format.Stop{Kind: "native", Command: ptr("stop")} }, "/stop/command"},
+		{"2 SIGKILL", func(d *format.Definition) { d.Stop = format.Stop{Kind: "signal", Signal: ptr("SIGKILL")} }, "/stop/signal"},
 		{"2 command with signal", func(d *format.Definition) { d.Stop.Signal = ptr("SIGINT") }, "/stop/signal"},
 		{"2 command control char", func(d *format.Definition) { d.Stop.Command = ptr("stop\n") }, "/stop/command"},
 		{"2 command DEL", func(d *format.Definition) { d.Stop.Command = ptr("stop\x7f") }, "/stop/command"},
@@ -315,8 +313,11 @@ func TestValidateRules(t *testing.T) {
 		{"5 bad pattern", func(d *format.Definition) { d.Variables[1].Rules.Patterns = []string{"(?<=a)b"} }, "/variables/1/rules/patterns/0"},
 		{"5 type", func(d *format.Definition) { d.Variables[1].Rules.Type = "number" }, "/variables/1/rules/type"},
 		{"5 access", func(d *format.Definition) { d.Variables[1].UserAccess = "admin" }, "/variables/1/user_access"},
-		{"5 default control character", func(d *format.Definition) { d.Variables[0].Default = "a\nb" }, "/variables/0/default"},
-		{"5 default invalid UTF-8", func(d *format.Definition) { d.Variables[0].Default = "\xc3" }, "/variables/0/default"},
+		{"5 default fails pattern", func(d *format.Definition) { d.Variables[0].Default = "server.zip" }, "/variables/0/default"},
+		{"5 default empty but required", func(d *format.Definition) { d.Variables[0].Default = "" }, "/variables/0/default"},
+		{"5 default not in enum", func(d *format.Definition) { d.Variables[4].Default = "c" }, "/variables/4/default"},
+		{"5 default not a literal", func(d *format.Definition) { d.Variables[3].Default = "1" }, "/variables/3/default"},
+		{"5 default not canonical", func(d *format.Definition) { d.Variables[2].Default = "025566" }, "/variables/2/default"},
 		// Rule 6: templates.
 		{"6 unknown key", func(d *format.Definition) { d.Startup[0].Argv[1] = "{{server.uuid}}" }, "/startup/0/argv/1"},
 		{"6 undeclared variable", func(d *format.Definition) { d.Startup[0].Argv[1] = "{{var.MISSING}}" }, "/startup/0/argv/1"},
@@ -350,33 +351,6 @@ func TestValidateRules(t *testing.T) {
 			c.mut(&d)
 			if got := pointers(format.Validate(d)); !slices.Contains(got, c.pointer) {
 				t.Fatalf("pointers %v, want %s", got, c.pointer)
-			}
-		})
-	}
-}
-
-// AC-01: the stop kinds and signals of the contract are valid, and so is a
-// default that breaks the rules of its own variable: the value is checked when
-// a server gets it.
-// Task: TASK-0565 AC-01
-func TestValidateStopsAndDefaults(t *testing.T) {
-	cases := map[string]func(d *format.Definition){
-		"native":              func(d *format.Definition) { d.Stop = format.Stop{Kind: "native"} },
-		"SIGABRT":             func(d *format.Definition) { d.Stop = format.Stop{Kind: "signal", Signal: ptr("SIGABRT")} },
-		"SIGKILL":             func(d *format.Definition) { d.Stop = format.Stop{Kind: "signal", Signal: ptr("SIGKILL")} },
-		"fails pattern":       func(d *format.Definition) { d.Variables[0].Default = "server.zip" },
-		"empty but required":  func(d *format.Definition) { d.Variables[0].Default = "" },
-		"not in enum":         func(d *format.Definition) { d.Variables[4].Default = "c" },
-		"not a literal":       func(d *format.Definition) { d.Variables[3].Default = "1" },
-		"not canonical":       func(d *format.Definition) { d.Variables[2].Default = "025566" },
-		"placeholder as text": func(d *format.Definition) { d.Variables[2].Default = "{{server.id}}" },
-	}
-	for name, mut := range cases {
-		t.Run(name, func(t *testing.T) {
-			d := base()
-			mut(&d)
-			if errs := format.Validate(d); len(errs) > 0 {
-				t.Fatalf("not valid: %v", errs)
 			}
 		})
 	}

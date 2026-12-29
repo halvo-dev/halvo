@@ -26,7 +26,6 @@ type attackExpect struct {
 	LiteralDefault *string  `json:"literal_default"`
 	LiteralEdit    *string  `json:"literal_edit"`
 	Patterns       []string `json:"patterns"`
-	StopSignal     string   `json:"stop_signal"`
 	// ShellLine is the one startup template of an egg imported in shell mode.
 	ShellLine string `json:"shell_line"`
 }
@@ -104,10 +103,6 @@ func TestAttackCorpus(t *testing.T) {
 					case want.Patterns != nil:
 						if !slices.Equal(d.Variables[0].Rules.Patterns, want.Patterns) {
 							t.Errorf("patterns %q", d.Variables[0].Rules.Patterns)
-						}
-					case want.StopSignal != "":
-						if deref(d.Stop.Signal) != want.StopSignal || res.ErrorCount != 0 || res.WarningCount != 0 {
-							t.Errorf("stop %+v\n%s", d.Stop, dump(res))
 						}
 					default:
 						t.Fatal("case without expectation")

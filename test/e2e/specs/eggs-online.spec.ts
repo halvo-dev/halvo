@@ -11,7 +11,7 @@
 // install → start → the egg's started line in the console → stop.
 // Velocity (D58: the maintained PLCN_v3 egg): import (by URL, with a token
 // in the URL, AC-43) → "Edit before saving": a default for USER_AGENT
-// (a default_invalid warning in the corpus summary) → create on Java 25 → install →
+// (default_invalid in the corpus summary) → create on Java 25 → install →
 // start → started line → stop. The pinned PTDL_v2 Velocity egg's upstream
 // (sunset PaperMC v2 API) is probed and reported, not installed. Game versions are pinned through
 // the eggs' variables. Each egg's upstream URLs, images, results and the
@@ -76,8 +76,8 @@ interface OnlineEgg {
   /** The egg's image label, when its first image cannot run the server. */
   image?: string;
   /**
-   * Default warnings the corpus summary records for this egg (AC-10), each
-   * settled in the editor by giving the variable a default before saving.
+   * Import errors the corpus summary records for this egg (AC-10), each fixed
+   * in the editor by giving the variable a default before saving.
    */
   fixDefaults?: Record<string, string>;
 }
@@ -116,9 +116,8 @@ const EGGS: OnlineEgg[] = [
     // copy downloads through the sunset PaperMC v2 API; its upstream is
     // probed and reported by the test below. The fill API needs a user
     // agent: USER_AGENT is required, admin-only and has an empty default,
-    // which the importer reports as a default_invalid warning (corpus
-    // summary). The admin sets a default in the editor, so that no server
-    // needs a value of its own. The script reads MINECRAFT_VERSION,
+    // which the importer reports as default_invalid (corpus summary), so the
+    // admin sets a default in the editor. The script reads MINECRAFT_VERSION,
     // which the egg does not declare, so it installs the latest Velocity
     // whatever VELOCITY_VERSION says.
     corpusFile: "pelican-eggs-minecraft--proxy--java--velocity--egg-velocity.json",
@@ -214,19 +213,15 @@ for (const egg of EGGS) {
     try {
       const importedAt = Date.now();
       const fixes = Object.keys(egg.fixDefaults ?? {});
-      await test.step("import without errors; only the default warnings the corpus summary records (AC-10)", async () => {
+      await test.step("import; only the errors the corpus summary records (AC-10)", async () => {
         const { preview, importedBy } = await importEgg(session, egg, corpusFile);
         report.importedBy = importedBy;
         const errors = preview.issues.filter((i) => i.severity === "error");
         expect(
           errors.map((i) => i.code),
           `${egg.title} import errors`,
-        ).toEqual([]);
-        expect(preview.error_count).toBe(0);
-        expect(
-          preview.issues.filter((i) => i.code === "default_invalid").map((i) => i.severity),
-          `${egg.title} default warnings`,
-        ).toEqual(fixes.map(() => "warning"));
+        ).toEqual(fixes.map(() => "default_invalid"));
+        expect(preview.error_count).toBe(fixes.length);
         expect(preview.definition).not.toBeNull();
         for (const name of Object.keys(egg.pins)) {
           expect(

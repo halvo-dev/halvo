@@ -98,14 +98,6 @@ func (d *decoder) ostr(ptr string, o jsonbody.Object, key string) *string {
 	return d.nstr(ptr, o, key)
 }
 
-// onstr decodes a member that is optional and nullable.
-func (d *decoder) onstr(ptr string, o jsonbody.Object, key string) *string {
-	if _, present := o[key]; !present {
-		return nil
-	}
-	return d.nstr(ptr, o, key)
-}
-
 func (d *decoder) boolean(ptr string, o jsonbody.Object, key string) bool {
 	v, p, ok := d.member(ptr, o, key)
 	if !ok {
@@ -256,23 +248,19 @@ func (d *decoder) definition(ptr string, v any) Definition {
 
 func (d *decoder) configFile(ptr string, v any) ConfigFile {
 	var f ConfigFile
-	o, ok := d.object(ptr, v, "path", "parser", "create", "path_template", "edits")
+	o, ok := d.object(ptr, v, "path", "parser", "create", "edits")
 	if !ok {
 		return f
 	}
 	f.Path = d.str(ptr, o, "path")
 	f.Parser = d.str(ptr, o, "parser")
 	f.Create = d.boolean(ptr, o, "create")
-	if _, present := o["path_template"]; present {
-		f.PathTemplate = d.boolean(ptr, o, "path_template")
-	}
 	edits, p := d.array(ptr, o, "edits")
 	for i, e := range edits {
 		ep := idx(p, i)
-		if eo, ok := d.object(ep, e, "key", "value", "type", "when_current_equals", "when_current_matches"); ok {
+		if eo, ok := d.object(ep, e, "key", "value", "type", "when_current_equals"); ok {
 			f.Edits = append(f.Edits, ConfigEdit{Key: d.str(ep, eo, "key"), Value: d.str(ep, eo, "value"),
-				Type: d.str(ep, eo, "type"), WhenCurrentEquals: d.nstr(ep, eo, "when_current_equals"),
-				WhenCurrentMatches: d.onstr(ep, eo, "when_current_matches")})
+				Type: d.str(ep, eo, "type"), WhenCurrentEquals: d.nstr(ep, eo, "when_current_equals")})
 		}
 	}
 	return f

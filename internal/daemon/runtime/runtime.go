@@ -57,8 +57,6 @@ type Container struct {
 	// IOWeight is the BlkioWeight Docker kept for the container (0 when
 	// none was asked for or Docker discarded it; SPEC-0014 D49).
 	IOWeight uint32
-	// Mounts are the bind mounts it was created with.
-	Mounts []Mount
 }
 
 // Attachment is acquired before Start; output and stdin are independent streams.
@@ -93,10 +91,6 @@ type Runtime interface {
 type Launch struct {
 	Command string
 	Image   string
-	// ImageID is the image in which the targets of Mounts were looked up
-	// (ImageView.ID). The runtime refuses to create the container from another
-	// one. "" without mounts.
-	ImageID string
 	// Argv is the rendered argv; for a spec in shell mode it holds exactly the
 	// rendered startup line (SPEC-0002 D65).
 	Argv []string
@@ -117,13 +111,8 @@ type Launch struct {
 	// SPEC-0005 D12), published for TCP and UDP; they require Network.
 	Ports []PortBinding
 	// Mounts are the staged admin mounts of SPEC-0011 (D31): Source is the
-	// daemon's staging point, Target the place in the container, with no
-	// symlink of the image on the way; it passed mounttarget.Valid. Bound
-	// non-recursively.
+	// daemon's staging point, Target below /mnt/; bound non-recursively.
 	Mounts []Mount
-	// Timezone is the server's own TZ, a name KnownZone accepted; "" is the
-	// zone of the node.
-	Timezone string
 	// NetworkContainer is the verified macvlan sandbox the container joins
 	// (NetworkMode container:<id>, SPEC-0013 D4, D22); it excludes Network
 	// and Ports.
@@ -154,50 +143,6 @@ type Inventory interface {
 type Addresser interface {
 	BridgeAddrs(ctx context.Context, id string) (v4, v6 netip.Addr, err error)
 }
-
-// ImageFiles is the runtime part that looks at the files of an image. The
-// target of an admin mount is a path in the container, and the image may have
-// a symlink on the way to it, which the runtime of Docker follows (SPEC-0017
-// D6).
-type ImageFiles interface {
-	// OpenImage opens the image ref for a start of the server. Nothing of the
-	// image runs, and no file of the server is touched. The caller closes the
-	// view.
-	OpenImage(ctx context.Context, serverID, command, ref string) (ImageView, error)
-	// LookAhead looks at the image ref for the creation of a container of it,
-	// which needs to know where the volume paths of the image lead. Without it
-	// the creation looks itself.
-	LookAhead(ctx context.Context, serverID, command, ref string) error
-}
-
-// ImageView is a look at the files that a container of one image starts with,
-// before anything is mounted.
-type ImageView interface {
-	// ID is the ID of the image, for Launch.ImageID.
-	ID() string
-	// Lstat returns the entry at an absolute path whose parents are no
-	// symlinks. The error is fs.ErrNotExist for a path without an entry and
-	// ErrImagePath for one that cannot be looked up, such as a symlink that
-	// leads to itself. Every other error says that the view is of no use.
-	Lstat(ctx context.Context, path string) (ImageEntry, error)
-	Close(ctx context.Context)
-}
-
-// ImageEntry is a file of an image.
-type ImageEntry struct {
-	Dir bool
-	// Link is the target of a symlink as the image has it: absolute, or
-	// relative to the directory of the symlink, and maybe another symlink. ""
-	// for every other entry.
-	Link string
-}
-
-// RoleLook is the label halvo.role of a container through which OpenImage looks
-// at an image. It never runs.
-const RoleLook = "look"
-
-// ErrImagePath: this path of an image cannot be looked up; others can.
-var ErrImagePath = errors.New("path of the image cannot be looked up")
 
 // Resources are the live-updatable container values (SPEC-0004 § 17):
 // NanoCPUs (0 = no ceiling), memory and swap, and the cpuset.
@@ -286,7 +231,6 @@ type Tasks interface {
 	// following until it exits when follow is set.
 	TaskOutput(context.Context, string, bool) (io.ReadCloser, error)
 	WaitTask(context.Context, string) (int32, error)
-	// ListTasks lists every installer and fixup container, and every container
-	// with the role RoleLook.
+	// ListTasks lists every installer and fixup container.
 	ListTasks(context.Context) ([]TaskState, error)
 }

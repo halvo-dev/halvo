@@ -18,22 +18,24 @@ export function useSignOut() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // How often in a row: the last failure stays on the page while the next try
+  // runs, and a new count tells a screen reader about the same text again.
+  const [failures, setFailures] = useState(0);
 
   async function signOut() {
     if (pending) return;
     setPending(true);
-    setFailed(false);
     try {
       await unwrap(api.POST("/api/client/auth/logout"));
     } catch (error) {
       if (!(isApiError(error) && error.status === 401)) {
-        setFailed(true);
+        setFailures((count) => count + 1);
         setPending(false);
         return;
       }
     }
     setPending(false);
+    setFailures(0);
     // TASK-0586 (AC-02): signed out, so the stored console history goes too.
     clearConsoleHistory();
     // TASK-0588 (AC-02): at once, because the person may still cancel the
@@ -45,5 +47,5 @@ export function useSignOut() {
     queryClient.clear();
   }
 
-  return { signOut, pending, failed };
+  return { signOut, pending, failures };
 }

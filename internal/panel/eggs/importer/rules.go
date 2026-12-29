@@ -129,13 +129,6 @@ func rulesOf(n *Node) ([]string, []ruleIssue, error) {
 // TranslateRules translates Laravel rules into Halvo rules (§ Rule
 // translation). def is the source default (it picks the boolean literals).
 func TranslateRules(list []string, def string) (format.Rules, []ruleIssue) {
-	r, issues, _ := translateRules(list, def, &format.Patterns{}, func() error { return nil })
-	return r, issues
-}
-
-// translateRules is TranslateRules within the limits of one egg (S-07):
-// budget bounds the cost of its patterns, and check runs before each one.
-func translateRules(list []string, def string, budget *format.Patterns, check func() error) (format.Rules, []ruleIssue, error) {
 	var issues []ruleIssue
 	add := func(sev, code, detail string) { issues = append(issues, ruleIssue{sev, code, detail}) }
 	r := format.Rules{Patterns: []string{}, Values: []string{}}
@@ -222,12 +215,9 @@ func translateRules(list []string, def string, budget *format.Patterns, check fu
 				setMax(hi)
 			}
 		case "regex":
-			if err := check(); err != nil {
-				return r, nil, err
-			}
-			p, err := translateRegex(args, budget)
+			p, err := TranslateRegex(args)
 			if err != nil {
-				add(SeverityWarning, CodeRuleUntranslatable, fmt.Sprintf("A regex rule was dropped (%s): %s", err.(*RegexError).Reason, quote(rule))) //nolint:errorlint,forcetypeassert // translateRegex returns *RegexError
+				add(SeverityWarning, CodeRuleUntranslatable, fmt.Sprintf("A regex rule was dropped (%s): %s", err.(*RegexError).Reason, quote(rule))) //nolint:errorlint,forcetypeassert // TranslateRegex returns *RegexError
 				continue
 			}
 			patterns = append(patterns, p)
@@ -359,7 +349,7 @@ func translateRules(list []string, def string, budget *format.Patterns, check fu
 	if patterns != nil {
 		r.Patterns = patterns
 	}
-	return r, issues, nil
+	return r, issues
 }
 
 func typeName(chosen string) string {

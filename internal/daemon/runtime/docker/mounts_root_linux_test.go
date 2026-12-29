@@ -86,16 +86,13 @@ func wantOptions(t *testing.T, pid int, point string, want, absent []string) {
 }
 
 // AC-06 (SPEC-0011 D16, D31–D35): a server started with admin mounts sees
-// the valid ones, below /mnt/ and elsewhere, with nosuid,nodev and ro
-// (read-only) or noexec (writable) in its own /proc/self/mountinfo,
-// non-recursively; read-only is enforced; every refused entry (symlinked
-// source, source outside the roots, a forbidden target, a target in the data
-// directory without the operator's consent, a container-writable parent, a
+// the valid ones below /mnt/ with nosuid,nodev and ro (read-only) or
+// noexec (writable) in its own /proc/self/mountinfo, non-recursively;
+// read-only is enforced; every refused entry (symlinked source, source
+// outside the roots, a forbidden target, a container-writable parent, a
 // writable mount on a Halvo filesystem) is absent from the container and
 // reported in StartOutcome.skipped_mounts; the staging points are gone
 // after the stop. Runs with and without userns-remap (the PR states which).
-//
-// Task: TASK-0558 AC-02
 // AC: SPEC-0011 AC-06
 func TestRootContainerMounts(t *testing.T) {
 	n := newEggNode(t)
@@ -147,20 +144,17 @@ func TestRootContainerMounts(t *testing.T) {
 	}
 	ro := m(filepath.Join(roRoot, "maps"), "/mnt/maps", true)
 	rw := m(filepath.Join(rwRoot, "data"), "/mnt/data", false)
-	elsewhere := m(filepath.Join(roRoot, "real"), "/opt/shared/maps", true)
 	skipped := map[string]*daemonv1.Mount{
 		mounts.ReasonInvalid + ":symlink":  m(filepath.Join(roRoot, "link", "x"), "/mnt/link", true),
 		mounts.ReasonInvalid + ":outside":  m(t.TempDir(), "/mnt/outside", true),
-		mounts.ReasonNotAllowed + ":data":  m(filepath.Join(roRoot, "real"), "/home/container/real", true),
-		mounts.ReasonInvalid + ":home":     m(filepath.Join(roRoot, "real"), "/home/container", true),
-		mounts.ReasonInvalid + ":etc":      m(filepath.Join(roRoot, "real"), "/etc/passwd", true),
-		mounts.ReasonInvalid + ":proc":     m(filepath.Join(roRoot, "real"), "/proc/sys", true),
+		mounts.ReasonInvalid + ":home":     m(filepath.Join(roRoot, "real"), "/home/container/real", true),
+		mounts.ReasonInvalid + ":etc":      m(filepath.Join(roRoot, "real"), "/etc/real", true),
 		mounts.ReasonInvalid + ":parent":   m(filepath.Join(roRoot, "open", "src"), "/mnt/open", true),
 		mounts.ReasonInvalid + ":dotdot":   m(roRoot+"/../../etc", "/mnt/etc", true),
 		mounts.ReasonSharesFS + ":same-fs": m(filepath.Join(roRoot, "same-fs"), "/mnt/same", false),
 	}
 	spec := plainSpec(256)
-	spec.Mounts = []*daemonv1.Mount{ro, rw, elsewhere}
+	spec.Mounts = []*daemonv1.Mount{ro, rw}
 	for _, s := range skipped {
 		spec.Mounts = append(spec.Mounts, s)
 	}
@@ -195,11 +189,10 @@ func TestRootContainerMounts(t *testing.T) {
 	pid := insp.Container.State.Pid
 	wantOptions(t, pid, "/mnt/maps", []string{"ro", "nosuid", "nodev"}, nil)
 	wantOptions(t, pid, "/mnt/data", []string{"rw", "nosuid", "nodev", "noexec"}, nil)
-	wantOptions(t, pid, "/opt/shared/maps", []string{"ro", "nosuid", "nodev"}, nil)
 	if subs := containerMounts(t, pid, "/mnt/maps/sub"); len(subs) != 0 {
 		t.Fatalf("submount reached the container: %v", subs)
 	}
-	for _, point := range []string{"/mnt/link", "/mnt/outside", "/home/container/real", "/etc/passwd", "/mnt/open", "/mnt/etc", "/mnt/same"} {
+	for _, point := range []string{"/mnt/link", "/mnt/outside", "/home/container/real", "/etc/real", "/mnt/open", "/mnt/etc", "/mnt/same"} {
 		if len(containerMounts(t, pid, point)) != 0 {
 			t.Fatalf("skipped mount %s is in the container", point)
 		}

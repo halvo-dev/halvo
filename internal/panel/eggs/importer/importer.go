@@ -118,11 +118,6 @@ type Options struct {
 	// Now returns the current time; the 2 s deadline starts at the first
 	// call (tests inject a clock that jumps past it).
 	Now func() time.Time
-	// Parent is the definition of a stored egg, from which a source with
-	// config_from, config.extends or copy_script_from gets the parts it
-	// inherits (D48). It is only read. Stored eggs are complete, so a parent
-	// has no parent of its own here.
-	Parent *format.Definition
 }
 
 // maxYAMLParses bounds the YAML parses at a time in the process: the parser
@@ -186,7 +181,7 @@ func ImportContext(ctx context.Context, data []byte, opt Options) (Result, error
 	if root.Kind != Object {
 		return Result{}, invalid("The source is not an object.")
 	}
-	t := &translator{b: b, root: root, parent: opt.Parent}
+	t := &translator{b: b, root: root}
 	marker, _ := root.Get("format").Str()
 	switch {
 	case marker == FormatHalvo && !root.Has("meta"):
@@ -222,9 +217,6 @@ func ImportContext(ctx context.Context, data []byte, opt Options) (Result, error
 	}
 	if !now().Before(b.deadline) {
 		return Result{}, errDeadline
-	}
-	if t.parent != nil && !t.inheritsConfig() && !t.inheritsScript() {
-		t.infof(CodeFieldIgnored, "", "", "The source inherits nothing; the parent egg was not used.")
 	}
 	if res.Definition != nil {
 		t.validate(*res.Definition)

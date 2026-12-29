@@ -46,11 +46,6 @@ func main() {
 	}
 
 	slog.SetDefault(platform.NewLogger(os.Stderr))
-	// SPEC-0017 D14: before the first file is read, which is the env file.
-	if err := platform.PrepareImageRoot(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
 	c, err := config.Parse(os.Args[1:])
 	if err == nil {
 		ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

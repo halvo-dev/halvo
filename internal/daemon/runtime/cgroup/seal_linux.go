@@ -95,7 +95,7 @@ type container struct {
 // process is gone. A PID that belongs to another process by now is ErrPath:
 // the directory carries the container's ID.
 func open(pid int, containerID string) (*container, error) {
-	path, err := Path(pid, containerID)
+	path, err := dirOf(pid, containerID)
 	if gone(err) {
 		return nil, nil
 	}
@@ -118,6 +118,27 @@ func open(pid int, containerID string) (*container, error) {
 }
 
 func (c *container) close() { _ = unix.Close(c.dir) }
+
+// dirOf is Dir for a process of this host.
+func dirOf(pid int, containerID string) (string, error) {
+	if pid <= 0 {
+		return "", ErrPath
+	}
+	// The open directory stays the one of this process.
+	proc, err := os.OpenRoot("/proc/" + strconv.Itoa(pid))
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = proc.Close() }()
+	return dirFrom(func(name string) ([]byte, error) {
+		f, err := proc.Open(name)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		return io.ReadAll(io.LimitReader(f, maxProcFile+1))
+	}, containerID)
+}
 
 // own does what needs no removal.
 func (c *container) own(ctx context.Context) error {
@@ -436,7 +457,7 @@ func (c *container) move(ctx context.Context, dir int, list string, target *os.F
 			continue // 0 is a process outside this PID namespace, and would mean this one
 		}
 		// The number can be another process by now.
-		if path, err := Path(id, c.id); err != nil || path != c.path {
+		if path, err := dirOf(id, c.id); err != nil || path != c.path {
 			continue
 		}
 		if _, err := target.WriteString(strconv.Itoa(id)); ignoreBusy(err) != nil {

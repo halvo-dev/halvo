@@ -371,40 +371,12 @@ func TestCleanupInstallContainersAndJournals(t *testing.T) {
 	}
 }
 
-// A daemon that was killed while it looked at an image leaves a container that
-// never ran. Cleanup removes it, but not the one of a start that is open and not
-// one that is new.
-// Task: TASK-0558 AC-02
-func TestCleanupLookContainers(t *testing.T) {
-	db := maintenanceStore(t)
-	server, open := ids.New(ids.Server), ids.New(ids.Command)
-	if _, _, err := db.Accept(t.Context(), &store.Command{ID: open, ServerID: server, Action: "start", Phase: "accepted"}, time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	rt := &fakeTasks{status: map[string]string{}}
-	add := func(command string, age time.Duration) string {
-		name := "halvo-" + server + "-look-" + command
-		rt.tasks = append(rt.tasks, runtime.TaskState{ID: "id-" + name, Name: name, Created: time.Now().Add(-age)})
-		rt.status[name] = runtime.TaskCreated
-		return "id-" + name
-	}
-	add(open, time.Hour)
-	add(ids.New(ids.Command), time.Minute)
-	left := add(ids.New(ids.Command), time.Hour)
-	containers, _, err := cleanup(t.Context(), rt, db, time.Now())
-	if err != nil || containers != 1 || !slices.Equal(rt.removed, []string{left}) {
-		t.Fatalf("removed %d: %v %v", containers, rt.removed, err)
-	}
-}
-
 func TestTaskCommand(t *testing.T) {
 	server, command := ids.New(ids.Server), ids.New(ids.Command)
 	for name, want := range map[string]string{
 		"halvo-" + server + "-install-" + command:      command,
 		"halvo-" + server + "-fixup-" + command + "-3": command,
-		"halvo-" + server + "-look-" + command:         command,
 		"halvo-" + server + "-install-cmd_x":           "",
-		"halvo-" + server + "-look-cmd_x":              "",
 		"halvo-" + server:                              "",
 		"other":                                        "",
 	} {

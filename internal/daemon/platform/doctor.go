@@ -55,14 +55,6 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	var mappingErr error
 	var components componentVersions
 	var cgroupChecks, imageChecks []doctor.Check
-	// SPEC-0017 D14: in the Docker image the facts of the host come from the
-	// process of Docker.
-	var dockerPID int
-	var deployment doctor.Check
-	if c.ImageMode {
-		dockerPID, deployment = deploymentCheck(ctx)
-	}
-	root := hostRoot(c.ImageMode, dockerPID)
 	if rt, err := openDoctorRuntime(ctx, c); err == nil {
 		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
 		// SPEC-0002 D33: read now, like the daemon does at every pull.
@@ -72,18 +64,13 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 		if err != nil {
 			dirs.Doubt = err
 		}
-		f.ImageDirs, f.ImageDoubt = imageFacts(root, images.dataRoot, dirs)
+		f.ImageDirs, f.ImageDoubt = imageFacts(images.dataRoot, dirs)
 		mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
 		remapped, mappingErr = mapping.Remapped, err
 		cgroupChecks = append(cgroupChecks, containerCgroupsCheck(ctx, rt.Unsealed))
-		if c.ImageMode && deployment.Status == doctor.OK {
-			if err = refuseRootless(ctx, rt); err != nil {
-				deployment = failedDeployment(err)
-			}
-		}
 		defer func() { _ = rt.Close() }()
 	}
-	h := gatherHost(root, dockerRoot, c.ServersDir)
+	h := gatherHost(dockerRoot, c.ServersDir)
 	f.MemoryBytes, f.Userland, f.THP, f.Controllers, f.ControllersKnown, f.Burst = h.MemTotal, h.Userland, h.THP, h.Controllers, h.ControllersKnown, h.Burst
 	if c.Probe {
 		f.QuotaMode = probeMode(ctx, c, remapped, &f)
@@ -120,19 +107,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 		scratch = []byte(err.Error())
 	}
 	checks = append(checks, doctor.InstallerScratch(scratch))
-	if c.ImageMode {
-		checks = append(checks, deployment)
-		if dockerPID == 0 {
-			checks = append(checks, doctor.Check{ID: "mount_namespace", Status: doctor.Failed, Detail: "not checked, because the deployment check failed", Fix: deployment.Fix})
-		} else {
-			checks = append(checks, imageDirsCheck(c, viewsOf(dockerPID)))
-		}
-	} else {
-		if err := requireHost(c); err != nil {
-			checks = append(checks, failedDeployment(err))
-		}
-		checks = append(checks, mountNamespaceCheck(c.StateDir, c.MountRoots, mounts.SameMountNamespace))
-	}
+	checks = append(checks, mountNamespaceCheck(c.StateDir, c.MountRoots, mounts.SameMountNamespace))
 	// Audit J-10: read only; the fix prints the allow commands.
 	checks = append(checks, firewallCheck(ctx, c, hostFirewall))
 	if check, ok := acmeHTTPCheck(c, time.Now()); ok {
@@ -197,7 +172,7 @@ func quickDoctor(ctx context.Context, c config.Config, w io.Writer, extra ...doc
 	} else {
 		q.Docker = err
 	}
-	h := gatherHost("/", "", c.ServersDir)
+	h := gatherHost("", c.ServersDir)
 	q.Controllers, q.ControllersKnown, q.Burst = h.Controllers, h.ControllersKnown, h.Burst
 	checks := append(doctor.QuickChecks(q), extra...)
 	checks = append(checks, quotaDirectoryCheck(c))
@@ -305,13 +280,8 @@ func legacyImages(volumeDir string) map[string]doctor.Migration {
 	return out
 }
 
-// SetupDocker is `halvod setup-docker` (§ 5). The Docker image refuses it: the
-// file it would read and write there is the container's own (SPEC-0017 D14).
+// SetupDocker is `halvod setup-docker` (§ 5).
 func SetupDocker(c config.Config, w io.Writer) int {
-	if c.ImageMode {
-		sayf(w, "%v. Set up Docker on the host; the operator guide lists the keys (Nodes, User namespaces).\n", errImageMode)
-		return 1
-	}
 	keys := []dockerconfig.Key{{Name: "userland-proxy", Value: c.UserlandProxy == "true"}, {Name: "userns-remap", Value: c.UsernsRemap}}
 	return dockerconfig.Run(c.DockerConfig, keys, c.FreshInstall, w)
 }

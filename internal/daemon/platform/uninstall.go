@@ -137,13 +137,9 @@ type UninstallOptions struct {
 // node.sh's data-path certificate directory (with its private key; kept
 // without --purge). A mount at a configured directory itself (a dedicated
 // disk) stays mounted, and deletion never crosses into another filesystem.
-// The Docker image refuses it (SPEC-0017 D14). The return value is the exit
-// code.
+// The return value is the exit code.
 func Uninstall(ctx context.Context, o UninstallOptions) int {
 	c := o.Config
-	if c.ImageMode {
-		return refuseInImage(o.Out)
-	}
 	if o.TLSDir == "" {
 		o.TLSDir = DaemonTLSDir
 	}
@@ -192,12 +188,6 @@ func Uninstall(ctx context.Context, o UninstallOptions) int {
 	}
 	say(o.Out, "server containers were not touched; run halvod uninstall --purge to delete everything")
 	return code
-}
-
-// refuseInImage is Uninstall in the Docker image (SPEC-0017 D14).
-func refuseInImage(out io.Writer) int {
-	sayf(out, "%v. Remove the container and what you no longer need on the host; the operator guide lists the steps (The node daemon in a container, Remove the node).\n", errImageMode)
-	return 1
 }
 
 // run runs one step, reports it and records a failure in code.

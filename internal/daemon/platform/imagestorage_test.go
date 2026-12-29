@@ -695,7 +695,7 @@ func TestImageFacts(t *testing.T) {
 	if err := os.Symlink(own, mounted); err != nil {
 		t.Fatal(err)
 	}
-	rootIsOwn := separate("/", root)
+	rootIsOwn := separate(root)
 	if rootIsOwn == nil {
 		t.Fatal("the filesystem of the temporary directory cannot be read")
 	}
@@ -712,12 +712,12 @@ func TestImageFacts(t *testing.T) {
 		"only for root":    {own, docker.ImageDirs{Pull: []string{root, root + "/missing"}}, []doctor.ImageDir{{Path: own, Separate: true}, {Path: root, Separate: *rootIsOwn}}},
 		"nothing readable": {"/missing", docker.ImageDirs{Pull: []string{"/missing", "/missing/layers"}}, []doctor.ImageDir{{Path: "/missing", Unreadable: true}, {Path: "/missing/layers", Unreadable: true}}},
 	} {
-		got, doubt := imageFacts("/", c.dataRoot, c.dirs)
+		got, doubt := imageFacts(c.dataRoot, c.dirs)
 		if !slices.Equal(got, c.want) || doubt != "" {
 			t.Errorf("%s: %+v, %q, want %+v", name, got, doubt, c.want)
 		}
 	}
-	if _, doubt := imageFacts("/", own, docker.ImageDirs{Doubt: errors.New("a guess")}); doubt != "a guess" {
+	if _, doubt := imageFacts(own, docker.ImageDirs{Doubt: errors.New("a guess")}); doubt != "a guess" {
 		t.Errorf("doubt %q", doubt)
 	}
 }
@@ -771,7 +771,7 @@ func TestNodeChecksKnowTheImageDirectories(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	for dir, want := range map[string]string{otherFilesystem: doctor.OK, "/usr": doctor.Warning} {
-		for _, c := range runChecks(t.Context(), hostFacts{}, "/", otherFilesystem, docker.ImageDirs{Pull: []string{dir}, Layers: []string{dir}}, &storage{quota: &quota.Manager{}}, st) {
+		for _, c := range runChecks(t.Context(), hostFacts{}, otherFilesystem, docker.ImageDirs{Pull: []string{dir}, Layers: []string{dir}}, &storage{quota: &quota.Manager{}}, st) {
 			if c.ID == "docker_data_root" && c.Status != want {
 				t.Errorf("%s: %+v", dir, c)
 			}

@@ -7,7 +7,6 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/backup"
-	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"google.golang.org/protobuf/proto"
@@ -49,7 +48,7 @@ func (a *actor) acceptBackup(req request, generation uint64) error {
 			return reject(req, runtime.Failure(string(code)))
 		}
 	}
-	root, err := a.root(req.ctx, resources.DiskLimit(a.spec))
+	root, err := a.root(req.ctx)
 	if err != nil {
 		return reject(req, err)
 	}

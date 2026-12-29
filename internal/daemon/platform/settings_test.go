@@ -101,7 +101,6 @@ func TestNodeContainerKnobSettings(t *testing.T) {
 		{"chown", func(s *daemonv1.NodeSettings) { s.ChownOnStart = true }},
 		{"throttle", func(s *daemonv1.NodeSettings) { s.ConsoleLinesPerSecond = 1000 }},
 		{"backlog", func(s *daemonv1.NodeSettings) { s.ConsoleBacklogLines = 1000 }},
-		{"editor limit", func(s *daemonv1.NodeSettings) { s.EditorMaxBytes = proto.Uint32(8 << 20) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base.SettingsRevision++
@@ -146,34 +145,6 @@ func TestNodeContainerKnobSettings(t *testing.T) {
 	mtu.SettingsRevision++
 	mtu.BridgeMtu = 0
 	apply("Docker's default", network.BridgeStatus{})
-}
-
-// The File API reads the editor limit of the last accepted snapshot, also on a
-// node that keeps its own settings; a snapshot without one brings back the
-// default.
-//
-// Task: TASK-0691 AC-01 AC-02
-func TestEditorLimitFollowsNodeSettings(t *testing.T) {
-	for _, locked := range []bool{false, true} {
-		c, _, db := settingsHarness(t)
-		c.locked = locked
-		limit := editorMaxBytes(t.Context(), db)
-		if got := limit(); got != 0 {
-			t.Fatalf("a node without settings has the limit %d", got)
-		}
-		for i, want := range []uint32{8 << 20, 1, 0} {
-			s := &daemonv1.NodeSettings{SettingsRevision: uint64(i) + 1, ReservedSharedCores: 1, MemoryReserveMib: 512}
-			if want != 0 {
-				s.EditorMaxBytes = proto.Uint32(want)
-			}
-			if err := c.Snapshot(t.Context(), s); err != nil {
-				t.Fatal(err)
-			}
-			if got := limit(); got != want {
-				t.Errorf("locked %t: limit %d, want %d", locked, got, want)
-			}
-		}
-	}
 }
 
 // Task: TASK-0560 AC-01. Every accepted snapshot reaches the pipelines in use;

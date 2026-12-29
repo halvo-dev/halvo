@@ -3,11 +3,10 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { languageFor } from "@/features/files/code-editor";
-import { decodeEditable } from "@/features/files/editor-page";
-import { DEFAULT_EDITOR_MAX_BYTES } from "@/features/files/files-api";
+import { decodeEditable, MAX_EDITABLE_BYTES } from "@/features/files/editor-page";
 import { daemonProblem, onDaemonGet, onDaemonPut } from "@/mocks/daemon-http";
-import { makeEntry, makeEntryList, makeFilesToken } from "@/mocks/fixtures";
-import { json, onPost } from "@/mocks/http";
+import { makeEntry } from "@/mocks/fixtures";
+import { onPost } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { FILES_URL, serveFiles } from "@/test/files";
 import { server } from "@/test/msw";
@@ -48,27 +47,23 @@ async function openEditor(
 describe("decodeEditable (§ 7.6)", () => {
   it("accepts UTF-8 text and keeps a BOM", () => {
     const bom = new Uint8Array([0xef, 0xbb, 0xbf, ...encoder.encode("a=1")]);
-    expect(decodeEditable(bom.buffer, DEFAULT_EDITOR_MAX_BYTES)).toEqual({
-      kind: "text",
-      text: "﻿a=1",
-    });
+    expect(decodeEditable(bom.buffer)).toEqual({ kind: "text", text: "﻿a=1" });
   });
-  it("refuses invalid UTF-8, NUL and more than the limit", () => {
-    const limit = 1_000;
-    expect(decodeEditable(new Uint8Array([0xc3, 0x28]).buffer, limit)).toEqual({
+  it("refuses invalid UTF-8, NUL and more than 4 MiB", () => {
+    expect(decodeEditable(new Uint8Array([0xc3, 0x28]).buffer)).toEqual({
       kind: "not_editable",
       reason: "not_utf8",
     });
-    expect(decodeEditable(encoder.encode("a\u0000b").buffer as ArrayBuffer, limit)).toEqual({
+    expect(decodeEditable(encoder.encode("a\u0000b").buffer as ArrayBuffer)).toEqual({
       kind: "not_editable",
       reason: "binary",
     });
-    expect(decodeEditable(new ArrayBuffer(limit + 1), limit)).toEqual({
+    expect(decodeEditable(new ArrayBuffer(MAX_EDITABLE_BYTES + 1))).toEqual({
       kind: "not_editable",
       reason: "too_large",
     });
-    // Exactly the limit of zero bytes is allowed, but binary.
-    expect(decodeEditable(new ArrayBuffer(limit), limit)).toEqual({
+    // Exactly 4 MiB of zero bytes is within the size limit but binary.
+    expect(decodeEditable(new ArrayBuffer(MAX_EDITABLE_BYTES))).toEqual({
       kind: "not_editable",
       reason: "binary",
     });
@@ -307,127 +302,5 @@ describe("editor page (AC-42 W, § 7.6)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Your file session was ended, for example by a password change.",
     );
-  });
-});
-
-describe("the size limit of the editor", () => {
-  const MiB = 1024 * 1024;
-
-  /** Serves files tokens as a panel with (or without) the limit issues them. */
-  function serveLimit(editorMaxBytes?: number) {
-    server.use(
-      onPost("/api/client/servers/{server_id}/files-token", async ({ request }) => {
-        const { access } = await request.json();
-        return json(
-          makeFilesToken({
-            access,
-            token: `EXAMPLE.mock-files-${access}.1`,
-            expires_at: new Date(Date.now() + 600_000).toISOString(),
-            ...(editorMaxBytes !== undefined ? { editor_max_bytes: editorMaxBytes } : {}),
-          }),
-        );
-      }),
-    );
-  }
-
-  /** Opens a file of `size` bytes from the file list, which knows its size. */
-  async function openFromList(size: number, answer: string | ProblemCode, limit?: number) {
-    signIn();
-    serveFiles({
-      listings: { ".": makeEntryList({ entries: [makeEntry({ name: "big.log", size })] }) },
-    });
-    serveLimit(limit);
-    let reads = 0;
-    server.use(
-      onDaemonGet("/api/servers/{server_id}/fs/content", () => {
-        reads += 1;
-        if (answer === "file_too_large") return daemonProblem(answer);
-        return new HttpResponse(answer, {
-          headers: { "Content-Type": "application/octet-stream", ETag: '"v1"' },
-        });
-      }),
-    );
-    const { user } = renderApp(FILES_URL);
-    await user.click(await screen.findByRole("link", { name: "big.log" }));
-    return { reads: () => reads };
-  }
-
-  // Task: TASK-0691 AC-03
-  it.each([
-    ["the limit of the panel", 8 * MiB, 8 * MiB + 1, "The file is larger than 8 MiB."],
-    ["4 MiB with an older panel or node", undefined, 4 * MiB + 1, "The file is larger than 4 MiB."],
-  ])("refuses a larger file without a request: %s", async (_, limit, size, reason) => {
-    const { reads } = await openFromList(size, "never sent", limit);
-    expect(await screen.findByText(reason)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download" })).toBeInTheDocument();
-    expect(reads()).toBe(0);
-  });
-
-  // Task: TASK-0691 AC-03
-  it.each([
-    ["the limit of the panel", 8 * MiB, 8 * MiB],
-    ["4 MiB with an older panel or node", undefined, 4 * MiB],
-  ])("opens a file of exactly the limit: %s", async (_, limit, size) => {
-    const { reads } = await openFromList(size, "text", limit);
-    expect(await screen.findByLabelText("Content of big.log")).toHaveValue("text");
-    expect(reads()).toBe(1);
-  });
-
-  // Task: TASK-0691 AC-03
-  it("names no wrong limit when the node still keeps a smaller one", async () => {
-    await openFromList(6 * MiB, "file_too_large", 8 * MiB);
-    expect(
-      await screen.findByText("The file is larger than the node accepts."),
-    ).toBeInTheDocument();
-  });
-
-  // Task: TASK-0691 AC-03
-  it("names the limit of the panel when only the node knows the size", async () => {
-    signIn();
-    serveFiles();
-    serveLimit(8 * MiB);
-    serveContent("file_too_large");
-    renderApp(`${FILES_URL}/edit?path=big.log`);
-    expect(await screen.findByText("The file is larger than 8 MiB.")).toBeInTheDocument();
-  });
-
-  // Task: TASK-0691 AC-03
-  it("sends no text above the limit, counted in bytes, and keeps it for a download", async () => {
-    signIn();
-    serveFiles();
-    serveLimit(1024);
-    serveContent("a".repeat(1022));
-    const puts: string[] = [];
-    server.use(
-      onDaemonPut("/api/servers/{server_id}/fs/content", async ({ request }) => {
-        puts.push(await request.text());
-        return HttpResponse.json(makeEntry(), { headers: { ETag: '"v2"' } });
-      }),
-    );
-    const createObjectURL = vi.fn(() => "blob:mine");
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    const { user } = renderApp(`${FILES_URL}/edit?path=server.properties`);
-    const editor = await screen.findByLabelText("Content of server.properties");
-
-    // 1023 characters, but the euro sign has three bytes.
-    await user.type(editor, "€");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("The text is larger than 1 KiB.");
-    expect(alert).toHaveTextContent("Your changes are still in the editor.");
-    expect(editor).toHaveValue(`${"a".repeat(1022)}€`);
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-    expect(puts).toEqual([]);
-    await user.click(within(alert).getByRole("button", { name: "Download my version" }));
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
-    click.mockRestore();
-
-    // Exactly the limit is sent.
-    await user.type(editor, "{Backspace}é");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
-    expect(puts).toEqual([`${"a".repeat(1022)}é`]);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

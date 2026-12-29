@@ -25,7 +25,6 @@ import (
 	"github.com/halvo/halvo/gen/proto/halvo/daemon/v1/daemonv1connect"
 	"github.com/halvo/halvo/internal/daemon/backup"
 	"github.com/halvo/halvo/internal/daemon/enroll"
-	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/daemonsettings"
@@ -96,32 +95,9 @@ func freeAddresses(t *testing.T, n int) []string {
 //
 // Task: TASK-0582 AC-01, AC-02; TASK-0675 AC-02; TASK-0715 AC-01, AC-02
 func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
-	runAppliesTheDaemonSettings(t, daemonv1.DaemonDeployment_DAEMON_DEPLOYMENT_NATIVE)
-}
-
-// The daemon in its Docker image does the same and reports that it is one.
-//
-// Task: TASK-0584 AC-02
-// SPEC-0017 D14
-func TestRunInTheImage(t *testing.T) {
-	calls := replaceHostOfImage(t, os.Getpid(), nil)
-	runAppliesTheDaemonSettings(t, daemonv1.DaemonDeployment_DAEMON_DEPLOYMENT_IMAGE)
-	if *calls != 1 {
-		t.Errorf("the container was checked %d times", *calls)
-	}
-}
-
-func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeployment) {
-	t.Helper()
-	savedContract, savedBackups, savedInterface := contractVersion, newBackups, interfaceHere
-	t.Cleanup(func() { contractVersion, newBackups, interfaceHere = savedContract, savedBackups, savedInterface })
+	savedContract, savedBackups := contractVersion, newBackups
+	t.Cleanup(func() { contractVersion, newBackups = savedContract, savedBackups })
 	contractVersion = "v1.13"
-	interfaceHere = func(name string) error {
-		if name != network.BridgeName {
-			return fmt.Errorf("the daemon looks for the interface %q", name)
-		}
-		return nil // else there is no network that servers can use, and no MTU to report
-	}
 	newBackups = func(ctx context.Context, o backup.Options) (*backup.Service, error) {
 		o.Factory = func(backup.Mounts, *os.File) (backup.Runner, func(), error) {
 			return nil, nil, errors.New("no backups here")
@@ -191,8 +167,6 @@ func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeploym
 		t.Fatal(err)
 	}
 
-	c.ImageMode = deployment == daemonv1.DaemonDeployment_DAEMON_DEPLOYMENT_IMAGE
-
 	for i := range c.Settings { // --dev needs the flag, which locks the setting
 		if c.Settings[i].Flag == "listen" {
 			c.Settings[i].Source = config.SourceDefault
@@ -211,9 +185,6 @@ func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeploym
 			got := fmt.Sprintf("%d %d", r.GetSystem().GetApiPort(), r.GetSftp().GetPort())
 			if want := fmt.Sprintf("%d %d", listenPort(listen), listenPort(sftp)); got != want {
 				t.Fatalf("%s: ports %s, want %s", what, got, want)
-			}
-			if got := r.GetSystem().GetDeployment(); got != deployment {
-				t.Fatalf("%s: deployment %v", what, got)
 			}
 			if r.GetEnrollmentEpoch() != 1 || r.GetLastEventSeq() != 0 {
 				t.Fatalf("%s: Hello of enrollment %d with event %d", what, r.GetEnrollmentEpoch(), r.GetLastEventSeq())
@@ -315,18 +286,6 @@ func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeploym
 	}
 	if check, ok := bridgeCheck(dirs["state"]); !ok || !strings.Contains(check.Detail, "want the MTU 1400") {
 		t.Errorf("the doctor: %+v", check)
-	}
-	// Task: TASK-0584 AC-03
-	// Only the service of a host is measured by the host's mount namespace.
-	compared, want := "", namespaceHost
-	if b, err := os.ReadFile(filepath.Join(dirs["state"], mountNamespaceFile)); err == nil {
-		compared = string(b)
-	}
-	if c.ImageMode {
-		want = ""
-	}
-	if compared != want {
-		t.Errorf("mount namespace %q, want %q", compared, want)
 	}
 	after, err := readRemoteState(dirs["state"])
 	if err != nil || after.Previous != nil || after.Revision != 2 {

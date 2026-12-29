@@ -102,9 +102,7 @@ func TestPlacementDedicated(t *testing.T) {
 	ctx := context.Background()
 	rt := &placementRuntime{
 		containers: []runtime.Container{{ID: "shared1", ServerID: "srv_shared", Running: true}, {ID: "ded1", ServerID: "srv_ded", Running: true, Dedicated: true, Cpuset: "6-7"}},
-		tasks: []runtime.TaskState{{ID: "installer1", Status: runtime.TaskRunning}, {ID: "old", Status: runtime.TaskExited},
-			// It never runs and may be gone at any moment (TASK-0558).
-			{ID: "look", Labels: map[string]string{"halvo.role": runtime.RoleLook}}},
+		tasks:      []runtime.TaskState{{ID: "installer1", Status: runtime.TaskRunning}, {ID: "old", Status: runtime.TaskExited}},
 	}
 	p := newPlacement(rt)
 	for name, cpus := range map[string][]uint32{"partial core": {0}, "missing cpu": {8, 9}, "conflict": {6, 7}, "empty (stale)": nil, "empty pool": {0, 1, 2, 3, 4, 5}} {

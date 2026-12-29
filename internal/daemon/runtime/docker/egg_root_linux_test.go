@@ -127,13 +127,6 @@ type eggNode struct {
 
 func newEggNode(t *testing.T) *eggNode {
 	t.Helper()
-	return newEggNodeOf(t, 0, nil)
-}
-
-// newEggNodeOf is newEggNode for a halvod with a mount namespace of its own
-// (quota.Config.DockerPID). prepare changes the mount of the servers' disk.
-func newEggNodeOf(t *testing.T, dockerPID int, prepare func(disk string)) *eggNode {
-	t.Helper()
 	if os.Geteuid() != 0 {
 		t.Fatal("halvo_root tests must run as root")
 	}
@@ -158,11 +151,7 @@ func newEggNodeOf(t *testing.T, dockerPID int, prepare func(disk string)) *eggNo
 	}
 	base := hostDir(t)
 	n := &eggNode{t: t, r: r, specs: map[string]*daemonv1.ServerSpec{}, host: hostIDs(t, r)}
-	disk := testfs.Filesystem(t, testfs.XFS, 3<<30)
-	if prepare != nil {
-		prepare(disk)
-	}
-	serversDir := filepath.Join(disk, "servers")
+	serversDir := filepath.Join(testfs.Filesystem(t, testfs.XFS, 3<<30), "servers")
 	if err = os.MkdirAll(serversDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +160,7 @@ func newEggNodeOf(t *testing.T, dockerPID int, prepare func(disk string)) *eggNo
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = quotaDB.Close() })
-	q, report, err := quota.Detect(ctx, quota.Config{ServersDir: serversDir, FirstID: 1000000, LastID: 1000999, Owner: n.host, UsernsRemap: true, Store: quotaDB, ProjidPath: filepath.Join(t.TempDir(), "projid"), DockerPID: dockerPID})
+	q, report, err := quota.Detect(ctx, quota.Config{ServersDir: serversDir, FirstID: 1000000, LastID: 1000999, Owner: n.host, UsernsRemap: true, Store: quotaDB, ProjidPath: filepath.Join(t.TempDir(), "projid")})
 	if err != nil || report.ProbeError != "" {
 		t.Fatal("quota", err, report)
 	}
@@ -211,8 +200,7 @@ func newEggNodeOf(t *testing.T, dockerPID int, prepare func(disk string)) *eggNo
 			Roots: func(ctx context.Context, id string, limit int64) (*fs.Root, error) {
 				identity := n.volumes.Identity(id, limit)
 				return fs.New(ctx, n.volumes.Mountpoint(id), fs.Config{Policy: identity.Policy, Gate: identity.Gate, Options: fs.Options{Owner: owner}})
-			},
-			Gate: func(id string, limit int64) *fs.RepairGate { return n.volumes.Identity(id, limit).Gate }}}
+			}}}
 	n.m, err = server.New(context.Background(), n.o)
 	if err != nil {
 		t.Fatal(err)

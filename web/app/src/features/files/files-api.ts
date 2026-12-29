@@ -74,9 +74,6 @@ export function readOnlyCapabilities(caps: FilesCapabilities): FilesCapabilities
   };
 }
 
-/** What a node returns to the editor without a limit of the panel (older panel or node). */
-export const DEFAULT_EDITOR_MAX_BYTES = 4 * 1024 * 1024;
-
 export interface FileContent {
   bytes: ArrayBuffer;
   /** The validator for `If-Match` (D35); null if the daemon sent none. */
@@ -209,11 +206,6 @@ export class FilesApi {
   get uploadLimitBytes(): number | undefined {
     const limit = this.#write?.info?.uploadLimitMib;
     return limit === undefined ? undefined : limit * 1024 * 1024;
-  }
-
-  /** The largest file the editor opens and saves, as the newest read token says (TASK-0691). */
-  get editorMaxBytes(): number {
-    return this.#read.info?.editorMaxBytes ?? DEFAULT_EDITOR_MAX_BYTES;
   }
 
   #path() {

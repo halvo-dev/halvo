@@ -68,8 +68,6 @@ const states: PageState[] = [
       await expect(
         page.getByRole("region", { name: "Mounts" }).getByRole("checkbox").first(),
       ).toBeVisible();
-      // Task: TASK-0677 AC-01
-      await expect(page.locator("[data-skipped-mount]")).toBeVisible();
     },
   },
   {
@@ -148,14 +146,6 @@ test.describe("reflow at 320 CSS px with long German text", () => {
       },
     ],
   ];
-  // Task: TASK-0677 AC-01
-  pages.push([
-    "admin server mounts with one that the last start left out",
-    `${LOBBY_MOUNTS}?mock=transfers#server-mounts`,
-    async (page) => {
-      await expect(page.locator("[data-skipped-mount]")).toBeVisible();
-    },
-  ]);
   for (const [name, path, ready] of pages) {
     // AC: SPEC-0011 AC-07
     test(`no horizontal scroll: ${name}`, async ({ page }) => {
@@ -237,9 +227,7 @@ test.describe("keyboard only", () => {
     const plugins = page.getByRole("checkbox", { name: "Plugins Enabled" });
     await expect(plugins).toBeChecked();
     await expect(plugins).toBeDisabled();
-    await expect(plugins).toHaveAccessibleDescription(
-      "Set by an admin The server last started without this mount Ask an admin if the server needs it.",
-    );
+    await expect(plugins).toHaveAccessibleDescription("Set by an admin");
     await maps.focus();
     await page.keyboard.press("Space");
     await expect(
@@ -254,9 +242,7 @@ test.describe("keyboard only", () => {
       name: "Gemeinsame-Weltkarten-für-alle-Lobbyserver-des-Netzwerks Enabled",
     });
     await expect(moving).toBeDisabled();
-    await expect(moving).toHaveAccessibleDescription(
-      "Not while the server is moving The server last started without this mount Ask an admin if the server needs it.",
-    );
+    await expect(moving).toHaveAccessibleDescription("Not while the server is moving");
   });
 
   // AC: SPEC-0011 AC-07

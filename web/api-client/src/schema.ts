@@ -6689,8 +6689,6 @@ export interface components {
         FilesToken: {
             /** @description Effective per-file HTTP upload cap for browser preflight. Zero adds no per-node cap. The daemon enforces the current limit. */
             upload_limit_mib?: number;
-            /** @description The largest file in bytes that readContent returns on this node, the setting files.editor_max_bytes. An editor uses it as its limit for opening and saving; the daemon enforces it only for readContent, because writeContent also takes uploads. Absent for a node below NodeLink v1.13, which keeps 4 MiB. */
-            editor_max_bytes?: number;
             token: string;
             /** Format: date-time */
             expires_at: string;
@@ -7131,7 +7129,7 @@ export interface components {
             content: string | null;
             /** @description An https URL, fetched through safehttp (SPEC-0002 D27). */
             url: string | null;
-            /** @description A stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). With config_from or config.extends the file denylist of the egg becomes the union of both lists, so that everything stays denied that the parent denies. The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent. */
+            /** @description A stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent. */
             parent_egg_id?: components["schemas"]["EggID"] | null;
         };
         /** @description The existing egg with the same source UUID, or the refreshed egg. */
@@ -8116,8 +8114,6 @@ export interface components {
             /** Format: date-time */
             finished_at: string | null;
             deletion_state: components["schemas"]["BackupDeletionState"] | null;
-            /** @description SPEC-0006 D89: whether the backup takes a slot of its server's backup_limit, by the rule createBackup counts with. False for a failed backup, for one whose server is gone and for a rotated backup whose deletion failed. Absent from an older panel. */
-            counts_toward_limit?: boolean;
             /**
              * Format: int64
              * @description Files plus directories in the snapshot, as counted by the node at backup time (SPEC-0006 D111). Absent/null for older outcomes or before the backup succeeded.
@@ -8425,8 +8421,6 @@ export interface components {
             /** Format: date-time */
             finished_at: string | null;
             deletion_state: components["schemas"]["BackupDeletionState"] | null;
-            /** @description SPEC-0006 D89: whether the backup takes a slot of its server's backup_limit, by the rule createBackup counts with. False for a failed backup, for one whose server is gone and for a rotated backup whose deletion failed. Absent from an older panel. */
-            counts_toward_limit?: boolean;
             repository_id: components["schemas"]["BackupRepositoryID"];
             origin_server_id: components["schemas"]["ServerID"];
             origin_server_name: string;
@@ -10643,14 +10637,7 @@ export interface components {
             user_mountable: boolean;
             /** @description The mount is applied at the server's next start. */
             enabled: boolean;
-            /** @description Why the node left this enabled mount out when the server last started; absent when it did not, or when nothing is known about it. Only the code, never a detail of the node or a host path. A changed mount keeps it until the next start. A node below NodeLink v1.13 reports it only for the starts that the panel ordered, not for those after a crash or a reboot of the node. */
-            skipped_reason?: components["schemas"]["MountSkippedReason"];
         };
-        /**
-         * @description SPEC-0011 D16, D32–D34; SPEC-0017 D6: mount_invalid: the source or the target broke a rule of the node; mount_not_allowed: the target is below /home/container and the node does not allow that; mount_shares_filesystem: a writable mount on a filesystem that Halvo uses.
-         * @enum {string}
-         */
-        MountSkippedReason: "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem";
         ServerMountList: {
             /** @description Sorted by name; an instance has at most 256 mounts. */
             data: components["schemas"]["ServerMount"][];

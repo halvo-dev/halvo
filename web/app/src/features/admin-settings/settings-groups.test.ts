@@ -27,6 +27,7 @@ const NOT_SHOWN_YET: readonly SettingKey[] = [
   "compat.websocket.enabled",
   "daemon.connect_timeout",
   "daemon.request_timeout",
+  "files.editor_max_bytes",
   "integrations.paste.allow_private_network",
   "integrations.paste.enabled",
   "integrations.paste.preset",
@@ -194,7 +195,6 @@ describe("settings sections", () => {
     expect(sectionKeys("servers")).toEqual([
       "servers.description_editable",
       "files.pull_enabled",
-      "files.editor_max_bytes",
       "schedules.task_limit",
       "transfers.concurrency",
     ]);

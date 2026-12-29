@@ -69,21 +69,3 @@ func TestMountOwnerAndStagingFlags(t *testing.T) {
 		}
 	}
 }
-
-// SPEC-0017 D6: mounts among the files of a server are the operator's own
-// decision, off by default; the environment form sets it too.
-//
-// Task: TASK-0558 AC-02
-func TestDataMountTargets(t *testing.T) {
-	if c, err := ParseEnv(devRun, Env{}); err != nil || c.DataMountTargets {
-		t.Fatalf("default: %v %v", c.DataMountTargets, err)
-	}
-	if c, err := ParseEnv(append(slices.Clone(devRun), "--allow-data-mount-targets"), Env{}); err != nil || !c.DataMountTargets {
-		t.Fatalf("flag: %v %v", c.DataMountTargets, err)
-	}
-	for value, want := range map[string]bool{"true": true, "false": false} {
-		if c, err := ParseEnv(devRun, envOf(map[string]string{"HALVOD_ALLOW_DATA_MOUNT_TARGETS": value})); err != nil || c.DataMountTargets != want {
-			t.Fatalf("environment %s: %v %v", value, c.DataMountTargets, err)
-		}
-	}
-}

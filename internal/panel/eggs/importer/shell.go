@@ -76,150 +76,25 @@ func needsShell(line string) (construct *TokenError, program format.ProgramViola
 	return construct, program
 }
 
-// Variables are the declared variables of a source, as far as its startup
-// lines depend on them. The rules of a variable are read once, however often
-// the lines name it (S-07).
-type Variables struct {
-	declared func(name string) bool
-	// rules returns the source rules of a declared variable; ok is false if
-	// they cannot be read.
-	rules func(name string) (list []string, ok bool)
-	tick  func() error
-	free  map[string]bool
-}
-
-// NewVariables returns the variables with these source rules by name.
-func NewVariables(rules map[string][]string) *Variables {
-	return &Variables{
-		declared: func(name string) bool { _, ok := rules[name]; return ok },
-		rules:    func(name string) ([]string, bool) { list, ok := rules[name]; return list, ok },
-		tick:     func() error { return nil },
-		free:     map[string]bool{},
-	}
-}
-
 // NeedsShell reports whether an egg with this source startup line is imported
 // in shell mode (D67). The export uses it to report a line that would come
 // back in the other mode.
-func (v *Variables) NeedsShell(line string) bool {
-	need, _ := v.needsShell(line)
-	return need
-}
-
-func (v *Variables) needsShell(line string) (bool, error) {
-	if construct, program := needsShell(line); construct == nil && program == format.ProgramOK {
-		names, err := v.argumentWords(line)
-		return len(names) > 0, err
-	}
-	return true, nil
-}
-
-// freeText reports whether the rules of a declared variable are such.
-func (v *Variables) freeText(name string) bool {
-	free, known := v.free[name]
-	if !known {
-		list, ok := v.rules(name)
-		free = ok && freeText(list)
-		v.free[name] = free
-	}
-	return free
-}
-
-// argumentName matches the names that community eggs give a variable for
-// arguments of the operator's choice: ARGS, EXTRA_ARGS, STARTUP_PARAMS,
-// OPTIONS. The name decides, because nothing else tells such a variable from
-// a single optional value: "+set g_password {{PASSWORD}}" and
-// "+map {{MAP}}" have the same place and the same rules, and there an empty
-// or a spaced value has to stay one argument. DMFLAGS is such a value too, so
-// the word must stand alone between the underscores.
-var argumentName = regexp.MustCompile(`(?i)(?:^|[_-])(?:args?|arguments?|flags?|opts?|options?|params?|parameters?|switches)(?:[_-]|$)`)
-
-// argumentWords returns the variables that line passes on as optional
-// arguments, by source name, each once and in the order of the line (D67). In
-// an argv, an empty value would be an empty argument and several arguments
-// would stay one word; a shell drops the first and splits the second. Such a
-// variable stands alone as an unquoted word, is called arguments, and its own
-// rules allow free text and no value. A line over the limit of a shell line
-// has none, so that no egg fails only because of its mode. The error is the
-// deadline of the import.
-func (v *Variables) argumentWords(line string) ([]string, error) {
-	if len(line) > egg.MaxTemplateBytes {
-		return nil, nil
-	}
-	words, _ := tokenize(line) // a line with an error has no words; it needs a shell anyway
-	var names []string
-	for _, w := range words {
-		if err := v.tick(); err != nil {
-			return nil, err
-		}
-		key, isOpen := strings.CutPrefix(w.text, "{{")
-		key, isClosed := strings.CutSuffix(key, "}}")
-		if w.quoted || !isOpen || !isClosed {
-			continue
-		}
-		name, ok := variableOf(strings.TrimSpace(key), v.declared)
-		if ok && argumentName.MatchString(name) && !slices.Contains(names, name) && v.freeText(name) {
-			names = append(names, name)
-		}
-	}
-	return names, nil
-}
-
-// sourceVariables are the variables of the source. Of two with one name the
-// first counts.
-func (t *translator) sourceVariables() *Variables {
-	nodes := map[string]*Node{}
-	list, _ := items(t.root.Get("variables"))
-	for _, e := range list {
-		if env, ok := e.Get("env_variable").Str(); ok && nodes[env] == nil {
-			nodes[env] = e
-		}
-	}
-	return &Variables{
-		declared: func(name string) bool { return nodes[name] != nil },
-		rules: func(name string) ([]string, bool) {
-			list, _, err := rulesOf(nodes[name].Get("rules"))
-			return list, err == nil // with an error the variable fails the import on its own
-		},
-		tick: t.b.tick,
-		free: map[string]bool{},
-	}
-}
-
-// freeText reports whether source rules allow an empty value and any text:
-// neither required nor a list, a number or a boolean. It compiles no pattern.
-func freeText(list []string) bool {
-	for _, raw := range list {
-		name, args, _ := strings.Cut(strings.TrimSpace(raw), ":")
-		switch name {
-		case "required", "in", "boolean", "integer", "numeric":
-			return false
-		case "regex": // the export writes a number with bounds as a pattern
-			if body, flags, err := splitDelimited(args); err == nil && body == patternNumeric && strings.Trim(flags, "u") == "" {
-				return false
-			}
-		}
-	}
-	return true
+func NeedsShell(line string) bool {
+	construct, program := needsShell(line)
+	return construct != nil || program != format.ProgramOK
 }
 
 // classify decides the startup mode of the egg (D67): one command that needs
 // a shell puts all of them in shell mode, because the mode belongs to the egg
 // (D63). It runs before the variables, whose names depend on the mode (D66).
-func (t *translator) classify() error {
-	t.vars = t.sourceVariables()
+func (t *translator) classify() {
 	entries, _ := t.startupEntries()
-	if t.inheritsStartup(entries) {
-		t.shell = t.parent.Shell()
-		return nil
-	}
 	for _, e := range entries[:min(len(entries), format.MaxStartupCommands)] {
-		if need, err := t.vars.needsShell(e.text); err != nil || need {
-			t.shell = need
-			return err
+		if NeedsShell(e.text) {
+			t.shell = true
+			return
 		}
 	}
-	return nil
 }
 
 // reservedName reports whether a variable must be renamed: a name Halvo sets
@@ -230,24 +105,16 @@ func (t *translator) reservedName(env string) bool {
 
 // shellLine translates one startup command of a shell-mode egg: the source
 // line byte for byte, with only its placeholders rewritten (D67).
-func (t *translator) shellLine(def *format.Definition, e startupEntry, tgt string) ([]string, error) {
+func (t *translator) shellLine(def *format.Definition, e startupEntry, tgt string) []string {
 	if strings.Trim(e.text, " \t") == "" {
 		t.errorf(CodeFieldMissing, e.src, tgt+"/argv", "The startup command is empty.")
-		return []string{}, nil
+		return []string{}
 	}
 	switch construct, program := needsShell(e.text); {
 	case construct != nil:
 		t.warnf(CodeStartupShellConstruct, e.src, tgt+"/argv", "The startup command uses a shell construct: %s; the egg is imported in shell mode.", construct.Error())
 	case program != format.ProgramOK:
 		t.warnf(CodeStartupShellInterpreter, e.src, tgt+"/argv/0", "The startup command breaks the program rule: %s; the egg is imported in shell mode.", string(program))
-	default:
-		names, err := t.vars.argumentWords(e.text)
-		if err != nil {
-			return nil, err
-		}
-		for _, name := range names {
-			t.warnf(CodeStartupShellConstruct, e.src, tgt+"/argv", "The variable %s holds optional arguments, which only a shell leaves out or splits; the egg is imported in shell mode.", quote(t.rename[name]))
-		}
 	}
 	at := tgt + "/argv/0"
 	line := t.rewrite(e.text, e.src, at)
@@ -265,7 +132,7 @@ func (t *translator) shellLine(def *format.Definition, e startupEntry, tgt strin
 	for _, name := range t.renamedReferences(line) {
 		t.warnf(CodeScriptReferencesRenamed, e.src, at, "The startup command refers to %s, which was renamed to %s; shell code is not rewritten.", quote(name), quote(t.rename[name]))
 	}
-	return []string{truncateBytes(line, egg.MaxTemplateBytes)}, nil
+	return []string{truncateBytes(line, egg.MaxTemplateBytes)}
 }
 
 // parameterRe matches a parameter expansion and captures its name: $NAME,

@@ -76,8 +76,7 @@ export function MountsPage() {
         title={t`Mounts`}
         description={
           <Trans>
-            Host directories that servers see in their container, for example shared maps or
-            plugins.
+            Host directories that servers see below /mnt/, for example shared maps or plugins.
           </Trans>
         }
         action={

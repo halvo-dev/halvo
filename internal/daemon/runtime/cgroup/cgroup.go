@@ -4,10 +4,7 @@ package cgroup
 
 import (
 	"errors"
-	"io"
-	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 )
@@ -52,28 +49,6 @@ func Dir(procCgroup []byte, containerID string) (string, error) {
 		return "", ErrPath
 	}
 	return "", ErrPath
-}
-
-// Path is the directory of a container's cgroup, found through one of its
-// processes on this host.
-func Path(pid int, containerID string) (string, error) {
-	if pid <= 0 {
-		return "", ErrPath
-	}
-	// The open directory stays the one of this process.
-	proc, err := os.OpenRoot("/proc/" + strconv.Itoa(pid))
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = proc.Close() }()
-	return dirFrom(func(name string) ([]byte, error) {
-		f, err := proc.Open(name)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = f.Close() }()
-		return io.ReadAll(io.LimitReader(f, maxProcFile+1))
-	}, containerID)
 }
 
 // dirFrom is Dir for a process whose files in /proc read returns.

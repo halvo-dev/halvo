@@ -51,12 +51,11 @@ func (w *mw) mount(body map[string]any) string {
 }
 
 type serverMountView struct {
-	MountID       string  `json:"mount_id"`
-	Name          string  `json:"name"`
-	TargetPath    string  `json:"target_path"`
-	UserMountable bool    `json:"user_mountable"`
-	Enabled       bool    `json:"enabled"`
-	SkippedReason *string `json:"skipped_reason"`
+	MountID       string `json:"mount_id"`
+	Name          string `json:"name"`
+	TargetPath    string `json:"target_path"`
+	UserMountable bool   `json:"user_mountable"`
+	Enabled       bool   `json:"enabled"`
 }
 
 func (w *mw) list(cookie, path string) map[string]serverMountView {

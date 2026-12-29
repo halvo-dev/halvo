@@ -30,10 +30,7 @@ func applyFile(ctx context.Context, content []byte, edits []Edit) ([]byte, error
 		}
 		return "", false
 	}
-	chosen, err := winners(ctx, edits, func(e Edit) string { return e.Key }, snapshot)
-	if err != nil {
-		return nil, err
-	}
+	chosen := winners(edits, func(e Edit) string { return e.Key }, snapshot)
 	for _, edit := range chosen {
 		if err := ctx.Err(); err != nil {
 			return nil, err

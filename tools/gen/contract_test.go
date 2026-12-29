@@ -523,9 +523,7 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		"NodeRuntimeReport.host_network_allowed":       "a report of the local flag --allow-host-network (SPEC-0017 D3), never an instruction",
 		"NodeRuntimeReport.custom_networks":            "a report of the local flag --custom-network (SPEC-0017 D4), never an instruction",
 		"NodeRuntimeReport.data_mount_targets_allowed": "a report of the local flag --allow-data-mount-targets (SPEC-0017 D6), never an instruction",
-		// TASK-0677 (v1.13): the report above for a start the node made itself.
-		"ServerRuntimeReport.skipped_mounts": "a report of the mounts the daemon refused for the last start (SPEC-0011 D19), never an instruction",
-		"ServerNetwork.network_name":         "a name the daemon accepts only from its own --custom-network list, whatever the panel sends (SPEC-0017 D4, T-P04)",
+		"ServerNetwork.network_name":                   "a name the daemon accepts only from its own --custom-network list, whatever the panel sends (SPEC-0017 D4, T-P04)",
 		// TASK-0511 (v1.13): file paths inside the server root.
 		"DeleteServerFiles.paths": "1–20 literal paths relative to the server root, opened only through internal/daemon/fs (S-06, S-12)",
 	}

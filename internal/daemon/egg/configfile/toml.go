@@ -957,16 +957,13 @@ func applyTOML(ctx context.Context, content []byte, edits []Edit) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	chosen, err := winners(ctx, edits, func(e Edit) string {
+	chosen := winners(edits, func(e Edit) string {
 		segments, err := tomlSegments(e.Key)
 		if err != nil {
 			return e.Key
 		}
 		return tomlPath(segments)
 	}, doc.lookup)
-	if err != nil {
-		return nil, err
-	}
 	writes := make([]tomlWrite, len(chosen))
 	for i, e := range chosen {
 		path, err := tomlSegments(e.Key)

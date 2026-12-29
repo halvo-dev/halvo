@@ -114,13 +114,6 @@ export function sudoArgv(
   return ["-n", "--", "env", ...passed, command, ...args];
 }
 
-/**
- * halvod refuses to run as the service of a host in a container (SPEC-0017
- * D14). In both node containers it does so on purpose: the suites test the
- * service. halvod accepts the value only with --dev and warns at every start.
- */
-export const NODE_DEPLOYMENT = "HALVOD_DEPLOYMENT=test-host";
-
 function nodeContainer(node: NodeHost): string {
   if (node.container === undefined) {
     throw new Error("the container node mode has no container name");
@@ -156,8 +149,6 @@ export function nodeContainerArgv(
     nodeContainer(node),
     "--label",
     `halvo.e2e_run=${runId}`,
-    "--env",
-    NODE_DEPLOYMENT,
     // Loop devices, mounts, nftables and /sys/block/loop*/queue (D51).
     "--privileged",
     // The VM's PID and cgroup namespaces, as on a real node: halvod reads
@@ -391,8 +382,6 @@ export function secondNodeContainerArgv(
     // The inner dockerd listens on its Unix socket only (no TLS port).
     "--env",
     "DOCKER_TLS_CERTDIR=",
-    "--env",
-    NODE_DEPLOYMENT,
     "--mount",
     `type=volume,src=${names.volume},dst=${SECOND_NODE_BASE}`,
     "--mount",

@@ -12,7 +12,6 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/idmap"
-	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/testfs"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"golang.org/x/sys/unix"
@@ -122,7 +121,7 @@ func mkdir(t *testing.T, path string, mode os.FileMode, uid, gid int) {
 // prepare stages one mount and returns its bind source or the skip reason.
 func (n *rootNode) prepare(server string, m *daemonv1.Mount) (string, string) {
 	n.t.Helper()
-	binds, skipped := n.s.Prepare(server, []*daemonv1.Mount{m}, unmoved(m), nil)
+	binds, skipped := n.s.Prepare(server, []*daemonv1.Mount{m})
 	switch {
 	case len(binds) == 1 && len(skipped) == 0:
 		return binds[0].Source, ""
@@ -508,8 +507,7 @@ func TestRootNoRootsNoStaging(t *testing.T) {
 	if err = s.Reconcile(func(string) bool { return false }); err != nil {
 		t.Fatal(err)
 	}
-	m := mount("/srv/m/a", "/mnt/a", true)
-	if binds, skipped := s.Prepare(ids.New(ids.Server), []*daemonv1.Mount{m}, unmoved(m), nil); len(binds) != 0 || len(skipped) != 1 {
+	if binds, skipped := s.Prepare(ids.New(ids.Server), []*daemonv1.Mount{mount("/srv/m/a", "/mnt/a", true)}); len(binds) != 0 || len(skipped) != 1 {
 		t.Fatalf("staged without roots: %v %v", binds, skipped)
 	}
 }
@@ -522,7 +520,7 @@ func TestRootVerifyIn(t *testing.T) {
 	mkdir(t, filepath.Join(n.root, "b"), 0o755, 0, 0)
 	server := ids.New(ids.Server)
 	a, b := mount(filepath.Join(n.root, "a"), "/mnt/a", true), mount(filepath.Join(n.root, "b"), "/mnt/b", true)
-	binds, skipped := n.s.Prepare(server, []*daemonv1.Mount{a, b}, unmoved(a, b), nil)
+	binds, skipped := n.s.Prepare(server, []*daemonv1.Mount{a, b})
 	if len(binds) != 2 || len(skipped) != 0 {
 		t.Fatalf("prepare %v %v", binds, skipped)
 	}
@@ -535,19 +533,6 @@ func TestRootVerifyIn(t *testing.T) {
 	t.Cleanup(func() { _ = unix.Unmount(filepath.Join(container, "mnt", "a"), unix.MNT_DETACH) })
 	if got := n.s.os.verifyIn(server, container, binds); !slices.Equal(got, []string{b.GetMountId()}) {
 		t.Fatalf("verifyIn %v", got)
-	}
-	// The symlinks of the image are resolved in the target already: one that is
-	// on the way now makes the mount count as missing, also when it leads to
-	// the mount (TASK-0558 AC-02).
-	mkdir(t, filepath.Join(container, "run"), 0o755, 0, 0)
-	for link, to := range map[string]string{"in": "/mnt", "out": "../../../../.." + container + "/mnt"} {
-		if err := os.Symlink(to, filepath.Join(container, "run", link)); err != nil {
-			t.Fatal(err)
-		}
-		moved := []runtime.Mount{{Source: binds[0].Source, Target: "/run/" + link + "/a"}}
-		if got := n.s.os.verifyIn(server, container, moved); len(got) != 1 {
-			t.Fatalf("verifyIn followed the symlink %q: %v", link, got)
-		}
 	}
 	if got := n.s.Verify(server, os.Getpid(), binds); len(got) != 2 {
 		t.Fatalf("Verify against the test's own root: %v", got)

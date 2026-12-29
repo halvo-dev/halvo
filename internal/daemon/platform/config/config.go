@@ -94,10 +94,6 @@ type Config struct {
 	// MountStagingDir holds the staging mounts (D31); default
 	// /run/halvo/mounts (tmpfs, outside the data tree, cleared at boot).
 	MountStagingDir string
-	// DataMountTargets is --allow-data-mount-targets (SPEC-0017 D6): the
-	// operator accepts mount targets below the data directory of a server.
-	// Local only; the panel reads it and cannot set it (T-P04, T-C12).
-	DataMountTargets bool
 	// RegistryAuth is the node's registry credentials of
 	// --registry-auth-file or the registry-auth credential (SPEC-0014 D53);
 	// nil pulls anonymously. Loaded for run and doctor.
@@ -126,17 +122,10 @@ type Config struct {
 	ReleaseURL string
 	UpdateDir  string
 	// SelfUpdateDisabled is --self-update disabled (TASK-0317): the node
-	// neither pre-stages releases nor accepts UpdateDaemon. Always true with
-	// ImageMode.
+	// neither pre-stages releases nor accepts UpdateDaemon.
 	SelfUpdateDisabled bool
-	// ImageMode is HALVOD_DEPLOYMENT=image: halvod runs in its Docker image
-	// (SPEC-0017 D14), not as the host's service.
-	ImageMode bool
-	// TestHost is HALVOD_DEPLOYMENT=test-host: the container halvod runs in
-	// stands for the host of the service, in tests only.
-	TestHost bool
-	Purge    bool
-	RunID    string
+	Purge              bool
+	RunID              string
 	// Resume is `update apply --resume` (the resume unit, after a reboot).
 	Resume bool
 
@@ -157,11 +146,6 @@ type Config struct {
 	PullTimeout      time.Duration
 	PullMaxBytes     int64
 	NoRemoteDownload bool
-	// SPEC-0014 D78: --pull-private-allowlist, --pull-plain-http and
-	// --pull-max-redirects.
-	PullPrivateAllowlist []safehttp.PrivateTarget
-	PullPlainHTTP        safehttp.PlainHTTP
-	PullMaxRedirects     int
 	// SPEC-0017 D10, D11: only the panel sets these, so they have no flag.
 	// ExtraOrigins are exact origins as a browser sends them.
 	TrustedProxies []netip.Prefix
@@ -227,16 +211,13 @@ func ParseEnv(args []string, env Env) (Config, error) {
 		c.Maintenance, rest = args[1], args[2:]
 		name += " " + c.Maintenance
 	case "setup-docker":
-		return parseSetupDocker(args[1:], env)
+		return parseSetupDocker(args[1:])
 	case "version":
 		return parseVersion(args[1:])
 	case "update":
-		return parseUpdate(args[1:], env)
+		return parseUpdate(args[1:])
 	default:
 		return c, errors.New("unknown halvod command")
-	}
-	if err := c.readDeployment(env); err != nil {
-		return Config{}, err
 	}
 	f, r := newFlagSet(&c, c.Command)
 	if c.Maintenance == "image-prune" {
@@ -248,9 +229,6 @@ func ParseEnv(args []string, env Env) (Config, error) {
 	// SPEC-0014 D52: flag > environment > env file > default.
 	cli := given(f)
 	if err := applyEnv(f, r, env); err != nil {
-		return Config{}, err
-	}
-	if err := c.checkTestHost(); err != nil {
 		return Config{}, err
 	}
 	c.Settings = settingsOf(f, cli)
@@ -407,8 +385,8 @@ func parseFlags(f *flag.FlagSet, args []string, command, invalid string) error {
 // rawFlags are the flag values Parse validates and converts.
 type rawFlags struct {
 	token, tokenFile, envFile, registryAuth, logLevel, fingerprint    string
-	images, prefixes, mountRoots, mountOwners, searchSkip, pullAllow  values
-	pullMaxBytes, pullPlainHTTP, selfUpdate, installerScratch         string
+	images, prefixes, mountRoots, mountOwners, searchSkip             values
+	pullMaxBytes, selfUpdate, installerScratch                        string
 	reserve, maxCompressed, ipv4, ipv6, installerMemory, projectRange string
 }
 
@@ -473,22 +451,17 @@ func newFlagSet(c *Config, command string) (*flag.FlagSet, *rawFlags) {
 		f.Var(&r.mountRoots, "mount-root", "directory admin mounts may come from (SPEC-0011); repeatable; default none (no mounts)")
 		f.Var(&r.mountOwners, "mount-owner-uid", "UID besides root that may own directories below a --mount-root; repeatable")
 		f.StringVar(&c.MountStagingDir, "mount-staging-dir", "/run/halvo/mounts", "staging mounts of admin mounts (root 0700)")
-		f.BoolVar(&c.DataMountTargets, "allow-data-mount-targets", false, "accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)")
 		f.StringVar(&c.MacvlanParent, "macvlan-parent", "", "interface for the macvlan network mode (SPEC-0013); empty disables macvlan")
 		f.StringVar(&r.registryAuth, "registry-auth-file", "", "Docker-format registry credentials (path or credential:<name>); default credential:registry-auth if present")
 		// SPEC-0014 D6, D7, D8, D59.
 		f.StringVar(&c.LogFile, "log-file", "", "write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald)")
 		f.StringVar(&r.logLevel, "log-level", "info", "log verbosity: debug, info, warn or error")
-		f.StringVar(&c.Timezone, "timezone", "", "IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)")
+		f.StringVar(&c.Timezone, "timezone", "", "IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)")
 		f.BoolVar(&c.NoRemoteSettings, "no-remote-settings", false, "keep the operator-tunable node settings at their local values; the panel cannot change them")
 		// SPEC-0014 D11, D13, D39.
 		f.Var(&r.searchSkip, "search-skip", "directory name the file search never enters; repeatable; replaces the defaults node_modules, .git, cache, logs")
 		f.DurationVar(&c.PullTimeout, "pull-timeout", time.Hour, "overall deadline of one pull from a URL (1m–24h)")
 		f.StringVar(&r.pullMaxBytes, "pull-max-bytes", "10GiB", "largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too)")
-		// SPEC-0014 D78.
-		f.Var(&r.pullAllow, "pull-private-allowlist", "private target that pulls from a URL may reach, as \"HOST PORT\" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel")
-		f.StringVar(&r.pullPlainHTTP, "pull-plain-http", "off", "whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all")
-		f.IntVar(&c.PullMaxRedirects, "pull-max-redirects", safehttp.DefaultPullRedirects, "redirects one pull from a URL follows (0–10)")
 		f.BoolVar(&c.NoRemoteDownload, "no-remote-download", false, "refuse pulls from a URL on this node (pull_disabled)")
 	}
 	return f, r
@@ -571,9 +544,6 @@ func finishRuntime(c *Config, r *rawFlags) error {
 	default:
 		return errors.New("--self-update must be enabled or disabled")
 	}
-	if c.ImageMode {
-		c.SelfUpdateDisabled = true // a new version is a new image (SPEC-0017 D14)
-	}
 	if c.LogFile != "" && (!filepath.IsAbs(c.LogFile) || filepath.Clean(c.LogFile) != c.LogFile || len(c.LogFile) > 4096) {
 		return errors.New("--log-file must be a clean absolute path")
 	}
@@ -603,62 +573,6 @@ func finishRuntime(c *Config, r *rawFlags) error {
 		return errors.New("--pull-max-bytes must be between 1 MiB and 1 TiB")
 	}
 	c.PullMaxBytes = int64(n)
-	return finishPulls(c, r)
-}
-
-// PullPlainHTTPModes are the values of --pull-plain-http.
-var PullPlainHTTPModes = map[string]safehttp.PlainHTTP{"off": safehttp.PlainHTTPOff, "private": safehttp.PlainHTTPPrivate, "all": safehttp.PlainHTTPAll}
-
-// pullAllowNone is the --pull-private-allowlist that opens nothing and keeps
-// the list of the panel out.
-const pullAllowNone = "none"
-
-// finishPulls validates what pulls may reach (SPEC-0014 D78).
-func finishPulls(c *Config, r *rawFlags) error {
-	mode, ok := PullPlainHTTPModes[r.pullPlainHTTP]
-	if !ok {
-		return errors.New("--pull-plain-http must be off, private or all")
-	}
-	c.PullPlainHTTP = mode
-	if c.PullMaxRedirects < 0 || c.PullMaxRedirects > safehttp.MaxRedirectsLimit {
-		return errors.New("--pull-max-redirects must be between 0 and 10")
-	}
-	list := strings.Join(r.pullAllow, ",")
-	// An empty value in the environment counts as not set, so the panel's list
-	// would apply. pullAllowNone is a list of the node without entries.
-	if len(r.pullAllow) == 0 || strings.TrimSpace(list) == pullAllowNone {
-		return nil
-	}
-	ports := map[string][]uint32{}
-	var hosts []string
-	for entry := range strings.SplitSeq(list, ",") {
-		fields := strings.Fields(entry)
-		if len(fields) == 1 && fields[0] == pullAllowNone {
-			return errors.New("--pull-private-allowlist takes none only without an entry beside it")
-		}
-		if len(fields) != 2 {
-			return errors.New("--pull-private-allowlist takes \"HOST PORT\"")
-		}
-		port, err := strconv.ParseUint(fields[1], 10, 16)
-		if err != nil {
-			return errors.New("--pull-private-allowlist takes \"HOST PORT\"")
-		}
-		host := strings.ToLower(fields[0])
-		if ports[host] == nil {
-			hosts = append(hosts, host)
-		}
-		ports[host] = append(ports[host], uint32(port))
-	}
-	if len(hosts) > safehttp.MaxPrivateTargets {
-		return errors.New("at most 32 hosts in --pull-private-allowlist")
-	}
-	for _, host := range hosts {
-		target, err := safehttp.ParsePrivateTarget(host, ports[host])
-		if err != nil {
-			return fmt.Errorf("--pull-private-allowlist: %q: %w", host, err)
-		}
-		c.PullPrivateAllowlist = append(c.PullPrivateAllowlist, target)
-	}
 	return nil
 }
 
@@ -820,7 +734,7 @@ func parseVersion(args []string) (Config, error) {
 
 // parseUpdate parses `halvod update apply --update-dir DIR --run-id ID`,
 // the transient updater unit's command line (SPEC-0012 D16, D34).
-func parseUpdate(args []string, env Env) (Config, error) {
+func parseUpdate(args []string) (Config, error) {
 	const updateUsage = "usage: halvod update apply --update-dir DIR --run-id ID"
 	if len(args) == 0 || args[0] != "apply" {
 		if len(args) > 0 && isHelp(args[0]) {
@@ -829,9 +743,6 @@ func parseUpdate(args []string, env Env) (Config, error) {
 		return Config{}, errors.New(updateUsage)
 	}
 	c := Config{Command: "update-apply"}
-	if err := errors.Join(c.readDeployment(env), c.checkTestHost()); err != nil {
-		return Config{}, err
-	}
 	f := flag.NewFlagSet("halvod update apply", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	f.StringVar(&c.UpdateDir, "update-dir", DefaultUpdateDir, "root-only self-update directory")
@@ -850,11 +761,8 @@ func parseUpdate(args []string, env Env) (Config, error) {
 }
 
 // parseSetupDocker parses `halvod setup-docker` (§ 5).
-func parseSetupDocker(args []string, env Env) (Config, error) {
+func parseSetupDocker(args []string) (Config, error) {
 	c := Config{Command: "setup-docker"}
-	if err := errors.Join(c.readDeployment(env), c.checkTestHost()); err != nil {
-		return Config{}, err
-	}
 	f := flag.NewFlagSet("halvod setup-docker", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	f.StringVar(&c.DockerConfig, "config", "/etc/docker/daemon.json", "Docker daemon configuration file")

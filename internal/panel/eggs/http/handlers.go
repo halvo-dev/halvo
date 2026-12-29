@@ -330,10 +330,9 @@ func parseEggIDs(obj jsonbody.Object) ([]string, error) {
 
 // ParseImport reads an EggImportRequest: exactly one of content and url is
 // non-null and it matches source_kind (otherwise 422).
-func ParseImport(obj jsonbody.Object) (eggs.ImportInput, error) {
-	var in eggs.ImportInput
+func ParseImport(obj jsonbody.Object) (kind, value string, err error) {
 	var f jsonbody.Fields
-	f.Only("", obj, "source_kind", "content", "url", "parent_egg_id")
+	f.Only("", obj, "source_kind", "content", "url")
 	kind, ok := f.String("", obj, "source_kind", true)
 	if ok && kind != "content" && kind != "url" {
 		f.Add("/source_kind", apierrors.ValidationFailed)
@@ -367,19 +366,11 @@ func ParseImport(obj jsonbody.Object) (eggs.ImportInput, error) {
 		f.Add("/url", apierrors.ValidationFailed)
 	}
 	if kind == "url" {
-		in.URL = u
+		value = u
 	} else {
-		in.Content = []byte(content)
+		value = content
 	}
-	if obj["parent_egg_id"] != nil { // optional and nullable
-		if id, ok := f.String("", obj, "parent_egg_id", true); ok {
-			if !ids.Valid(ids.Egg, id) {
-				f.Add("/parent_egg_id", apierrors.ValidationFailed)
-			}
-			in.ParentEggID = id
-		}
-	}
-	return in, f.Err()
+	return kind, value, f.Err()
 }
 
 // CreateEggImport implements POST /api/application/egg-imports.
@@ -392,12 +383,18 @@ func (h *Handlers) CreateEggImport(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	in, err := ParseImport(obj)
+	kind, value, err := ParseImport(obj)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	p, err := h.svc.Import(r.Context(), authz.SubjectFrom(r.Context()), in)
+	subj := authz.SubjectFrom(r.Context())
+	var p eggs.Preview
+	if kind == "url" {
+		p, err = h.svc.ImportURL(r.Context(), subj, value)
+	} else {
+		p, err = h.svc.ImportContent(r.Context(), subj, []byte(value))
+	}
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return

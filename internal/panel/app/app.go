@@ -358,10 +358,9 @@ func New(o Options) (*App, error) {
 	// session re-evaluates its compliance at its next request.
 	a.Settings.SetChangeHook(func(ctx context.Context, tx pgx.Tx, changed []string) error {
 		// SPEC-0014 D67(1) (TASK-0136): files.pull_enabled is
-		// NodeSettings.pull_disabled of every node, and
-		// files.editor_max_bytes its editor_max_bytes (TASK-0691); a change
-		// bumps every settings revision in this transaction.
-		if slices.Contains(changed, string(gensettings.FilesPullEnabled)) || slices.Contains(changed, string(gensettings.FilesEditorMaxBytes)) {
+		// NodeSettings.pull_disabled of every node; a change bumps every
+		// settings revision in this transaction.
+		if slices.Contains(changed, string(gensettings.FilesPullEnabled)) {
 			if err := nodesettings.BumpAllTx(ctx, tx); err != nil {
 				return err
 			}
@@ -492,9 +491,6 @@ func New(o Options) (*App, error) {
 	a.NodeSettings.PullEnabled = func(ctx context.Context, q db.DBTX) (bool, error) {
 		return a.Settings.Bool(ctx, q, gensettings.FilesPullEnabled)
 	}
-	a.NodeSettings.EditorMaxBytes = func(ctx context.Context, q db.DBTX) (int64, error) {
-		return a.Settings.Int(ctx, q, gensettings.FilesEditorMaxBytes)
-	}
 	a.NodeSettings.Send = func(ctx context.Context, node, command string, expires time.Time, snapshot nodesettings.Snapshot) error {
 		return o.Registry.SendEpoch(ctx, node, snapshot.Epoch, &daemonv1.Command{CommandId: command, ExpiresAt: timestamppb.New(expires), Action: &daemonv1.Command_ApplyNodeSettings{ApplyNodeSettings: &daemonv1.ApplyNodeSettings{NodeSettings: snapshot.Settings}}})
 	}
@@ -587,7 +583,6 @@ func New(o Options) (*App, error) {
 		n, err := a.Settings.Int(ctx, q, gensettings.TransfersConcurrency)
 		return int(n), err
 	}
-	a.Servers.EditorMaxBytes = a.NodeSettings.EditorMaxBytes
 	a.Backups.QueueStopTx = a.Servers.QueueBackupStopTx
 	a.Schedules = &schedules.Service{Pool: o.Pool, Clock: o.Clock, Authz: a.Authz, Servers: a.Servers, Backups: a.Backups, Inserter: inserter, Logger: o.Logger,
 		Recorder: a.Recorder, TaskLimit: func(ctx context.Context, q db.DBTX) (int64, error) {

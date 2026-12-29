@@ -333,7 +333,7 @@ var (
 		"settings_revision", "disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib",
 		"backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "backup_export_max_bytes", "backup_archive_digest",
 		"sftp_read_only", "sftp_key_only", "sftp_max_sessions_per_user_server", "sftp_max_authenticating_connections_per_ip",
-		"pull_disabled", "pull_plain_http", "pull_max_redirects", "upload_limit_mib", "editor_max_bytes", "tmpfs_size_mib", "tmpfs_exec", "pids", "bridge_mtu",
+		"pull_disabled", "pull_plain_http", "pull_max_redirects", "upload_limit_mib", "tmpfs_size_mib", "tmpfs_exec", "pids", "bridge_mtu",
 		"chown_on_start", "console_lines_per_second", "console_backlog_lines",
 	}
 	countedSettings = []protoreflect.Name{"container_access", "protected_tuples", "macvlan", "panel_origins", "dns_servers", "pull_private_allowlist", "daemon"}

@@ -64,12 +64,6 @@ func openStore(ctx context.Context, stateDir string, s enroll.State) (*store.Sto
 }
 
 func Run(ctx context.Context, c config.Config) error {
-	// SPEC-0017 D14: the image refuses the wrong container before anything is
-	// read or changed. It never goes on like the service of a host.
-	dockerPID, err := dockerProcess(ctx, c)
-	if err != nil {
-		return err
-	}
 	// SPEC-0017 D13: from here on c has the real paths of the daemon's
 	// directories; no symlink of the settings is followed again.
 	c, dataDirs, err := ResolveDirs(c)
@@ -118,11 +112,6 @@ func Run(ctx context.Context, c config.Config) error {
 		return err
 	}
 	defer func() { _ = rt.Close() }()
-	if c.ImageMode {
-		if err = refuseRootless(ctx, rt); err != nil {
-			return fmt.Errorf("halvod: %w", err)
-		}
-	}
 	cgroups := containerCgroups{own: rt.OwnRunning, seal: rt.SealRunning, again: rt.SealLeft()}
 	cgroups.start(ctx)
 	client, err := link.New(state, key, c.Dev, db)
@@ -152,9 +141,6 @@ func Run(ctx context.Context, c config.Config) error {
 	if err = ensureDirs(c.ServersDir, c.InstallLogDir); err != nil {
 		return err
 	}
-	if err = requireImageDirs(c, dockerPID); err != nil {
-		return err
-	}
 	mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
 	if err != nil {
 		return fmt.Errorf("halvod: %w; with Docker userns-remap the remap user needs exactly one range in /etc/subuid and /etc/subgid", err)
@@ -165,7 +151,7 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	_ = CheckHost(ctx, logger)
 	// SPEC-0011: admin mounts (D16, D31–D34, D38).
-	mountStager, err := newMounts(ctx, c, dockerPID, rt, rt.RootDir, mapping, logger)
+	mountStager, err := newMounts(ctx, c, rt, rt.RootDir, mapping, logger)
 	if err != nil {
 		return err
 	}
@@ -175,7 +161,7 @@ func Run(ctx context.Context, c config.Config) error {
 	logAdmission := disks.For(c.InstallLogDir)
 	// SPEC-0004 § 1.1: quota.Detect, read-only legacy detection and the
 	// (dev, 0) provider before any commitment is restored or root opened.
-	storage, err := setupStorage(ctx, c, dockerPID, db, ledger, owner, mapping.Remapped, logger)
+	storage, err := setupStorage(ctx, c, db, ledger, owner, mapping.Remapped, logger)
 	if err != nil {
 		return err
 	}
@@ -220,7 +206,7 @@ func Run(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return err
 	}
-	guard := &network.Guard{Docker: rt, NFT: network.ExecNFT{}, Config: guardConfig(c.BridgeIPv4, c.BridgeIPv6, panelPort), Routes: HostRoutes, Interface: interfaceHere, Resolve: resolvePanel(panelHost), Logger: logger,
+	guard := &network.Guard{Docker: rt, NFT: network.ExecNFT{}, Config: guardConfig(c.BridgeIPv4, c.BridgeIPv6, panelPort), Routes: HostRoutes, Resolve: resolvePanel(panelHost), Logger: logger,
 		RequireSettings: true,
 		OnApplied:       func(state string) error { return persistFirewallState(c.StateDir, state) },
 		OnAccessStatus: func(err error) {
@@ -262,8 +248,7 @@ func Run(ctx context.Context, c config.Config) error {
 		return err
 	}
 	// SPEC-0004: host facts, the placement lock and the cgroup seam.
-	root := hostRoot(c.ImageMode, dockerPID)
-	facts := gatherHost(root, rt.RootDir, c.ServersDir)
+	facts := gatherHost(rt.RootDir, c.ServersDir)
 	remote.attach(facts, db, guard, admission)
 	dirs.SetScan(scanner(dirs, owner, ledger))
 	placement := &server.Placement{Topology: func() []resources.Core { return facts.Cores }, Runtime: rt, Tasks: rt, Updater: rt}
@@ -375,7 +360,7 @@ func Run(ctx context.Context, c config.Config) error {
 	// SPEC-0014 D60: the live install output for the install stream.
 	installStream := &install.Stream{}
 	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, TakeNextDenylist: denylists.TakeNext, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Outcome, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
-		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), Gate: func(id string, quota int64) *fs.RepairGate { return dirs.Identity(id, quota).Gate }, StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
+		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
 		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, Scratch: installers, StateDisk: stateAdmission, LogDisk: logAdmission,
 		Storage: dirs, Facts: func() resources.Facts { return resources.Facts{THPMadvise: facts.THP == resources.THPMadvise} },
 	}})
@@ -395,9 +380,6 @@ func Run(ctx context.Context, c config.Config) error {
 	advisories := newAdvisoryChecker(c, rt, facts.Kernel, recorder, logger)
 	nodeState.advisories = advisories
 	host := newHostCollector(c, probePath, rt.SwapAccountingSupported(), nodeState.signal, logger)
-	if c.ImageMode {
-		host.fromContainer(dockerPID)
-	}
 	remote.report, remote.hello = nodeState.signal, client.Reconnect
 	if speaksRuntimeReports(contractVersion) {
 		client.NodeRuntime, client.NodeRuntimeChanged = withBridgeMTU(guard.Bridge, remote.nodeRuntime(db.NodeSettings, host.nodeRuntime(nodeState.report))), nodeState.changed
@@ -408,7 +390,7 @@ func Run(ctx context.Context, c config.Config) error {
 	// (D74) and the resource report (D15).
 	client.System = func() *daemonv1.SystemInfo {
 		limit, imageDirs := scratch.current(ctx)
-		checks := runChecks(ctx, facts, root, images.dataRoot, imageDirs, storage, db)
+		checks := runChecks(ctx, facts, images.dataRoot, imageDirs, storage, db)
 		if speaksRuntimeReports(contractVersion) {
 			checks = append(checks, advisories.Result(ctx).Check())
 		}
@@ -418,7 +400,6 @@ func Run(ctx context.Context, c config.Config) error {
 		// SPEC-0005 D3, D40.
 		s.BridgeIpv6 = c.BridgeIPv6.IsValid()
 		s.InstallerScratch = reportedScratch(contractVersion, limit)
-		s.Deployment = reportedDeployment(contractVersion, c.ImageMode)
 		return s
 	}
 	monitor := manager.NewMonitor()
@@ -468,8 +449,8 @@ func Run(ctx context.Context, c config.Config) error {
 	job.Registry = registry
 	operations := &fileops.Manager{Store: db, Manifest: db.Manifest(), Roots: registry, Authority: authority, Limits: archive.DefaultLimits(), Logger: logger}
 	operations.Fenced = registry.FenceWrites
-	// SPEC-0014 D13, D39, D76, D78: pulls from a URL.
-	pulls, pullHTTP, err := pullClient(newPulls(remote, db.NodeSettings, rt, panelHost))
+	// SPEC-0014 D13, D39, D76: pulls from a URL.
+	pulls, pullHTTP, err := pullClient(remote.ownPorts, db.NodeSettings)
 	if err != nil {
 		return err
 	}
@@ -585,7 +566,6 @@ func Run(ctx context.Context, c config.Config) error {
 		s, e := db.NodeSettings(ctx)
 		return e != nil || s.GetPullDisabled()
 	}
-	files.EditorMaxBytes = editorMaxBytes(ctx, db)
 	httpServer, err := httpserver.New(httpserver.Config{Handler: api.RealIP(proxyConfig{remote}, logger, api.Handler(console, files)), TLSConfig: tlsConfig, Dev: c.Dev})
 	if err != nil {
 		return err
@@ -625,7 +605,7 @@ func Run(ctx context.Context, c config.Config) error {
 		usage: rt.DiskUsage, pruner: imagePruner{rt: rt, set: policy.Images, db: db}, logger: logger,
 		bundle: newDiagnostics(remote.config, state, rt, facts.Kernel, db.NodeSettings, func(ctx context.Context) []doctor.Check {
 			_, imageDirs := scratch.current(ctx)
-			checks := append(runChecks(ctx, facts, root, images.dataRoot, imageDirs, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, remote.config().Config, hostFirewall), quotaDirectoryCheck(c))
+			checks := append(runChecks(ctx, facts, images.dataRoot, imageDirs, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, remote.config().Config, hostFirewall), quotaDirectoryCheck(c))
 			return append(append(checks, runtimeChecks(remote.config().Config)...), lifecycleChecks(c)...)
 		}, tail),
 	}, db, logger)

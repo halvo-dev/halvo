@@ -134,10 +134,6 @@ const DeleteFilesContractVersion = "v1.13"
 // either.
 const DaemonSettingsContractVersion = "v1.13"
 
-// PullSettingsContractVersion is the first minor with the settings for remote
-// pulls (TASK-0511, TASK-0692). It is not negotiated yet either.
-const PullSettingsContractVersion = "v1.13"
-
 // SupportedContractVersions lists the negotiated minors from newest to oldest.
 var SupportedContractVersions = []string{UploadSFTPContractVersion, ContractVersion, PreviousContractVersion}
 
@@ -182,12 +178,6 @@ func (n Node) SupportsBridgeMTU() bool {
 	return n.LastSeenAt != nil && n.knowsContract(nodesettings.BridgeMTUContractVersion)
 }
 
-// SupportsPullSettings reports whether the current enrollment negotiated a
-// minor with the settings for remote pulls (SPEC-0014 D78).
-func (n Node) SupportsPullSettings() bool {
-	return n.LastSeenAt != nil && n.knowsContract(PullSettingsContractVersion)
-}
-
 // SupportsBackupExports reports whether the node said in the last Hello of its
 // enrollment that it builds exports for resumable backup downloads, in a minor
 // that carries them (v1.13, SPEC-0006 D124).
@@ -208,16 +198,6 @@ func SupportsBackupExports(ctx context.Context, q db.DBTX, nodeID string) (bool,
 // Whether the node builds exports is another question: SupportsBackupExports.
 func (n Node) KnowsBackupExports() bool {
 	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
-}
-
-// EditorLimitContractVersion is the first minor with the editor limit of the
-// panel (TASK-0691). It is not negotiated yet either.
-const EditorLimitContractVersion = "v1.13"
-
-// SupportsEditorLimit reports whether the current enrollment negotiated a minor
-// that carries files.editor_max_bytes. Any other node reads up to 4 MiB.
-func (n Node) SupportsEditorLimit() bool {
-	return n.LastSeenAt != nil && n.knowsContract(EditorLimitContractVersion)
 }
 
 func (n Node) knowsContract(minimum string) bool {
