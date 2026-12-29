@@ -74,6 +74,7 @@ type Store interface {
 	Watermark(ctx context.Context) (store.Watermark, error)
 	ApplyRevocations(ctx context.Context, entries []store.RevocationEntry, head uint64, done *store.Command, now time.Time) (uint64, uint64, error)
 	ApplyRevocationCommands(ctx context.Context, commands []*store.Command, now time.Time) ([]*store.Command, uint64, uint64, error)
+	RestartRevocations(ctx context.Context) error
 }
 
 // Authority is the node's revocation state and session registry.
@@ -129,6 +130,15 @@ func (a *Authority) Cursor() uint64 {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.cursor
+}
+
+// Ahead reports whether the node has entries that are not in a revocation log
+// with this head. Then the panel was restored from an older dump: an entry
+// reaches a node only after the panel has committed it.
+func (a *Authority) Ahead(head uint64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return max(a.cursor, a.maxSeen) > head
 }
 
 // Watermark returns the applied versions of a user and a server.
@@ -333,6 +343,38 @@ func (a *Authority) ApplyCommands(ctx context.Context, commands []*store.Command
 	}
 	a.raise(entries, cursor, maxSeen, now)
 	return records, nil
+}
+
+// Restart forgets the revocation log of a panel that was restored from an older
+// dump (store.RestartRevocations). The state is not fresh until the log of the
+// panel is applied and HelloApplied is called. Every session ends, also a
+// console: its versions are from the time after the dump, and the panel can use
+// the same numbers again to revoke it.
+func (a *Authority) Restart(ctx context.Context) error {
+	a.applyMu.Lock()
+	defer a.applyMu.Unlock()
+	if err := a.store.RestartRevocations(ctx); err != nil {
+		return err
+	}
+	var closing []*entry
+	a.mu.Lock()
+	clear(a.users)
+	clear(a.servers)
+	a.cursor, a.maxSeen, a.helloApplied = 0, 0, false
+	a.updateGapLocked(time.Now())
+	for e := range a.sessions {
+		if !e.closed {
+			e.closed = true
+			closing = append(closing, e)
+		}
+	}
+	a.mu.Unlock()
+	for _, e := range closing {
+		if e.s.Close != nil {
+			e.s.Close(ErrStale)
+		}
+	}
+	return nil
 }
 
 func (a *Authority) raise(entries []store.RevocationEntry, cursor, maxSeen uint64, now time.Time) {

@@ -7,7 +7,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/proto"
+
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/gen/proto/halvo/daemon/v1/daemonv1connect"
+	"github.com/halvo/halvo/internal/daemon/revocation"
+	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -44,7 +50,7 @@ func TestEventsGoOnAfterThePanelWentBack(t *testing.T) {
 			return response, err
 		}
 		done := make(chan error, 1)
-		connect := func() *peer {
+		dial := func() *peer {
 			go func() { done <- h.client.session(ctx) }()
 			return <-h.peers
 		}
@@ -65,7 +71,7 @@ func TestEventsGoOnAfterThePanelWentBack(t *testing.T) {
 		answerOperation := func(p *peer, seq uint64) {
 			p.incoming <- &daemonv1.ConnectResponse{Msg: &daemonv1.ConnectResponse_OperationEventAck{OperationEventAck: &daemonv1.OperationEventAck{Epoch: 1, Seq: seq}}}
 		}
-		p := connect()
+		p := dial()
 		if state, _ := next(p); state.GetSeq() != 2 || state.GetServerId() != last {
 			t.Fatalf("the event that is left: %v, want number 2", state)
 		}
@@ -86,7 +92,7 @@ func TestEventsGoOnAfterThePanelWentBack(t *testing.T) {
 		// An ordinary reconnect: the same numbers, and nothing goes back.
 		p.fail <- errors.New("connection lost")
 		<-done
-		p = connect()
+		p = dial()
 		if state, _ := next(p); state.GetSeq() != 2 {
 			t.Fatalf("after a reconnect: %v, want number 2", state)
 		}
@@ -101,4 +107,80 @@ func TestEventsGoOnAfterThePanelWentBack(t *testing.T) {
 		cancel()
 		<-done
 	})
+}
+
+// The revocation log goes back with the database, too. The node takes the
+// versions of the panel, although it has seen higher ones: otherwise it refuses
+// every new credential of such a user or server, and a later entry of the panel
+// can have a number that the node believes to have. It also does this when the
+// log has grown past the node's cursor again, and only the events tell. An
+// ordinary reconnect repeats nothing (TASK-0713).
+func TestRevocationsGoOnAfterThePanelWentBack(t *testing.T) {
+	user, srv := ids.New(ids.User), ids.New(ids.Server)
+	for name, tc := range map[string]struct {
+		events, head uint64 // of the panel
+		entries      []*daemonv1.RevocationEntry
+		snapshot     bool // the panel asks for it
+		want         bool
+	}{
+		"the log is shorter":           {events: 3, head: 4, snapshot: true, want: true},
+		"only an entry behind a gap":   {events: 3, head: 7, entries: []*daemonv1.RevocationEntry{userRevocation(7, user, 3)}, want: true},
+		"the log has grown past it":    {events: 1, head: 9, entries: []*daemonv1.RevocationEntry{userRevocation(9, user, 3)}, want: true},
+		"an ordinary reconnect":        {events: 3, head: 8},
+		"an ordinary reconnect, later": {events: 4, head: 9, entries: []*daemonv1.RevocationEntry{userRevocation(9, user, 6)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newLinkHarness(t)
+				defer h.close()
+				a := withAuthority(t, h)
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				for range 4 {
+					if err := h.store.Commit(ctx, nil, nil, &daemonv1.ServerStateChanged{ServerId: srv, State: daemonv1.ServerState_SERVER_STATE_RUNNING}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				// The node has the entries up to 6, and 8 without 7.
+				if err := errors.Join(h.store.Ack(ctx, 1, 3),
+					a.Apply(ctx, []store.RevocationEntry{{Seq: 5, UserID: user, AuthVersion: 5}, {Seq: 6, ServerID: srv, GrantGeneration: 4}}, 6, nil),
+					a.Apply(ctx, []store.RevocationEntry{{Seq: 8, UserID: user, AuthVersion: 5}}, 0, nil)); err != nil {
+					t.Fatal(err)
+				}
+				original := h.hello
+				h.hello = func(req *daemonv1.HelloRequest) (*daemonv1.HelloResponse, error) {
+					res, err := original(req)
+					res.AckedEventSeq, res.RevocationHead, res.Revocations, res.SnapshotRequired = tc.events, tc.head, tc.entries, tc.snapshot
+					return res, err
+				}
+				snapshots := 0
+				h.rpc = func(procedure string, _ proto.Message) (proto.Message, error) {
+					if procedure != daemonv1connect.NodeLinkGetRevocationSnapshotProcedure {
+						return nil, connect.NewError(connect.CodeUnimplemented, "x")
+					}
+					snapshots++
+					if a.Fresh() || a.Check(revocation.Session{UserID: user, ServerID: srv, AuthVersion: 9, GrantGeneration: 9}) == nil {
+						t.Error("a credential is accepted before the versions of the panel are there")
+					}
+					return &daemonv1.GetRevocationSnapshotResponse{Users: []*daemonv1.UserVersion{{UserId: user, AuthVersion: 3}}, Servers: []*daemonv1.ServerVersion{{ServerId: srv, GrantGeneration: 2}}, Head: tc.head}, nil
+				}
+				done := make(chan error, 1)
+				go func() { done <- h.client.session(ctx) }()
+				<-h.peers
+				synctest.Wait()
+				av, gg := a.Watermark(user, srv)
+				wantAV, wantGG := uint64(5), uint64(4)
+				if tc.want {
+					wantAV, wantGG = 3, 2
+				} else if len(tc.entries) > 0 {
+					wantAV = 6
+				}
+				if (snapshots == 1) != tc.want || av != wantAV || gg != wantGG || a.Cursor() != tc.head || !a.Fresh() {
+					t.Fatalf("snapshots %d, versions %d and %d, want %d and %d, cursor %d, fresh %t", snapshots, av, gg, wantAV, wantGG, a.Cursor(), a.Fresh())
+				}
+				cancel()
+				<-done
+			})
+		})
+	}
 }

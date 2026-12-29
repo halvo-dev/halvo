@@ -46,6 +46,21 @@ func (s *Store) initializeFiles(ctx context.Context) error {
 	}
 	// A new enrollment talks to a (possibly) different revocation log: its
 	// cursor and versions start over; the next Hello catches up from 0.
+	return s.restartRevocations(ctx)
+}
+
+// RestartRevocations drops the cursor and the versions of the revocation log,
+// as a new enrollment does. A panel that was restored from an older dump goes on
+// from there with both: a version that the node has from the time after the dump
+// would refuse every new credential, and a cursor from there would skip the next
+// entries of the panel (TASK-0713).
+func (s *Store) RestartRevocations(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.restartRevocations(ctx)
+}
+
+func (s *Store) restartRevocations(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

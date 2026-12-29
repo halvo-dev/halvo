@@ -402,12 +402,12 @@ func (c *Client) session(ctx context.Context) (err error) {
 			return connect.NewError(connect.CodeUnauthenticated, "node_auth_failed")
 		}
 	}
-	back, err := c.Store.Resume(ctx, c.state.Epoch, hello.GetAckedEventSeq())
+	restored, err := c.restored(ctx, hello)
 	if err != nil {
-		return ackError(err)
+		return err
 	}
-	if back {
-		c.logger().Warn("the panel was restored from an older database; the events go on from its last one", "acked_event_seq", hello.GetAckedEventSeq())
+	if _, err = c.Store.Resume(ctx, c.state.Epoch, hello.GetAckedEventSeq()); err != nil {
+		return ackError(err)
 	}
 	if c.HelloSettings != nil {
 		if err = c.HelloSettings(ctx, hello.GetNodeSettings()); err != nil {
@@ -418,7 +418,7 @@ func (c *Client) session(ctx context.Context) (err error) {
 		c.Settings(ctx, hello.GetNodeSettings())
 	}
 	if c.Revocations != nil {
-		if err = c.catchUp(ctx, request.GetRevocationCursor(), hello); err != nil {
+		if err = c.catchUp(ctx, request.GetRevocationCursor(), hello, restored); err != nil {
 			return err
 		}
 		c.contact()

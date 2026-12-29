@@ -404,3 +404,64 @@ func TestCloseServerEndsSessionsWithoutEntry(t *testing.T) {
 		t.Fatal("registry count")
 	}
 }
+
+// Restart, for a panel that was restored from an older dump: every session ends,
+// also a console, nothing is fresh until the log of the panel is applied, and
+// then its versions and numbers count, also after a restart of halvod. Ahead
+// also sees an entry behind a gap (TASK-0713).
+func TestRestartTakesTheVersionsOfARestoredPanel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, dir := context.Background(), t.TempDir()
+		s := openStore(t, dir)
+		a := newAuthority(t, s)
+		user, srv := ids.New(ids.User), ids.New(ids.Server)
+		if err := errors.Join(a.Apply(ctx, []store.RevocationEntry{userEntry(2, user, 4), {Seq: 3, ServerID: srv, GrantGeneration: 3}}, 3, nil), a.Apply(ctx, []store.RevocationEntry{userEntry(5, user, 5)}, 0, nil)); err != nil {
+			t.Fatal(err)
+		}
+		a.HelloApplied()
+		if a.Cursor() != 3 || a.Ahead(5) || !a.Ahead(4) || !a.Ahead(0) {
+			t.Fatal("ahead", a.Cursor(), a.Ahead(5), a.Ahead(4), a.Ahead(0))
+		}
+		var file, console closeRecorder
+		defer a.Register(Session{UserID: user, ServerID: srv, AuthVersion: 5, GrantGeneration: 3, Close: file.close})()
+		defer a.Register(Session{UserID: user, ServerID: srv, AuthVersion: 5, GrantGeneration: 3, IgnoreStale: true, Close: console.close})()
+		if err := a.Restart(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if !errors.Is(file.last(), ErrStale) || !errors.Is(console.last(), ErrStale) || file.count() != 1 || console.count() != 1 {
+			t.Fatal("sessions", file.reasons, console.reasons)
+		}
+		if av, gg := a.Watermark(user, srv); a.Fresh() || a.Cursor() != 0 || a.Ahead(0) || av != 0 || gg != 0 {
+			t.Fatal("after the restart of the log", a.Fresh(), a.Cursor(), av, gg)
+		}
+		now := Session{UserID: user, ServerID: srv, AuthVersion: 2, GrantGeneration: 1}
+		if err := a.Check(now); !errors.Is(err, ErrStale) {
+			t.Fatal("before the log of the panel is applied:", err)
+		}
+		if err := a.Apply(ctx, []store.RevocationEntry{{UserID: user, AuthVersion: 2}, {ServerID: srv, GrantGeneration: 1}}, 1, nil); err != nil {
+			t.Fatal(err)
+		}
+		a.HelloApplied()
+		var next closeRecorder
+		now.Close = next.close
+		defer a.Register(now)()
+		if err := a.Check(now); err != nil {
+			t.Fatal("a credential of the restored panel:", err)
+		}
+		// The panel uses a number and a version again that the node had before.
+		if err := a.Apply(ctx, []store.RevocationEntry{userEntry(2, user, 3)}, 0, nil); err != nil {
+			t.Fatal(err)
+		}
+		if !errors.Is(next.last(), ErrRevoked) || a.Cursor() != 2 {
+			t.Fatal("the next revocation", next.reasons, a.Cursor())
+		}
+		again := newAuthority(t, s)
+		if av, gg := again.Watermark(user, srv); again.Cursor() != 2 || av != 3 || gg != 1 {
+			t.Fatal("after a restart of halvod", again.Cursor(), av, gg)
+		}
+		synctest.Sleep(2 * Grace) // no timer of the gap before is left
+		if !a.Fresh() {
+			t.Fatal("a gap of the log before counts")
+		}
+	})
+}
