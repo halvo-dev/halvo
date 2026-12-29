@@ -170,7 +170,11 @@ On the node's page, **Settings** (**Einstellungen**) has the section **SFTP and 
 
 A lower limit or key-only login applies to new connections. Open sessions stay open, also those that began with a password. To end them, suspend the server, change the user's password or restart `halvod`.
 
-SFTP clients can set permissions, modification times (`sftp put -p`, "preserve timestamp" in WinSCP and FileZilla) and the size of files. Owners cannot be changed. A write that exceeds the disk limit of the server ends with status 15, `quota exceeded`; a node without free space above its reserve answers `disk reserve exceeded`. Changing the size writes a new copy of the file, so making a file smaller also needs free disk limit for the part that stays; a server changes the size of one file at a time.
+SFTP clients can set permissions, modification times (`sftp put -p`, "preserve timestamp" in WinSCP and FileZilla) and the size of files. Owners cannot be changed. A write that exceeds the disk limit of the server ends with status 15, `quota exceeded`; a node without free space above its reserve answers `disk reserve exceeded`. Changing the size writes a new copy of the file, so making a file smaller also needs free disk limit for the part that stays; a server copies one file at a time in this way. A second change of a size meanwhile fails with `another file of this server is being copied, try again later`.
+
+`scp` of OpenSSH 9.0 and later uses SFTP and works for new and existing files. A program that opens an existing file without emptying it and writes from its start keeps the part it did not overwrite; that part is copied when the file is closed, waits up to 20 seconds for another copy of the same server, and needs free disk limit. If another file took the name during such an upload, the upload fails and the new file stays. OpenSSH has no text for status 15, so `scp` and `sftp` show a full disk limit as `Unknown status`.
+
+Clients can create and read symbolic links (`ln -s` in `sftp`). The target must be an existing file or folder of the same server that is reached without another link; the link is stored with a relative path. Halvo itself does not follow links: a link can be listed, read and deleted, but not opened, renamed or replaced through SFTP or the file manager.
 
 ### MTU of the server network
 

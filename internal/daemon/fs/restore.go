@@ -519,7 +519,7 @@ func (s *RestoreStaging) writeFileContent(ctx context.Context, src io.Reader, f,
 			return ErrLimitExceeded
 		}
 		if n > 0 {
-			consumed, err := token.prepareContent(ctx, int(r.dir.Fd()), written+int64(n), charge-2*block, chunk, block)
+			consumed, err := token.prepareContent(ctx, int(r.dir.Fd()), written+int64(n), 0, charge-2*block, chunk, block)
 			if err != nil {
 				return r.writeFailureSized("restore-create", name, err, int64(n))
 			}

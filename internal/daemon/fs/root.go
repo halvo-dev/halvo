@@ -1228,7 +1228,7 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 	if int64(len(buf)) > chunk {
 		buf = buf[:chunk]
 	}
-	var written int64
+	var written, held int64 // held: the size reserved ahead (FinalSizer)
 	emptyReads := 0
 	for {
 		if err = streamError(ctx); err != nil {
@@ -1247,7 +1247,11 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 		if !unknown && int64(n) > reservation-written {
 			return r.writeFailure("write", name, ErrQuotaExceeded)
 		}
-		if n > 0 {
+		hold := held
+		if sizer, ok := source.(FinalSizer); ok && unknown {
+			hold = max(held, sizer.FinalSize())
+		}
+		if n > 0 || hold > held {
 			if err = streamError(ctx); err != nil {
 				return r.writeFailure("write", name, err)
 			}
@@ -1255,10 +1259,10 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 			if err != nil {
 				return r.writeFailure("write", name, err)
 			}
-			if err = token.writeChunk(ctx, f, buf[:n], end, charge-2*block, chunk, block, unknown); err != nil {
+			if err = token.writeChunk(ctx, f, buf[:n], end, hold, charge-2*block, chunk, block, unknown); err != nil {
 				return r.writeFailureSized("write", name, err, int64(n))
 			}
-			written = end
+			written, held = end, hold
 			progress()
 			emptyReads = 0
 		} else {
