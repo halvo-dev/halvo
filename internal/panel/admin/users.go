@@ -113,6 +113,10 @@ type User struct {
 	// admin who may not see it. HasUploadedAvatar is nil without Avatars.
 	AvatarURL         string
 	HasUploadedAvatar *bool
+	// Language and Timezone are nil until one was chosen; the account then
+	// shows its defaults, which are no choice of the user.
+	Language *string
+	Timezone *string
 }
 
 // ListEntry is one user directory entry (UserDirectoryEntry).
@@ -361,7 +365,7 @@ func (u *Users) findUser(ctx context.Context, params store.GetAdminUserParams) (
 		ID: row.ID, Username: row.Username, Email: row.Email, EmailVerified: row.EmailVerified, RootAdmin: row.RootAdmin,
 		ExternalID: row.ExternalID, IsManagedExternally: row.IsManagedExternally, FirstName: row.FirstName, LastName: row.LastName,
 		SuspendedAt: row.SuspendedAt, SetupPending: row.SetupPending, HasPassword: row.HasPassword, MFAEnabled: mfa,
-		Roles: roles[row.ID], CreatedAt: row.CreatedAt,
+		Roles: roles[row.ID], CreatedAt: row.CreatedAt, Language: row.Language, Timezone: row.Timezone,
 	}, nil
 }
 

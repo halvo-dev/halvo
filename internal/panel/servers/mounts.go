@@ -35,11 +35,12 @@ import (
 // server's node and egg, and an admin enabled it or it is still
 // user_mountable (effective). Only effective mounts reach the daemon and the
 // views. A row that is not effective (stale) is never revived: a server
-// that transfers keeps its rows while a mount is narrowed (D29, D49), and
-// the rows that are not effective on its node are pruned when the transfer
-// leaves the conflict state (pruneMounts from Advance); an egg change prunes
-// as well and names "mounts" in admin:server.startup (TASK-0106 negative
-// case 2); a mount change deletes the stale rows it finds (review F3).
+// that transfers keeps the rows that are effective on the source or on the
+// target while a mount is narrowed (D29, D49), and those that are not
+// effective on the node where it stays are pruned when the transfer leaves
+// the conflict state (pruneMounts from Advance); an egg change prunes as well
+// and names "mounts" in admin:server.startup (TASK-0106 negative case 2); a
+// mount change deletes the stale rows it finds (review F3).
 
 // Who enabled a mount on a server (servers.server_mounts.enabled_by).
 const (
@@ -161,14 +162,21 @@ type mountHooks struct{ s *Service }
 
 type mountedServer struct {
 	ID         string
-	NodeID     string
 	EggID      string
 	EnabledBy  string
 	Deleting   bool
 	Transfers  bool
 	Generation int64
-	// TargetNodeID is where a transferring server moves to, else "".
-	TargetNodeID string
+	// Nodes is where the server may run next: its node, or the source and the
+	// target of its transfer. Until the transfer has left the conflict state
+	// the server can end up on either of them, also after the move, because a
+	// revert brings it back.
+	Nodes []string
+}
+
+// effective reports whether m applies to the server on one of its nodes.
+func (srv mountedServer) effective(m infra.Mount) bool {
+	return slices.ContainsFunc(srv.Nodes, func(nodeID string) bool { return effective(m, srv.EnabledBy, nodeID, srv.EggID) })
 }
 
 // lockMountServers locks the servers mount is enabled on (FOR UPDATE, in ID
@@ -182,10 +190,12 @@ func lockMountServers(ctx context.Context, tx pgx.Tx, mountID string) ([]mounted
 	if _, err := pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 		return nil, dbErr("lock mount servers", err)
 	}
-	rows, err = tx.Query(ctx, `SELECT s.id, s.node_id, coalesce(s.egg_id, ''), sm.enabled_by, s.deletion_state IS NOT NULL,
- EXISTS(SELECT 1 FROM servers.transfers t WHERE t.server_id = s.id AND t.state NOT IN `+transferstate.Settled+`), s.generation,
- coalesce((SELECT t.target_node_id FROM servers.transfers t WHERE t.server_id = s.id AND t.state NOT IN `+transferstate.Settled+` LIMIT 1), '')
- FROM servers.servers s JOIN servers.server_mounts sm ON sm.server_id = s.id WHERE sm.mount_id = $1 ORDER BY s.id`, mountID)
+	rows, err = tx.Query(ctx, `SELECT s.id, coalesce(s.egg_id, ''), sm.enabled_by, s.deletion_state IS NOT NULL, t.nodes IS NOT NULL, s.generation,
+ coalesce(t.nodes, ARRAY[s.node_id])
+ FROM servers.servers s JOIN servers.server_mounts sm ON sm.server_id = s.id
+ LEFT JOIN LATERAL (SELECT ARRAY[t.source_node_id, t.target_node_id] AS nodes FROM servers.transfers t
+                    WHERE t.server_id = s.id AND t.state NOT IN `+transferstate.Settled+` LIMIT 1) t ON true
+ WHERE sm.mount_id = $1 ORDER BY s.id`, mountID)
 	if err != nil {
 		return nil, dbErr("mount servers", err)
 	}
@@ -193,7 +203,7 @@ func lockMountServers(ctx context.Context, tx pgx.Tx, mountID string) ([]mounted
 	var out []mountedServer
 	for rows.Next() {
 		var m mountedServer
-		if err := rows.Scan(&m.ID, &m.NodeID, &m.EggID, &m.EnabledBy, &m.Deleting, &m.Transfers, &m.Generation, &m.TargetNodeID); err != nil {
+		if err := rows.Scan(&m.ID, &m.EggID, &m.EnabledBy, &m.Deleting, &m.Transfers, &m.Generation, &m.Nodes); err != nil {
 			return nil, dbErr("mount servers", err)
 		}
 		out = append(out, m)
@@ -204,11 +214,12 @@ func lockMountServers(ctx context.Context, tx pgx.Tx, mountID string) ([]mounted
 // MountChanged (D15): on every server the mount is enabled on, a row that
 // was not effective before the change (stale) is deleted and never revived
 // by it (review F3); a row that stops being effective (narrowed node_ids or
-// egg_ids, user_mountable cleared on a user's row) is deleted, except on a
-// server with a transfer in the conflict state, which keeps its rows until
-// the conflict state ends (D29, D49; pruned then); a target that is new on
-// the node of the server or on the one it moves to must not overlap another
-// effective mount there, and that node must accept it (422 mount_invalid).
+// egg_ids, user_mountable cleared on a user's row) is deleted. On a server
+// with a transfer in the conflict state a row is effective when it is so on
+// the source or on the target (TASK-0681); what does not apply on the node
+// where the server stays is pruned when the conflict state ends (D29, D49). A
+// target that is new on one of these nodes must not overlap another effective
+// mount there, and that node must accept it (422 mount_invalid).
 // Every change of what the daemon applies (source, target, read_only, the
 // mount leaving) bumps the server's generation, also while it transfers
 // (review F1): the daemon reuses its cached spec at the same generation, so
@@ -226,8 +237,8 @@ func (h mountHooks) MountChanged(ctx context.Context, tx pgx.Tx, before, after i
 	restricted := !slices.Equal(before.NodeIDs, after.NodeIDs) || !slices.Equal(before.EggIDs, after.EggIDs) || before.UserMountable != after.UserMountable
 	q := store.New(tx)
 	for _, srv := range list {
-		was, is := effective(before, srv.EnabledBy, srv.NodeID, srv.EggID), effective(after, srv.EnabledBy, srv.NodeID, srv.EggID)
-		if !was || (!is && !srv.Transfers) {
+		was, is := srv.effective(before), srv.effective(after)
+		if !was || !is {
 			if _, err := tx.Exec(ctx, `DELETE FROM servers.server_mounts WHERE server_id = $1 AND mount_id = $2`, srv.ID, after.ID); err != nil {
 				return dbErr("remove mount", err)
 			}
@@ -236,9 +247,9 @@ func (h mountHooks) MountChanged(ctx context.Context, tx pgx.Tx, before, after i
 			continue // the effective set is unchanged
 		}
 		// Each node for itself: a restriction can leave the mount out on one of
-		// them, or bring it, with its old path, to the node the server moves to.
-		for _, nodeID := range []string{srv.NodeID, srv.TargetNodeID} {
-			if nodeID == "" || !effective(after, srv.EnabledBy, nodeID, srv.EggID) ||
+		// them, or bring it, with its old path, to the other.
+		for _, nodeID := range srv.Nodes {
+			if !effective(after, srv.EnabledBy, nodeID, srv.EggID) ||
 				before.TargetPath == after.TargetPath && effective(before, srv.EnabledBy, nodeID, srv.EggID) {
 				continue // it does not apply there, or as before
 			}

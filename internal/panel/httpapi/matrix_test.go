@@ -1419,6 +1419,14 @@ func TestNoContractStubsLeft(t *testing.T) {
 			}
 			return nil
 		}
+		// TASK-0615: a node below NodeLink v1.13 knows no links, and Mint answers
+		// feature_unavailable for it; not a stub.
+		if filepath.ToSlash(path) == "../linktokens/service.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
+			}
+			return nil
+		}
 		if strings.Contains(string(data), "apierrors.FeatureUnavailable") {
 			t.Errorf("%s still uses feature_unavailable", path)
 		}

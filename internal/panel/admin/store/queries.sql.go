@@ -36,10 +36,11 @@ func (q *Queries) FindUserID(ctx context.Context, identifier string) (string, er
 }
 
 const getAdminUser = `-- name: GetAdminUser :one
-SELECT id, username, email, email_verified, root_admin, suspended_at, setup_pending,
-       (password_hash IS NOT NULL)::boolean AS has_password, created_at,
-       external_id, is_managed_externally, first_name, last_name
-FROM auth.users WHERE id = $1 OR external_id = $2
+SELECT u.id, u.username, u.email, u.email_verified, u.root_admin, u.suspended_at, u.setup_pending,
+       (u.password_hash IS NOT NULL)::boolean AS has_password, u.created_at,
+       u.external_id, u.is_managed_externally, u.first_name, u.last_name, p.language, p.timezone
+FROM auth.users u LEFT JOIN auth.account_preferences p ON p.user_id = u.id
+WHERE u.id = $1 OR u.external_id = $2
 `
 
 type GetAdminUserParams struct {
@@ -61,9 +62,12 @@ type GetAdminUserRow struct {
 	IsManagedExternally bool
 	FirstName           string
 	LastName            string
+	Language            *string
+	Timezone            *string
 }
 
-// One user as admins see it (D8); never a credential column.
+// One user as admins see it (D8); never a credential column. The language and
+// the time zone are NULL until the user or an admin chose one (TASK-0693).
 func (q *Queries) GetAdminUser(ctx context.Context, arg GetAdminUserParams) (GetAdminUserRow, error) {
 	row := q.db.QueryRow(ctx, getAdminUser, arg.ID, arg.ExternalID)
 	var i GetAdminUserRow
@@ -81,6 +85,8 @@ func (q *Queries) GetAdminUser(ctx context.Context, arg GetAdminUserParams) (Get
 		&i.IsManagedExternally,
 		&i.FirstName,
 		&i.LastName,
+		&i.Language,
+		&i.Timezone,
 	)
 	return i, err
 }

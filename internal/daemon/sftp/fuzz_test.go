@@ -122,6 +122,15 @@ func FuzzSFTPRequests(f *testing.F) {
 	}
 	f.Add(append(frame(3, open), frame(10, append(append(id(2), str("1")...), all...))...))  // fsetstat of an open write handle
 	f.Add(frame(9, attrs("/f", be32(0x80000001), be64(1<<63), be32(1), str("k"), str("v")))) // extended
+	// Open of an existing file without TRUNC, then a first write at 0 or at
+	// its end, with and without a size (D14).
+	reopen := append(append(id(3), str("/f")...), 0, 0, 0, 0x02, 0, 0, 0, 0)
+	for _, off := range []uint64{0, 4} {
+		over := append(append(append(id(4), str("2")...), be64(off)...), str("xy")...)
+		f.Add(cat(frame(3, open), frame(6, write), frame(4, append(id(2), str("1")...)), frame(3, reopen), frame(6, over)))
+		f.Add(cat(frame(3, open), frame(6, write), frame(4, append(id(2), str("1")...)), frame(3, reopen), frame(6, over),
+			frame(10, cat(id(5), str("2"), be32(0x1), be64(3))), frame(4, append(id(6), str("2")...))))
+	}
 	// SPEC-0014 D15 (T-R02): requests against the denied file 0130.123 and
 	// directory /0130-0/ must never change them. The names hold no letters:
 	// on a case-insensitive host filesystem (macOS APFS) "/SECRET.YML"

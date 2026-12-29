@@ -17,8 +17,10 @@ function bundle() {
     chunk("entry.js", ["/src/main.tsx"], ["shared.js"]),
     chunk("shared.js", ["/react.js", "/src/routes/-app-entry.tsx"]),
     chunk("login.js", ["/src/routes/login/index.tsx?tsr-split=component"], ["shared.js"]),
-    chunk("en.js", ["/src/locales/en/messages.po"]),
-    chunk("de.js", ["/src/locales/de/messages.po"]),
+    chunk("en.js", ["/src/locales/en/messages.po?signed-out"]),
+    chunk("de.js", ["/src/locales/de/messages.po?signed-out"]),
+    chunk("en-signed-in.js", ["/src/locales/en/messages.po?signed-in"]),
+    chunk("de-signed-in.js", ["/src/locales/de/messages.po?signed-in"]),
     chunk("console.js", ["/node_modules/@xterm/xterm/lib/xterm.mjs"]),
   ];
 }
@@ -113,11 +115,19 @@ test("rejects production mocks, missing split boundaries and eager catalogs", ()
     () => checkEntryBudget(bundle().filter((item) => item.fileName !== "login.js")),
     /lazy login component missing/,
   );
-  assert.throws(
-    () => checkEntryBudget(bundle().filter((item) => item.fileName !== "de.js")),
-    /separate de catalog missing/,
-  );
-  const eager = bundle();
-  eager[0].imports.push("en.js");
-  assert.throws(() => checkEntryBudget(eager), /catalog is eagerly loaded/);
+  // Task: TASK-0690 AC-03
+  for (const file of ["de.js", "de-signed-in.js"]) {
+    assert.throws(
+      () => checkEntryBudget(bundle().filter((item) => item.fileName !== file)),
+      /separate de catalog missing/,
+    );
+  }
+  const whole = bundle().filter((item) => item.fileName !== "en-signed-in.js");
+  whole[3].modules["/src/locales/en/messages.po?signed-in"] = { renderedLength: 1 };
+  assert.throws(() => checkEntryBudget(whole), /separate en catalog missing/);
+  for (const file of ["en.js", "en-signed-in.js"]) {
+    const eager = bundle();
+    eager[0].imports.push(file);
+    assert.throws(() => checkEntryBudget(eager), /en catalog is eagerly loaded/);
+  }
 });

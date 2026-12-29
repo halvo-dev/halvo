@@ -954,13 +954,32 @@ describe("language and time zone of a user (TASK-0594 AC-01)", () => {
     expect(within(await region("Overview")).getByText("Français")).toHaveAttribute("lang", "fr");
   });
 
-  it("starts empty while the panel does not report the values", async () => {
+  // Task: TASK-0693 AC-03
+  it("says what the user has not chosen", async () => {
+    serve({ user: makeAdminUser({ language: "de" }) });
+    renderApp(PAGE);
+    const section = await region("Language and time zone");
+    const language = within(section).getByLabelText("Language");
+    expect(language).toHaveDisplayValue("Deutsch");
+    expect(within(language).queryByRole("option", { name: "Not chosen" })).toBeNull();
+    expect(language).not.toHaveAccessibleDescription();
+    const zone = within(section).getByRole("combobox", { name: "Time zone" });
+    expect(zone).toHaveValue("");
+    expect(zone).toHaveAccessibleDescription(/nothing was chosen yet/);
+    const overview = await region("Overview");
+    expect(within(overview).getByText("Deutsch")).toBeVisible();
+    expect(within(overview).getByText("Not chosen")).toBeVisible();
+  });
+
+  it("starts empty without a choice and offers the languages", async () => {
     serve();
     renderApp(PAGE);
     const section = await region("Language and time zone");
     const language = within(section).getByLabelText("Language");
-    expect(language).toHaveDisplayValue("Leave unchanged");
-    expect(language).toHaveAccessibleDescription(/does not show the current values/);
+    expect(language).toHaveDisplayValue("Not chosen");
+    expect(language).toHaveAccessibleDescription(/nothing was chosen yet/);
+    expect(within(language).getByRole("option", { name: "Deutsch" })).toBeInTheDocument();
+    expect(within(await region("Overview")).getAllByText("Not chosen")).toHaveLength(2);
   });
 
   it.each([

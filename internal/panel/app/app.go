@@ -42,6 +42,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/httpapi"
 	"github.com/halvo/halvo/internal/panel/infra"
 	infrahttp "github.com/halvo/halvo/internal/panel/infra/http"
+	"github.com/halvo/halvo/internal/panel/linktokens"
 	"github.com/halvo/halvo/internal/panel/mail"
 	mailhttp "github.com/halvo/halvo/internal/panel/mail/http"
 	"github.com/halvo/halvo/internal/panel/migrations"
@@ -141,13 +142,15 @@ const EggFetchRedirects = 3
 type App struct {
 	Schedules *schedules.Service
 	Backups   *backups.Service
-	Handler   http.Handler
-	River     *river.Client[pgx.Tx]
-	Jobs      *Jobs
-	Auth      *auth.Service
-	Authz     *authz.Authorizer
-	Revoker   *authz.Revoker
-	Subusers  *authz.Subusers
+	// LinkTokens makes single-use links (SPEC-0016 D27, TASK-0615).
+	LinkTokens *linktokens.Service
+	Handler    http.Handler
+	River      *river.Client[pgx.Tx]
+	Jobs       *Jobs
+	Auth       *auth.Service
+	Authz      *authz.Authorizer
+	Revoker    *authz.Revoker
+	Subusers   *authz.Subusers
 	// Roles is the admin role writer (SPEC-0010 D1–D6, TASK-0091).
 	Roles *authz.Roles
 	// AdminUsers and Branding are the SPEC-0010 admin module (TASK-0092).
@@ -237,6 +240,9 @@ func (a *App) Prune(ctx context.Context, pool *pgxpool.Pool, clk clock.Clock) er
 		return err
 	}
 	if err := ratelimit.PruneBuckets(ctx, pool, clk.Now().Add(-time.Hour)); err != nil {
+		return err
+	}
+	if err := a.LinkTokens.Prune(ctx); err != nil {
 		return err
 	}
 	return a.Servers.PruneResourceHistory(ctx)
@@ -657,6 +663,9 @@ func New(o Options) (*App, error) {
 	}
 	a.NodeLink.BackupDownloadOutcome = a.Backups.ApplyDownloadOutcomeTx
 	a.NodeLink.NodeSettings = a.NodeSettings
+	a.LinkTokens = linktokens.New(linktokens.Deps{Pool: o.Pool, Clock: o.Clock, Logger: o.Logger, Auth: a.Auth, Infra: a.Infra, Servers: a.Servers,
+		Backups: a.Backups, Inserter: inserter, Sender: o.Registry})
+	a.NodeLink.LinkTokens = a.LinkTokens
 	a.NodeLink.Activity = &activity.Ingest{Recorder: a.Recorder, Clock: o.Clock, Logger: o.Logger, Setting: intSetting}
 	if err := a.wireUpdates(o); err != nil { // SPEC-0012 (TASK-0114)
 		return nil, err
@@ -711,6 +720,7 @@ func New(o Options) (*App, error) {
 		nodesettings.Register(workers, a.NodeSettings)
 		databases.Register(workers, a.Databases)
 		backups.Register(workers, a.Backups)
+		linktokens.Register(workers, a.LinkTokens)
 		schedules.Register(workers, a.Schedules)
 		eggsjobs.Register(workers, a.Eggs)
 		authzjobs.Register(workers, a.Revoker)

@@ -24,12 +24,19 @@ var errAborted = errors.New("sftp: write aborted")
 type writeKind int
 
 const (
-	writeCreate   writeKind = iota // new file: fs.Create with SizeUnknown
-	writeTruncate                  // TRUNC on an existing file: fs.WriteFile
-	writeAppend                    // APPEND: existing content first, then the writes
-	writeResume                    // no TRUNC/APPEND: only a first write at the current size
-	writeResize                    // setstat size: the kept bytes first, then zero bytes (D57)
+	writeCreate    writeKind = iota // new file: fs.Create with SizeUnknown
+	writeTruncate                   // TRUNC on an existing file: fs.WriteFile
+	writeAppend                     // APPEND: existing content first, then the writes
+	writeResume                     // no TRUNC/APPEND: existing content first, then the writes from its end
+	writeOverwrite                  // no TRUNC/APPEND, first write at 0: the writes, then the rest of the existing content
+	writeResize                     // setstat size: the kept bytes first, then zero bytes (D57)
 )
+
+// firstWriteWait is how long the first write to reach a handle without TRUNC
+// waits for an earlier one. pkg/sftp hands the writes of a client to several
+// workers, so the second one may come first, and the offset of the first
+// decides how the handle writes.
+const firstWriteWait = 100 * time.Millisecond
 
 // writeStream is one open write handle (D14, D46). Writes reach fs in offset
 // order through a pipe; writes ahead of the next offset wait in a bounded
@@ -50,6 +57,9 @@ type writeStream struct {
 	existing int64 // bytes of the existing file to keep (append, resume, resize)
 	// sourceSize is the size of the existing file when a resize keeps less.
 	sourceSize int64
+	source     fs.Identity   // the existing file when the handle was opened
+	pin        io.Closer     // holds that file open until the handle ends (pinSource)
+	final      atomic.Int64  // the size of the new file once a kept rest is copied (fs.FinalSizer)
 	total      int64         // final size of a resize, reserved before the first byte
 	keepMode   iofs.FileMode // mode of the replaced file (0 = FileMode)
 	shift      int64         // added to client offsets (append relative to the end)
@@ -68,11 +78,9 @@ type writeStream struct {
 	attrs      attrChange    // pending mode and times
 	taken      bool          // attrs were handed over or the handle ended: nothing can be added
 	gone       chan struct{} // closed once the handle left its path
-	// written is the size of the file so far. A setstat reads it inside the
-	// read-only gate, where it must not wait for mu: WriteAt and Close hold
-	// mu when they enter the gate.
-	written atomic.Int64
-	oldestT *time.Timer // fires when the oldest parked chunk reaches BufferStall
+	size       streamSize
+	resume     bool        // a write at the end of the existing content waits (startAtLocked)
+	oldestT    *time.Timer // fires when the oldest parked chunk reaches BufferStall
 }
 
 func writerKey(serverID, p string) string { return serverID + "\x00" + p }
@@ -136,7 +144,7 @@ func (h *handlers) holdPath(p string) (release func(), err error) {
 
 func newWriteStream(ss *session, root *fs.Root, p string, epoch uint64) *writeStream {
 	w := &writeStream{srv: ss.srv, ss: ss, root: root, key: writerKey(ss.info.ServerID, p), path: p, epoch: epoch, pending: map[int64][]byte{}, parkedAt: map[int64]time.Time{}, progress: make(chan struct{}), gone: make(chan struct{})}
-	w.written.Store(-1) // no size matches until the kind of the handle is known
+	w.size.set(-1, -1) // no size matches until the kind of the handle is known
 	return w
 }
 
@@ -179,7 +187,7 @@ func (h *handlers) registerWriter(w *writeStream) error {
 }
 
 // Filewrite opens a write handle (§ 5.7 rows open write): a new file needs
-// files.create, TRUNC/APPEND/resume on an existing file files.update; a path
+// files.create, every other open of an existing file files.update; a path
 // that already has an open write handle on this server is refused (D46).
 // In read-only mode every open for writing is refused (SPEC-0010 D29).
 func (h *handlers) Filewrite(r *sftp.Request) (io.WriterAt, error) {
@@ -234,15 +242,24 @@ func (h *handlers) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 	if err != nil {
 		return nil, err
 	}
+	if (kind == writeAppend || kind == writeResume) && e.Size > 0 {
+		if e, err = w.pinSource(e); err != nil {
+			return nil, err
+		}
+	}
 	w.mu.Lock() // a stat of the path finds the handle since registerWriter
 	w.kind = kind
 	if kind != writeCreate {
 		w.keepMode = e.Perm()
 	}
 	if kind == writeAppend || kind == writeResume {
-		w.existing = e.Size
+		w.existing, w.source = e.Size, e.Identity
 	}
-	w.written.Store(w.existing)
+	if kind == writeResume {
+		w.size.set(0, e.Size)
+	} else {
+		w.size.set(w.existing, -1)
+	}
 	w.mu.Unlock()
 	if kind == writeCreate || kind == writeTruncate {
 		if err := w.start(); err != nil {
@@ -252,6 +269,35 @@ func (h *handlers) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 	srv.testHook("Filewrite.started")
 	handed = true
 	return w, nil
+}
+
+// pinSource holds the existing file open, as a handle of its own, until the
+// upload ends and returns its entry. A file system gives the number of a deleted
+// file to the next one at once; while this one is open, another file at the path
+// has another identity (openSource).
+func (w *writeStream) pinSource(e fs.Entry) (fs.Entry, error) {
+	w.srv.testHook("pinSource")
+	f, err := w.root.Open(w.ss.ctx, w.path, max(e.Size, w.root.QuotaBytes(), 1))
+	if err != nil {
+		return e, fsStatus(err)
+	}
+	if !w.ss.openHandle() {
+		_ = f.Close()
+		return e, errTooMany
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.pin = f
+	return f.Stat(), nil
+}
+
+// unpinLocked closes the file of pinSource.
+func (w *writeStream) unpinLocked() {
+	if w.pin != nil {
+		_ = w.pin.Close()
+		w.pin = nil
+		w.ss.closeHandle()
+	}
 }
 
 // openKind decides how an open for writing reaches the file, or refuses it.
@@ -289,21 +335,79 @@ func (w *writeStream) start() error {
 	return w.startLocked()
 }
 
-// startLocked starts the fs stream; append and resume first copy the
+// startAtLocked starts the stream of a handle without TRUNC with its first
+// write (D14): at 0 it writes the file anew from its start (appends count from
+// the end instead), at the end of the existing content it goes on there,
+// anywhere else it is unsupported. A write that may have overtaken the one at
+// 0 waits for it first.
+func (w *writeStream) startAtLocked(off int64) error {
+	size := w.existing
+	if w.kind == writeResume {
+		size = w.size.kept() // a setstat may have cut the file since the open
+	}
+	if off != 0 && (off != size || size < w.srv.lim.ReorderBytes) {
+		w.resume = w.resume || off == size
+		w.awaitFirstLocked()
+		switch {
+		case w.err != nil:
+			return w.err
+		case w.closed:
+			return failure("handle closed")
+		case !w.srv.writable(w.epoch): // switched to read-only while waiting
+			return w.abortLocked(errPermission)
+		case w.started:
+			return nil
+		}
+	}
+	switch {
+	case off != size && off != 0 && !w.resume:
+		return w.abortLocked(errUnsupported)
+	case off == 0 && size > 0 && w.kind == writeAppend:
+		w.shift = size
+	case off == 0 && size > 0:
+		w.kind = writeOverwrite
+	case w.kind == writeResume:
+		w.sourceSize = w.existing
+		w.existing = w.size.decide() // a setstat may have cut it again
+	}
+	if err := w.startLocked(); err != nil {
+		return w.abortLocked(err)
+	}
+	return nil
+}
+
+// awaitFirstLocked waits without holding the handle until its stream made
+// progress, the session ended or firstWriteWait passed. The re-lock is
+// deferred for the same reason as in WriteAt.
+func (w *writeStream) awaitFirstLocked() {
+	progress := w.progress
+	w.mu.Unlock()
+	defer w.mu.Lock()
+	w.srv.testHook("WriteAt.first")
+	t := time.NewTimer(firstWriteWait)
+	defer t.Stop()
+	select {
+	case <-progress:
+	case <-w.ss.ctx.Done():
+	case <-t.C:
+	}
+}
+
+// startLocked starts the fs stream; append, resume and resize first copy the
 // existing content through ReadAt.
 func (w *writeStream) startLocked() error {
 	var src io.Reader
 	pr, pw := io.Pipe()
 	src = pr
 	var existing *existingReader
-	if w.existing > 0 {
-		f, err := openExisting(w)
+	if w.existing > 0 && w.kind != writeOverwrite {
+		f, err := openSource(w)
 		if err != nil {
 			_ = pr.Close()
 			_ = pw.Close()
 			return fsStatus(err)
 		}
-		existing = &existingReader{f: f, size: w.existing}
+		existing = &existingReader{f: f, size: w.existing, touch: w.ss.touch}
 		src = io.MultiReader(existing, pr)
 		w.next = w.existing
 	}
@@ -354,6 +458,22 @@ func (w *writeStream) startLocked() error {
 type existingSource interface {
 	io.ReaderAt
 	io.Closer
+	Stat() fs.Entry
+}
+
+// openSource opens the content that stays and refuses another file than the
+// one the handle was opened on: the new file would be a mixture of both. The pin
+// keeps the identity of that one from being given out again.
+func openSource(w *writeStream) (existingSource, error) {
+	f, err := openExisting(w)
+	if err != nil {
+		return nil, fsStatus(err)
+	}
+	if f.Stat().Identity != w.source {
+		_ = f.Close()
+		return nil, errReplaced
+	}
+	return f, nil
 }
 
 // openExisting opens the existing content of w; tests replace it to observe
@@ -370,6 +490,7 @@ type existingReader struct {
 	size   int64
 	off    int64
 	closed bool
+	touch  func() // activity of the session: the client waits for the copy and sends nothing
 }
 
 func (e *existingReader) close() {
@@ -387,6 +508,7 @@ func (e *existingReader) Read(p []byte) (int, error) {
 	if int64(len(p)) > e.size-e.off {
 		p = p[:e.size-e.off]
 	}
+	e.touch()
 	n, err := e.f.ReadAt(p, e.off)
 	e.off += int64(n)
 	if err != nil && (!errors.Is(err, io.EOF) || e.off < e.size) {
@@ -417,15 +539,8 @@ func (w *writeStream) WriteAt(data []byte, off int64) (int, error) {
 		return 0, w.abortLocked(errPermission)
 	}
 	if !w.started {
-		switch {
-		case w.kind == writeAppend && off == 0 && w.existing > 0:
-			w.shift = w.existing // offsets counted from the end
-		case off == w.existing:
-		default:
-			return 0, w.abortLocked(errUnsupported)
-		}
-		if err := w.startLocked(); err != nil {
-			return 0, w.abortLocked(err)
+		if err := w.startAtLocked(off); err != nil {
+			return 0, err
 		}
 	}
 	at := off + w.shift
@@ -519,7 +634,7 @@ func (w *writeStream) pushLocked(data []byte) error {
 		return w.abortLocked(fsStatus(err))
 	}
 	w.next += int64(len(data))
-	w.written.Store(w.next)
+	w.size.reach(w.next)
 	close(w.progress)
 	w.progress = make(chan struct{})
 	return nil
@@ -613,6 +728,7 @@ func (w *writeStream) abortLocked(err error) error {
 		w.oldestT.Stop()
 	}
 	w.takeAttrs()
+	w.unpinLocked()
 	w.srv.unregisterWriter(w)
 	return w.err
 }
@@ -648,13 +764,34 @@ func (w *writeStream) Close() error {
 	}
 	w.closed = true
 	defer w.ss.closeHandle()
+	defer w.unpinLocked()
 	w.srv.testHook("WriteClose")
 	if w.err != nil {
 		return w.err
 	}
-	release, err := w.srv.admitWrite(&w.epoch)
-	if err != nil {
-		return w.abortLocked(err)
+	var release func()
+	for {
+		if w.keepsRestLocked() {
+			// Held until the publication: only then is the space of the old file
+			// free for the copy of the next one.
+			endCopy, err := w.srv.beginCopy(w.ss.ctx, w.ss.info.ServerID, w.srv.copyWait)
+			if err != nil {
+				return w.abortLocked(err)
+			}
+			defer endCopy() // the copy starts the stream, so there is no second one
+			if err := w.keepRestLocked(); err != nil {
+				return err
+			}
+		}
+		w.srv.testHook("WriteClose.admit")
+		var err error
+		if release, err = w.srv.admitWrite(&w.epoch); err != nil {
+			return w.abortLocked(err)
+		}
+		if w.sizeSettledLocked() {
+			break
+		}
+		release()
 	}
 	defer release()
 	if len(w.pending) > 0 {
@@ -667,13 +804,83 @@ func (w *writeStream) Close() error {
 		return w.ss.applyAttrs(w.root, w.path, w.takeAttrs())
 	}
 	_ = w.pw.Close()
-	err = w.waitLocked() // fs applied a pending fsetstat before the rename (D46)
+	err := w.waitLocked() // fs applied a pending fsetstat before the rename (D46)
 	w.srv.unregisterWriter(w)
 	if err != nil {
 		w.err = fsStatus(err)
 		return w.err
 	}
 	w.ss.activity(gen.ServerSftpWrite, w.path) // published (SPEC-0008 D10)
+	return nil
+}
+
+// keepsRestLocked reports whether Close has to copy a part of the replaced
+// file, or to start the stream for one that is cut to nothing.
+func (w *writeStream) keepsRestLocked() bool {
+	to := w.size.kept()
+	switch {
+	case len(w.pending) > 0:
+		return false // an incomplete write; Close refuses it
+	case !w.started:
+		return to >= 0 && to != w.existing // else no write and no other size: the content stays
+	}
+	return to > w.next
+}
+
+// sizeSettledLocked ends the choice of the size for a handle without a write:
+// from then on a setstat gets only the size that stays. It reports false when
+// another session set one after keepsRestLocked looked, which it can do in the
+// read-only gate next to this Close.
+func (w *writeStream) sizeSettledLocked() bool {
+	return w.started || len(w.pending) > 0 || w.size.settle(w.existing)
+}
+
+// keepRestLocked adds what an overwriting handle left of the replaced file: a
+// client that opens without TRUNC and writes less than the file holds keeps
+// the rest, unless it set the size (scp does). Like the copy of an append it
+// runs outside the read-only gate, so the publication only renames.
+func (w *writeStream) keepRestLocked() error {
+	if !w.started {
+		w.kind = writeOverwrite // cut to a smaller size without a write
+		if err := w.startLocked(); err != nil {
+			return w.abortLocked(err)
+		}
+	}
+	to := w.size.decide()
+	if to <= w.next {
+		return nil
+	}
+	if !w.srv.writable(w.epoch) {
+		return w.abortLocked(errPermission)
+	}
+	// Before the first byte of the copy fs reserves the space for all of it and
+	// holds it until the publication. fs asks for the size after a read: the
+	// first empty write is that read, the second one returns when fs is done.
+	w.final.Store(to)
+	for range 2 {
+		if _, err := w.pw.Write(nil); err != nil {
+			return w.abortLocked(fsStatus(err))
+		}
+	}
+	f, err := openSource(w)
+	if err != nil {
+		return w.abortLocked(err)
+	}
+	rest := &existingReader{f: f, size: to, off: w.next, touch: w.ss.touch}
+	defer rest.close()
+	buf := make([]byte, 32<<10)
+	for w.next < to {
+		if !w.srv.writable(w.epoch) {
+			return w.abortLocked(errPermission)
+		}
+		n, err := rest.Read(buf)
+		if err != nil {
+			return w.abortLocked(fsStatus(err))
+		}
+		if err := w.pushLocked(buf[:n]); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -734,6 +941,10 @@ func (m *modeSource) Read(p []byte) (int, error) {
 	return m.Reader.Read(p)
 }
 
+// FinalSize is the size of the new file once Close copies the kept rest
+// (fs.FinalSizer).
+func (m *modeSource) FinalSize() int64 { return m.w.final.Load() }
+
 func (m *modeSource) PublishMode() (iofs.FileMode, bool) {
 	if hook := m.w.srv.inGate; hook != nil {
 		hook("Close") // fs publishes now, inside Close's admitted section
@@ -766,6 +977,9 @@ func (w *writeStream) stat(name string) iofs.FileInfo {
 	size := w.next
 	if !w.started {
 		size = w.existing
+	}
+	if to := w.size.kept(); to >= 0 {
+		size = max(w.next, to)
 	}
 	return streamInfo{name: name, size: size, mode: mode, mtime: mtime}
 }

@@ -1050,7 +1050,8 @@ const SizeUnknown int64 = -1
 // WriteFile atomically replaces a regular destination. reservation is a hard
 // upper bound on streamed bytes, reserved in full before reading the source,
 // or SizeUnknown. Both the old file and the temporary copy count until
-// publication.
+// publication. With an active denylist it is ErrNotFound when the folder of name
+// was moved during the stream (Create too).
 func (r *Root) WriteFile(ctx context.Context, name string, source io.Reader, reservation int64, mode iofs.FileMode) error {
 	return r.write(ctx, nil, name, source, reservation, mode, false)
 }
@@ -1107,8 +1108,12 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 	}
 	// Staging writes (restore, extract) build a private tree; extract
 	// checks its targets itself (archive, D15).
+	var list *Denylist // kept for the whole write (D16)
 	if staging == nil {
-		if err = r.denied(ctx, name, false); err != nil {
+		if list, err = r.activeDenylist(ctx); err != nil {
+			return r.writeFailure("write", name, err)
+		}
+		if err = deny(list, name, false); err != nil {
 			return r.writeFailure("write", name, err)
 		}
 	}
@@ -1228,7 +1233,7 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 	if int64(len(buf)) > chunk {
 		buf = buf[:chunk]
 	}
-	var written int64
+	var written, held int64 // held: the size reserved ahead (FinalSizer)
 	emptyReads := 0
 	for {
 		if err = streamError(ctx); err != nil {
@@ -1247,7 +1252,11 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 		if !unknown && int64(n) > reservation-written {
 			return r.writeFailure("write", name, ErrQuotaExceeded)
 		}
-		if n > 0 {
+		hold := held
+		if sizer, ok := source.(FinalSizer); ok && unknown {
+			hold = max(held, sizer.FinalSize())
+		}
+		if n > 0 || hold > held {
 			if err = streamError(ctx); err != nil {
 				return r.writeFailure("write", name, err)
 			}
@@ -1255,10 +1264,10 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 			if err != nil {
 				return r.writeFailure("write", name, err)
 			}
-			if err = token.writeChunk(ctx, f, buf[:n], end, charge-2*block, chunk, block, unknown); err != nil {
+			if err = token.writeChunk(ctx, f, buf[:n], end, hold, charge-2*block, chunk, block, unknown); err != nil {
 				return r.writeFailureSized("write", name, err, int64(n))
 			}
-			written = end
+			written, held = end, hold
 			progress()
 			emptyReads = 0
 		} else {
@@ -1346,6 +1355,14 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 		return r.writeFailure("write", name, err)
 	}
 	f = nil
+	// The denylist knows name only. Without this check a rename of the folder
+	// during the stream would publish the file under a name it never saw. The
+	// gate held since enterWrite keeps every other rename out until the end.
+	if list != nil {
+		if err = stillAt(base, parent, path.Dir(name)); err != nil {
+			return r.writeFailure("write", name, err)
+		}
+	}
 	var replaced unix.Stat_t
 	replacing := unix.Fstatat(int(parent.Fd()), baseName, &replaced, unix.AT_SYMLINK_NOFOLLOW) == nil
 	if exclusive {
@@ -1371,6 +1388,27 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 		return r.writeFailure("write", name, unix.Fsync(int(parent.Fd())))
 	}
 	return r.writeFailure("write", name, parent.Sync())
+}
+
+// stillAt returns ErrNotFound when the open directory dir is no longer the one
+// at name below base.
+func stillAt(base, dir *os.File, name string) error {
+	now, err := openAt(int(base.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = now.Close() }()
+	var a, b unix.Stat_t
+	if err = unix.Fstat(int(dir.Fd()), &a); err != nil {
+		return err
+	}
+	if err = unix.Fstat(int(now.Fd()), &b); err != nil {
+		return err
+	}
+	if a.Dev != b.Dev || a.Ino != b.Ino {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (r *Root) Mkdir(ctx context.Context, name string, mode iofs.FileMode) error {

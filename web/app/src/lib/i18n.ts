@@ -22,14 +22,25 @@ export function localeDirectory(locale: Locale): string {
 }
 
 /**
- * Audit WEB-02 (TASK-0187): every catalog is its own chunk, loaded when its
- * language is first activated, so the entry chunk carries none of them
- * (Lingui "Dynamic loading of message catalogs"). A catalog exists once it has
- * translations; the build fills what it lacks with English.
+ * Audit WEB-02 (TASK-0187): every catalog is loaded when its language is first
+ * activated, so the entry chunk carries none of them (Lingui "Dynamic loading of
+ * message catalogs"). A catalog exists once it has translations; the build fills
+ * what it lacks with English. TASK-0690: the build makes two chunks of each
+ * (scripts/catalog-split.ts), the texts of the pages without a session and the
+ * others, which the `_app` route waits for.
  */
-const CATALOGS = import.meta.glob<{ messages: Messages }>("../locales/*/messages.po");
+const CATALOGS = {
+  signedOut: import.meta.glob<{ messages: Messages }>("../locales/*/messages.po", {
+    query: "?signed-out",
+  }),
+  signedIn: import.meta.glob<{ messages: Messages }>("../locales/*/messages.po", {
+    query: "?signed-in",
+  }),
+};
+type Part = keyof typeof CATALOGS;
 
-const catalogOf = (locale: Locale) => CATALOGS[`../locales/${localeDirectory(locale)}/messages.po`];
+const catalogOf = (locale: Locale, part: Part = "signedOut") =>
+  CATALOGS[part][`../locales/${localeDirectory(locale)}/messages.po`];
 
 /**
  * The languages a person can choose, those with translations, and their names.
@@ -52,33 +63,75 @@ export function isCommunityReviewed(locale: string): boolean {
   return isKnownLocale(locale) && !MAINTAINED.has(locale);
 }
 
-/** The catalog loads started so far; a failed one is dropped so a later call retries. */
-const loading = new Map<Locale, Promise<void>>();
-/** The catalogs whose load has finished (their activation happens in the same tick). */
-const loaded = new Set<Locale>();
+/** The loads started so far; a failed one is dropped so a later call retries. */
+const loading: Record<Part, Map<Locale, Promise<void>>> = {
+  signedOut: new Map(),
+  signedIn: new Map(),
+};
+/** The parts whose load has finished (their activation happens in the same tick). */
+const loaded: Record<Part, Set<Locale>> = { signedOut: new Set(), signedIn: new Set() };
 
-/**
- * Loads the catalog of `locale` once (concurrent calls share the load); does
- * not activate it. A language without translations reads English.
- */
-export function loadCatalog(locale: Locale): Promise<void> {
-  let pending = loading.get(locale);
+/** Whether a signed-in page was opened: from then on a language needs both parts. */
+let signedIn = false;
+
+function loadPart(locale: Locale, part: Part): Promise<void> {
+  let pending = loading[part].get(locale);
   if (pending === undefined) {
-    const load = catalogOf(locale) ?? catalogOf("en");
+    const load = catalogOf(locale, part) ?? catalogOf("en", part);
     if (load === undefined) throw new Error("The English catalog is missing");
     pending = load().then(
       ({ messages }) => {
         i18n.load(locale, messages);
-        loaded.add(locale);
+        loaded[part].add(locale);
       },
       (error: unknown) => {
-        loading.delete(locale);
+        loading[part].delete(locale);
         throw error;
       },
     );
-    loading.set(locale, pending);
+    loading[part].set(locale, pending);
   }
   return pending;
+}
+
+const isLoaded = (locale: Locale) =>
+  loaded.signedOut.has(locale) && (!signedIn || loaded.signedIn.has(locale));
+
+/**
+ * Loads the texts of `locale` that the pages open so far need, once (concurrent
+ * calls share the load); does not activate them. A language without
+ * translations reads English.
+ */
+export async function loadCatalog(locale: Locale): Promise<void> {
+  await Promise.all([
+    loadPart(locale, "signedOut"),
+    signedIn ? loadPart(locale, "signedIn") : undefined,
+  ]);
+}
+
+/**
+ * Starts loading the texts of the signed-in pages in the language shown, for
+ * later. A failure is left to `activateSignedInTexts`, which tries again.
+ */
+export function preloadSignedInTexts(): void {
+  if (shown !== undefined) loadPart(shown, "signedIn").catch(() => undefined);
+}
+
+/**
+ * Resolves once every text is there in the language shown; a signed-in page
+ * renders after it. If they cannot be loaded, the app goes on in English, and
+ * rejects without that too.
+ */
+export async function activateSignedInTexts(): Promise<void> {
+  signedIn = true;
+  try {
+    // The language can change while its texts load.
+    while (shown !== undefined && !isLoaded(shown)) await loadCatalog(shown);
+  } catch (error) {
+    if (shown === "en") throw error;
+    console.error("Catalog could not be loaded, falling back to English", error);
+    await activateLocale("en");
+  }
 }
 
 export function isKnownLocale(value: string | null | undefined): value is Locale {
@@ -158,6 +211,9 @@ let activation = 0;
 /** The language whose catalog the latest request still loads. */
 let awaited: Locale | undefined;
 
+/** The language activated last (`i18n.locale` can be its alias). */
+let shown: Locale | undefined;
+
 /** The language chosen last: the one still loading, else the one shown. */
 export function chosenLocale(): string {
   return awaited ?? i18n.locale;
@@ -174,7 +230,8 @@ export function chosenLocale(): string {
 export async function activateLocale(locale: Locale, { persist = false } = {}): Promise<void> {
   const request = ++activation;
   awaited = undefined;
-  if (!loaded.has(locale)) {
+  // Opening a signed-in page meanwhile adds the texts of those pages.
+  while (!isLoaded(locale)) {
     awaited = locale;
     try {
       await loadCatalog(locale);
@@ -183,6 +240,7 @@ export async function activateLocale(locale: Locale, { persist = false } = {}): 
     }
     if (request !== activation) return;
   }
+  shown = locale;
   const catalog = catalogAlias?.(locale) ?? locale;
   i18n.activate(catalog);
   document.documentElement.lang = catalog;

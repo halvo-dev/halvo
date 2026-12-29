@@ -111,6 +111,9 @@ type Deps struct {
 	// UpdateDaemon acceptances and results of the stream and of Hello, and the UpdateStatus
 	// samples, each only for a run sent to that node (S-04); nil drops them.
 	Updates UpdateRuns
+	// LinkTokens settles the link tokens of a node (SPEC-0016 D27); nil drops
+	// its answers.
+	LinkTokens LinkTokens
 }
 
 // UpdateRuns is the panel's node update runs (internal/panel/platform/updates).
@@ -1230,6 +1233,11 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch, session int
 			}
 			if h.Updates != nil {
 				if found, err := h.Updates.ApplyResultTx(ctx, tx, nodeID, epoch, m.CommandResult); err != nil || found {
+					return err
+				}
+			}
+			if h.LinkTokens != nil {
+				if found, err := h.LinkTokens.ApplyResultTx(ctx, tx, nodeID, epoch, m.CommandResult); err != nil || found {
 					return err
 				}
 			}

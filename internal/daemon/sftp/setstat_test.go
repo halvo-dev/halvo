@@ -77,8 +77,8 @@ func (h *harness) wantClean() {
 	h.t.Helper()
 	h.srv.mu.Lock()
 	defer h.srv.mu.Unlock()
-	if len(h.srv.resizing) != 0 {
-		h.t.Fatal("a resize is still registered")
+	if len(h.srv.copying) != 0 {
+		h.t.Fatal("a copy is still registered")
 	}
 	if len(h.srv.held) != 0 {
 		h.t.Fatal("a path is still held")
@@ -653,20 +653,21 @@ func TestAttackSetstatOneResizePerServer(t *testing.T) {
 	<-entered
 	err := c2.Truncate("/g.txt", 2) // answered while the first one waits
 	wantCode(t, "second resize", err, codeFailure)
-	if !strings.Contains(err.Error(), "size of another file") {
+	if !strings.Contains(err.Error(), "another file of this server is being copied") {
 		t.Fatal(err)
 	}
 	if h.read("g.txt") != "other" {
 		t.Fatal(h.read("g.txt"))
 	}
 	// The place is taken before the space is compared.
-	if err := c2.Truncate("/g.txt", 1<<60); err == nil || !strings.Contains(err.Error(), "size of another file") {
+	if err := c2.Truncate("/g.txt", 1<<60); err == nil || !strings.Contains(err.Error(), "another file of this server is being copied") {
 		t.Fatal(err)
 	}
-	if !h.srv.beginResize("other server") {
+	endCopy, err := h.srv.beginCopy(t.Context(), "other server", 0)
+	if err != nil {
 		t.Fatal("another server is refused")
 	}
-	h.srv.endResize("other server")
+	endCopy()
 	release()
 	must(t, <-done)
 	openExisting = open

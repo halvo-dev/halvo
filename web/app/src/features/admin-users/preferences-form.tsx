@@ -1,7 +1,7 @@
 // TASK-0594: language and time zone of another user (`admin.users.preferences`).
-// They are no credentials, so no session ends and no sudo is asked. The panel may
-// not report the stored values yet; then the fields start empty and only what was
-// chosen is sent.
+// They are no credentials, so no session ends and no sudo is asked. The panel leaves
+// out what was never chosen (TASK-0693); that field starts empty and is sent only
+// after a choice.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ export function PreferencesForm({
     ...Object.keys(LOCALES),
     ...(target.language !== undefined && !isLocale(target.language) ? [target.language] : []),
   ];
-  const unknown = target.language === undefined || target.timezone === undefined;
+  const unset = target.language === undefined || target.timezone === undefined;
   /** What a save would send: an empty field changes nothing. */
   const body: Preferences = {
     ...(language !== "" && language !== target.language ? { language } : {}),
@@ -53,7 +53,7 @@ export function PreferencesForm({
   const dirty = Object.keys(body).length > 0;
   const zoneNotes = [
     ...(errors.timezone !== undefined ? [`${id}-timezone-error`] : []),
-    ...(unknown && errors.timezone === undefined ? [`${id}-unknown`] : []),
+    ...(target.timezone === undefined && errors.timezone === undefined ? [`${id}-unset`] : []),
     ...(timezone === "" && target.timezone !== undefined ? [`${id}-timezone-kept`] : []),
   ];
   useEffect(() => {
@@ -123,10 +123,11 @@ export function PreferencesForm({
         className="flex min-w-0 flex-col gap-4"
         onSubmit={(event) => void submit(event)}
       >
-        {unknown && (
-          <p id={`${id}-unknown`} className="text-sm break-words text-muted-foreground">
+        {unset && (
+          <p id={`${id}-unset`} className="text-sm break-words text-muted-foreground">
             <Trans>
-              The panel does not show the current values. What you leave empty stays as it is.
+              An empty field means that nothing was chosen yet. It stays that way if you leave it
+              empty.
             </Trans>
           </p>
         )}
@@ -143,13 +144,13 @@ export function PreferencesForm({
             aria-describedby={
               errors.language !== undefined
                 ? `${id}-language-error`
-                : unknown
-                  ? `${id}-unknown`
+                : target.language === undefined
+                  ? `${id}-unset`
                   : undefined
             }
             className={`${selectClass} max-w-sm`}
           >
-            {target.language === undefined && <option value="">{t`Leave unchanged`}</option>}
+            {target.language === undefined && <option value="">{t`Not chosen`}</option>}
             {choices.map((code) => (
               <option key={code} value={code} lang={code}>
                 {localeName(code)}

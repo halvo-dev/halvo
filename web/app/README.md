@@ -47,13 +47,21 @@ Every production `vite build` checks both the final bootstrap and application
 chunks against **350,000 decoded bytes each**, and the login's dependency graph
 against **40 scripts**, including the application, lazy login component and
 either language catalog. The complete decoded JS graph also has a byte cap:
-**1,166,000 bytes for English**, **1,229,000 bytes for German**, including the
-catalog and counting shared chunks once. These caps provide about 15% above
-the measured 1,013,886 / 1,068,176 bytes. The check runs
+**773,000 bytes for English**, **786,000 bytes for German**, including the
+texts of the signed-out pages and counting shared chunks once. These caps are about
+5% above the measured 736,092 / 748,814 bytes. The check runs
 after Vite inserts its module-preload maps. It also rejects console, editor,
 chart and console-font modules in that graph, eager language catalogs and mock
 modules anywhere in production. The MSW build is exempt from the graph caps. The production e2e
 checks the actual cold-login script requests in English and German.
+
+The build makes two chunks of each language catalog (`scripts/catalog-split.ts`):
+the texts of the pages that need no session, and all others. It finds the first ones
+by following the imports of every route outside `src/routes/_app`, so nothing has to
+be listed or kept in order. The build fails if a text that `lingui extract` found in
+one of those files is not among them. The other texts load in the background of the
+sign-in page; the `_app` route waits for them before a page below it renders. The dev
+server and Vitest have all texts in the first chunk.
 
 The small bootstrap starts the language catalog while HTML preloads the React
 application and route tree (`src/routes/-app-entry.tsx`). Route components use the existing

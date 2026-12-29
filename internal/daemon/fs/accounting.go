@@ -266,7 +266,10 @@ func (r *Root) diskAccountLocked(host bool) (*filesystemAccount, int64) {
 	return r.accounting.ledger.account(r.accounting.device, r.usageState.project), r.cfg.Options.MinFreeBytes
 }
 
-func (t *reservation) prepareContent(ctx context.Context, _ int, end, limit, chunk, block int64) (int64, error) {
+// prepareContent admits the disk space of the content up to end, in windows of
+// chunk, and returns how much of it end uses. A hold beyond end is the size the
+// file will get: the space up to there is admitted in one piece.
+func (t *reservation) prepareContent(ctx context.Context, _ int, end, hold, limit, chunk, block int64) (int64, error) {
 	rounded, err := add(end, block-1)
 	if err != nil {
 		return 0, err
@@ -274,6 +277,14 @@ func (t *reservation) prepareContent(ctx context.Context, _ int, end, limit, chu
 	rounded = rounded / block * block
 	needed := rounded - t.materialized
 	if needed < 0 || rounded > limit {
+		return 0, ErrQuotaExceeded
+	}
+	held, err := add(max(end, hold), block-1)
+	if err != nil {
+		return 0, err
+	}
+	held = held/block*block - t.materialized
+	if held > limit-t.materialized {
 		return 0, ErrQuotaExceeded
 	}
 	r := t.root
@@ -305,8 +316,8 @@ func (t *reservation) prepareContent(ctx context.Context, _ int, end, limit, chu
 		account.reserved += t.bytes
 		t.disk = account
 	}
-	if needed > t.content {
-		window := min(max(chunk, needed), limit-t.materialized)
+	if held > t.content {
+		window := min(max(chunk, held), limit-t.materialized)
 		extra := window - t.content
 		// TASK-0032 audit follow-up (final review X4): a funded copy moves
 		// window bytes out of the caller's reservation on the same account
