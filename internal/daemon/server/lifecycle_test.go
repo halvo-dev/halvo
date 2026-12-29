@@ -480,3 +480,63 @@ func TestRestartBindFailureKeepsCatalogCode(t *testing.T) {
 		})
 	}
 }
+
+// A restart that could not start the server again leaves it running.
+//
+// Task: TASK-0558 AC-03
+func TestRestartWithAnUnknownTimezone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newEggHarness(t, true)
+		defer e.close()
+		zones := "Asia/Tokyo"
+		e.o.Egg.KnownZone = func(name string) bool { return name == zones }
+		e.restart(t)
+		e.installed(t)
+		e.send(t, "start")
+		e.wantState(t, running)
+		restart := func(zone string) *daemonv1.Command {
+			e.spec.Timezone, e.spec.Generation = new(zone), e.spec.GetGeneration()+1
+			c := &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: command(e.spec.GetServerId(), "stop").GetExpiresAt(), Action: &daemonv1.Command_RestartServer{RestartServer: &daemonv1.RestartServer{ServerId: e.spec.GetServerId(), Generation: e.spec.GetGeneration()}}}
+			e.submit(t, c)
+			synctest.Wait()
+			return c
+		}
+		starts := e.rt.starts
+		want(t, e.result(t, restart("Mars/Base")), "done", codeZoneUnknown)
+		e.wantState(t, running)
+		if e.rt.stops != 0 || e.rt.kills != 0 || e.rt.starts != starts {
+			t.Fatalf("stops %d, kills %d, starts %d → %d", e.rt.stops, e.rt.kills, starts, e.rt.starts)
+		}
+		// The daemon ends at point and starts again.
+		crash := func(point, zone string) {
+			e.m.options.Hook = func(p string, c *store.Command) error {
+				if p == point && c.Action == "restart" {
+					return ErrCrash
+				}
+				return nil
+			}
+			c := restart(zone)
+			if err := <-e.m.Errors; !errors.Is(err, ErrCrash) {
+				t.Fatal(err)
+			}
+			zones = "" // unknown at the latest now
+			e.restart(t)
+			synctest.Wait()
+			want(t, e.result(t, c), "done", codeZoneUnknown)
+			zones = "Asia/Tokyo"
+		}
+		crash("after:accepted", "Mars/Base")
+		e.wantState(t, running)
+		if e.rt.stops != 0 || e.rt.kills != 0 || e.rt.starts != starts {
+			t.Fatalf("after a crash: stops %d, kills %d, starts %d → %d", e.rt.stops, e.rt.kills, starts, e.rt.starts)
+		}
+		want(t, e.result(t, restart("Asia/Tokyo")), "done", "")
+		e.wantState(t, running)
+		if e.rt.starts != starts+1 {
+			t.Fatalf("starts %d → %d", starts, e.rt.starts)
+		}
+		// Once the stop has begun it goes on: the process may have the signal.
+		crash("before:stop", "Asia/Tokyo")
+		e.wantState(t, daemonv1.ServerState_SERVER_STATE_OFFLINE)
+	})
+}

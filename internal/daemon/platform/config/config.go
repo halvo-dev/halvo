@@ -94,6 +94,10 @@ type Config struct {
 	// MountStagingDir holds the staging mounts (D31); default
 	// /run/halvo/mounts (tmpfs, outside the data tree, cleared at boot).
 	MountStagingDir string
+	// DataMountTargets is --allow-data-mount-targets (SPEC-0017 D6): the
+	// operator accepts mount targets below the data directory of a server.
+	// Local only; the panel reads it and cannot set it (T-P04, T-C12).
+	DataMountTargets bool
 	// RegistryAuth is the node's registry credentials of
 	// --registry-auth-file or the registry-auth credential (SPEC-0014 D53);
 	// nil pulls anonymously. Loaded for run and doctor.
@@ -456,12 +460,13 @@ func newFlagSet(c *Config, command string) (*flag.FlagSet, *rawFlags) {
 		f.Var(&r.mountRoots, "mount-root", "directory admin mounts may come from (SPEC-0011); repeatable; default none (no mounts)")
 		f.Var(&r.mountOwners, "mount-owner-uid", "UID besides root that may own directories below a --mount-root; repeatable")
 		f.StringVar(&c.MountStagingDir, "mount-staging-dir", "/run/halvo/mounts", "staging mounts of admin mounts (root 0700)")
+		f.BoolVar(&c.DataMountTargets, "allow-data-mount-targets", false, "accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)")
 		f.StringVar(&c.MacvlanParent, "macvlan-parent", "", "interface for the macvlan network mode (SPEC-0013); empty disables macvlan")
 		f.StringVar(&r.registryAuth, "registry-auth-file", "", "Docker-format registry credentials (path or credential:<name>); default credential:registry-auth if present")
 		// SPEC-0014 D6, D7, D8, D59.
 		f.StringVar(&c.LogFile, "log-file", "", "write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald)")
 		f.StringVar(&r.logLevel, "log-level", "info", "log verbosity: debug, info, warn or error")
-		f.StringVar(&c.Timezone, "timezone", "", "IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)")
+		f.StringVar(&c.Timezone, "timezone", "", "IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)")
 		f.BoolVar(&c.NoRemoteSettings, "no-remote-settings", false, "keep the operator-tunable node settings at their local values; the panel cannot change them")
 		// SPEC-0014 D11, D13, D39.
 		f.Var(&r.searchSkip, "search-skip", "directory name the file search never enters; repeatable; replaces the defaults node_modules, .git, cache, logs")

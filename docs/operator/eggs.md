@@ -14,18 +14,24 @@ An object with any non-canonical key is dropped as a whole with `field_invalid`.
 
 Halvo uses the files and the environment variables of a Docker image and, for an egg in shell mode, its entrypoint and command. User, working directory, hostname, ports and network always come from Halvo, for servers and for installers. The rest of the image's configuration:
 
-- **Volumes** (`VOLUME`): each volume path of the image is an empty directory in memory of at most 64 MiB. It counts towards the server's memory, programs in it cannot be run, and its content is gone after a stop. Files that the image has there are not visible. Only the server's own directory `/home/container` is kept, so an egg for a database must put its data there, as the usual ones do.
+- **Volumes** (`VOLUME`): each volume path of the image is an empty directory in memory of at most 64 MiB. It counts towards the server's memory, programs in it cannot be run, and its content is gone after a stop. Files that the image has there are not visible. Only the server's own directory `/home/container` is kept, so an egg for a database must put its data there, as the usual ones do. If a symlink of the image leads a volume path to that directory, or to the target of an [admin mount](mounts-and-macvlan.md#where-a-mount-may-appear), the path is that directory and not a new one.
 - **Health checks** (`HEALTHCHECK`) do not run.
 - **Stop signal** (`STOPSIGNAL`): Halvo stops a server as its egg says, and uses the image's signal only for an egg that asks for it ([Stop](#how-long-a-server-may-take-to-start-and-to-stop)). Docker uses it when it stops a container itself, for `docker stop` and when Docker shuts down.
 
 Halvo refuses an image with `image_not_allowed` if it has one of these:
 
 - a label that begins with `halvo.`, because Halvo finds its own containers by these labels;
-- a volume path inside a directory that Halvo mounts, for example `/home/container/world`, or `/mnt/server/data` in the image of an installer: files there would look like server files, but would be gone after a stop and missing in every backup;
-- a volume path that is not a usable directory: `/`, a relative path, or `/proc`, `/sys`, `/dev` and paths below them;
+- a volume path inside a directory that Halvo mounts, for example `/home/container/world`, or `/mnt/server/data` in the image of an installer, or a path below the target of an admin mount of the server: files there would look like server files, but would be gone after a stop and missing in every backup;
+- a volume path that is not a usable directory: `/`, a relative path, or `/proc`, `/sys`, `/dev` and paths below them, or a file;
+- a volume path above a directory that Halvo mounts, if a symlink leads there and the volume would hide the mount;
+- a volume path and a symlink that leads a file of Halvo or Docker, for example `/etc/hostname`, into the server's directory;
 - more than 64 volume paths.
 
-The daemon log names the label or the path (`image refused`, field `reason`). Use another image, or change this one where it is built: a `Dockerfile` that is based on it cannot remove a label or a `VOLUME`.
+An image needs no time zone data, but some programs show the right local time only with it ([Time zone of servers](configuration.md#time-zone-of-servers)).
+
+These rules hold for the place where a volume path ends up. If `/data` in the image is a symlink to `/home/container`, the volume path `/data/world` is refused like `/home/container/world`. Every symlink on the way counts: a path that goes through `/home/container` and ends outside of it is refused as well. So is a path that leads nowhere usable: symlinks in a circle, more than 40 of them, or a file on the way. The daemon looks the paths up in the image without running anything from it.
+
+The daemon log names the label of a refused image, or the path and the place to which it leads (`image refused`, field `reason`). Use another image, or change this one where it is built: a `Dockerfile` that is based on it cannot remove a label or a `VOLUME`.
 
 `docker image inspect --format '{{json .Config.Volumes}}' <image>` shows the volume paths of an image. `docker ps` shows the ID of the image for containers of Halvo and not its name, because each container is created from exactly the image that was checked. `docker image inspect --format '{{.RepoDigests}}' <ID>` shows the name.
 

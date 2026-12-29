@@ -40,11 +40,33 @@ type recordingDocker struct {
 	creates     []map[string]any
 	raw         []string
 	headers     []string
+	// files are the entries of the image. looks counts the containers for an
+	// image lookup, open the ones that are not removed yet; deaf fails every
+	// lookup.
+	files       imageFiles
+	looks, open int
+	deaf        bool
 }
 
 func (d *recordingDocker) roundTrip(r *http.Request) (*http.Response, error) {
 	body, status := `{"message":"No such container"}`, http.StatusNotFound
+	header := http.Header{"Content-Type": {"application/json"}}
 	switch path := r.URL.Path; {
+	case strings.HasSuffix(path, "/containers/json"):
+		status, body = http.StatusOK, `[]`
+	case strings.HasSuffix(path, "/containers/create") && lookName(r.URL.Query().Get("name")):
+		d.looks, d.open = d.looks+1, d.open+1
+		status, body = http.StatusCreated, `{"Id":"look"}`
+	case strings.HasSuffix(path, "/containers/look") && r.Method == http.MethodDelete:
+		d.open--
+		status, body = http.StatusNoContent, ""
+	case strings.HasSuffix(path, "/containers/look/archive"):
+		if status, body = http.StatusInternalServerError, `{"message":"no answer"}`; !d.deaf {
+			var stat string
+			if status, body, stat = d.files.archive(r); stat != "" {
+				header.Set("X-Docker-Container-Path-Stat", stat)
+			}
+		}
 	case strings.Contains(path, "/images/") && strings.HasSuffix(path, "/json"):
 		if d.imageConfig != "" {
 			status, body = http.StatusOK, `{"Id":"sha256:abc","Config":`+d.imageConfig+`}`
@@ -64,7 +86,7 @@ func (d *recordingDocker) roundTrip(r *http.Request) (*http.Response, error) {
 	case strings.HasSuffix(path, "/containers/created/json"):
 		status, body = http.StatusOK, fmt.Sprintf(`{"Id":"created","Config":{"Labels":{"halvo.server_id":%q,"halvo.generation":"1"}},"State":{"Running":false,"ExitCode":0}}`, d.server)
 	}
-	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 }
 
 func recorder(t *testing.T, s *daemonv1.ServerSpec) (*Runtime, *recordingDocker) {

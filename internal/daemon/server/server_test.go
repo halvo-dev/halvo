@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
@@ -46,6 +47,9 @@ type fakeRuntime struct {
 	discardIOWeight bool
 	// labeled are extra labeled containers of the inventory (D2).
 	labeled []runtime.Labeled
+	// lookedAhead are the server, command and image of every LookAhead call.
+	lookedAhead  [][3]string
+	lookAheadErr error
 }
 type fakeAttachment struct {
 	runtime *fakeRuntime
@@ -54,6 +58,27 @@ type fakeAttachment struct {
 	done    chan struct{}
 	once    sync.Once
 	buffer  bytes.Buffer
+}
+
+// OpenImage looks at an image without any file.
+func (f *fakeRuntime) OpenImage(context.Context, string, string, string) (runtime.ImageView, error) {
+	return emptyImage{}, nil
+}
+
+// LookAhead notes the look.
+func (f *fakeRuntime) LookAhead(_ context.Context, server, command, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lookedAhead = append(f.lookedAhead, [3]string{server, command, ref})
+	return f.lookAheadErr
+}
+
+type emptyImage struct{}
+
+func (emptyImage) ID() string            { return "sha256:empty" }
+func (emptyImage) Close(context.Context) {}
+func (emptyImage) Lstat(context.Context, string) (runtime.ImageEntry, error) {
+	return runtime.ImageEntry{}, fs.ErrNotExist
 }
 
 func (f *fakeRuntime) List(context.Context) ([]runtime.Container, error) {
@@ -80,7 +105,7 @@ func (f *fakeRuntime) Create(_ context.Context, s *daemonv1.ServerSpec, l runtim
 	f.launches = append(f.launches, l)
 	if f.process == nil {
 		f.creates++
-		f.process = &fakeProcess{container: runtime.Container{ID: fmt.Sprint(s.GetServerId(), "/container-", f.creates), ServerID: s.GetServerId(), Generation: s.GetGeneration(), NetworkContainer: l.NetworkContainer, IOWeight: l.IOWeight}, exit: make(chan struct{})}
+		f.process = &fakeProcess{container: runtime.Container{ID: fmt.Sprint(s.GetServerId(), "/container-", f.creates), ServerID: s.GetServerId(), Generation: s.GetGeneration(), NetworkContainer: l.NetworkContainer, IOWeight: l.IOWeight, Mounts: l.Mounts}, exit: make(chan struct{})}
 		if f.discardIOWeight {
 			f.process.container.IOWeight = 0 // like Docker without a delegated io controller
 		}

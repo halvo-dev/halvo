@@ -74,7 +74,7 @@ func Maintenance(ctx context.Context, c config.Config, w io.Writer) int {
 			_, _ = fmt.Fprintln(w, "halvod maintenance cleanup:", err)
 			return 1
 		}
-		_, _ = fmt.Fprintf(w, "removed %d install containers and %d file operation journals\n", containers, journals)
+		_, _ = fmt.Fprintf(w, "removed %d leftover containers and %d file operation journals\n", containers, journals)
 		// temp_files is 0: temp files are the running daemon's sweep
 		// (never counted from outside the process).
 		ev, e := activity.Cleanup(time.Now(), containers, journals, 0)
@@ -422,14 +422,14 @@ type cleanupRuntime interface {
 	RemoveTask(ctx context.Context, id string) error
 }
 
-// MinTaskAge is the age below which cleanup never removes an installer
-// container: the running halvod journals an install command before it
-// creates the container, but a container created in the moment between the
-// CLI's two reads would otherwise look orphaned (review L3).
+// MinTaskAge is the age below which cleanup never removes a container: the
+// running halvod journals a command before it creates the container, but one
+// created in the moment between the CLI's two reads would otherwise look
+// orphaned (review L3).
 const MinTaskAge = 10 * time.Minute
 
-// cleanup removes installer and fixup containers that are not running,
-// older than MinTaskAge and belong to no open install command, and the
+// cleanup removes the containers of installers, fixups and image lookups that
+// are not running, older than MinTaskAge and belong to no open command, and the
 // journals of final file operations older than MaintenanceRetention. The
 // containers are listed before the commands are read, so a command
 // journaled meanwhile is seen.
@@ -444,7 +444,7 @@ func cleanup(ctx context.Context, rt cleanupRuntime, db *store.Store, now time.T
 	}
 	open := map[string]bool{}
 	for _, c := range commands {
-		if c.Action == "install" && c.Phase != "done" {
+		if c.Phase != "done" {
 			open[c.ID] = true
 		}
 	}
@@ -473,8 +473,9 @@ func cleanup(ctx context.Context, rt cleanupRuntime, db *store.Store, now time.T
 	return containers, journals, nil
 }
 
-// taskCommand is the command ID in an installer (halvo-<server>-install-
-// <command>) or fixup (halvo-<server>-fixup-<command>-<n>) name, or "".
+// taskCommand is the command ID in the name of an installer (halvo-<server>-
+// install-<command>), a fixup (halvo-<server>-fixup-<command>-<n>) or an image
+// lookup of a start (halvo-<server>-look-<command>), or "".
 func taskCommand(name string) string {
 	rest, ok := strings.CutPrefix(name, "halvo-")
 	if !ok || len(rest) < 31 || !ids.Valid(ids.Server, rest[:30]) || rest[30] != '-' {
@@ -485,6 +486,8 @@ func taskCommand(name string) string {
 	switch {
 	case strings.HasPrefix(rest, "install-"):
 		command = strings.TrimPrefix(rest, "install-")
+	case strings.HasPrefix(rest, "look-"):
+		command = strings.TrimPrefix(rest, "look-")
 	case strings.HasPrefix(rest, "fixup-"):
 		fixup := strings.TrimPrefix(rest, "fixup-")
 		if i := strings.LastIndexByte(fixup, '-'); i > 0 {

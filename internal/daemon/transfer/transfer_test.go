@@ -666,30 +666,38 @@ func TestTransferCommitLeavesNoRestoreState(t *testing.T) {
 	left()
 }
 
-// D47(5): mount paths of the claimed spec are UTF-8 with segments of at most
-// 255 bytes and at most 4096 bytes in total, normalized, without control
-// characters (C0, DEL, C1).
-func TestValidMountPath(t *testing.T) {
+// D47(5), SPEC-0017 D6: a transfer whose spec has a mount with a malformed path
+// or a refused target is refused as a whole, before any data moves. A target
+// below the data directory is accepted; the node's consent counts at a start.
+//
+// Task: TASK-0558 AC-02, negative case 1
+func TestAttackPrepareRefusesMountPaths(t *testing.T) {
 	seg := func(n int) string { return strings.Repeat("a", n) }
-	for p, ok := range map[string]bool{
+	f := newFixture(t)
+	p := f.prepare(1, 10, false)
+	check := func(source, target string, ok bool) {
+		t.Helper()
+		p.ServerSpec.Mounts = []*daemonv1.Mount{{MountId: ids.New(ids.Mount), SourcePath: source, TargetPath: target}}
+		if err := ValidatePrepare(p); (err == nil) != ok || (!ok && runtime.Code(err) != "validation_failed") {
+			t.Errorf("%.60q at %.60q: %v, want accepted %v", source, target, err, ok)
+		}
+	}
+	for path, ok := range map[string]bool{
 		"/mnt/data": true, "/mnt/.cache": true, "/mnt/café": true, "/mnt/shared data": true, "/mnt/...": true,
 		"/mnt/" + seg(255): true, "/mnt/" + seg(128) + "/" + seg(128): true, "/mnt/" + strings.Repeat("é", 127): true,
 		"/mnt/" + seg(256): false, "/mnt/" + strings.Repeat("é", 128): false, "/" + strings.Repeat(seg(200)+"/", 20) + seg(100): false,
-		"/mnt/..": false, "/mnt/.": false, "/mnt//x": false, "/mnt/x/": false, "mnt/x": false, "/": false,
+		"/mnt/..": false, "/mnt/.": false, "/mnt//x": false, "/mnt/x/": false, "mnt/x": false, "/": false, "": false,
 		"/mnt/a\x00": false, "/mnt/a\n": false, "/mnt/a\x7f": false, "/mnt/a\u0085": false, "/mnt/a\u009f": false, "/mnt/\xff": false,
 	} {
-		if ValidMountPath(p) != ok {
-			t.Errorf("%q: want %v", p, ok)
-		}
+		check(path, "/mnt/maps", ok)
+		check("/srv/halvo/mounts/maps", path, ok)
 	}
-	f := newFixture(t)
-	p := f.prepare(1, 10, false)
-	p.ServerSpec.Mounts = []*daemonv1.Mount{{MountId: ids.New(ids.Mount), SourcePath: "/srv/halvo/mounts/maps", TargetPath: "/home/container/maps"}}
-	if err := ValidatePrepare(p); runtime.Code(err) != "validation_failed" {
-		t.Fatal("a target outside /mnt/ was accepted")
+	for target, ok := range map[string]bool{
+		"/data/maps": true, "/opt/tools": true, "/home/container/maps": true,
+		"/home/container": false, "/home": false, "/etc": false, "/etc/passwd": false, "/proc/self": false, "/sys": false, "/dev/shm": false, "/tmp/x": false,
+	} {
+		check("/srv/halvo/mounts/maps", target, ok)
 	}
-	p.ServerSpec.Mounts[0].TargetPath = "/mnt/maps"
-	must(t, ValidatePrepare(p))
 }
 
 // D10: the attempt deadline also ends a stream that is still running; the

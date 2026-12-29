@@ -360,7 +360,7 @@ func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string
 	config := &container.Config{
 		Image: t.Image, Entrypoint: append([]string{}, t.Cmd...), Cmd: []string{}, Env: append([]string{}, t.Env...), User: t.User, WorkingDir: "/mnt/server", Healthcheck: noHealthcheck(), Labels: labels, AttachStdout: true, AttachStderr: true,
 	}
-	if err = restrictImage(ctx, image, config, host); err != nil {
+	if err = r.restrictImage(ctx, image, config, host, t.Name[len("halvo-"):][:30], t.Labels["halvo.command_id"]); err != nil {
 		return "", err
 	}
 	res, err := r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: t.Name, Config: config, HostConfig: host})
@@ -489,7 +489,9 @@ func (r *Runtime) TaskOutput(ctx context.Context, id string, follow bool) (io.Re
 
 func (r *Runtime) WaitTask(ctx context.Context, id string) (int32, error) { return r.Wait(ctx, id) }
 
-// ListTasks lists installer and fixup containers.
+// ListTasks lists installer and fixup containers, and the containers through
+// which a start looks at an image (OpenImage), which a killed daemon can leave
+// behind.
 func (r *Runtime) ListTasks(ctx context.Context) ([]runtime.TaskState, error) {
 	res, err := r.client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", "halvo.task=true")})
 	if err != nil {
@@ -501,7 +503,7 @@ func (r *Runtime) ListTasks(ctx context.Context) ([]runtime.TaskState, error) {
 		if len(c.Names) > 0 {
 			name = strings.TrimPrefix(c.Names[0], "/")
 		}
-		if !validTaskName(name) {
+		if !validTaskName(name) && !lookName(name) {
 			continue
 		}
 		out = append(out, runtime.TaskState{ID: c.ID, Name: name, Labels: c.Labels, Created: time.Unix(c.Created, 0)})

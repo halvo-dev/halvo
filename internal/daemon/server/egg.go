@@ -91,6 +91,9 @@ type EggOptions struct {
 	// Roots opens a server volume through internal/daemon/fs with the
 	// options of D36 (config patching).
 	Roots func(ctx context.Context, serverID string, quota int64) (*fs.Root, error)
+	// Gate is the write gate that every root of the server shares; nil mounts
+	// nothing below a data directory (SPEC-0017 D6).
+	Gate func(serverID string, quota int64) *fs.RepairGate
 	// StateDir holds config staging and install scripts (outside volumes).
 	StateDir string
 	// InstallLogDir holds the install logs (0700, files 0600).
@@ -107,6 +110,9 @@ type EggOptions struct {
 	// Scratch bounds the writable layer of package-mode installers (SPEC-0002
 	// D69); nil runs none.
 	Scratch *Scratch
+	// KnownZone reports whether the node knows a server's own time zone; nil is
+	// runtime.KnownZone, the zone list of the host.
+	KnownZone func(name string) bool
 	// StateDisk admits config staging and install logs on the state
 	// directory's filesystem (D23, D53); nil admits nothing.
 	StateDisk interface {
@@ -199,6 +205,7 @@ func (a *actor) async(c *store.Command, deadline time.Time, fn func(context.Cont
 		select {
 		case a.workDone <- workResult{id: id, phase: phase, value: value, err: err}:
 		case <-a.ctx().Done():
+			discardResult(value)
 		}
 	})
 }
@@ -245,6 +252,7 @@ func (a *actor) workCompleted(r workResult) error {
 	}
 	c := a.command(r.id, r.phase)
 	if c == nil {
+		discardResult(r.value)
 		return nil
 	}
 	delete(a.work, c.ID)
@@ -310,6 +318,8 @@ func (a *actor) workCompleted(r workResult) error {
 			return a.failStart(c, configCode(r.err, c.ConfigDeadline))
 		}
 		return a.startApply(c)
+	case "start/" + phaseMountPoints:
+		return a.mountPointsFound(c, r)
 	case "install/pulling":
 		if r.err != nil {
 			return a.failInstall(c, deadlineCode(r.err, "image_pull_timeout"), r.err)
@@ -381,6 +391,35 @@ func (a *actor) beginStart() (end func(), err error) {
 	return func() {}, nil
 }
 
+// codeZoneUnknown fails a start whose time zone the node does not know.
+const codeZoneUnknown = "daemon_timezone_unknown"
+
+// zone is the server's own time zone, "" for the zone of the node. A name that
+// the node does not know is reported and never used.
+func (a *actor) zone() (name string, known bool) {
+	name = a.spec.GetTimezone()
+	if name == "" {
+		return "", true
+	}
+	knows := a.manager.options.Egg.KnownZone
+	if knows == nil {
+		knows = runtime.KnownZone
+	}
+	if !knows(name) {
+		return "", false
+	}
+	return name, true
+}
+
+// launchImage is the image of the next container: the one that the pull phase
+// resolved, or the spec's.
+func (a *actor) launchImage() string {
+	if a.image == "" || a.manager.options.Egg.Images == nil {
+		return a.spec.GetImage()
+	}
+	return a.image
+}
+
 // launch builds the container launch: the resolved image, the rendered argv
 // (single pass, one element per template, D34), the volume and the bridge.
 func (a *actor) launch(command string) (runtime.Launch, error) {
@@ -414,10 +453,7 @@ func (a *actor) launch(command string) (runtime.Launch, error) {
 	if err != nil {
 		return runtime.Launch{}, err
 	}
-	image := a.image
-	if image == "" || egg.Images == nil {
-		image = a.spec.GetImage()
-	}
+	image := a.launchImage()
 	// SPEC-0005 D12, D67: the bindings are validated with the daemon's own
 	// ports and the node limit is checked before any Docker call.
 	ports, _, err := a.bindings()
@@ -513,7 +549,7 @@ func (a *actor) pull(c *store.Command, ref string) error {
 		// Resume after the deadline: only an image already present passes.
 		deadline = time.Now().Add(2 * time.Second)
 	}
-	images, key, pullDeadline := a.manager.options.Egg.Images, a.record.ID, c.PullDeadline
+	images, key, command, pullDeadline := a.manager.options.Egg.Images, a.record.ID, c.ID, c.PullDeadline
 	output := a.pullOutput(c)
 	a.async(c, deadline, func(ctx context.Context) (any, error) {
 		ctx, closeOutput := output(ctx)
@@ -525,6 +561,7 @@ func (a *actor) pull(c *store.Command, ref string) error {
 			}
 			return nil, err
 		}
+		a.lookAhead(ctx, key, command, resolved)
 		return pulledImage{ref: resolved, digest: digest}, nil
 	})
 	return nil
@@ -628,7 +665,7 @@ func (a *actor) createApply(c *store.Command) error {
 		return err
 	}
 	unlock := a.manager.options.Resources.Placement.Lock()
-	observed, err := a.createContainer(c.ID, false)
+	observed, err := a.createContainer(c.ID, nil)
 	unlock()
 	if err != nil {
 		if fresh {
@@ -651,7 +688,7 @@ func (a *actor) createApply(c *store.Command) error {
 // prePhases are the start phases before a container exists.
 // "stopped" is a RestartServer between its stop and start parts (SPEC-0005
 // D50).
-var prePhases = map[string]bool{"accepted": true, "stopped": true, "pulling": true, "configuring": true, "config_planned": true}
+var prePhases = map[string]bool{"accepted": true, "stopped": true, "pulling": true, "configuring": true, "config_planned": true, phaseMountPoints: true}
 
 // startLeader reports whether another open start already runs a pre-phase;
 // later starts wait in accepted and are kicked when it ends.
@@ -739,6 +776,8 @@ func (a *actor) startPre(c *store.Command) error {
 			return a.failStart(c, runtime.Code(err))
 		}
 		return a.startPublish(c)
+	case phaseMountPoints:
+		return a.startApply(c)
 	}
 	return nil
 }
@@ -843,12 +882,14 @@ func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 	return out, nil
 }
 
-func (a *actor) root(ctx context.Context) (*fs.Root, error) {
+// root opens the server's files. limit is the disk limit of its spec: a phase in
+// the background must not read the spec, which an update replaces.
+func (a *actor) root(ctx context.Context, limit int64) (*fs.Root, error) {
 	egg := a.manager.options.Egg
 	if egg.Roots == nil {
 		return nil, runtime.Failure("volume_failed")
 	}
-	return egg.Roots(ctx, a.record.ID, resources.DiskLimit(a.spec))
+	return egg.Roots(ctx, a.id, limit)
 }
 
 // startConfigure is the plan pass (D53): render, read every file once,
@@ -906,7 +947,7 @@ func (a *actor) startConfigure(c *store.Command) error {
 		if len(targets) == 0 && !chown {
 			return []configfile.Entry{}, nil
 		}
-		root, err := a.root(ctx)
+		root, err := a.root(ctx, limit)
 		if err != nil && len(targets) == 0 {
 			logChown(logger, id, fs.OwnershipReport{}, err) // chown on start never fails the start
 			return []configfile.Entry{}, nil
@@ -957,8 +998,9 @@ func (a *actor) startPublish(c *store.Command) error {
 	staging := a.stagingDir(c.ID)
 	logger := a.manager.options.Logger
 	id := a.record.ID
+	limit := resources.DiskLimit(a.spec)
 	a.async(c, c.ConfigDeadline, func(ctx context.Context) (any, error) {
-		root, err := a.root(ctx)
+		root, err := a.root(ctx, limit)
 		if err != nil {
 			return nil, err
 		}

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/halvo/halvo/internal/daemon/runtime/cgroup"
 )
 
 func TestParseTHP(t *testing.T) {
@@ -103,30 +105,6 @@ func TestCgroupParsers(t *testing.T) {
 	total, avail, err := ParseMeminfo([]byte("MemTotal:       16384000 kB\nMemFree:  1 kB\nMemAvailable:    8192000 kB\n"))
 	if err != nil || total != 16384000<<10 || avail != 8192000<<10 {
 		t.Fatal(total, avail, err)
-	}
-}
-
-// S-12: the cgroup path stays under /sys/fs/cgroup and names the container.
-func TestContainerCgroup(t *testing.T) {
-	id := strings.Repeat("ab", 32)
-	got, err := ContainerCgroup([]byte("0::/system.slice/docker-"+id+".scope\n"), id)
-	if err != nil || got != "/sys/fs/cgroup/system.slice/docker-"+id+".scope" {
-		t.Fatal(got, err)
-	}
-	for name, in := range map[string]string{
-		"escape":       "0::/../../etc/docker-" + id + ".scope",
-		"other id":     "0::/system.slice/docker-" + strings.Repeat("cd", 32) + ".scope",
-		"root":         "0::/",
-		"v1 only":      "12:cpu:/docker/" + id,
-		"relative":     "0::system.slice/docker-" + id,
-		"parent named": "0::/docker-" + id + ".scope/../x",
-	} {
-		if _, err := ContainerCgroup([]byte(in), id); !errors.Is(err, ErrCgroupPath) {
-			t.Errorf("%s accepted", name)
-		}
-	}
-	if _, err := ContainerCgroup([]byte("0::/x"), "../../x"); err == nil {
-		t.Fatal("invalid container ID accepted")
 	}
 }
 
@@ -238,7 +216,7 @@ func FuzzCgroupStat(f *testing.F) {
 			_, _, _ = ParseUintValue(b)
 			_, _, _ = ParseMeminfo(b)
 			_ = ParseTHP(b)
-			if p, err := ContainerCgroup(b, strings.Repeat("a", 64)); err == nil && !strings.HasPrefix(p, CgroupRoot+"/") {
+			if p, err := cgroup.Dir(b, strings.Repeat("a", 64)); err == nil && !strings.HasPrefix(p, cgroup.Root+"/") {
 				t.Fatal("cgroup path escaped", p)
 			}
 		})

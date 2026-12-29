@@ -2,6 +2,7 @@
 package docker
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -18,12 +19,12 @@ import (
 
 	"github.com/containerd/errdefs"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
-	"github.com/halvo/halvo/internal/daemon/mounts"
 	daemonnetwork "github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/runtime/cgroup"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/mounttarget"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
@@ -76,6 +77,7 @@ type Runtime struct {
 	// TASK-0227); nil consults only Docker's OOMKilled.
 	kernelOOM func(id string, started time.Time) oomVerdict
 	images    imageGate
+	looked    lookedUp
 }
 
 func New(ctx context.Context, cfg Config) (*Runtime, error) {
@@ -237,6 +239,15 @@ func (r *Runtime) inspect(ctx context.Context, id string) (*runtime.Container, e
 		if c.HostConfig.NetworkMode.IsContainer() {
 			out.NetworkContainer = c.HostConfig.NetworkMode.ConnectedContainer()
 		}
+		seen := map[string]bool{}
+		for _, m := range c.HostConfig.Mounts {
+			// The second mount of a source is on a volume path of the image
+			// (coverVolumes).
+			if m.Type == mount.TypeBind && !seen[m.Source] {
+				seen[m.Source] = true
+				out.Mounts = append(out.Mounts, runtime.Mount{Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly})
+			}
+		}
 	}
 	return out, nil
 }
@@ -280,6 +291,9 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 		}
 		return nil, err
 	}
+	if l.ImageID != "" && image.ID != l.ImageID {
+		return nil, fmt.Errorf("the image changed while the start looked up its mount targets: %w", runtime.Failure("runtime_failed"))
+	}
 	if runtime.ShellMode(spec) && (image.Config == nil || len(image.Config.Entrypoint)+len(image.Config.Cmd) == 0) {
 		return nil, fmt.Errorf("the egg runs in shell mode, but its image has neither an entrypoint nor a command: %w", runtime.Failure("runtime_failed"))
 	}
@@ -294,7 +308,7 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 	if err != nil {
 		return nil, err
 	}
-	if err = restrictImage(ctx, image, options.Config, options.HostConfig); err != nil {
+	if err = r.restrictImage(ctx, image, options.Config, options.HostConfig, spec.GetServerId(), l.Command); err != nil {
 		return nil, err
 	}
 	if !r.SwapAccountingSupported() {
@@ -379,7 +393,7 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		"SERVER_MEMORY=" + strconv.FormatUint(uint64(l.HeapMiB), 10),
 		"SERVER_IP=0.0.0.0",
 		"SERVER_PORT=" + strconv.FormatUint(uint64(s.GetContainerPort()), 10),
-		"TZ=" + timezone(values.Timezone),
+		"TZ=" + cmp.Or(l.Timezone, values.Timezone, "UTC"),
 	}
 	vars := make([]string, 0, len(s.GetEnvironment()))
 	for k, v := range s.GetEnvironment() {
@@ -453,7 +467,7 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 	if r.config.Identity != nil {
 		passwd, group := r.config.Identity.Accounts()
 		machineID, err := r.config.Identity.MachineID(s.GetServerId())
-		if err != nil || !mounts.ValidPath(passwd) || !mounts.ValidPath(group) || !mounts.ValidPath(machineID) {
+		if err != nil || !mounttarget.ValidPath(passwd) || !mounttarget.ValidPath(group) || !mounttarget.ValidPath(machineID) {
 			return client.ContainerCreateOptions{}, runtime.Failure("runtime_failed")
 		}
 		for _, m := range [][2]string{{passwd, "/etc/passwd"}, {group, "/etc/group"}, {machineID, "/etc/machine-id"}} {
@@ -462,9 +476,9 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 	}
 	// SPEC-0011 D31: staged admin mounts, each a non-recursive rprivate
 	// bind of the daemon's staging point (already nosuid,nodev and ro or
-	// noexec) below /mnt/, read-only again in Docker when read_only.
+	// noexec), read-only again in Docker when read_only.
 	for _, m := range l.Mounts {
-		if !mounts.ValidPath(m.Source) || !mounts.ValidTarget(m.Target) {
+		if !mounttarget.ValidPath(m.Source) || !mounttarget.Valid(m.Target) {
 			return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 		}
 		host.Mounts = append(host.Mounts, mount.Mount{Type: mount.TypeBind, Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly, BindOptions: &mount.BindOptions{Propagation: mount.PropagationRPrivate, NonRecursive: true}})
@@ -503,14 +517,6 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		options.NetworkingConfig = &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{networkName: {Aliases: []string{hostname(s.GetServerId())}}}}
 	}
 	return options, nil
-}
-
-// timezone is the configured zone or UTC.
-func timezone(tz string) string {
-	if tz == "" {
-		return "UTC"
-	}
-	return tz
 }
 
 // validContainerID accepts only a full 64-hex Docker container ID.

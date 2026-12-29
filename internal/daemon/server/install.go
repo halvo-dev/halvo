@@ -893,8 +893,8 @@ func (a *actor) cleanupInstall(c *store.Command) {
 	}
 }
 
-// RemoveFinishedTasks removes installer and fixup containers whose command
-// is done (daemon start, § Phases).
+// RemoveFinishedTasks removes installer and fixup containers, and the container
+// of an image lookup, whose command is done (daemon start, § Phases).
 func (m *Manager) RemoveFinishedTasks(ctx context.Context) error {
 	tasks := m.options.Egg.Tasks
 	if tasks == nil {

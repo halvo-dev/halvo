@@ -360,7 +360,7 @@ func Run(ctx context.Context, c config.Config) error {
 	// SPEC-0014 D60: the live install output for the install stream.
 	installStream := &install.Stream{}
 	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, TakeNextDenylist: denylists.TakeNext, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Outcome, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
-		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
+		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), Gate: func(id string, quota int64) *fs.RepairGate { return dirs.Identity(id, quota).Gate }, StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
 		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, Scratch: installers, StateDisk: stateAdmission, LogDisk: logAdmission,
 		Storage: dirs, Facts: func() resources.Facts { return resources.Facts{THPMadvise: facts.THP == resources.THPMadvise} },
 	}})

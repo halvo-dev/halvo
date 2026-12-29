@@ -12,6 +12,7 @@ import (
 
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/mounttarget"
 	"golang.org/x/sys/unix"
 )
 
@@ -400,10 +401,10 @@ func (s *system) release(serverID string) error {
 	return errors.Join(errs...)
 }
 
-// verifyIn returns the mount IDs whose target, resolved in the container's
-// root (rootDir = /proc/<pid>/root), is not the staged source (dev/ino):
-// dockerd in another mount namespace binds the empty staging directory
-// instead of the staging mount (review L6).
+// verifyIn returns the mount IDs whose target in the container's root (rootDir =
+// /proc/<pid>/root) is not the staged source (dev/ino): dockerd in another
+// mount namespace binds the empty staging directory instead of the staging
+// mount (review L6).
 func (s *system) verifyIn(serverID, rootDir string, binds []runtime.Mount) []string {
 	root, err := unix.Open(rootDir, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err == nil {
@@ -412,7 +413,7 @@ func (s *system) verifyIn(serverID, rootDir string, binds []runtime.Mount) []str
 	var bad []string
 	for _, b := range binds {
 		mountID := filepath.Base(b.Source)
-		if err != nil || b.Source != filepath.Join(s.cfg.StagingDir, serverID, mountID) || !ValidTarget(b.Target) || !s.sameInode(root, serverID, mountID, b.Target) {
+		if err != nil || b.Source != filepath.Join(s.cfg.StagingDir, serverID, mountID) || !mounttarget.Valid(b.Target) || !s.sameInode(root, serverID, mountID, b.Target) {
 			bad = append(bad, mountID)
 		}
 	}
@@ -425,7 +426,9 @@ func (s *system) sameInode(root int, serverID, mountID, target string) bool {
 		return false
 	}
 	defer func() { _ = unix.Close(staged) }()
-	seen, err := unix.Openat2(root, target[1:], &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC | unix.O_NOFOLLOW, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	// The symlinks of the image are already resolved in the target. One that is
+	// here now is somebody else's.
+	seen, err := unix.Openat2(root, target[1:], &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
 	if err != nil {
 		return false
 	}

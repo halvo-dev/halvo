@@ -9,7 +9,10 @@
 // mount_setattr (nosuid, nodev, ro or noexec) and attached with move_mount
 // to a daemon-owned staging point that Docker binds non-recursively. A
 // mount that fails any rule is skipped and reported; the start continues
-// without it (T-X02).
+// without it (T-X02). Which targets a mount may have is the rule of
+// internal/shared/mounttarget; one below the server's data directory also
+// needs --allow-data-mount-targets (SPEC-0017 D6). Both hold for the place to
+// which the symlinks of the image lead the target (resolve.go).
 package mounts
 
 import (
@@ -20,22 +23,19 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"unicode"
-	"unicode/utf8"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/idmap"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/mounttarget"
 )
 
 // Skip reasons (contracts/errors.yaml, SkippedMount.reason).
 const (
 	ReasonInvalid        = "mount_invalid"
 	ReasonSharesFS       = "mount_shares_filesystem"
-	maxSegmentBytes      = 255
-	maxPathBytes         = 4096
-	targetParent         = "/mnt"
+	ReasonNotAllowed     = "mount_not_allowed"
 	stagingDirectoryMode = 0o700
 )
 
@@ -44,41 +44,10 @@ const (
 // exactly (everything lies beneath it).
 var systemRoots = []string{"/etc", "/root", "/boot", "/usr", "/proc", "/sys", "/dev", "/run", "/var/run", "/var/lib/docker"}
 
-// ValidPath is the D47(5) path rule shared by source and target paths:
-// absolute UTF-8, no empty, "." or ".." segment, no trailing slash, every
-// segment at most 255 bytes, the whole path at most 4096 bytes and no
-// control character (unicode.IsControl: C0, DEL and C1).
-func ValidPath(p string) bool {
-	if len(p) < 2 || len(p) > maxPathBytes || p[0] != '/' || !utf8.ValidString(p) {
-		return false
-	}
-	for _, r := range p {
-		if unicode.IsControl(r) {
-			return false
-		}
-	}
-	for segment := range strings.SplitSeq(p[1:], "/") {
-		if segment == "" || segment == "." || segment == ".." || len(segment) > maxSegmentBytes {
-			return false
-		}
-	}
-	return true
-}
-
-// ValidTarget is a target_path the daemon accepts: a valid path strictly
-// below /mnt/ (D32).
-func ValidTarget(p string) bool {
-	return ValidPath(p) && strings.HasPrefix(p, targetParent+"/")
-}
-
 // beneath reports whether p is below dir (both valid absolute paths).
 func beneath(p, dir string) bool {
 	return dir == "/" || strings.HasPrefix(p, dir+"/")
 }
-
-// overlaps reports whether two targets are equal or one is a prefix
-// directory of the other (D17).
-func overlaps(a, b string) bool { return a == b || beneath(a, b) || beneath(b, a) }
 
 // ValidateRoots checks the --mount-root values at daemon start (D33): valid
 // paths that are not /, not a system directory, not one of the daemon's
@@ -101,7 +70,7 @@ func ValidateRoots(roots, forbidden []string) error {
 		refused = append(refused, abs)
 	}
 	for _, root := range roots {
-		if root == "/" || !ValidPath(root) || filepath.Clean(root) != root {
+		if root == "/" || !mounttarget.ValidPath(root) || filepath.Clean(root) != root {
 			return errors.New("--mount-root must be a clean absolute path other than /")
 		}
 		for _, f := range refused {
@@ -172,7 +141,10 @@ type Config struct {
 	// Owners are the --mount-owner-uid values: besides root, the only
 	// UIDs that may own a directory from a root to a source (D33).
 	Owners []uint32
-	Logger *slog.Logger
+	// DataTargets is --allow-data-mount-targets: the operator accepts targets
+	// below the data directory of a server (SPEC-0017 D6).
+	DataTargets bool
+	Logger      *slog.Logger
 }
 
 // Stager prepares and releases the staging mounts of server containers.
@@ -194,8 +166,13 @@ type kernel interface {
 	verifyIn(serverID, rootDir string, binds []runtime.Mount) []string
 }
 
-// errShares marks the D34 refusal.
-var errShares = errors.New("mounts: writable mount on a Halvo filesystem")
+// errShares marks the D34 refusal, errNotAllowed a target below the data
+// directory without the operator's consent.
+var (
+	errShares     = errors.New("mounts: writable mount on a Halvo filesystem")
+	errNotAllowed = errors.New("target below the data directory without --allow-data-mount-targets")
+	errOverlap    = errors.New("target overlaps another mount")
+)
 
 // New validates the roots (D33) and opens the staging directory.
 func New(cfg Config) (*Stager, error) {
@@ -222,11 +199,91 @@ func New(cfg Config) (*Stager, error) {
 	return s, nil
 }
 
+// refusals applies the rules that need no look at the host: IDs, paths, the
+// target rule, the operator's consent and overlapping targets. An entry is nil
+// for a mount that passes.
+func (s *Stager) refusals(specs []*daemonv1.Mount) []error {
+	reasons := make([]error, len(specs))
+	seen := map[string]bool{}
+	for i, m := range specs {
+		switch {
+		case m == nil || !ids.Valid(ids.Mount, m.GetMountId()) || seen[m.GetMountId()]:
+			reasons[i] = errors.New("invalid or duplicate mount ID")
+		case !mounttarget.ValidPath(m.GetSourcePath()) || !mounttarget.Valid(m.GetTargetPath()):
+			reasons[i] = errors.New("source or target path refused")
+		case mounttarget.InDataDir(m.GetTargetPath()) && !s.cfg.DataTargets:
+			reasons[i] = errNotAllowed
+		case len(s.cfg.Roots) == 0:
+			reasons[i] = errors.New("no --mount-root configured")
+		}
+		if m != nil {
+			seen[m.GetMountId()] = true
+		}
+	}
+	// D17: no target may equal, contain or lie beneath another target of
+	// the same server; every overlapping entry is skipped (order-free).
+	for i, a := range specs {
+		for j, b := range specs {
+			if i != j && reasons[i] == nil && b != nil && mounttarget.Valid(b.GetTargetPath()) && mounttarget.Overlap(a.GetTargetPath(), b.GetTargetPath()) {
+				reasons[i] = errOverlap
+			}
+		}
+	}
+	return reasons
+}
+
+// placed are the refusals with the same rules applied again to the places of
+// the targets in the container. at is the result of Resolve; a mount that is
+// missing there is refused.
+func (s *Stager) placed(specs []*daemonv1.Mount, at map[string]string) []error {
+	reasons := s.refusals(specs)
+	for i, m := range specs {
+		if reasons[i] != nil {
+			continue
+		}
+		place, ok := at[m.GetMountId()]
+		switch {
+		case !ok:
+			reasons[i] = runtime.ErrUnresolved
+		case !mounttarget.Valid(place):
+			reasons[i] = errors.New("the image leads the target to a refused path")
+		case mounttarget.InDataDir(place) && !s.cfg.DataTargets:
+			reasons[i] = errNotAllowed
+		default:
+			for id, other := range at {
+				if id != m.GetMountId() && mounttarget.Valid(other) && mounttarget.Overlap(place, other) {
+					reasons[i] = errOverlap
+				}
+			}
+		}
+	}
+	return reasons
+}
+
+// DataTargets returns the places below the data directory that Prepare will ask
+// its ready function for: none without the operator's consent.
+func (s *Stager) DataTargets(specs []*daemonv1.Mount, at map[string]string) []string {
+	if s == nil {
+		return nil
+	}
+	var out []string
+	reasons := s.placed(specs, at)
+	for i, m := range specs {
+		if place := at[m.GetMountId()]; reasons[i] == nil && mounttarget.InDataDir(place) {
+			out = append(out, place)
+		}
+	}
+	return out
+}
+
 // Prepare stages the mounts of one server start (called before the
 // container create). It first releases any staging mounts left from an
 // earlier start; every refused mount is returned as skipped, in spec order.
-// It never fails the start.
-func (s *Stager) Prepare(serverID string, specs []*daemonv1.Mount) ([]runtime.Mount, []*daemonv1.SkippedMount) {
+// It never fails the start. at is where the targets are in the container
+// (Resolve); the binds go there. ready says of a place below the data directory
+// that it is a plain directory that nobody can replace until the container has
+// started; without ready there is no such mount.
+func (s *Stager) Prepare(serverID string, specs []*daemonv1.Mount, at map[string]string, ready func(place string) bool) ([]runtime.Mount, []*daemonv1.SkippedMount) {
 	if len(specs) == 0 && s == nil {
 		return nil, nil
 	}
@@ -251,28 +308,10 @@ func (s *Stager) Prepare(serverID string, specs []*daemonv1.Mount) ([]runtime.Mo
 		}
 		return nil, skipped
 	}
-	reasons := make([]error, len(specs))
-	seen := map[string]bool{}
+	reasons := s.placed(specs, at)
 	for i, m := range specs {
-		switch {
-		case m == nil || !ids.Valid(ids.Mount, m.GetMountId()) || seen[m.GetMountId()]:
-			reasons[i] = errors.New("invalid or duplicate mount ID")
-		case !ValidPath(m.GetSourcePath()) || !ValidTarget(m.GetTargetPath()):
-			reasons[i] = errors.New("source or target path refused")
-		case len(s.cfg.Roots) == 0:
-			reasons[i] = errors.New("no --mount-root configured")
-		}
-		if m != nil {
-			seen[m.GetMountId()] = true
-		}
-	}
-	// D17: no target may equal, contain or lie beneath another target of
-	// the same server; every overlapping entry is skipped (order-free).
-	for i, a := range specs {
-		for j, b := range specs {
-			if i != j && reasons[i] == nil && a != nil && b != nil && ValidTarget(b.GetTargetPath()) && overlaps(a.GetTargetPath(), b.GetTargetPath()) {
-				reasons[i] = errors.New("target overlaps another mount")
-			}
+		if place := at[m.GetMountId()]; reasons[i] == nil && mounttarget.InDataDir(place) && (ready == nil || !ready(place)) {
+			reasons[i] = errors.New("the mount point in the data directory is no plain directory")
 		}
 	}
 	var binds []runtime.Mount
@@ -284,13 +323,16 @@ func (s *Stager) Prepare(serverID string, specs []*daemonv1.Mount) ([]runtime.Mo
 			} else if source, err := s.os.stage(serverID, m.GetMountId(), root, rel, m.GetReadOnly()); err != nil {
 				reasons[i] = err
 			} else {
-				binds = append(binds, runtime.Mount{Source: source, Target: m.GetTargetPath(), ReadOnly: m.GetReadOnly()})
+				binds = append(binds, runtime.Mount{Source: source, Target: at[m.GetMountId()], ReadOnly: m.GetReadOnly()})
 			}
 		}
 		if reasons[i] != nil {
 			reason := ReasonInvalid
-			if errors.Is(reasons[i], errShares) {
+			switch {
+			case errors.Is(reasons[i], errShares):
 				reason = ReasonSharesFS
+			case errors.Is(reasons[i], errNotAllowed):
+				reason = ReasonNotAllowed
 			}
 			skipped = append(skipped, skip(m, reason, reasons[i]))
 		}
@@ -317,21 +359,26 @@ func (s *Stager) root(source string) (string, []string, bool) {
 	return best, strings.Split(rest, "/"), true
 }
 
-// Verify checks a started container (pid) after its start: every bind's
-// target in the container's root must be the staged source (dev/ino). A
-// mismatch means dockerd does not see the staging mounts (it runs in
-// another mount namespace, review L6); the mount is reported as skipped
-// with mount_invalid. The container then sees the empty, root-0700
-// staging directory, never other data.
+// Verify checks a started container (pid) after its start: the target of every
+// bind of a staging point must be the staged source (dev/ino), without a
+// symlink on the way to it. Other binds are not looked at. A mismatch usually
+// means that dockerd does not see the staging mounts (it runs in another mount
+// namespace, review L6); the mount is reported as skipped with mount_invalid.
+// The container then sees the empty, root-0700 staging directory, never other
+// data.
 func (s *Stager) Verify(serverID string, pid int, binds []runtime.Mount) []*daemonv1.SkippedMount {
-	if s == nil || len(binds) == 0 || pid <= 0 {
+	if s == nil || pid <= 0 {
+		return nil
+	}
+	binds = slices.DeleteFunc(slices.Clone(binds), func(b runtime.Mount) bool { return !beneath(b.Source, s.cfg.StagingDir) })
+	if len(binds) == 0 {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []*daemonv1.SkippedMount
 	for _, id := range s.os.verifyIn(serverID, "/proc/"+strconv.Itoa(pid)+"/root", binds) {
-		s.cfg.Logger.Error("mount not visible in the container: dockerd does not run in halvod's mount namespace; run halvod doctor", "server_id", serverID, "mount_id", id)
+		s.cfg.Logger.Error("mount not at its target in the container: dockerd does not run in halvod's mount namespace, or the target changed during the start; run halvod doctor", "server_id", serverID, "mount_id", id)
 		out = append(out, &daemonv1.SkippedMount{MountId: id, Reason: ReasonInvalid})
 	}
 	return out

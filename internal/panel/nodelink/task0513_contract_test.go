@@ -23,7 +23,7 @@ func task0513Versions(t *testing.T) []string {
 // autostart: the older daemon gets the rest of the spec and keeps its own
 // behavior. A v1.13 node gets all of them.
 //
-// Task: TASK-0513 AC-01 AC-03, TASK-0535 AC-02, TASK-0557 AC-01 AC-02
+// Task: TASK-0513 AC-01 AC-03, TASK-0535 AC-02, TASK-0557 AC-01 AC-02, TASK-0558 AC-03
 func TestTASK0513ServerFieldsAreStripped(t *testing.T) {
 	want := &daemonv1.ServerSpec{ServerId: "srv_x", Generation: 3, Image: "img", CrashPolicy: &daemonv1.CrashPolicy{Enabled: true},
 		Limits: &daemonv1.ServerLimits{Pids: 512}}
@@ -88,9 +88,10 @@ func TestTASK0513NetworkModesAreRefused(t *testing.T) {
 
 // What an older daemon must not be believed: that it allows host networking, a
 // custom network or data mount targets, or that a port conflict stopped a
-// server. The state change itself still counts: the reason is cleared.
+// server. The state change itself still counts: the reason is cleared. A v1.13
+// node is believed.
 //
-// Task: TASK-0513 AC-01 AC-03
+// Task: TASK-0513 AC-01 AC-03, TASK-0558 AC-02
 func TestTASK0513ReportsOfOlderNodes(t *testing.T) {
 	report := func(r *daemonv1.NodeRuntimeReport) *daemonv1.ConnectRequest {
 		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_NodeRuntime{NodeRuntime: r}}
@@ -101,11 +102,10 @@ func TestTASK0513ReportsOfOlderNodes(t *testing.T) {
 	}
 	sent := report(&daemonv1.NodeRuntimeReport{IoWeightSupported: true, HostNetworkAllowed: true, DataMountTargetsAllowed: true,
 		CustomNetworks: []*daemonv1.CustomNetwork{{Name: "games", Driver: daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_BRIDGE}}})
-	want := report(&daemonv1.NodeRuntimeReport{IoWeightSupported: true})
 	conflict := exit(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT.Enum())
 	guard := exit(daemonv1.ExitReason_EXIT_REASON_NETWORK_GUARD_FAILED.Enum())
 	for _, version := range task0513Versions(t) {
-		want := want
+		want := report(&daemonv1.NodeRuntimeReport{IoWeightSupported: true})
 		if version == infra.DeleteFilesContractVersion {
 			want = sent
 		}

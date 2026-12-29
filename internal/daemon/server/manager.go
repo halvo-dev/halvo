@@ -355,7 +355,21 @@ func (m *Manager) newActor(s *store.Server) *actor {
 	return a
 }
 func (m *Manager) start(a *actor) { m.wg.Add(1); go func() { defer m.wg.Done(); a.run() }() }
-func (m *Manager) Close()         { m.cancel(); m.wg.Wait() }
+
+// Close stops the actors and waits for their work. What finished too late for
+// its actor is discarded here.
+func (m *Manager) Close() {
+	m.cancel()
+	m.wg.Wait()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, a := range m.actors {
+		for len(a.workDone) > 0 {
+			discardResult((<-a.workDone).value)
+		}
+	}
+}
+
 func (m *Manager) fatal(err error) {
 	select {
 	case m.Errors <- err:

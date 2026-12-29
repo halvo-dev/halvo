@@ -604,6 +604,8 @@ flags:
 ```text
 usage: halvod run [flags]
 flags:
+  -allow-data-mount-targets
+        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -693,7 +695,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -714,6 +716,7 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
+| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -758,7 +761,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
@@ -775,6 +778,8 @@ flags:
 ```text
 usage: halvod doctor [flags]
 flags:
+  -allow-data-mount-targets
+        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -870,7 +875,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -891,6 +896,7 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
+| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -938,7 +944,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
@@ -956,6 +962,8 @@ flags:
 usage: halvod maintenance image-prune [--dry-run] | cleanup [flags]
 usage: halvod maintenance image-prune [flags]
 flags:
+  -allow-data-mount-targets
+        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -1047,7 +1055,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -1068,6 +1076,7 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
+| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -1113,7 +1122,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
@@ -1131,6 +1140,8 @@ flags:
 usage: halvod maintenance image-prune [--dry-run] | cleanup [flags]
 usage: halvod maintenance cleanup [flags]
 flags:
+  -allow-data-mount-targets
+        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -1220,7 +1231,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -1241,6 +1252,7 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
+| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -1285,7 +1297,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
@@ -1341,6 +1353,8 @@ flags:
 ```text
 usage: halvod uninstall [flags]
 flags:
+  -allow-data-mount-targets
+        accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -1432,7 +1446,7 @@ flags:
   -state-dir string
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
-        IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+        IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime)
   -tls-acme-challenge string
         how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
@@ -1453,6 +1467,7 @@ flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
+| `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -1498,7 +1513,7 @@ flags:
 | `--servers-dir` | string | `/var/lib/halvod/servers` | server data directories (XFS with prjquota or ext4 with project,quota for hard quotas) |
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
-| `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
+| `--timezone` | string | – | IANA time zone of installers and of servers without their own; default the host zone (/etc/timezone, then /etc/localtime) |
 | `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
 | `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
 | `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |

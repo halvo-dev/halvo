@@ -44,6 +44,7 @@ func probeIOWeight(dir string) resources.IOWeightProbe {
 // Changed when the orphan set changes.
 type nodeRuntime struct {
 	remoteSettingsDisabled bool
+	dataMountTargets       bool // --allow-data-mount-targets (SPEC-0017 D6)
 	ioWeight               resources.IOWeightProbe
 	orphans                func(context.Context) ([]*daemonv1.OrphanContainer, error)
 	stateDir               string
@@ -58,7 +59,7 @@ type nodeRuntime struct {
 }
 
 func newNodeRuntime(c config.Config, probe resources.IOWeightProbe, orphans func(context.Context) ([]*daemonv1.OrphanContainer, error), logger *slog.Logger) *nodeRuntime {
-	return &nodeRuntime{remoteSettingsDisabled: c.NoRemoteSettings, ioWeight: probe, orphans: orphans, stateDir: c.StateDir, logger: logger, changed: make(chan struct{}, 1)}
+	return &nodeRuntime{remoteSettingsDisabled: c.NoRemoteSettings, dataMountTargets: c.DataMountTargets, ioWeight: probe, orphans: orphans, stateDir: c.StateDir, logger: logger, changed: make(chan struct{}, 1)}
 }
 
 // report is the current NodeRuntimeReport (the orphans of the last refresh;
@@ -72,6 +73,7 @@ func (n *nodeRuntime) report(ctx context.Context) *daemonv1.NodeRuntimeReport {
 	}
 	r := nodeRuntimeReport(n.remoteSettingsDisabled)
 	r.IoWeightSupported = n.ioWeight.Supported
+	r.DataMountTargetsAllowed = n.dataMountTargets
 	if n.advisories != nil {
 		n.advisories.Result(ctx).Fill(r)
 	}

@@ -6,11 +6,10 @@ import (
 	"math"
 	"net/url"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/mounttarget"
 )
 
 // MaxAttempt is the last attempt: the first and up to 3 retries (D10).
@@ -43,35 +42,14 @@ func ValidatePrepare(p *daemonv1.PrepareTransferIn) error {
 	if len(spec.GetMounts()) > 32 {
 		return errInvalid
 	}
+	// SPEC-0017 D6: a target below the data directory is accepted; the start
+	// skips it when this node does not allow it.
 	for _, m := range spec.GetMounts() {
-		if !ids.Valid(ids.Mount, m.GetMountId()) || !ValidMountPath(m.GetSourcePath()) || !ValidMountPath(m.GetTargetPath()) || !strings.HasPrefix(m.GetTargetPath(), "/mnt/") {
+		if !ids.Valid(ids.Mount, m.GetMountId()) || !mounttarget.ValidPath(m.GetSourcePath()) || !mounttarget.Valid(m.GetTargetPath()) {
 			return errInvalid
 		}
 	}
 	return nil
-}
-
-// ValidMountPath applies SPEC-0011 D47(5) to an absolute mount path: valid
-// UTF-8, every segment at most 255 bytes and the whole path at most 4096
-// bytes, no empty, "." or ".." segment, no trailing slash and no control
-// character (C0, DEL and C1). Spaces, non-ASCII and dot-prefixed names are
-// allowed. The mount rules themselves (roots, targets below /mnt/) are
-// TASK-0108's.
-func ValidMountPath(p string) bool {
-	if len(p) < 2 || len(p) > 4096 || p[0] != '/' || !utf8.ValidString(p) || strings.HasSuffix(p, "/") {
-		return false
-	}
-	for _, seg := range strings.Split(p[1:], "/") {
-		if seg == "" || seg == "." || seg == ".." || len(seg) > 255 {
-			return false
-		}
-		for _, r := range seg {
-			if unicode.IsControl(r) {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // ValidateOut checks a TransferOut.

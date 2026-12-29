@@ -102,7 +102,9 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // a writable one (SPEC-0002 D72); the daemon refuses an unknown enum value.
 // TASK-0556: the native stop.
 // TASK-0615: GrantLinkToken (SPEC-0016 D27).
-// TASK-0653: the waiting start of the server runtime report.
+// TASK-0653: the waiting start of the server runtime report. TASK-0558: the time
+// zone of a server, and that the node allows mount targets below the data
+// directory.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.Command":               {48, 52, 53, 54, 55, 56},
 	"halvo.daemon.v1.CommandResult":         {20, 24, 25, 26},
