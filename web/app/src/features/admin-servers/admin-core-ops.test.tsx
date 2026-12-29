@@ -157,6 +157,30 @@ describe("/admin/servers/$serverId allocations (D9, D10)", () => {
     expect(within(section).queryByText(never)).toBeNull();
   });
 
+  // A screen reader lists the regions by name, so the server's own ports and
+  // the admin's section need different ones.
+  // Task: TASK-0741 AC-02
+  it.each([
+    ["en", "Ports", "Allocations"],
+    ["de", "Ports", "Port-Zuweisung"],
+  ] as const)(
+    "names the two regions of the tab differently in %s",
+    async (locale, own, section) => {
+      signIn();
+      serveAdmin(admin());
+      network.use(
+        onGet("/api/client/servers/{server_id}/allocations", () =>
+          json({ data: [makeServerAllocation()] }),
+        ),
+      );
+      renderApp(`/servers/${SERVER_ID}/network`, { locale });
+      const assigned = await screen.findByRole("region", { name: section });
+      expect(within(assigned).getByRole("heading", { level: 2, name: section })).toBeVisible();
+      const ports = await screen.findByRole("region", { name: own });
+      expect(within(ports).getByRole("heading", { level: 2, name: own })).toBeVisible();
+    },
+  );
+
   // AC: SPEC-0005 AC-33
   it("adds, chooses the primary, refuses force outgoing IP on a wildcard and sends one request", async () => {
     signIn();

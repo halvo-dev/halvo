@@ -4175,7 +4175,7 @@ msgstr "Port-Limit für den Besitzer"
 #: src/features/admin-servers/allocations-editor.tsx
 msgctxt "admin server section"
 msgid "Allocations"
-msgstr "Ports"
+msgstr "Port-Zuweisung"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Allocations and subusers were released. The panel keeps asking the node to remove the server's data until it confirms."
@@ -25293,15 +25293,15 @@ msgstr "Der Server ist nicht rechtzeitig gestartet."
 
 #: src/features/startup/startup-page.tsx
 msgid "The server forces its outgoing IP, which macvlan does not allow. Turn it off in the allocations first."
-msgstr "Der Server erzwingt seine ausgehende IP, was Macvlan nicht erlaubt. Schalten Sie das zuerst bei den Ports aus."
+msgstr "Der Server erzwingt seine ausgehende IP, was Macvlan nicht erlaubt. Schalten Sie das zuerst in der Port-Zuweisung aus."
 
 #: src/features/startup/startup-page.tsx
 msgid "The server forces its outgoing IP, which this network mode does not allow. Turn it off in the allocations first."
-msgstr "Der Server erzwingt seine ausgehende IP, was dieser Netzwerkmodus nicht erlaubt. Schalten Sie das zuerst bei den Ports aus."
+msgstr "Der Server erzwingt seine ausgehende IP, was dieser Netzwerkmodus nicht erlaubt. Schalten Sie das zuerst in der Port-Zuweisung aus."
 
 #: src/features/startup/startup-page.tsx
 msgid "The server forces its outgoing IP. Turn that off in the allocations first; a macvlan server has its own address."
-msgstr "Der Server erzwingt seine ausgehende IP. Schalten Sie das zuerst bei den Ports aus; ein Macvlan-Server hat eine eigene Adresse."
+msgstr "Der Server erzwingt seine ausgehende IP. Schalten Sie das zuerst in der Port-Zuweisung aus; ein Macvlan-Server hat eine eigene Adresse."
 
 #: src/features/transfers/transfer-dialog.tsx
 msgid "The server has {currentCount} allocations now. Its allocations stay reserved on the current node until the transfer has ended."
