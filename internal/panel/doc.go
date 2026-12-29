@@ -387,14 +387,30 @@
 // PostgreSQL checks its foreign keys again (recordMaintenanceTx ends an
 // exclusive operation with the UPDATE that stores its result).
 //
-// Jobs come after the repository: a unique job that another transaction has
-// just added is waited for like a row. The maintenance sweep adds jobs for many
-// repositories, so it waits for none of them: it takes the free ones FOR KEY
-// SHARE SKIP LOCKED and leaves the others to its next run. A transaction that
-// settles several operations adds jobs with each of them, so it needs all of its
-// repositories before the first one: a Hello locks those that its entries can
-// reach in ID order (LockReportedRepositoriesTx). The measurement of a target
-// and an enrollment store several repositories in ID order, too.
+// Jobs come after the repository and the target: a unique job that another
+// transaction has just added is waited for like a row. A job of a repository is
+// ordered by the row of the repository, a job of a target (gateway_sync,
+// gateway_refusals, measure_target) by the row of the target, because the jobs
+// of one target come from the transactions of many repositories, each in its own
+// order. That holds for node-local targets as well: every finished backup adds
+// gateway_refusals. enqueue locks the target FOR NO KEY UPDATE before it adds
+// such a job, so a transaction with one target needs nothing else.
+//
+// A transaction with several targets locks them in ID order before its first
+// target update and its first job (lockTargetsTx): the commit and the revert of
+// a transfer, and a Hello. Each entry of a Hello adds its jobs, in the order of
+// the daemon, so the Hello needs everything before the first one: all
+// repositories that its entries can reach in ID order, then all of their targets
+// in ID order (LockReportedRepositoriesTx). The measurement of a target and an
+// enrollment store several repositories in ID order, too.
+//
+// The maintenance sweep adds jobs for many repositories and targets, so it waits
+// for none of them while it holds another: it takes the free ones with SKIP
+// LOCKED. When only taken targets are left, it waits for one of them as the
+// first row of a transaction, for sweepWait at most and sweepWaits in a run, and
+// leaves the rest to its next run. The result of a backup, a transfer step and a
+// Hello wait for the targets that the sweep holds, so it visits only sweepBatch
+// repositories or targets per transaction.
 //
 // A finished safety backup settles its waiting restore: the restore row, then
 // its server. Every transaction that finishes a backup does so itself, while it
@@ -410,7 +426,12 @@
 // TestRepositoryJobVersusTransferStepLockOrder,
 // TestSweepVersusBackupResultLockOrder,
 // TestHelloWithTwoBackupResultsLockOrder,
-// TestEnrollmentVersusMeasurementLockOrder.
+// TestEnrollmentVersusMeasurementLockOrder,
+// TestHelloOfTwoTargetsVersusSweepLockOrder,
+// TestHelloVersusCheckOfTheSameTargetLockOrder,
+// TestTwoHellosOfTheSameTargetLockOrder, TestTwoHellosOfTwoTargetsLockOrder,
+// TestHelloVersusBackupLimitLockOrder, TestSweepWaitsForABusyTarget,
+// TestTransferStepLocksTargetsInOrder.
 //
 // # Known limit: command sweep size
 //

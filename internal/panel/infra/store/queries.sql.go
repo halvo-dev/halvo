@@ -302,9 +302,13 @@ SET public_key = $1,
     docker_version = $8,
     cpu_count = $9,
     memory_bytes = $10,
-    -- TASK-0580: they describe the host of the previous enrollment.
+    -- TASK-0580, TASK-0535: they describe the host of the previous enrollment
+    -- and what its operator allows.
     interface_addresses = NULL,
     swap_accounting = NULL,
+    host_network_allowed = NULL,
+    custom_networks = NULL,
+    data_mount_targets_allowed = NULL,
     decommissioned_at = NULL
 WHERE id = $11
 RETURNING enrollment_epoch

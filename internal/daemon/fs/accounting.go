@@ -189,6 +189,35 @@ func (r *Root) reserveAmountsFunded(ctx context.Context, diskAmount, quotaAmount
 	fs, s := r.accounting, r.usageState
 	fs.Lock()
 	defer fs.Unlock()
+	disk, err := r.admitAmountsLocked(ctx, diskAmount, quotaAmount, funding)
+	if err != nil {
+		return nil, err
+	}
+	disk.reserved += diskAmount
+	token := &reservation{root: r, disk: disk, bytes: diskAmount, quota: quotaAmount, funding: funding}
+	s.reserved += quotaAmount
+	s.active++
+	s.version++
+	return token, nil
+}
+
+// compareAmounts applies the rule of reserveAmounts and reserves nothing: the
+// account of the disk is shared with other servers, whose writes must not be
+// refused because of a question.
+func (r *Root) compareAmounts(ctx context.Context, diskAmount, quotaAmount int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r.accounting.Lock()
+	defer r.accounting.Unlock()
+	_, err := r.admitAmountsLocked(ctx, diskAmount, quotaAmount, nil)
+	return err
+}
+
+// admitAmountsLocked decides whether the amounts fit; without funding it
+// changes nothing. The accounting mutex is held.
+func (r *Root) admitAmountsLocked(ctx context.Context, diskAmount, quotaAmount int64, funding *Reservation) (*filesystemAccount, error) {
+	s := r.usageState
 	if diskAmount < 0 || quotaAmount < 0 {
 		return nil, ErrInvalidArgument
 	}
@@ -208,12 +237,7 @@ func (r *Root) reserveAmountsFunded(ctx context.Context, diskAmount, quotaAmount
 	if err := r.admitFundedLocked(ctx, disk, funding, reserve, diskAmount, !host); err != nil {
 		return nil, err
 	}
-	disk.reserved += diskAmount
-	token := &reservation{root: r, disk: disk, bytes: diskAmount, quota: quotaAmount, funding: funding}
-	s.reserved += quotaAmount
-	s.active++
-	s.version++
-	return token, nil
+	return disk, nil
 }
 
 // admitFundedLocked is shared by copy content windows and owner-bound restore

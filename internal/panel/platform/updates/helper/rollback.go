@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/sys/unix"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -452,15 +454,13 @@ func (h *helper) sqlInput(sql string) (*os.File, error) {
 
 // printManualSteps tells the operator how to finish a failed rollback
 // (D12, review F5): the cause, the restore only when it is needed and a dump
-// exists (the dump fed through root's shell, since the dumps directory is
-// root-only), and never the cached package when it did not verify.
+// exists, and never the cached package when it did not verify.
 func (h *helper) printManualSteps(cause error, restore bool, p rollbackProgress) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "The update rollback failed; the panel stays in maintenance mode.\nCause: %s\nRestore it by hand as root:\n", h.redact.String(cause.Error()))
+	fmt.Fprintf(&b, "The update rollback failed; the panel stays in maintenance mode.\nCause: %s\nRestore it by hand in a root shell (sudo -i):\n", h.redact.String(cause.Error()))
 	fmt.Fprintf(&b, "  systemctl stop %s\n", h.cfg.Service)
 	if restore && h.run.Dump != "" {
-		fmt.Fprintf(&b, "  # recreate the database %[1]s owned by the owner login, then restore the dump as that login:\n  sudo -u %[2]s psql -d postgres -c 'DROP DATABASE IF EXISTS \"%[1]s\" WITH (FORCE)' -c 'CREATE DATABASE \"%[1]s\" OWNER <owner login>'\n  pg_restore --exit-on-error --single-transaction -d '<owner database URL>' < %[3]s/private/dumps/%[4]s\n",
-			h.cfg.Database, h.cfg.PostgresUser, h.env.HelperDir, h.run.Dump)
+		h.writeRestoreSteps(&b)
 	}
 	if p.cacheVerified {
 		fmt.Fprintf(&b, "  dpkg -i %s/private/cache/%s.deb\n", h.env.HelperDir, h.run.FromVersion)
@@ -469,6 +469,59 @@ func (h *helper) printManualSteps(cause error, restore bool, p rollbackProgress)
 	}
 	fmt.Fprintf(&b, "  systemctl start %s\n  halvo update resolve   # removes the maintenance marker and allows new updates\n", h.cfg.Service)
 	_, _ = io.WriteString(h.env.Out, b.String())
+}
+
+// installerURL is a database URL like the installer's, whose password needs no
+// decoding.
+var installerURL = regexp.MustCompile(`^[a-z]+://[^:/@]*:([A-Za-z0-9._~-]+)@`)
+
+// writeRestoreSteps writes the commands of restore for an operator: the same
+// statements by the same logins (review F7), so nothing of the dump runs in a
+// superuser session. The dump is fed through root's shell, since the dumps
+// directory is root-only. The password is never written, only where it is.
+func (h *helper) writeRestoreSteps(b *strings.Builder) {
+	credential := shellQuote(filepath.Join(h.cfg.CredentialsDir, CredOwnerURL))
+	conn, err := updates.ParsePGConn(h.creds.ownerURL)
+	if err != nil {
+		fmt.Fprintf(b, "  # the database URL in %s cannot be read: repair it, then run `halvo update rollback --restore-database` instead of these steps\n", credential)
+		return
+	}
+	database, owner := pgx.Identifier{h.cfg.Database}.Sanitize(), pgx.Identifier{conn.User}.Sanitize()
+	client := func(program string) string { return "  runuser -u " + h.cfg.PostgresUser + " -- " + program }
+
+	fmt.Fprintf(b, "  # an empty database, owned by the owner login\n")
+	fmt.Fprintln(b, client("psql -X -d postgres -c "+shellQuote("DROP DATABASE IF EXISTS "+database+" WITH (FORCE)")+" -c "+shellQuote("CREATE DATABASE "+database+" OWNER "+owner)))
+	fmt.Fprintf(b, "  # the dump, restored by the owner login (never by %s)\n", h.cfg.PostgresUser)
+	var names, env []string
+	for _, kv := range conn.Env {
+		name, value, _ := strings.Cut(kv, "=")
+		if name == "PGDATABASE" {
+			value = h.cfg.Database
+		}
+		names, env = append(names, name), append(env, name+"="+shellQuote(value))
+	}
+	fmt.Fprintf(b, "  export %s\n", strings.Join(env, " "))
+	if m := installerURL.FindStringSubmatch(h.creds.ownerURL.Reveal()); m != nil && m[1] == conn.Password.Reveal() {
+		names = append(names, "PGPASSWORD")
+		fmt.Fprintf(b, "  export PGPASSWORD=\"$(sed -nE 's|%s.*|\\1|p' %s)\"\n", installerURL, credential)
+	} else {
+		fmt.Fprintf(b, "  # if the next commands ask for a password: it is in %s\n", credential)
+	}
+	fmt.Fprintln(b, client("psql -X -c "+shellQuote("GRANT halvo_activity_owner TO "+owner+" WITH INHERIT TRUE, SET TRUE")))
+	fmt.Fprintln(b, client("pg_restore --exit-on-error --single-transaction -d "+shellQuote(h.cfg.Database)+" < "+shellQuote(filepath.Join(h.env.HelperDir, "private", "dumps", h.run.Dump))))
+	fmt.Fprintf(b, "  # also after a failed pg_restore; then fix the cause and start again with DROP DATABASE\n")
+	fmt.Fprintln(b, client("psql -X -c "+shellQuote("REVOKE halvo_activity_owner FROM "+owner)))
+	fmt.Fprintf(b, "  unset %s\n", strings.Join(names, " "))
+}
+
+var shellWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// shellQuote writes s as one word of a POSIX shell.
+func shellQuote(s string) string {
+	if shellWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // RollbackOptions are the flags of `halvo update rollback`.

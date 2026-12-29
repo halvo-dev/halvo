@@ -41,7 +41,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install, s.network_name,
        s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
@@ -63,7 +63,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install, s.network_name,
        s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
@@ -84,7 +84,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install, s.network_name,
        s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
@@ -980,3 +980,7 @@ WHERE a.node_id = sqlc.arg(node_id) AND a.server_id IS NULL AND a.hold_state IS 
                    GROUP BY o.ip HAVING bool_and(o.server_id IS NULL AND o.hold_state IS NULL)))
 ORDER BY a.ip::inet, a.port
 LIMIT sqlc.arg(max);
+
+-- name: NodeHasHostServer :one
+-- Node.reduced_isolation (SPEC-0017 D3).
+SELECT EXISTS (SELECT 1 FROM servers.servers WHERE node_id = $1 AND network_mode = 'host');

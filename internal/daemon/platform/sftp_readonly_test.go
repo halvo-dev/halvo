@@ -8,11 +8,29 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/server"
+	"github.com/halvo/halvo/internal/daemon/sftp"
 )
 
 type sftpModeRecorder struct {
-	mu    sync.Mutex
-	modes []bool
+	mu     sync.Mutex
+	modes  []bool
+	access []sftp.Access
+}
+
+func (r *sftpModeRecorder) SetAccess(a sftp.Access) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.access = append(r.access, a)
+}
+
+func (r *sftpModeRecorder) currentAccess(t *testing.T) sftp.Access {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.access) == 0 {
+		t.Fatal("SFTP access never set")
+	}
+	return r.access[len(r.access)-1]
 }
 
 func (r *sftpModeRecorder) SetReadOnly(on bool) {
@@ -95,4 +113,48 @@ func TestSftpReadOnlyFollowsNodeSettings(t *testing.T) {
 	if !again.current(t) {
 		t.Fatal("restarted daemon is writable before Hello")
 	}
+}
+
+// TestSftpAccessFollowsNodeSettings: the limits and key-only mode of the
+// node settings reach the SFTP server on every path, unset values as 0 (the
+// defaults); a stale revision changes nothing; a restarted daemon has them
+// before any Hello, so no password login slips in.
+// Task: TASK-0574 AC-01, AC-03
+func TestSftpAccessFollowsNodeSettings(t *testing.T) {
+	c, _, db := settingsHarness(t)
+	mode := &sftpModeRecorder{}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(r *sftpModeRecorder, a sftp.Access) {
+		t.Helper()
+		if got := r.currentAccess(t); got != a {
+			t.Fatalf("access %+v, want %+v", got, a)
+		}
+	}
+	settings := func(revision uint64, sessions, preAuth uint32, keyOnly bool) *daemonv1.NodeSettings {
+		return &daemonv1.NodeSettings{SettingsRevision: revision, ReservedSharedCores: 1, MemoryReserveMib: 512,
+			SftpMaxSessionsPerUserServer: &sessions, SftpMaxAuthenticatingConnectionsPerIp: &preAuth, SftpKeyOnly: &keyOnly}
+	}
+	must(c.attachSftp(t.Context(), mode))
+	want(mode, sftp.Access{})
+	must(c.Hello(t.Context(), settings(1, 10, 20, true)))
+	want(mode, sftp.Access{SessionsPerUserServer: 10, PreAuthPerIP: 20, KeyOnly: true})
+	_, err := c.Outcome(t.Context(), settings(3, 1, 256, true)) // ApplyNodeSettings
+	must(err)
+	want(mode, sftp.Access{SessionsPerUserServer: 1, PreAuthPerIP: 256, KeyOnly: true})
+	must(c.Snapshot(t.Context(), settings(2, 128, 1, false))) // stale
+	want(mode, sftp.Access{SessionsPerUserServer: 1, PreAuthPerIP: 256, KeyOnly: true})
+
+	restarted := &nodeSettingsController{db: db, guard: c.guard}
+	again := &sftpModeRecorder{}
+	must(restarted.attachSftp(t.Context(), again))
+	want(again, sftp.Access{SessionsPerUserServer: 1, PreAuthPerIP: 256, KeyOnly: true})
+
+	// A panel that sends no value (NodeLink below v1.12, or the default).
+	must(c.Snapshot(t.Context(), &daemonv1.NodeSettings{SettingsRevision: 4, ReservedSharedCores: 1, MemoryReserveMib: 512}))
+	want(mode, sftp.Access{})
 }

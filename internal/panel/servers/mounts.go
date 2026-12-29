@@ -67,6 +67,49 @@ type MountsInput struct {
 	MountIDs []string
 }
 
+// mountTargets is what a node accepts as the target of a mount (SPEC-0017 D6).
+type mountTargets struct {
+	// outside is false on a node below NodeLink v1.13, whose daemon skips
+	// every target that is not below /mnt/.
+	outside bool
+	// data is the consent of the node's operator to targets below the data
+	// directory of the server.
+	data bool
+}
+
+func (s *Service) mountTargetsOf(ctx context.Context, dbtx db.DBTX, nodeID string) (mountTargets, error) {
+	node, err := s.Infra.GetNode(ctx, dbtx, nodeID)
+	if err != nil {
+		return mountTargets{}, err
+	}
+	consent, err := s.Infra.Consent(ctx, dbtx, node)
+	return mountTargets{outside: node.SupportsNetworkModes(), data: consent.DataMountTargets}, err
+}
+
+// inDataDir reports whether target is below the data directory of a server.
+func inDataDir(target string) bool { return strings.HasPrefix(target, infra.MountDataDir+"/") }
+
+func (t mountTargets) accept(target string) bool {
+	switch {
+	case strings.HasPrefix(target, "/mnt/"):
+		return true
+	case inDataDir(target):
+		return t.data
+	}
+	return t.outside
+}
+
+// check refuses to enable m on a server of the node (409 mount_not_allowed).
+func (t mountTargets) check(m infra.Mount) error {
+	switch {
+	case t.accept(m.TargetPath):
+		return nil
+	case inDataDir(m.TargetPath):
+		return problem.New(apierrors.MountNotAllowed, fmt.Sprintf("The target path of the mount %q is in the data directory of the server, which the operator of the node does not allow.", m.Name))
+	}
+	return problem.New(apierrors.MountNotAllowed, fmt.Sprintf("The target path of the mount %q is not below /mnt/, which requires NodeLink %s or later on the node.", m.Name, infra.DeleteFilesContractVersion))
+}
+
 func (s *Service) mountCheck(ctx context.Context, subj authz.Subject, p permissions.Permission) error {
 	return adminDecision(nodescope.Independent(ctx, s.Authz, subj, p))
 }
@@ -124,6 +167,8 @@ type mountedServer struct {
 	Deleting   bool
 	Transfers  bool
 	Generation int64
+	// TargetNodeID is where a transferring server moves to, else "".
+	TargetNodeID string
 }
 
 // lockMountServers locks the servers mount is enabled on (FOR UPDATE, in ID
@@ -138,7 +183,8 @@ func lockMountServers(ctx context.Context, tx pgx.Tx, mountID string) ([]mounted
 		return nil, dbErr("lock mount servers", err)
 	}
 	rows, err = tx.Query(ctx, `SELECT s.id, s.node_id, coalesce(s.egg_id, ''), sm.enabled_by, s.deletion_state IS NOT NULL,
- EXISTS(SELECT 1 FROM servers.transfers t WHERE t.server_id = s.id AND t.state NOT IN `+transferstate.Settled+`), s.generation
+ EXISTS(SELECT 1 FROM servers.transfers t WHERE t.server_id = s.id AND t.state NOT IN `+transferstate.Settled+`), s.generation,
+ coalesce((SELECT t.target_node_id FROM servers.transfers t WHERE t.server_id = s.id AND t.state NOT IN `+transferstate.Settled+` LIMIT 1), '')
  FROM servers.servers s JOIN servers.server_mounts sm ON sm.server_id = s.id WHERE sm.mount_id = $1 ORDER BY s.id`, mountID)
 	if err != nil {
 		return nil, dbErr("mount servers", err)
@@ -147,7 +193,7 @@ func lockMountServers(ctx context.Context, tx pgx.Tx, mountID string) ([]mounted
 	var out []mountedServer
 	for rows.Next() {
 		var m mountedServer
-		if err := rows.Scan(&m.ID, &m.NodeID, &m.EggID, &m.EnabledBy, &m.Deleting, &m.Transfers, &m.Generation); err != nil {
+		if err := rows.Scan(&m.ID, &m.NodeID, &m.EggID, &m.EnabledBy, &m.Deleting, &m.Transfers, &m.Generation, &m.TargetNodeID); err != nil {
 			return nil, dbErr("mount servers", err)
 		}
 		out = append(out, m)
@@ -160,8 +206,9 @@ func lockMountServers(ctx context.Context, tx pgx.Tx, mountID string) ([]mounted
 // by it (review F3); a row that stops being effective (narrowed node_ids or
 // egg_ids, user_mountable cleared on a user's row) is deleted, except on a
 // server with a transfer in the conflict state, which keeps its rows until
-// the conflict state ends (D29, D49; pruned then); a changed target must
-// not overlap another effective mount of the server (422 mount_invalid).
+// the conflict state ends (D29, D49; pruned then); a target that is new on
+// the node of the server or on the one it moves to must not overlap another
+// effective mount there, and that node must accept it (422 mount_invalid).
 // Every change of what the daemon applies (source, target, read_only, the
 // mount leaving) bumps the server's generation, also while it transfers
 // (review F1): the daemon reuses its cached spec at the same generation, so
@@ -188,15 +235,15 @@ func (h mountHooks) MountChanged(ctx context.Context, tx pgx.Tx, before, after i
 		if !was {
 			continue // the effective set is unchanged
 		}
-		if is && before.TargetPath != after.TargetPath {
-			others, err := h.s.effectiveMounts(ctx, tx, srv.ID, srv.NodeID, srv.EggID)
-			if err != nil {
-				return err
+		// Each node for itself: a restriction can leave the mount out on one of
+		// them, or bring it, with its old path, to the node the server moves to.
+		for _, nodeID := range []string{srv.NodeID, srv.TargetNodeID} {
+			if nodeID == "" || !effective(after, srv.EnabledBy, nodeID, srv.EggID) ||
+				before.TargetPath == after.TargetPath && effective(before, srv.EnabledBy, nodeID, srv.EggID) {
+				continue // it does not apply there, or as before
 			}
-			for _, o := range others {
-				if o.ID != after.ID && infra.TargetsOverlap(o.TargetPath, after.TargetPath) {
-					return mountOverlap(o.Name)
-				}
+			if err := h.checkTarget(ctx, tx, srv, nodeID, after); err != nil {
+				return err
 			}
 		}
 		if srv.Deleting || (is && !applied && (!srv.Transfers || !restricted)) {
@@ -205,6 +252,28 @@ func (h mountHooks) MountChanged(ctx context.Context, tx pgx.Tx, before, after i
 		if _, err := q.BumpNodeGeneration(ctx, srv.ID); err != nil {
 			return dbErr("bump generation", err)
 		}
+	}
+	return nil
+}
+
+// checkTarget refuses the target of m, which becomes effective on srv on
+// nodeID, if it overlaps another mount there or the node does not accept it.
+func (h mountHooks) checkTarget(ctx context.Context, tx pgx.Tx, srv mountedServer, nodeID string, m infra.Mount) error {
+	others, err := h.s.effectiveMounts(ctx, tx, srv.ID, nodeID, srv.EggID)
+	if err != nil {
+		return err
+	}
+	for _, o := range others {
+		if o.ID != m.ID && infra.TargetsOverlap(o.TargetPath, m.TargetPath) {
+			return mountOverlap(o.Name)
+		}
+	}
+	targets, err := h.s.mountTargetsOf(ctx, tx, nodeID)
+	if err != nil {
+		return err
+	}
+	if err := targets.check(m); err != nil {
+		return problem.New(apierrors.MountInvalid, "The mount is enabled on a server whose node does not accept the target path; disable it there first.")
 	}
 	return nil
 }
@@ -320,8 +389,8 @@ func (s *Service) ListAdminServerMounts(ctx context.Context, subj authz.Subject,
 
 // SetServerMounts replaces the server's enabled mounts (admin.mounts.manage;
 // the server readable with admin.servers.read on its node, else 404; D15,
-// D17, D19, D29). Every mount must fit the server (409 mount_not_allowed)
-// and the targets must not overlap (422 mount_invalid); a changed set bumps
+// D17, D19, D29). Every mount must fit the server and its target the node (409
+// mount_not_allowed), and the targets must not overlap (422 mount_invalid); a changed set bumps
 // the generation and records admin:server.mounts.
 func (s *Service) SetServerMounts(ctx context.Context, subj authz.Subject, serverID string, in MountsInput) ([]ServerMount, error) {
 	if err := s.mountCheck(ctx, subj, permissions.AdminMountsManage); err != nil {
@@ -354,11 +423,18 @@ func (s *Service) SetServerMounts(ctx context.Context, subj authz.Subject, serve
 				return problem.Validation(problem.Field(fmt.Sprintf("/mount_ids/%d", i), apierrors.ValidationFailed))
 			}
 		}
+		targets, err := s.mountTargetsOf(ctx, tx, cur.NodeID)
+		if err != nil {
+			return err
+		}
 		want := make([]infra.Mount, 0, len(in.MountIDs))
 		for _, id := range in.MountIDs {
 			m := mounts[id]
 			if !m.Fits(cur.NodeID, cur.EggID) {
 				return problem.New(apierrors.MountNotAllowed, fmt.Sprintf("The mount %q is not allowed for this server's node or egg.", m.Name))
+			}
+			if err := targets.check(m); err != nil {
+				return err
 			}
 			want = append(want, m)
 		}
@@ -437,8 +513,8 @@ func (s *Service) ListServerMounts(ctx context.Context, subj authz.Subject, serv
 
 // SetServerMount enables or disables a user_mountable mount on the server
 // (server.mounts.update; P-UI-12, D15, D29). A mount the caller cannot list
-// is 404; a listed mount that is not user_mountable 409
-// mount_not_allowed; at most MaxServerMounts effective mounts and no
+// is 404; a listed mount that is not user_mountable, or whose target the node
+// does not accept, 409 mount_not_allowed; at most MaxServerMounts effective mounts and no
 // overlapping target (422 mount_invalid). A change bumps the generation and
 // records server:mount.toggle.
 func (s *Service) SetServerMount(ctx context.Context, subj authz.Subject, serverID, mountID string, enable bool) (ServerMount, error) {
@@ -483,6 +559,13 @@ func (s *Service) SetServerMount(ctx context.Context, subj authz.Subject, server
 			return nil
 		}
 		if enable {
+			targets, err := s.mountTargetsOf(ctx, tx, cur.NodeID)
+			if err != nil {
+				return err
+			}
+			if err := targets.check(m); err != nil {
+				return err
+			}
 			others, err := s.effectiveMounts(ctx, tx, cur.ID, cur.NodeID, cur.EggID)
 			if err != nil {
 				return err

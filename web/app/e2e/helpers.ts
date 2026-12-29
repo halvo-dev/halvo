@@ -87,6 +87,34 @@ export async function openAllNavGroups(nav: Locator): Promise<void> {
   }
 }
 
+/**
+ * TASK-0754: opens every closed `<details>` in `scope`, also those that only
+ * appear when another one opens. A part of the page with a request of its own
+ * can come later than the rest and bring closed details with it, so nothing is
+ * counted while something in `scope` still loads.
+ */
+export async function openAllDetails(scope: Locator): Promise<void> {
+  const closed = scope.locator("details:not([open]) > summary");
+  let opened: number;
+  do {
+    await expect(scope.locator('[aria-busy="true"]')).toHaveCount(0);
+    // Some details render their content only on "toggle", which the browser
+    // sends after the click.
+    opened = await closed.evaluateAll(async (summaries: HTMLElement[]) => {
+      await Promise.all(
+        summaries.map(
+          (summary) =>
+            new Promise((resolve) => {
+              summary.parentElement?.addEventListener("toggle", resolve, { once: true });
+              summary.click();
+            }),
+        ),
+      );
+      return summaries.length;
+    });
+  } while (opened > 0);
+}
+
 export async function followLink(page: Page, name: string | RegExp): Promise<void> {
   const link = page.getByRole("link", { name, exact: typeof name === "string" }).first();
   await link.focus();

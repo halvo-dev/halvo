@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func FuzzPathResolution(f *testing.F) {
@@ -98,6 +99,7 @@ func FuzzOperations(f *testing.F) {
 				_ = r.Rename(ctx, target, renamed)
 			case 4:
 				_ = r.Chmod(ctx, target, 0600)
+				_ = r.Chtimes(ctx, target, time.Unix(int64(raw), 0), time.Unix(int64(raw), 0))
 			case 5:
 				_ = r.Remove(ctx, target)
 			case 6:

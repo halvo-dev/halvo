@@ -47,7 +47,7 @@ func TestNarrowResults(t *testing.T) {
 			[]string{"id", "name", "description", "external_id", "owner_id", "crash_policy", "crash_policy_sources", "oom_killer", "timezone", "autostart"}},
 		{"admin startup", w.admin, http.MethodPatch, w.adminPath(srv, "/startup"), nil, http.StatusOK,
 			// SPEC-0013 D1 (TASK-0123): the result names the network mode.
-			[]string{"generation", "egg_id", "image_label", "custom_image", "startup_label", "startup_command", "skip_install", "reinstall_command_id", "network_mode"}},
+			[]string{"generation", "egg_id", "image_label", "custom_image", "startup_label", "startup_command", "skip_install", "reinstall_command_id", "network_mode", "network_name"}},
 		{"admin build", w.admin, http.MethodPatch, w.adminPath(srv, "/allocations"), nil, http.StatusOK,
 			[]string{"generation", "allocations", "allocation_limit", "force_outgoing_ip"}},
 		{"client startup", w.ownerSession, http.MethodPatch, w.clientPath(srv, "/startup"), map[string]any{"variables": map[string]string{"MOTD": "m"}}, http.StatusOK,

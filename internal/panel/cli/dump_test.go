@@ -73,7 +73,7 @@ func putPgDump(t *testing.T, script string) {
 func (in *dumpInstall) start(t *testing.T) (dump string, r run) {
 	t.Helper()
 	before, _ := filepath.Glob(filepath.Join(in.backups, "*"))
-	// Dumps are named by the second; move the earlier ones aside.
+	// Only the dump of this start is left afterwards.
 	for _, name := range before {
 		if err := os.Remove(name); err != nil {
 			t.Fatal(err)

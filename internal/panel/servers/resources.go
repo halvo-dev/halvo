@@ -521,6 +521,10 @@ func renderContext(srv Server, vals map[string]string, plan jvm.Plan) map[string
 		// spec's primary binding ("" and 0 without one).
 		"server.primary_ip": srv.renderPrimaryIP, "server.primary_port": strconv.Itoa(int(srv.renderPrimaryPort)),
 	}
+	// SPEC-0017 D3: a host server binds the port and address of its primary.
+	if srv.NetworkMode == NetworkHost && srv.renderPrimaryPort != 0 {
+		ctx["server.container_port"], ctx["server.ip"] = ctx["server.primary_port"], ctx["server.primary_ip"]
+	}
 	for k, v := range vals {
 		ctx["var."+k] = v
 	}

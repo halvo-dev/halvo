@@ -1149,7 +1149,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install, s.network_name,
        s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
@@ -1223,6 +1223,7 @@ type GetServerRow struct {
 	ContainerSettings         []byte
 	StartupCommand            *string
 	SkipInstall               bool
+	NetworkName               *string
 	ConfigGeneration          int64
 }
 
@@ -1296,6 +1297,7 @@ func (q *Queries) GetServer(ctx context.Context, id string) (GetServerRow, error
 		&i.ContainerSettings,
 		&i.StartupCommand,
 		&i.SkipInstall,
+		&i.NetworkName,
 		&i.ConfigGeneration,
 	)
 	return i, err
@@ -1341,7 +1343,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install, s.network_name,
        s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
@@ -1416,6 +1418,7 @@ type GetServersByIDsRow struct {
 	ContainerSettings         []byte
 	StartupCommand            *string
 	SkipInstall               bool
+	NetworkName               *string
 	ConfigGeneration          int64
 }
 
@@ -1497,6 +1500,7 @@ func (q *Queries) GetServersByIDs(ctx context.Context, ids []string) ([]GetServe
 			&i.ContainerSettings,
 			&i.StartupCommand,
 			&i.SkipInstall,
+			&i.NetworkName,
 			&i.ConfigGeneration,
 		); err != nil {
 			return nil, err
@@ -1801,7 +1805,7 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install, s.network_name,
        s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
@@ -1883,6 +1887,7 @@ type ListServersByOwnerRow struct {
 	ContainerSettings         []byte
 	StartupCommand            *string
 	SkipInstall               bool
+	NetworkName               *string
 	ConfigGeneration          int64
 }
 
@@ -1962,6 +1967,7 @@ func (q *Queries) ListServersByOwner(ctx context.Context, arg ListServersByOwner
 			&i.ContainerSettings,
 			&i.StartupCommand,
 			&i.SkipInstall,
+			&i.NetworkName,
 			&i.ConfigGeneration,
 		); err != nil {
 			return nil, err
@@ -2422,6 +2428,18 @@ func (q *Queries) NodeCores(ctx context.Context, nodeID string) ([]NodeCoresRow,
 		return nil, err
 	}
 	return items, nil
+}
+
+const nodeHasHostServer = `-- name: NodeHasHostServer :one
+SELECT EXISTS (SELECT 1 FROM servers.servers WHERE node_id = $1 AND network_mode = 'host')
+`
+
+// Node.reduced_isolation (SPEC-0017 D3).
+func (q *Queries) NodeHasHostServer(ctx context.Context, nodeID string) (bool, error) {
+	row := q.db.QueryRow(ctx, nodeHasHostServer, nodeID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const nodeServerGenerations = `-- name: NodeServerGenerations :many

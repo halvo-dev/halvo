@@ -40,7 +40,8 @@ func shareRecoveryTx(ctx context.Context, tx pgx.Tx) error {
 }
 
 // LockReportedRepositoriesTx locks, in ID order, every repository that the
-// reports on these commands of the node can reach. A Hello calls it after its
+// reports on these commands of the node can reach, and then their targets,
+// whose jobs the entries add, too. A Hello calls it after its
 // node and server rows and before its first entry: the entries come in the
 // order of the daemon, and each one queues unique jobs, so a later one must not
 // wait for a repository (lock order, internal/panel/doc.go). commands are the
@@ -57,7 +58,7 @@ func (s *Service) LockReportedRepositoriesTx(ctx context.Context, tx pgx.Tx, nod
 	if err := shareRecoveryTx(ctx, tx); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `WITH operations AS (SELECT repository_id,operation_id FROM backups.operation_commands WHERE node_id=$1 AND id=ANY($2) AND state NOT IN ('succeeded','failed','fenced')),
+	rows, err := tx.Query(ctx, `WITH operations AS (SELECT repository_id,operation_id FROM backups.operation_commands WHERE node_id=$1 AND id=ANY($2) AND state NOT IN ('succeeded','failed','fenced')),
  reported AS (SELECT DISTINCT server_id FROM servers.commands WHERE node_id=$1 AND id=ANY($2) AND (status IN ('pending','sent','accepted','expired') OR status='failed' AND error_code='command_lost')
   AND action IN ('create','delete','update_resources','transfer_prepare','transfer_out','transfer_commit','transfer_cancel','transfer_cleanup'))
  SELECT id FROM backups.repositories WHERE id IN (
@@ -67,7 +68,14 @@ func (s *Service) LockReportedRepositoriesTx(ctx context.Context, tx pgx.Tx, nod
  UNION ALL SELECT r.id FROM reported c JOIN backups.repositories r ON r.server_id=c.server_id
  UNION ALL SELECT b.repository_id FROM reported c JOIN servers.servers v ON v.id=c.server_id JOIN backups.backups b ON b.id=v.from_backup_id)
  ORDER BY id FOR UPDATE`, node, commands)
-	return err
+	if err != nil {
+		return err
+	}
+	repositories, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	return lockTargetsTx(ctx, tx, repositories)
 }
 
 // ConfigureRecovery stores only a public key. CLI confirmation happens before

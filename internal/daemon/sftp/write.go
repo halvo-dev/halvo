@@ -7,6 +7,7 @@ import (
 	"io"
 	iofs "io/fs"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -27,6 +28,7 @@ const (
 	writeTruncate                  // TRUNC on an existing file: fs.WriteFile
 	writeAppend                    // APPEND: existing content first, then the writes
 	writeResume                    // no TRUNC/APPEND: only a first write at the current size
+	writeResize                    // setstat size: the kept bytes first, then zero bytes (D57)
 )
 
 // writeStream is one open write handle (D14, D46). Writes reach fs in offset
@@ -45,24 +47,32 @@ type writeStream struct {
 
 	mu       sync.Mutex
 	started  bool
-	existing int64         // size of the existing file (append, resume)
-	keepMode iofs.FileMode // mode of the replaced file (0 = FileMode)
-	shift    int64         // added to client offsets (append relative to the end)
-	next     int64         // next file offset the stream expects
-	pending  map[int64][]byte
-	parkedAt map[int64]time.Time // when each pending chunk was parked
-	ahead    int64               // bytes in pending
-	progress chan struct{}       // closed and replaced whenever next advances
-	pw       *io.PipeWriter
-	result   chan error
-	fsErr    error
-	waited   bool
-	err      error // sticky: the handle is aborted
-	closed   bool
-	modeMu   sync.Mutex // guards mode and hasMode (read by fs at publication)
-	mode     iofs.FileMode
-	hasMode  bool
-	oldestT  *time.Timer // fires when the oldest parked chunk reaches BufferStall
+	existing int64 // bytes of the existing file to keep (append, resume, resize)
+	// sourceSize is the size of the existing file when a resize keeps less.
+	sourceSize int64
+	total      int64         // final size of a resize, reserved before the first byte
+	keepMode   iofs.FileMode // mode of the replaced file (0 = FileMode)
+	shift      int64         // added to client offsets (append relative to the end)
+	next       int64         // next file offset the stream expects
+	pending    map[int64][]byte
+	parkedAt   map[int64]time.Time // when each pending chunk was parked
+	ahead      int64               // bytes in pending
+	progress   chan struct{}       // closed and replaced whenever next advances
+	pw         *io.PipeWriter
+	result     chan error
+	fsErr      error
+	waited     bool
+	err        error // sticky: the handle is aborted
+	closed     bool
+	modeMu     sync.Mutex    // guards attrs and taken (read by fs at publication)
+	attrs      attrChange    // pending mode and times
+	taken      bool          // attrs were handed over or the handle ended: nothing can be added
+	gone       chan struct{} // closed once the handle left its path
+	// written is the size of the file so far. A setstat reads it inside the
+	// read-only gate, where it must not wait for mu: WriteAt and Close hold
+	// mu when they enter the gate.
+	written atomic.Int64
+	oldestT *time.Timer // fires when the oldest parked chunk reaches BufferStall
 }
 
 func writerKey(serverID, p string) string { return serverID + "\x00" + p }
@@ -90,8 +100,82 @@ func (s *Server) unregisterWriter(w *writeStream) {
 	s.mu.Lock()
 	if s.writers[w.key] == w {
 		delete(s.writers, w.key)
+		close(w.gone)
 	}
 	s.mu.Unlock()
+}
+
+// holdPath keeps new write handles, and other setstats, off a path until
+// release is called: a setstat then knows every handle its change has to
+// reach. It is held for metadata only, never while content is copied.
+func (h *handlers) holdPath(p string) (release func(), err error) {
+	ss, srv := h.ss, h.ss.srv
+	key := writerKey(ss.info.ServerID, p)
+	for {
+		srv.mu.Lock()
+		held := srv.held[key]
+		if held == nil {
+			mine := make(chan struct{})
+			srv.held[key] = mine
+			srv.mu.Unlock()
+			return func() {
+				srv.mu.Lock()
+				delete(srv.held, key)
+				srv.mu.Unlock()
+				close(mine)
+			}, nil
+		}
+		srv.mu.Unlock()
+		select {
+		case <-held:
+		case <-ss.ctx.Done():
+			return nil, failure("session closed")
+		}
+	}
+}
+
+func newWriteStream(ss *session, root *fs.Root, p string, epoch uint64) *writeStream {
+	w := &writeStream{srv: ss.srv, ss: ss, root: root, key: writerKey(ss.info.ServerID, p), path: p, epoch: epoch, pending: map[int64][]byte{}, parkedAt: map[int64]time.Time{}, progress: make(chan struct{}), gone: make(chan struct{})}
+	w.written.Store(-1) // no size matches until the kind of the handle is known
+	return w
+}
+
+// registerWriter makes w the one write handle of its path (D46).
+// A closed session registers no writer (TASK-0426): close sets ss.closed
+// before it collects streamsOf under srv.mu, so a writer registered after
+// that collection would never be aborted. Checking ss.closed under srv.mu
+// (lock order srv.mu, then ss.mu) orders the registration before the
+// collection or refuses it.
+// It waits for a setstat of the path under way (holdPath), so the caller must
+// not hold the read-only gate.
+func (h *handlers) registerWriter(w *writeStream) error {
+	ss, srv := h.ss, h.ss.srv
+	srv.testHook("Filewrite.register")
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	for held := srv.held[w.key]; held != nil; held = srv.held[w.key] {
+		srv.mu.Unlock()
+		srv.testHook("Filewrite.wait")
+		select {
+		case <-held:
+		case <-ss.ctx.Done():
+		}
+		srv.mu.Lock()
+		if ss.ctx.Err() != nil {
+			return failure("session closed")
+		}
+	}
+	ss.mu.Lock()
+	closed := ss.closed
+	ss.mu.Unlock()
+	if closed {
+		return failure("session closed")
+	}
+	if srv.writers[w.key] != nil {
+		return errBeingWriten
+	}
+	srv.writers[w.key] = w
+	return nil
 }
 
 // Filewrite opens a write handle (§ 5.7 rows open write): a new file needs
@@ -122,32 +206,19 @@ func (h *handlers) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 	if err := root.CheckDenied(ss.ctx, p, false); err != nil {
 		return nil, fsStatus(err)
 	}
+	// Refused before the path is taken: a handle that a user may not open must
+	// not get between the file and the requests of others.
+	if _, _, err := h.openKind(root, p, flags, perms); err != nil {
+		return nil, err
+	}
 	if !ss.openHandle() {
 		return nil, errTooMany
 	}
-	w := &writeStream{srv: srv, ss: ss, root: root, key: writerKey(ss.info.ServerID, p), path: p, epoch: epoch, pending: map[int64][]byte{}, parkedAt: map[int64]time.Time{}, progress: make(chan struct{})}
-	srv.testHook("Filewrite.register")
-	// A closed session registers no writer (TASK-0426): close sets
-	// ss.closed before it collects streamsOf under srv.mu, so a writer
-	// registered after that collection would never be aborted. Checking
-	// ss.closed under srv.mu (lock order srv.mu, then ss.mu) orders the
-	// registration before the collection or refuses it.
-	srv.mu.Lock()
-	ss.mu.Lock()
-	closed := ss.closed
-	ss.mu.Unlock()
-	if closed {
-		srv.mu.Unlock()
+	w := newWriteStream(ss, root, p, epoch)
+	if err := h.registerWriter(w); err != nil {
 		ss.closeHandle()
-		return nil, failure("session closed")
+		return nil, err
 	}
-	if srv.writers[w.key] != nil {
-		srv.mu.Unlock()
-		ss.closeHandle()
-		return nil, errBeingWriten
-	}
-	srv.writers[w.key] = w
-	srv.mu.Unlock()
 	// Every exit without a handle, a panic included, aborts the stream
 	// (removing a started temporary file), frees the path and the slot.
 	handed := false
@@ -158,41 +229,57 @@ func (h *handlers) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 			ss.closeHandle()
 		}
 	}()
-	fail := func(err error) (io.WriterAt, error) { return nil, err }
 	srv.testHook("Filewrite")
-	e, err := root.Lstat(ss.ctx, p)
-	switch {
-	case errors.Is(err, fs.ErrNotFound):
-		if !flags.Creat {
-			return fail(errNoSuchFile)
-		}
-		if !perms.Create {
-			return fail(errPermission)
-		}
-		w.kind = writeCreate
-	case err != nil:
-		return fail(fsStatus(err))
-	case !e.IsRegular():
-		return fail(failure("not a regular file"))
-	case flags.Creat && flags.Excl:
-		return fail(errExists)
-	case !perms.Update:
-		return fail(errPermission)
-	case flags.Trunc:
-		w.kind, w.keepMode = writeTruncate, e.Perm()
-	case flags.Append:
-		w.kind, w.existing, w.keepMode = writeAppend, e.Size, e.Perm()
-	default:
-		w.kind, w.existing, w.keepMode = writeResume, e.Size, e.Perm()
+	kind, e, err := h.openKind(root, p, flags, perms) // again: now no other handle writes it
+	if err != nil {
+		return nil, err
 	}
-	if w.kind == writeCreate || w.kind == writeTruncate {
+	w.mu.Lock() // a stat of the path finds the handle since registerWriter
+	w.kind = kind
+	if kind != writeCreate {
+		w.keepMode = e.Perm()
+	}
+	if kind == writeAppend || kind == writeResume {
+		w.existing = e.Size
+	}
+	w.written.Store(w.existing)
+	w.mu.Unlock()
+	if kind == writeCreate || kind == writeTruncate {
 		if err := w.start(); err != nil {
-			return fail(err)
+			return nil, err
 		}
 	}
 	srv.testHook("Filewrite.started")
 	handed = true
 	return w, nil
+}
+
+// openKind decides how an open for writing reaches the file, or refuses it.
+func (h *handlers) openKind(root *fs.Root, p string, flags sftp.FileOpenFlags, perms Perms) (writeKind, fs.Entry, error) {
+	e, err := root.Lstat(h.ss.ctx, p)
+	switch {
+	case errors.Is(err, fs.ErrNotFound):
+		if !flags.Creat {
+			return 0, e, errNoSuchFile
+		}
+		if !perms.Create {
+			return 0, e, errPermission
+		}
+		return writeCreate, e, nil
+	case err != nil:
+		return 0, e, fsStatus(err)
+	case !e.IsRegular():
+		return 0, e, failure("not a regular file")
+	case flags.Creat && flags.Excl:
+		return 0, e, errExists
+	case !perms.Update:
+		return 0, e, errPermission
+	case flags.Trunc:
+		return writeTruncate, e, nil
+	case flags.Append:
+		return writeAppend, e, nil
+	}
+	return writeResume, e, nil
 }
 
 // start runs startLocked under w.mu (released on a panic too).
@@ -221,7 +308,10 @@ func (w *writeStream) startLocked() error {
 		w.next = w.existing
 	}
 	w.started, w.pw, w.result = true, pw, make(chan error, 1)
-	kind, mode := w.kind, w.keepMode
+	kind, mode, reservation := w.kind, w.keepMode, fs.SizeUnknown
+	if kind == writeResize {
+		reservation = w.total
+	}
 	src = &modeSource{Reader: src, w: w}
 	go func() {
 		// fs reads the upload on this goroutine (T-D03, TASK-0336): a
@@ -242,7 +332,7 @@ func (w *writeStream) startLocked() error {
 		if kind == writeCreate {
 			err = w.root.Create(w.ss.ctx, w.path, src, fs.SizeUnknown, 0)
 		} else {
-			err = w.root.WriteFile(w.ss.ctx, w.path, src, fs.SizeUnknown, mode)
+			err = w.root.WriteFile(w.ss.ctx, w.path, src, reservation, mode)
 		}
 		// The destination may stop before the existing content was read
 		// to its end (reservation refused, write failed): close it on
@@ -269,7 +359,7 @@ type existingSource interface {
 // openExisting opens the existing content of w; tests replace it to observe
 // the source's lifecycle.
 var openExisting = func(w *writeStream) (existingSource, error) {
-	return w.root.Open(w.ss.ctx, w.path, w.existing)
+	return w.root.Open(w.ss.ctx, w.path, max(w.existing, w.sourceSize))
 }
 
 // existingReader copies the existing content (append, resume) with
@@ -429,6 +519,7 @@ func (w *writeStream) pushLocked(data []byte) error {
 		return w.abortLocked(fsStatus(err))
 	}
 	w.next += int64(len(data))
+	w.written.Store(w.next)
 	close(w.progress)
 	w.progress = make(chan struct{})
 	return nil
@@ -521,6 +612,7 @@ func (w *writeStream) abortLocked(err error) error {
 	if w.oldestT != nil {
 		w.oldestT.Stop()
 	}
+	w.takeAttrs()
 	w.srv.unregisterWriter(w)
 	return w.err
 }
@@ -569,8 +661,10 @@ func (w *writeStream) Close() error {
 		return w.abortLocked(failure("incomplete write"))
 	}
 	if !w.started {
-		w.srv.unregisterWriter(w) // append/resume without a write: nothing changes
-		return nil
+		// Append or resume without a write: no content changes, but a
+		// setstat of the handle was answered with success.
+		defer w.srv.unregisterWriter(w)
+		return w.ss.applyAttrs(w.root, w.path, w.takeAttrs())
 	}
 	_ = w.pw.Close()
 	err = w.waitLocked() // fs applied a pending fsetstat before the rename (D46)
@@ -583,14 +677,51 @@ func (w *writeStream) Close() error {
 	return nil
 }
 
-// setPendingMode records a setstat of the path for publication (D46).
-func (w *writeStream) setPendingMode(m iofs.FileMode) {
+// setPending records the mode and the times of a setstat of the path for the
+// publication (D46, D57). It reports false, and records nothing, once they
+// were taken: the publication runs or the handle ended, and gone is closed
+// soon.
+func (w *writeStream) setPending(c attrChange) bool {
 	w.modeMu.Lock()
 	defer w.modeMu.Unlock()
-	w.mode, w.hasMode = m, true
+	if w.taken {
+		return false
+	}
+	if c.hasMode {
+		w.attrs.mode, w.attrs.hasMode = c.mode, true
+	}
+	if c.hasTimes {
+		w.attrs.atime, w.attrs.mtime, w.attrs.hasTimes = c.atime, c.mtime, true
+	}
+	return true
 }
 
-// modeSource hands the pending mode to fs at publication (fs.PublishModer).
+// takeAttrs returns the pending mode and times and accepts no others.
+func (w *writeStream) takeAttrs() attrChange {
+	w.modeMu.Lock()
+	defer w.modeMu.Unlock()
+	w.taken = true
+	return w.attrs
+}
+
+// keepPendingMode makes mode, that of the replaced file, the one of the
+// publication, 0 included, unless a setstat already asked for another one.
+func (w *writeStream) keepPendingMode(mode iofs.FileMode) {
+	w.modeMu.Lock()
+	defer w.modeMu.Unlock()
+	if !w.attrs.hasMode {
+		w.attrs.mode, w.attrs.hasMode = mode, true
+	}
+}
+
+func (w *writeStream) pendingAttrs() attrChange {
+	w.modeMu.Lock()
+	defer w.modeMu.Unlock()
+	return w.attrs
+}
+
+// modeSource hands the pending mode and times to fs at publication
+// (fs.PublishModer, fs.PublishTimer).
 // It takes only modeMu: fs calls it while Close holds w.mu.
 type modeSource struct {
 	io.Reader
@@ -607,22 +738,28 @@ func (m *modeSource) PublishMode() (iofs.FileMode, bool) {
 	if hook := m.w.srv.inGate; hook != nil {
 		hook("Close") // fs publishes now, inside Close's admitted section
 	}
-	m.w.modeMu.Lock()
-	defer m.w.modeMu.Unlock()
-	return m.w.mode, m.w.hasMode
+	a := m.w.takeAttrs() // the times, read next, are of the same moment
+	return a.mode, a.hasMode
+}
+
+func (m *modeSource) PublishTimes() (atime, mtime time.Time, ok bool) {
+	a := m.w.pendingAttrs()
+	return a.atime, a.mtime, a.hasTimes
 }
 
 // stat answers stat/fstat of the path from the stream: size = bytes written
-// so far, mode = the pending mode, mtime = now.
+// so far, mode = the pending mode, mtime = the pending one, else now.
 func (w *writeStream) stat(name string) iofs.FileInfo {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	mode := w.keepMode
-	w.modeMu.Lock()
-	if w.hasMode {
-		mode = w.mode
+	mode, mtime := w.keepMode, time.Now()
+	pending := w.pendingAttrs()
+	if pending.hasMode {
+		mode = pending.mode
 	}
-	w.modeMu.Unlock()
+	if pending.hasTimes {
+		mtime = pending.mtime
+	}
 	if mode == 0 {
 		mode, _ = w.root.Modes()
 	}
@@ -630,7 +767,7 @@ func (w *writeStream) stat(name string) iofs.FileInfo {
 	if !w.started {
 		size = w.existing
 	}
-	return streamInfo{name: name, size: size, mode: mode, mtime: time.Now()}
+	return streamInfo{name: name, size: size, mode: mode, mtime: mtime}
 }
 
 type streamInfo struct {
