@@ -112,7 +112,7 @@ func OpenEnrolled(ctx context.Context, dir string, e Enrollment, logger *slog.Lo
 	}
 	defer func() {
 		if err != nil {
-			_ = lock.Close()
+			_ = unlockDir(lock)
 		}
 	}()
 	o, err := readOwner(root)
@@ -264,6 +264,13 @@ func lockDir(root *os.Root) (*os.File, error) {
 		return nil, ErrInUse
 	}
 	return nil, fmt.Errorf("store: lock the state directory: %w", err)
+}
+
+// unlockDir gives the lock back at once. Closing the directory alone is not
+// enough: a child process that is just being started has a copy of it for a
+// moment, and the lock with it.
+func unlockDir(dir *os.File) error {
+	return errors.Join(unix.Flock(int(dir.Fd()), unix.LOCK_UN), dir.Close())
 }
 
 // readOwner reads EnrollmentFile. There is none before the first start and after
