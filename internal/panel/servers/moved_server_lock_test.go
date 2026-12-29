@@ -3,6 +3,7 @@ package servers_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -232,6 +233,55 @@ func TestNodeDeletionVersusEggUpdateLockOrder(t *testing.T) {
 	wantNoError(t, map[string]error{"egg update": paneltest.Outcome(t, update), "node deletion": paneltest.Outcome(t, deletion)})
 	if n := w.n("SELECT count(*) FROM servers.servers WHERE last_command_id IS NULL AND install_command_id IS NULL"); n != 2 {
 		t.Errorf("%d servers without a command of the deleted node, want 2", n)
+	}
+}
+
+// A server that has left the node still names a command of it and has a mount
+// that is restricted to both nodes. The deletion of the node and a change of
+// the mount both reach the server through the mount.
+//
+// Task: TASK-0529 (S-01)
+func TestNodeDeletionVersusMountChangeLockOrder(t *testing.T) {
+	t.Parallel()
+	w := newTW(t)
+	mount := w.mounted()
+	w.moved()
+	w.exec("INSERT INTO infra.mount_nodes (mount_id, node_id) VALUES ($1, $2), ($1, $3)", mount, w.src.NodeID, w.dst.NodeID)
+	root, description := authz.Subject{UserID: w.root.ID, RootAdmin: true}, "changed"
+	s, ready, release := pausedMounts(t, w.p, lockMounted)
+	errChange, errDelete := raceNodeLock(t, w.p, ready, release,
+		func() error {
+			_, err := s.UpdateMount(context.Background(), root, mount, infra.MountInput{Description: &description})
+			return err
+		},
+		func() error { return w.p.App.Servers.DeleteNode(context.Background(), root, w.src.NodeID) })
+	wantNoError(t, map[string]error{"mount change": errChange, "node deletion": errDelete})
+	if got := w.str("SELECT string_agg(node_id, ',') FROM infra.mount_nodes WHERE mount_id = $1", mount); got != w.dst.NodeID {
+		t.Errorf("nodes of the mount: %q, want %q", got, w.dst.NodeID)
+	}
+}
+
+// A mount is restricted to two nodes and both are deleted at the same time. It
+// goes with the second one: without a node it would be allowed on every node.
+//
+// Task: TASK-0529 (S-01)
+func TestAttackTwoNodeDeletionsOpenNoMount(t *testing.T) {
+	t.Parallel()
+	w := newMW(t)
+	srv := w.newServer()
+	third, _ := w.p.CreateNode("third")
+	mount := w.mount(map[string]any{"name": "shared", "target_path": "/mnt/shared", "user_mountable": true, "node_ids": []string{w.otherNode, third}})
+	root := paneltest.Subject(w.root)
+	s, ready, release := pausedService(t, w.p, "DELETE FROM infra.mount_nodes WHERE node_id")
+	errFirst, errSecond := raceNodeLock(t, w.p, ready, release,
+		func() error { return s.DeleteNode(context.Background(), root, w.otherNode) },
+		func() error { return w.p.App.Servers.DeleteNode(context.Background(), root, third) })
+	wantNoError(t, map[string]error{"first deletion": errFirst, "second deletion": errSecond})
+	if _, err := w.p.App.Infra.GetMount(t.Context(), nil, mount, ""); problem.CodeOf(err) != apierrors.NotFound {
+		t.Errorf("the mount without a node: %v, want %s", err, apierrors.NotFound)
+	}
+	if res := w.toggle(w.ownerSession, srv, mount, true); res.Status == http.StatusOK {
+		t.Errorf("the owner of a server on another node enables the mount: %s", res.Body)
 	}
 }
 
