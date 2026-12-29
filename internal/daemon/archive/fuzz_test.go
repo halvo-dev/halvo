@@ -28,7 +28,9 @@ var fuzzLimits = Limits{MaxEntries: 64, MaxTotalBytes: 1 << 20, MaxRatio: 250, R
 // fuzzExtract extracts data and asserts the invariants of AC-11: no panic,
 // nothing outside the staging directory and the destination, the limits
 // hold, and Cleanup finishes after a failure.
-func fuzzExtract(t *testing.T, e *env, data []byte) {
+func fuzzExtract(t *testing.T, e *env, data []byte) { fuzzExtractWith(t, e, data, fuzzLimits) }
+
+func fuzzExtractWith(t *testing.T, e *env, data []byte, lim Limits) {
 	e.n++
 	src, dest := fmt.Sprintf("in-%d", e.n), fmt.Sprintf("out-%d", e.n)
 	ctx := context.Background()
@@ -40,7 +42,7 @@ func fuzzExtract(t *testing.T, e *env, data []byte) {
 	parentBefore := topLevel(t, filepath.Dir(e.dir))
 	staging, err := e.root.CreateStaging(ctx, fmt.Sprintf("extract-%d", e.n))
 	must(t, err)
-	res, err := Extract(ctx, e.root, src, dest, staging, fuzzLimits, nil)
+	res, err := Extract(ctx, e.root, src, dest, staging, lim, nil)
 	after := topLevel(t, e.dir)
 	if err != nil {
 		for done := false; !done; {
@@ -54,11 +56,11 @@ func fuzzExtract(t *testing.T, e *env, data []byte) {
 		if after != sortedJoin(before, dest) {
 			t.Fatalf("extraction wrote outside its destination: %q → %q", before, after)
 		}
-		if res.Entries > fuzzLimits.MaxEntries || res.Bytes > fuzzLimits.MaxTotalBytes {
+		if res.Entries > lim.MaxEntries || res.Bytes > lim.MaxTotalBytes {
 			t.Fatalf("limits exceeded: %+v", res)
 		}
 		// The ratio bound: extracted ≤ ratio × archive bytes + grace.
-		if res.Bytes > fuzzLimits.MaxRatio*int64(len(data))+fuzzLimits.RatioGraceBytes {
+		if res.Bytes > lim.MaxRatio*int64(len(data))+lim.RatioGraceBytes {
 			t.Fatalf("ratio bound exceeded: %d bytes from %d", res.Bytes, len(data))
 		}
 		must(t, removeAll(ctx, e.root, dest))
@@ -263,6 +265,36 @@ func FuzzDecompressFile(f *testing.F) {
 		}
 		if got := e.content(t, "d/out dir/"+singleName(name)); got != string(content) || res.Entries != 1 {
 			t.Fatalf("%q: %d bytes for %d", name, len(got), len(content))
+		}
+	})
+}
+
+// FuzzHelperStream (SPEC-0003 AC-55, S-07, S-12): whatever the helper of 7z
+// and rar answers, and whatever it says at its end, the extraction keeps the
+// rules of every other archive, and the answer is closed.
+// AC: SPEC-0003 AC-55
+func FuzzHelperStream(f *testing.F) {
+	f.Add(makeTar(f, regular("d/a", "one"), regular("b", "two")), uint8(0))
+	f.Add(makeTar(f, regular("a", "x")), uint8(HelperInvalid))
+	f.Add(makeTar(f, regular("a", "x"))[:700], uint8(137))
+	f.Add(rawTar("../../evil", '0', "x"), uint8(0))
+	f.Add(rawTar("/etc/passwd", '0', "x"), uint8(HelperEntries))
+	f.Add(makeTar(f, tarEntry{hdr: tar.Header{Name: "l", Typeflag: tar.TypeSymlink, Linkname: "/"}}, regular("l/x", "y")), uint8(0))
+	f.Add(rawTarHeader("a", '0', 1<<40), uint8(0))
+	e := fuzzEnv(f)
+	f.Fuzz(func(t *testing.T, stream []byte, code uint8) {
+		if len(stream) > 1<<20 {
+			return
+		}
+		h := &fakeHelper{stream: stream}
+		if code != 0 {
+			h.end = HelperError(int(code))
+		}
+		lim := fuzzLimits
+		lim.Helper = h
+		fuzzExtractWith(t, e, helperArchives[Format7z], lim)
+		if h.closed != 1 {
+			t.Fatalf("the answer was closed %d times", h.closed)
 		}
 	})
 }

@@ -1,6 +1,11 @@
 import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
-import { DaemonError, isDaemonError, itemErrorCode } from "@/features/files/daemon";
+import {
+  DaemonError,
+  type FileOperation,
+  isDaemonError,
+  itemErrorCode,
+} from "@/features/files/daemon";
 import { ApiError } from "@/lib/api";
 import { isNodeCertificateError } from "@/lib/node-trust";
 import { problemMessage } from "@/lib/problem-messages";
@@ -25,6 +30,22 @@ export function fileProblemMessage(i18n: I18n, code: string): string {
   const plain = itemErrorCode(code);
   const descriptor = Object.hasOwn(fileMessages, plain) ? fileMessages[plain] : undefined;
   return descriptor === undefined ? problemMessage(i18n, plain) : i18n._(descriptor);
+}
+
+/** Why a file operation failed; the caller has checked that there is an error. */
+export function operationProblemMessage(
+  i18n: I18n,
+  kind: FileOperation["kind"],
+  code: string,
+): string {
+  // Packing and transfers have the same code when a file or the data changed
+  // on the way; only an archive somebody brings along can have a password.
+  if (kind === "extract" && itemErrorCode(code) === "archive_invalid") {
+    return i18n._(
+      msg`The archive is damaged, protected with a password, or of a type that this node does not support.`,
+    );
+  }
+  return fileProblemMessage(i18n, code);
 }
 
 /** What the node answered for one entry of a batch, already in words. */

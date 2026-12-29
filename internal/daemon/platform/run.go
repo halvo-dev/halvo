@@ -18,6 +18,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/activity"
 	"github.com/halvo/halvo/internal/daemon/api"
 	"github.com/halvo/halvo/internal/daemon/archive"
+	"github.com/halvo/halvo/internal/daemon/archive/helper"
 	"github.com/halvo/halvo/internal/daemon/backup"
 	"github.com/halvo/halvo/internal/daemon/connlimit"
 	"github.com/halvo/halvo/internal/daemon/console"
@@ -62,6 +63,11 @@ func enrollmentOf(s enroll.State) store.Enrollment {
 func openStore(ctx context.Context, stateDir string, s enroll.State) (*store.Store, error) {
 	return store.OpenEnrolled(ctx, stateDir, enrollmentOf(s), slog.Default())
 }
+
+// archiveGroups are the cgroups of the archive helpers. Tests replace them: a
+// daemon ends at its start what is left there, and as root that would be the
+// helpers of a daemon that runs on the same machine.
+var archiveGroups backup.ArchiveGroups
 
 func Run(ctx context.Context, c config.Config) error {
 	// SPEC-0017 D14: the image refuses the wrong container before anything is
@@ -466,7 +472,10 @@ func Run(ctx context.Context, c config.Config) error {
 		}})
 	defer registry.Close()
 	job.Registry = registry
-	operations := &fileops.Manager{Store: db, Manifest: db.Manifest(), Roots: registry, Authority: authority, Limits: archive.DefaultLimits(), Logger: logger}
+	// 7z and rar are decoded in a process of their own (SPEC-0003 D60).
+	archives := archive.DefaultLimits()
+	archives.Helper = helper.New(ctx, archiveGroups, logger)
+	operations := &fileops.Manager{Store: db, Manifest: db.Manifest(), Roots: registry, Authority: authority, Limits: archives, Logger: logger}
 	operations.Fenced = registry.FenceWrites
 	// SPEC-0014 D13, D39, D76, D78: pulls from a URL.
 	pulls, pullHTTP, err := pullClient(newPulls(remote, db.NodeSettings, rt, panelHost))

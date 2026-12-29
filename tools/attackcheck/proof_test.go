@@ -398,16 +398,21 @@ func TestD28CIRunVariants(t *testing.T) {
 	}; !slices.Equal(got, want) {
 		t.Errorf("untagged Go shard: got %+v, want %+v", got, want)
 	}
-	// sudo resets the environment, so the root job's cgo setting is open.
-	root := target{"./internal/daemon/backup", "TestRootRealResticBackupSandboxAndReceipt"}
-	var want []buildContext
-	for _, arch := range []string{"amd64", "arm64"} {
-		for _, cgo := range []bool{false, true} {
-			want = append(want, buildContext{GOOS: "linux", GOARCH: arch, Tags: "halvo_root,halvo_restic", CGO: cgo})
+	// sudo resets the environment, so the root jobs set cgo themselves. It has
+	// to be off: the archive helper is the test binary in a root that has no
+	// loader (TASK-0577).
+	for _, c := range []struct {
+		job, tags string
+		test      target
+	}{
+		{"restic-daemon-root", "halvo_root,halvo_restic", target{"./internal/daemon/backup", "TestRootRealResticBackupSandboxAndReceipt"}},
+		{"daemon-root", "halvo_root", target{"./internal/daemon/archive", "TestRootSevenZipAndRar"}},
+	} {
+		if got, want := contexts(c.job, c.test), []buildContext{
+			{GOOS: "linux", GOARCH: "amd64", Tags: c.tags}, {GOOS: "linux", GOARCH: "arm64", Tags: c.tags},
+		}; !slices.Equal(got, want) {
+			t.Errorf("%s: got %+v, want %+v", c.job, got, want)
 		}
-	}
-	if got := contexts("restic-daemon-root", root); !slices.Equal(got, want) {
-		t.Errorf("root job: got %+v, want %+v", got, want)
 	}
 }
 

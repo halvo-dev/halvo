@@ -456,24 +456,29 @@ func TestSlowCompressionCanceledInTheQueue(t *testing.T) {
 	}
 }
 
-// slowOps has every server on one root and stops each slow compression where
+// slowOps has every server on one root and stops each slow operation where
 // it starts, until finish.
 type slowOps struct {
 	*harness
-	started chan string
-	mu      sync.Mutex
-	ends    map[string]chan struct{}
+	starts chan string
+	mu     sync.Mutex
+	ends   map[string]chan struct{}
 }
 
 func newSlowOps(t *testing.T) *slowOps {
-	s := &slowOps{harness: newHarness(t, 64<<20), started: make(chan string, 64), ends: map[string]chan struct{}{}}
+	s := &slowOps{harness: newHarness(t, 64<<20), starts: make(chan string, 64), ends: map[string]chan struct{}{}}
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop) }) // before the manager waits for them
 	s.m.Roots = anyRoot{s.root}
 	s.write("data", "x")
 	s.zipOf("in.zip", "a=1")
 	s.hook = func(point string, op *store.FileOperation) error {
-		if point == "started" && slowCompression(op) {
-			s.started <- op.ID
-			<-s.end(op.ID)
+		if point == "started" && placeFor(op) != noPlace {
+			s.starts <- op.ID
+			select {
+			case <-s.end(op.ID):
+			case <-stop:
+			}
 		}
 		return nil
 	}
@@ -487,6 +492,18 @@ func (s *slowOps) end(id string) chan struct{} {
 		s.ends[id] = make(chan struct{})
 	}
 	return s.ends[id]
+}
+
+// started waits for the next slow operation to start and returns its ID.
+func (s *slowOps) started() string {
+	s.t.Helper()
+	select {
+	case id := <-s.starts:
+		return id
+	case <-time.After(patience):
+		s.t.Fatal("no slow operation started, although one has a place")
+		return ""
+	}
 }
 
 func (s *slowOps) finish(id string) { close(s.end(id)) }
@@ -518,7 +535,7 @@ func TestAttackSlowCompressionsLeaveRoomInTheQueue(t *testing.T) {
 			}
 			n++
 			if slow = append(slow, op.ID); len(slow) <= SlowCompressions {
-				<-h.started
+				h.started()
 			}
 		}
 		if n == 0 {
@@ -608,7 +625,7 @@ func TestSlowCompressionsTakeTurns(t *testing.T) {
 	}
 	started := func(want string) {
 		t.Helper()
-		if got := name[<-h.started]; got != want {
+		if got := name[h.started()]; got != want {
 			t.Fatalf("%s started, want %s", got, want)
 		}
 	}

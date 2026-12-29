@@ -17,3 +17,13 @@ TEXT ·setSandboxFilter(SB), NOSPLIT, $0-16
 ok:
 	MOVQ $0, ret+8(FP)
 	RET
+
+// Linux amd64: seccomp(1 /* SET_MODE_FILTER */, 1 /* TSYNC */, program).
+TEXT ·setThreadsFilter(SB), NOSPLIT, $0-16
+	MOVQ $317, AX
+	MOVQ $1, DI
+	MOVQ $1, SI
+	MOVQ program+0(FP), DX
+	SYSCALL
+	MOVQ AX, ret+8(FP)
+	RET

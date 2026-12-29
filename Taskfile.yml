@@ -173,7 +173,9 @@ tasks:
     desc: Root daemon backup suites against the pinned binaries (Linux; SPEC-0006 D70)
     deps: [binaries]
     cmds:
-      - sudo env "PATH=$PATH" go test -count=1 -tags halvo_root,halvo_restic ./internal/daemon/archive ./internal/daemon/backup ./internal/daemon/transfer
+      # CGO_ENABLED=0 as in the release: the archive helper is the test binary
+      # itself, in a root without a loader for a dynamically linked program.
+      - sudo env "PATH=$PATH" "CGO_ENABLED=0" go test -count=1 -tags halvo_root,halvo_restic ./internal/daemon/archive ./internal/daemon/backup ./internal/daemon/transfer
 
   test:dbhost:
     desc: Database host suites against the pinned MySQL 8.0.46, MySQL 8.0.15 and MariaDB 10.11.19 images (SPEC-0007 D57)
@@ -228,7 +230,8 @@ tasks:
       # explicitly; the port-publishing suite fails if dockerd's effective
       # userland proxy differs. CI runs this with the proxy on and off.
       # SPEC-0015 D15 (TASK-0139): preserve AC_RESULTS_DIR for accheck evidence.
-      - sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" "HALVO_EXPECT_USERLAND_PROXY=${HALVO_EXPECT_USERLAND_PROXY:-}" go run ./tools/ci/testselect go -tags halvo_root -- ./internal/daemon/... ./internal/shared/envfile/...
+      # CGO_ENABLED=0: see test:restic:daemon-root.
+      - sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "CGO_ENABLED=0" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" "HALVO_EXPECT_USERLAND_PROXY=${HALVO_EXPECT_USERLAND_PROXY:-}" go run ./tools/ci/testselect go -tags halvo_root -- ./internal/daemon/... ./internal/shared/envfile/...
 
   test:install:
     desc: 'shellcheck 0.11.0 and the installer bats tests in a container per distribution (SPEC-0012 AC-07, D36), e.g. task test:install DISTROS="debian:12"'
@@ -442,7 +445,8 @@ tasks:
       - task: build
       # D39: the pull test needs the halvo_e2e test-origin client; bin/halvod
       # stays the release build (harness/parity.ts PARITY_HALVOD).
-      - go build -trimpath -tags halvo_e2e -ldflags "{{.LDFLAGS}}" -o bin/e2e/halvod ./cmd/halvod
+      # CGO_ENABLED=0: see build.
+      - CGO_ENABLED=0 go build -trimpath -tags halvo_e2e -ldflags "{{.LDFLAGS}}" -o bin/e2e/halvod ./cmd/halvod
       - task: test:image
       - go run ./tools/ci/testselect playwright
 
@@ -533,6 +537,11 @@ tasks:
         - FuzzExtractZstd
         - FuzzDecompressFile
         - FuzzMergeArchive
+        # SPEC-0003 AC-55 (TASK-0577): 7z and rar in the helper, its answer.
+        - FuzzHelperArchive
+        - FuzzHelperHeader
+        - FuzzHelperStream
+        - FuzzHelperOutput
         - FuzzSFTPRequests
         - FuzzDenylist
         - FuzzSFTPUsername
@@ -703,4 +712,6 @@ tasks:
       # Remove copies of an earlier build (ignored files only; tracked files stay).
       - git clean -fdXq -- {{.WEBUI_DIST}}
       - cp -R web/app/dist/. {{.WEBUI_DIST}}/
-      - go build -trimpath -ldflags "{{.LDFLAGS}}" -o bin/ ./cmd/...
+      # Statically linked, as the release is (tools/release): halvod starts
+      # itself as the archive helper in a root that has no loader (SPEC-0003 D60).
+      - CGO_ENABLED=0 go build -trimpath -ldflags "{{.LDFLAGS}}" -o bin/ ./cmd/...

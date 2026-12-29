@@ -9,3 +9,5 @@ import (
 )
 
 func setSandboxFilter(*unix.SockFprog) syscall.Errno { return syscall.ENOSYS }
+
+func setThreadsFilter(*unix.SockFprog) int { return -int(syscall.ENOSYS) }

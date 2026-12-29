@@ -587,7 +587,11 @@ describe("operations (AC-41, § 7.7)", () => {
     expect(
       await within(panel).findByText("Extract: Failed", {}, { timeout: 6_000 }),
     ).toBeInTheDocument();
-    expect(within(panel).getByText("The archive is damaged or not supported.")).toBeInTheDocument();
+    expect(
+      within(panel).getByText(
+        "The archive is damaged, protected with a password, or of a type that this node does not support.",
+      ),
+    ).toBeInTheDocument();
     const before = polls;
     await act(() => new Promise((resolve) => setTimeout(resolve, 2_500)));
     expect(polls).toBe(before);

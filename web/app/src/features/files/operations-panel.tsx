@@ -4,11 +4,11 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { type FileOperation, itemErrorCode } from "@/features/files/daemon";
-import { fileErrorMessage, fileProblemMessage } from "@/features/files/file-messages";
+import type { FileOperation } from "@/features/files/daemon";
+import { fileErrorMessage, operationProblemMessage } from "@/features/files/file-messages";
 import type { FilesApi } from "@/features/files/files-api";
 import { filesKeys } from "@/features/files/files-queries";
-import { newerArchiveSuffix, visibleName } from "@/features/files/paths";
+import { visibleName } from "@/features/files/paths";
 import { progressClass } from "@/features/files/uploads-panel";
 import { isOperationFinal, type useOperations } from "@/features/files/use-operations";
 import { formatBytes } from "@/lib/format";
@@ -91,13 +91,6 @@ export function OperationsPanel({
                 ? t`Download from URL`
                 : t`Extract`;
           const file = operation.target ?? operations.sources[operation.id];
-          const newer =
-            operation.kind === "extract" &&
-            operation.error_type !== null &&
-            itemErrorCode(operation.error_type) === "archive_invalid" &&
-            file !== undefined
-              ? newerArchiveSuffix(file)
-              : undefined;
           const total = operation.progress.total_bytes;
           const processed = formatBytes(operation.progress.processed_bytes, i18n.locale);
           const count = operation.progress.entries;
@@ -149,12 +142,7 @@ export function OperationsPanel({
               </span>
               {operation.error_type !== null && (
                 <span className="text-xs text-destructive">
-                  {fileProblemMessage(i18n, operation.error_type)}
-                </span>
-              )}
-              {newer !== undefined && (
-                <span className="text-xs text-destructive">
-                  {t`This node may not support ${newer} files yet.`}
+                  {operationProblemMessage(i18n, operation.kind, operation.error_type)}
                 </span>
               )}
               {operation.partial === true && (

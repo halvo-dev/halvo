@@ -157,12 +157,20 @@ func (h *harness) submit(op *store.FileOperation) {
 	}
 }
 
+// patience is how long a test waits for something that must happen. It ends a
+// test that would hang otherwise, and says what did not happen.
+const patience = 2 * time.Minute
+
 // wait returns the operation once the manager reports it final.
 func (h *harness) wait(id string) *store.FileOperation {
 	h.t.Helper()
-	for got := range h.finals {
-		if got == id {
-			break
+	late := time.NewTimer(patience)
+	defer late.Stop()
+	for got := ""; got != id; {
+		select {
+		case got = <-h.finals:
+		case <-late.C:
+			h.t.Fatal("an operation did not end; if it was a quick one, the slow ones have every worker")
 		}
 	}
 	op, err := h.db.FileOperation(context.Background(), id)

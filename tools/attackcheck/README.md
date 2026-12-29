@@ -12,6 +12,8 @@ Only these existing test fixtures are exemption candidates:
 - `internal/shared/release/releasetest`: signed release test fixtures.
 - `internal/shared/safehttp/safehttptest`: fake public HTTPS hosts for the
   safehttp public and release clients (TASK-0326).
+- `internal/daemon/archive/archivetest`: writer of 7z and rar test archives.
+- `internal/daemon/archive/decoder/decodertest`: the decoder in a test process.
 
 Two existing fixture consumers outside S-16 participate in the same closed
 set: `internal/panel/paneltest` (the integration-test panel harness, also used

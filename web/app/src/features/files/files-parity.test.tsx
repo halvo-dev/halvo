@@ -459,7 +459,7 @@ describe("archive options (TASK-0588 AC-04)", () => {
   });
 
   // Task: TASK-0588 AC-04
-  it("names the archive when a newer format fails on this node", async () => {
+  it("names the archive and every possible reason when a newer format fails", async () => {
     const { user } = await openFiles({
       current: true,
       listings: { ".": makeEntryList({ entries: [makeEntry({ name: "maps.7z" })] }) },
@@ -475,8 +475,36 @@ describe("archive options (TASK-0588 AC-04)", () => {
     await user.click(screen.getByRole("button", { name: "Extract" }));
     const panel = await screen.findByRole("region", { name: "File operations" });
     expect(panel).toHaveTextContent("maps.7z");
+    expect(
+      within(panel).getByText(
+        "The archive is damaged, protected with a password, or of a type that this node does not support.",
+      ),
+    ).toBeVisible();
+    expect(panel).not.toHaveTextContent("may not support");
+  });
+
+  // Task: TASK-0577
+  it("says nothing about a password when packing fails", async () => {
+    const { user } = await openFiles({
+      current: true,
+      listings: { ".": makeEntryList({ entries: [makeEntry({ name: "world.txt" })] }) },
+    });
+    const failed = makeOperation({
+      kind: "compress",
+      state: "failed",
+      error_type: "archive_invalid",
+    });
+    server.use(
+      onDaemonPost("/api/servers/{server_id}/fs/archives", () => json(failed, 202)),
+      onDaemonGet("/api/servers/{server_id}/fs/operations/{operation_id}", () => json(failed)),
+    );
+    await user.click(await screen.findByRole("checkbox", { name: "Select world.txt" }));
+    await user.click(screen.getByRole("button", { name: "Compress" }));
+    await screen.findByLabelText("Format");
+    await user.click(screen.getByRole("button", { name: "Compress" }));
+    const panel = await screen.findByRole("region", { name: "File operations" });
+    expect(within(panel).getByText("Compress: Failed")).toBeVisible();
     expect(within(panel).getByText("The archive is damaged or not supported.")).toBeVisible();
-    expect(within(panel).getByText("This node may not support .7z files yet.")).toBeVisible();
   });
 });
 

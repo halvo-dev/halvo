@@ -1,13 +1,14 @@
 //go:build linux || darwin
 
 // Package archive extracts and creates server-file archives (SPEC-0003 D9,
-// D10, D58, D59, § archive package, S-07, S-12). It reads and writes only
+// D10, D58–D60, § archive package, S-07, S-12). It reads and writes only
 // through *fs.Root: archive names never become host paths, nothing is written
 // around fs.Create / fs.StagingCreate, and no link is ever created or
 // followed (D3). Besides the standard library it uses the xz reader and
 // writer of github.com/ulikunitz/xz, the zstd reader of
 // github.com/klauspost/compress and the bzip2 writer of
-// github.com/dsnet/compress.
+// github.com/dsnet/compress. 7z and rar are decoded by a Helper in another
+// process.
 //
 // Extraction builds the tree in a staging directory of the root's recovery
 // area. Extract publishes it with one no-replace rename; Merge publishes it
@@ -32,7 +33,7 @@ import (
 type Format string
 
 // The formats of D9 and D59. Extract detects all of them by magic bytes;
-// Compress writes all but FormatTar and FormatTarZstd. A compressed stream
+// Compress writes zip, tar.gz, tar.bz2 and tar.xz. A compressed stream
 // that holds no tar is detected as its tar format too: the difference shows
 // only in the decoded data.
 const (
@@ -42,6 +43,14 @@ const (
 	FormatTarBzip2 Format = "tar.bz2"
 	FormatTarXz    Format = "tar.xz"
 	FormatTarZstd  Format = "tar.zst"
+	Format7z       Format = "7z"  // NeedsHelper
+	FormatRar      Format = "rar" // NeedsHelper; rar 4 and rar 5
+)
+
+// The magic bytes of the formats that a Helper decodes.
+var (
+	Magic7z  = []byte("7z\xbc\xaf\x27\x1c")
+	MagicRar = []byte("Rar!\x1a\x07") // 00 follows for rar 4, 01 00 for rar 5
 )
 
 var (
@@ -78,6 +87,8 @@ type Limits struct {
 	// MaxDuration bounds the whole operation, IdleTimeout the time without
 	// progress.
 	MaxDuration, IdleTimeout time.Duration
+	// Helper decodes 7z and rar. Without one, Extract and Merge refuse them.
+	Helper Helper
 }
 
 // DefaultLimits are the limits of § Limits: 100 000 entries, 64 GiB, ratio
@@ -161,7 +172,7 @@ const (
 )
 
 // Detect reads the magic bytes of name: zip (local file header or an empty
-// archive's end record), gzip, bzip2, xz, zstd, or a POSIX/GNU tar header
+// archive's end record), gzip, bzip2, xz, zstd, 7z, rar, or a POSIX/GNU tar header
 // ("ustar" at offset 257). Anything else is ErrInvalid.
 func Detect(ctx context.Context, root *fs.Root, name string) (Format, error) {
 	info, err := root.Lstat(ctx, name)
@@ -195,6 +206,10 @@ func detect(r io.ReaderAt) (Format, error) {
 		return FormatTarXz, nil
 	case bytes.HasPrefix(b, []byte{0x28, 0xb5, 0x2f, 0xfd}):
 		return FormatTarZstd, nil
+	case bytes.HasPrefix(b, Magic7z):
+		return Format7z, nil
+	case bytes.HasPrefix(b, MagicRar):
+		return FormatRar, nil
 	case len(b) >= 262 && bytes.Equal(b[257:262], []byte("ustar")):
 		return FormatTar, nil
 	}

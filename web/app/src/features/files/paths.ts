@@ -77,7 +77,7 @@ const ARCHIVE_SUFFIXES = [".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar", ".zip"
 /**
  * SPEC-0003 D59, D60 (TASK-0588): what newer nodes extract as well. A node
  * without them accepts the request and the operation then fails with
- * `archive_invalid`, so the UI says before and after that it depends on the node.
+ * `archive_invalid`, so the UI says before that it depends on the node.
  */
 const NEWER_ARCHIVE_SUFFIXES = [
   ".tar.xz",

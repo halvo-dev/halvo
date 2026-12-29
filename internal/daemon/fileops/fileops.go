@@ -49,7 +49,26 @@ const (
 	// store admits store.MaxSlowOperations of them, store.MaxSlowPerUser per
 	// user.
 	SlowCompressions = 2
+	// SlowOperations bounds these and the extractions that need one of the
+	// archive.MaxHelpers helpers (D60) together, so that one worker is always
+	// left for the operations that are done in a moment.
+	SlowOperations = Workers - 1
 )
+
+// place is what an operation needs besides a worker. The node has only a few
+// of each kind, and an operation that needs one is store.FileOperation.Slow.
+type place int
+
+const (
+	noPlace place = iota
+	compressionPlace
+	helperPlace
+)
+
+var placesOf = [...]int{compressionPlace: SlowCompressions, helperPlace: archive.MaxHelpers}
+
+// places counts the places that are taken.
+type places [len(placesOf)]int
 
 // Catalog codes of file operations.
 const (
@@ -61,7 +80,7 @@ const (
 )
 
 // ErrBusy: the server already has an open operation, or the node queue or its
-// part for slow compressions is full.
+// part for slow operations is full.
 var ErrBusy = errors.New("fileops: operation slot taken")
 
 // ErrNotFound: unknown or foreign operation ID.
@@ -119,7 +138,8 @@ type Manager struct {
 	mu      sync.Mutex
 	cond    *sync.Cond
 	queue   []string
-	slow    map[string]int // running SlowCompressions by user
+	slow    map[string]places // running SlowOperations by user
+	places  places            // the same of all users
 	ops     map[string]*live
 	closed  bool
 	wg      sync.WaitGroup
@@ -135,7 +155,7 @@ type Manager struct {
 type live struct {
 	serverID   string
 	userID     string
-	slow       bool                    // counts against SlowCompressions
+	place      place
 	cancel     context.CancelCauseFunc // set while running
 	unregister func()
 	closeCause error         // a revocation or staleness that arrived while queued
@@ -166,7 +186,7 @@ func (m *Manager) hook(point string, op *store.FileOperation) error {
 
 func (m *Manager) init() {
 	if m.ops == nil {
-		m.ops, m.slow = map[string]*live{}, map[string]int{}
+		m.ops, m.slow = map[string]*live{}, map[string]places{}
 		m.cond = sync.NewCond(&m.mu)
 	}
 	if m.deleting == nil {
@@ -325,14 +345,15 @@ func (m *Manager) Submit(ctx context.Context, op *store.FileOperation) error {
 	op.State = store.OpQueued
 	op.CreatedAt = time.Now()
 	op.TotalBytes = -1
-	op.Slow = slowCompression(op)
+	need := placeFor(op)
+	op.Slow = need != noPlace
 	if err := m.Store.InsertFileOperation(ctx, op, MaxQueued); err != nil {
 		if errors.Is(err, store.ErrOperationSlot) {
 			return ErrBusy
 		}
 		return err
 	}
-	l := &live{serverID: op.ServerID, userID: op.UserID, slow: op.Slow, done: make(chan struct{})}
+	l := &live{serverID: op.ServerID, userID: op.UserID, place: need, done: make(chan struct{})}
 	m.mu.Lock()
 	m.ops[op.ID] = l
 	m.mu.Unlock()
@@ -345,10 +366,18 @@ func (m *Manager) Submit(ctx context.Context, op *store.FileOperation) error {
 	return nil
 }
 
-// slowCompression reports a compression of SlowCompressions.
-func slowCompression(op *store.FileOperation) bool {
+// placeFor returns the place op needs. A compression says it by its format; an
+// extraction is Slow if whoever submits it has seen a format that needs the
+// helper (archive.NeedsHelper).
+func placeFor(op *store.FileOperation) place {
 	f := archive.Format(op.Format)
-	return op.Kind == "compress" && (f == archive.FormatTarBzip2 || f == archive.FormatTarXz)
+	switch {
+	case op.Kind == "compress" && (f == archive.FormatTarBzip2 || f == archive.FormatTarXz):
+		return compressionPlace
+	case op.Kind == "extract" && op.Slow:
+		return helperPlace
+	}
+	return noPlace
 }
 
 // closeOp is the Authority's Close: a revocation or staleness ends the
@@ -430,38 +459,36 @@ func (m *Manager) worker() {
 			continue
 		}
 		m.execute(id, l)
-		if l.slow {
+		if l.place != noPlace {
 			m.mu.Lock()
-			if m.slow[l.userID]--; m.slow[l.userID] == 0 {
-				delete(m.slow, l.userID)
-			}
+			m.takeLocked(l, -1)
 			m.cond.Broadcast()
 			m.mu.Unlock()
 		}
 	}
 }
 
-// nextLocked takes the first queued operation that may run now: a slow
-// compression waits while SlowCompressions run, the ones behind it do not. The
-// turn of a slow one goes to the first of a user who has none running, if one
-// waits (S-09). It returns "" when there is none or the manager is closed.
+// nextLocked takes the first queued operation that may run now: one that needs
+// a place waits until one is free, the ones behind it do not. The turn goes to
+// the first of a user who has no slow one running, if one waits (S-09). It
+// returns "" when there is none or the manager is closed.
 func (m *Manager) nextLocked() (string, *live) {
 	if m.closed {
 		return "", nil
 	}
 	for i, id := range m.queue {
 		l := m.ops[id]
-		if l != nil && l.slow {
-			if m.slowLocked() >= SlowCompressions {
+		if l != nil && l.place != noPlace {
+			if !m.freeLocked(l) {
 				continue
 			}
 			for j, other := range m.queue[i:] {
-				if o := m.ops[other]; o != nil && o.slow && m.slow[o.userID] == 0 {
+				if o := m.ops[other]; o != nil && o.place != noPlace && m.slow[o.userID] == (places{}) && m.freeLocked(o) {
 					i, id, l = i+j, other, o
 					break
 				}
 			}
-			m.slow[l.userID]++
+			m.takeLocked(l, 1)
 		}
 		m.queue = append(m.queue[:i], m.queue[i+1:]...)
 		return id, l
@@ -469,13 +496,23 @@ func (m *Manager) nextLocked() (string, *live) {
 	return "", nil
 }
 
-// slowLocked counts the running slow compressions.
-func (m *Manager) slowLocked() int {
-	n := 0
-	for _, running := range m.slow {
-		n += running
+// freeLocked reports whether l may take its place now. A helper may work for an
+// hour and the node has two, so a user with several servers gets only one.
+func (m *Manager) freeLocked(l *live) bool {
+	return m.places[l.place] < placesOf[l.place] &&
+		m.places[compressionPlace]+m.places[helperPlace] < SlowOperations &&
+		(l.place != helperPlace || m.slow[l.userID][helperPlace] == 0)
+}
+
+// takeLocked counts the place of l as taken with 1 and as given back with -1.
+func (m *Manager) takeLocked(l *live, n int) {
+	m.places[l.place] += n
+	of := m.slow[l.userID]
+	if of[l.place] += n; of == (places{}) {
+		delete(m.slow, l.userID)
+	} else {
+		m.slow[l.userID] = of
 	}
-	return n
 }
 
 // execute runs one operation from queued to a final state.
@@ -612,6 +649,12 @@ func (m *Manager) run(ctx context.Context, crash context.CancelCauseFunc, root *
 		}
 		return nil
 	}
+	limits := m.Limits
+	if !op.Slow {
+		// The file has become another one since the submission. Without a
+		// place it gets no helper and is refused.
+		limits.Helper = nil
+	}
 	switch op.Kind {
 	case "extract":
 		staging, err := root.CreateStaging(ctx, "extract-"+op.ID)
@@ -619,9 +662,9 @@ func (m *Manager) run(ctx context.Context, crash context.CancelCauseFunc, root *
 			return archive.Result{}, err
 		}
 		if op.Mode == store.ExtractMerge {
-			return archive.Merge(ctx, root, op.Inputs[0], op.Destination, staging, m.Limits, publishing, report)
+			return archive.Merge(ctx, root, op.Inputs[0], op.Destination, staging, limits, publishing, report)
 		}
-		return archive.Extract(ctx, root, op.Inputs[0], op.Destination, staging, m.Limits, report)
+		return archive.Extract(ctx, root, op.Inputs[0], op.Destination, staging, limits, report)
 	case "compress":
 		return archive.Compress(ctx, root, op.Inputs, op.Destination, archive.Format(op.Format), m.Limits, report)
 	}
@@ -659,6 +702,8 @@ func Code(err error) string {
 		return "archive_limit_exceeded"
 	case errors.Is(err, archive.ErrInvalid):
 		return "archive_invalid"
+	case errors.Is(err, archive.ErrUnavailable):
+		return "host_requirement_failed"
 	case errors.Is(err, archive.ErrDestination), errors.Is(err, fs.ErrExists):
 		return "file_exists"
 	case errors.Is(err, fs.ErrUsageUnknown):
