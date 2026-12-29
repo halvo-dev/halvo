@@ -58,7 +58,7 @@ export function BundledEggs() {
   }
 
   async function preview() {
-    if (busy) return;
+    if (busy || existing.isPending) return;
     if (selected.length === 0) {
       setFailure(t`Select at least one egg.`);
       return;
@@ -204,7 +204,7 @@ export function BundledEggs() {
             size="wrap"
             className="self-start"
             aria-busy={existing.isPending}
-            disabled={existing.isPending}
+            aria-disabled={existing.isPending}
             onClick={() => void preview()}
           >
             <Trans>Preview the selected eggs</Trans>
@@ -233,11 +233,11 @@ export function BundledEggs() {
             {phase === "previewing" ? t`Preparing the previews…` : status}
           </p>
           <div className="flex flex-wrap gap-2">
-            {(phase === "review" || phase === "importing") && ready.length > 0 && (
+            {(phase === "importing" || (phase === "review" && ready.length > 0)) && (
               <Button
                 size="wrap"
                 aria-busy={busy}
-                disabled={busy}
+                aria-disabled={busy}
                 onClick={() => void confirmAll()}
               >
                 {phase === "importing" ? (

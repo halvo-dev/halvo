@@ -79,7 +79,14 @@ export function NodeTrustHint({
               </Trans>
             </span>
           </a>
-          <Button variant="outline" onClick={onRetry} aria-busy={retrying} disabled={retrying}>
+          <Button
+            variant="outline"
+            aria-busy={retrying}
+            aria-disabled={retrying}
+            onClick={() => {
+              if (!retrying) onRetry();
+            }}
+          >
             <RotateCwIcon aria-hidden="true" />
             {retrying ? <Trans>Trying again…</Trans> : <Trans>Try again</Trans>}
           </Button>

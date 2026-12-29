@@ -101,14 +101,9 @@ export function isGrantUsable(
   return grant.state === "ready" && Date.parse(grant.expires_at) > now;
 }
 
-/**
- * Whether a backup takes a slot of its server's limit. The panel decides it by
- * the rule it refuses a new backup with (D89): a rotated backup whose deletion
- * failed takes none, which its other fields do not tell. An older panel sends
- * no answer; there every backup that did not fail counts.
- */
-export function countsTowardLimit(backup: Pick<Backup, "state" | "counts_toward_limit">): boolean {
-  return backup.counts_toward_limit ?? backup.state !== "failed";
+/** Backups of a server that count toward its limit (D89 counting matrix). */
+export function countsTowardLimit(backup: Pick<Backup, "state" | "deletion_state">): boolean {
+  return backup.state !== "failed";
 }
 
 /** Whether an admin may force-fail it at all (D84; the panel still needs proof). */

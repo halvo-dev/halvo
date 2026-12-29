@@ -381,20 +381,21 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
               data-shell="content"
             >
-              {signOut.failed && (
+              {/* It stays while the next try runs: its button holds the focus. */}
+              {signOut.failures > 0 && (
                 <Alert variant="destructive" className="mb-6">
                   <CircleAlertIcon aria-hidden="true" />
                   <AlertTitle>
                     <Trans>Sign-out failed</Trans>
                   </AlertTitle>
                   <AlertDescription className="flex flex-col items-start gap-3">
-                    <p>
+                    <p key={signOut.failures}>
                       <Trans>You are still signed in. Check your connection and try again.</Trans>
                     </p>
                     <Button
                       variant="outline"
                       aria-busy={signOut.pending}
-                      disabled={signOut.pending}
+                      aria-disabled={signOut.pending}
                       onClick={leave}
                     >
                       <Trans>Try signing out again</Trans>

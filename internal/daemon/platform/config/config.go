@@ -146,11 +146,6 @@ type Config struct {
 	PullTimeout      time.Duration
 	PullMaxBytes     int64
 	NoRemoteDownload bool
-	// SPEC-0014 D78: --pull-private-allowlist, --pull-plain-http and
-	// --pull-max-redirects.
-	PullPrivateAllowlist []safehttp.PrivateTarget
-	PullPlainHTTP        safehttp.PlainHTTP
-	PullMaxRedirects     int
 	// SPEC-0017 D10, D11: only the panel sets these, so they have no flag.
 	// ExtraOrigins are exact origins as a browser sends them.
 	TrustedProxies []netip.Prefix
@@ -390,8 +385,8 @@ func parseFlags(f *flag.FlagSet, args []string, command, invalid string) error {
 // rawFlags are the flag values Parse validates and converts.
 type rawFlags struct {
 	token, tokenFile, envFile, registryAuth, logLevel, fingerprint    string
-	images, prefixes, mountRoots, mountOwners, searchSkip, pullAllow  values
-	pullMaxBytes, pullPlainHTTP, selfUpdate, installerScratch         string
+	images, prefixes, mountRoots, mountOwners, searchSkip             values
+	pullMaxBytes, selfUpdate, installerScratch                        string
 	reserve, maxCompressed, ipv4, ipv6, installerMemory, projectRange string
 }
 
@@ -467,10 +462,6 @@ func newFlagSet(c *Config, command string) (*flag.FlagSet, *rawFlags) {
 		f.Var(&r.searchSkip, "search-skip", "directory name the file search never enters; repeatable; replaces the defaults node_modules, .git, cache, logs")
 		f.DurationVar(&c.PullTimeout, "pull-timeout", time.Hour, "overall deadline of one pull from a URL (1m–24h)")
 		f.StringVar(&r.pullMaxBytes, "pull-max-bytes", "10GiB", "largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too)")
-		// SPEC-0014 D78.
-		f.Var(&r.pullAllow, "pull-private-allowlist", "private target that pulls from a URL may reach, as \"HOST PORT\" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel")
-		f.StringVar(&r.pullPlainHTTP, "pull-plain-http", "off", "whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all")
-		f.IntVar(&c.PullMaxRedirects, "pull-max-redirects", safehttp.DefaultPullRedirects, "redirects one pull from a URL follows (0–10)")
 		f.BoolVar(&c.NoRemoteDownload, "no-remote-download", false, "refuse pulls from a URL on this node (pull_disabled)")
 	}
 	return f, r
@@ -582,62 +573,6 @@ func finishRuntime(c *Config, r *rawFlags) error {
 		return errors.New("--pull-max-bytes must be between 1 MiB and 1 TiB")
 	}
 	c.PullMaxBytes = int64(n)
-	return finishPulls(c, r)
-}
-
-// PullPlainHTTPModes are the values of --pull-plain-http.
-var PullPlainHTTPModes = map[string]safehttp.PlainHTTP{"off": safehttp.PlainHTTPOff, "private": safehttp.PlainHTTPPrivate, "all": safehttp.PlainHTTPAll}
-
-// pullAllowNone is the --pull-private-allowlist that opens nothing and keeps
-// the list of the panel out.
-const pullAllowNone = "none"
-
-// finishPulls validates what pulls may reach (SPEC-0014 D78).
-func finishPulls(c *Config, r *rawFlags) error {
-	mode, ok := PullPlainHTTPModes[r.pullPlainHTTP]
-	if !ok {
-		return errors.New("--pull-plain-http must be off, private or all")
-	}
-	c.PullPlainHTTP = mode
-	if c.PullMaxRedirects < 0 || c.PullMaxRedirects > safehttp.MaxRedirectsLimit {
-		return errors.New("--pull-max-redirects must be between 0 and 10")
-	}
-	list := strings.Join(r.pullAllow, ",")
-	// An empty value in the environment counts as not set, so the panel's list
-	// would apply. pullAllowNone is a list of the node without entries.
-	if len(r.pullAllow) == 0 || strings.TrimSpace(list) == pullAllowNone {
-		return nil
-	}
-	ports := map[string][]uint32{}
-	var hosts []string
-	for entry := range strings.SplitSeq(list, ",") {
-		fields := strings.Fields(entry)
-		if len(fields) == 1 && fields[0] == pullAllowNone {
-			return errors.New("--pull-private-allowlist takes none only without an entry beside it")
-		}
-		if len(fields) != 2 {
-			return errors.New("--pull-private-allowlist takes \"HOST PORT\"")
-		}
-		port, err := strconv.ParseUint(fields[1], 10, 16)
-		if err != nil {
-			return errors.New("--pull-private-allowlist takes \"HOST PORT\"")
-		}
-		host := strings.ToLower(fields[0])
-		if ports[host] == nil {
-			hosts = append(hosts, host)
-		}
-		ports[host] = append(ports[host], uint32(port))
-	}
-	if len(hosts) > safehttp.MaxPrivateTargets {
-		return errors.New("at most 32 hosts in --pull-private-allowlist")
-	}
-	for _, host := range hosts {
-		target, err := safehttp.ParsePrivateTarget(host, ports[host])
-		if err != nil {
-			return fmt.Errorf("--pull-private-allowlist: %q: %w", host, err)
-		}
-		c.PullPrivateAllowlist = append(c.PullPrivateAllowlist, target)
-	}
 	return nil
 }
 

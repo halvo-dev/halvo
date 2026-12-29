@@ -249,31 +249,88 @@ async function appStorage(page: Page): Promise<string> {
   });
 }
 
+/**
+ * The panel refuses the first try to finish the setup. The state read after it
+ * says that the eggs step is missing, or never comes.
+ */
+async function refuseFinish(page: Page, read: "eggs missing" | "never") {
+  await page.evaluate((answer) => {
+    const original = window.fetch.bind(window);
+    let refused = false;
+    window.fetch = async (input, init) => {
+      const { url } = new Request(input, init);
+      if (url.endsWith("/api/setup/state") && refused) {
+        if (answer === "never") return new Promise<Response>(() => {});
+        const state = (await (await original(input, init)).json()) as {
+          steps: { step: string; state: string }[];
+        };
+        const steps = state.steps.map((step) =>
+          step.step === "eggs" ? { ...step, state: "pending" } : step,
+        );
+        return Response.json({ ...state, steps, current_step: "eggs" });
+      }
+      if (!url.endsWith("/api/setup/complete") || refused) return original(input, init);
+      refused = true;
+      return new Response(JSON.stringify({ status: 409, code: "conflict" }), {
+        status: 409,
+        headers: { "Content-Type": "application/problem+json" },
+      });
+    };
+  }, read);
+}
+
 test.describe("keyboard only", () => {
   // Task: TASK-0757 AC-01
   test("Enter on the finish button works again right after a refusal", async ({ page }) => {
     await advanceTo(page, "finish");
-    // The panel refuses the first try, and the state read after it never answers.
-    await page.evaluate(() => {
-      const original = window.fetch.bind(window);
-      let refused = false;
-      window.fetch = async (input, init) => {
-        const { url } = new Request(input, init);
-        if (url.endsWith("/api/setup/state") && refused) return new Promise<Response>(() => {});
-        if (!url.endsWith("/api/setup/complete") || refused) return original(input, init);
-        refused = true;
-        return new Response(JSON.stringify({ status: 409, code: "conflict" }), {
-          status: 409,
-          headers: { "Content-Type": "application/problem+json" },
-        });
-      };
-    });
+    await refuseFinish(page, "never");
     await pressButton(page, "Finish the setup");
-    await expect(page.getByRole("alert")).toContainText("A required step is not done yet.");
+    await expect(page.locator("[data-notice=setup-stale]")).toContainText(
+      "A required step is not done yet.",
+    );
     await expect(page.getByRole("button", { name: "Finish the setup" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/admin/);
   });
+
+  // Task: TASK-0758 AC-01
+  test("Enter on the button of a step works again after a refusal", async ({ page }) => {
+    await advanceTo(page, "recovery");
+    await page.getByRole("checkbox", { name: /I have written down the recovery words/ }).focus();
+    await page.keyboard.press("Space");
+    await pressButton(page, "Confirm and continue");
+    await expect(page.getByText(/Halvo has no recovery key yet/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Confirm and continue" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Master key backup", level: 2 })).toBeFocused();
+  });
+
+  // Task: TASK-0758 AC-04
+  test("a phone shows the refusal while the state is still being read", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await advanceTo(page, "finish");
+    await refuseFinish(page, "never");
+    await pressButton(page, "Finish the setup");
+    await expect(page.getByText("A required step is not done yet.")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Finish the setup" })).toBeFocused();
+  });
+
+  // Task: TASK-0758 AC-04
+  for (const [name, viewport] of [
+    ["a desktop", { width: 1280, height: 720 }],
+    ["a phone", { width: 320, height: 568 }],
+  ] as const) {
+    test(`the missing step says why the setup went back to it, on ${name}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await advanceTo(page, "finish");
+      await refuseFinish(page, "eggs missing");
+      await pressButton(page, "Finish the setup");
+      await expect(page.locator("[data-current-step=eggs]")).toBeFocused();
+      const reason = page.getByText("A required step is not done yet.");
+      await expect(reason).toHaveCount(1);
+      await expect(reason).toBeInViewport({ ratio: 1 });
+    });
+  }
 
   // AC: SPEC-0012 AC-08
   test("the whole setup: code, steps, sign-in, terminal confirmations, finish", async ({

@@ -5,12 +5,12 @@ package platform
 import (
 	"context"
 
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/fileops"
 )
 
-// pullClient is the release pull client (SPEC-0014 D39, D76, D78). Release
-// builds contain no test-origin path. The function reports whether a pull may
-// use http:// now.
-func pullClient(release *publicPulls) (fileops.Doer, func(context.Context) bool, error) {
-	return release, release.PlainHTTP, nil
+// pullClient is the release pull client (SPEC-0014 D39, D76): public
+// https targets only. Release builds contain no test-origin path.
+func pullClient(own func() []uint16, settings func(context.Context) (*daemonv1.NodeSettings, error)) (fileops.Doer, bool, error) {
+	return &publicPulls{own: own, settings: settings}, false, nil
 }

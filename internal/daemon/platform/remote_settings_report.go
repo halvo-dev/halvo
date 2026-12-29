@@ -45,14 +45,11 @@ func (r *remoteSettings) nodeRuntime(stored func(context.Context) (*daemonv1.Nod
 		if r.local.NoRemoteSettings {
 			report.LockedFields = append(report.LockedFields, lockedSinceV113...)
 		}
-		if !r.local.NoRemoteSettings {
-			report.LockedFields = append(report.LockedFields, lockedPulls(r.local)...)
-		}
 		report.LockedFields = append(report.LockedFields, r.locked...)
 		report.NodeSettingsOutcome = r.state.outcome()
 		report.DaemonSettings = slices.Concat(r.daemonRows(), localRows(r.local.Settings))
 		if err == nil {
-			report.DaemonSettings = append(report.DaemonSettings, r.nodeSettingRows(settings)...)
+			report.DaemonSettings = append(report.DaemonSettings, nodeSettingRows(settings)...)
 		}
 		report.DaemonSettings = boundedRows(report.DaemonSettings)
 		return report
@@ -158,9 +155,6 @@ func localRows(settings []config.Setting) []*daemonv1.EffectiveDaemonSetting {
 	for _, name := range daemonsettings.Fields() {
 		remote[daemonsettings.Flag(name)] = true
 	}
-	for _, name := range pullFields {
-		remote[pullFlag(name)] = true
-	}
 	var rows []*daemonv1.EffectiveDaemonSetting
 	for _, s := range settings {
 		if remote[s.Flag] {
@@ -182,19 +176,12 @@ var nodeSettingDefaults = map[string]string{
 	"pull_plain_http": "off", "pull_max_redirects": "5",
 }
 
-// nodeSettingRows are the operator-tunable NodeSettings fields. halvod has a
-// flag only for those of a pull, so the others come from the panel or are the
-// default.
-func (r *remoteSettings) nodeSettingRows(s *daemonv1.NodeSettings) []*daemonv1.EffectiveDaemonSetting {
+// nodeSettingRows are the operator-tunable NodeSettings fields. halvod has no
+// flag for them, so they come from the panel or are the default.
+func nodeSettingRows(s *daemonv1.NodeSettings) []*daemonv1.EffectiveDaemonSetting {
 	m := s.ProtoReflect()
 	var rows []*daemonv1.EffectiveDaemonSetting
-	locked := lockedPulls(r.local)
 	for _, name := range slices.Concat(lockedFields, lockedSinceV113) {
-		if slices.Contains(locked, name) {
-			local, _ := r.local.Setting(pullFlag(name))
-			rows = append(rows, row(name, local.Value, settingSources[local.Source]))
-			continue
-		}
 		field := m.Descriptor().Fields().ByName(protoreflect.Name(name))
 		if m.Has(field) {
 			rows = append(rows, row(name, nodeSettingText(s, m, field), daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_REMOTE))

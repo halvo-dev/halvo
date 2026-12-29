@@ -619,7 +619,8 @@ function PreviewReview({
           <div className="flex flex-wrap gap-2">
             <Button
               aria-busy={pending}
-              disabled={blocked !== undefined || pending}
+              aria-disabled={pending}
+              disabled={blocked !== undefined}
               aria-describedby={describedBy === "" ? undefined : describedBy}
               onClick={() => void confirmPreviewed()}
             >
