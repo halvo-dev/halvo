@@ -44,6 +44,8 @@ These codes are not API errors: `install.sh`, `node.sh`, `halvo uninstall` and `
 | `update_panel_first` | A node was to get a release whose contract is newer than the panel's. | Update the panel, then the node. |
 | `maintenance` (503) | The panel is updating. | Wait; admins with `admin.updates.manage` can still follow the update. If it stays on, `halvo doctor` check `update` shows whether a rollback failed ([Updates](updates.md#rollback)). |
 | `schema_too_new` (503) | The database schema is newer than this binary, typically after starting an older version. | Start the newer version again, or restore the dump of the update you are undoing ([Updates](updates.md#rollback)). |
+| `migrate: pg_dump failed` (Docker Compose, no error code) | The `migrate` service of 1.0.0-beta.1 or 1.0.0-beta.2 may not read the activity log, so only the first `docker compose up -d` works. | Give its login read access, once ([Updates](updates.md#migrate-fails-with-pg_dump-failed)). |
+| `permission denied to grant role "halvo_activity_owner"` (Docker Compose, no error code) | The rollback steps of 1.0.0-beta.1 or 1.0.0-beta.2 took a right from the login of the `migrate` service. | Give it back, once: `docker compose exec -T postgres psql -U postgres -d halvo -c 'GRANT halvo_activity_owner TO halvo_owner WITH ADMIN TRUE, INHERIT FALSE, SET FALSE'`, then `docker compose up -d`. For a rollback use the [current steps](../../deploy/compose/README.md#rollback). |
 
 ## Nodes and servers
 
