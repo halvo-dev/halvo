@@ -169,14 +169,8 @@ func TestOperationRows(t *testing.T) {
 	must(t, c.RemoveDirectory("/empty"))
 	wantCode(t, "mkdir existing", c.Mkdir("/world"), codeFailure)
 
-	// Links of every kind are unsupported (D3).
-	wantCode(t, "symlink", c.Symlink("/hello.txt", "/sym"), codeUnsupported)
+	// Hard links are unsupported (D3); symlinks: symlink_test.go.
 	wantCode(t, "hardlink", c.Link("/hello.txt", "/hard"), codeUnsupported)
-	_, err = c.ReadLink("/link")
-	wantCode(t, "readlink", err, codeUnsupported)
-	if _, err := os.Lstat(filepath.Join(h.dir, "sym")); !os.IsNotExist(err) {
-		t.Fatal("symlink created")
-	}
 
 	// statvfs from the usage source.
 	vfs, err := c.StatVFS("/")

@@ -118,6 +118,7 @@ func TestHandlerPanicIsContained(t *testing.T) {
 		{"Filelist", list, true},
 		{"Filelist.opened", list, true},
 		{"Lstat", func(t *testing.T, c *sftp.Client) error { _, err := c.Lstat("a.txt"); return err }, true},
+		{"Readlink", func(t *testing.T, c *sftp.Client) error { _, err := c.ReadLink("a.txt"); return err }, true},
 		{"ListAt", list, true},
 		{"ListClose", list, false},
 		{"Fileread", read, true},

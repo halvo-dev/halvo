@@ -28,6 +28,7 @@ var (
 	ErrNotFound        = errors.New("file not found")
 	ErrInvalidPath     = errors.New("invalid relative path")
 	ErrSymlinkRefused  = errors.New("symlinks are refused")
+	ErrLinkTarget      = errors.New("link target refused")
 	ErrHardlinkRefused = errors.New("multiply linked files are refused")
 	ErrNotRegular      = errors.New("not a regular file or directory")
 	ErrLimitExceeded   = errors.New("operation limit exceeded")
@@ -82,7 +83,7 @@ func publicCause(err error) error {
 		return &degradedError{cause: publicCause(d.cause)}
 	}
 	cause := ErrIO
-	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrOutsideRoot, ErrQuotaExceeded, ErrNoSpace, ErrNotFound, ErrInvalidPath, ErrSymlinkRefused, ErrHardlinkRefused, ErrNotRegular, ErrLimitExceeded, ErrExists, ErrClosed, ErrFenced, ErrFenceMismatch, ErrPublishCursor, ErrRestoreSealed, ErrRestoreUnverified, ErrPublishStarted, ErrUnsupported, ErrInvalidConfig, ErrInvalidArgument, ErrIdentityUnproven, ErrPurgeCursor, ErrUsageUnknown, ErrBusy, ErrNotEmpty, ErrPermission, ErrDenylistPending, ErrDenied, ErrNameExhausted} {
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrOutsideRoot, ErrQuotaExceeded, ErrNoSpace, ErrNotFound, ErrInvalidPath, ErrSymlinkRefused, ErrLinkTarget, ErrHardlinkRefused, ErrNotRegular, ErrLimitExceeded, ErrExists, ErrClosed, ErrFenced, ErrFenceMismatch, ErrPublishCursor, ErrRestoreSealed, ErrRestoreUnverified, ErrPublishStarted, ErrUnsupported, ErrInvalidConfig, ErrInvalidArgument, ErrIdentityUnproven, ErrPurgeCursor, ErrUsageUnknown, ErrBusy, ErrNotEmpty, ErrPermission, ErrDenylistPending, ErrDenied, ErrNameExhausted} {
 		if errors.Is(err, known) {
 			cause = known
 			break
@@ -736,19 +737,6 @@ func inspectAt(parent *os.File, name string) (unix.Stat_t, error) {
 	return st, nil
 }
 
-// Symlink always refuses creation, including links to in-root targets.
-func (r *Root) Symlink(ctx context.Context, target, name string) error {
-	_, done, err := r.enterWrite(ctx)
-	if err != nil {
-		return failure("symlink", name, err)
-	}
-	defer done()
-	if err = validate(name, false, r.cfg.Limits); err != nil {
-		return failure("symlink", name, err)
-	}
-	return failure("symlink", name, ErrSymlinkRefused)
-}
-
 func (r *Root) Chmod(ctx context.Context, name string, mode iofs.FileMode) error {
 	ctx, done, err := r.enterWrite(ctx)
 	if err != nil {
@@ -854,7 +842,10 @@ func (r *Root) Rename(ctx context.Context, oldName, newName string) error {
 	}
 	// SPEC-0014 D15: source and target, and for a directory every
 	// descendant under its old and its new name (a moved tree must neither
-	// carry a denied file out of the list nor place one under it).
+	// carry a denied file out of the list nor place one under it). Links in
+	// the tree must not become a second name for a denied path (denyLinkTarget)
+	// nor start to leave the root, with or without a list (leavingLink); a link
+	// itself is never renamed (inspectAt).
 	list, err := r.activeDenylist(ctx)
 	if err != nil {
 		return r.writeFailure("rename", oldName, err)
@@ -866,7 +857,13 @@ func (r *Root) Rename(ctx context.Context, oldName, newName string) error {
 		return r.writeFailure("rename", newName, err)
 	}
 	if isDir {
-		if err = r.denyTree(ctx, list, src, from, oldName, newName); err != nil {
+		move := &dirMove{from: oldName, to: newName}
+		if list != nil {
+			err = r.denyTree(ctx, list, src, from, move, oldName, newName)
+		} else {
+			err = r.keepLinksInside(ctx, src, from, move)
+		}
+		if err != nil {
 			return r.writeFailure("rename", oldName, err)
 		}
 	}
@@ -1523,7 +1520,7 @@ func (r *Root) remove(ctx context.Context, name string, recursive bool) error {
 			return failure("remove", name, err)
 		}
 		if isDir && recursive {
-			if err = r.denyTree(ctx, list, parent, base, name); err != nil {
+			if err = r.denyTree(ctx, list, parent, base, nil, name); err != nil {
 				return failure("remove", name, err)
 			}
 		}

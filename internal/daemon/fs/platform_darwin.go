@@ -75,6 +75,19 @@ func renameExclusive(fromFD int, from string, toFD int, to string) error {
 	return unix.RenameatxNp(fromFD, from, toFD, to, unix.RENAME_EXCL)
 }
 
+// ownLink sets the owner of the symbolic link name without following it.
+// The development backend has no descriptor of a link.
+func ownLink(parent *os.File, name string, owner Owner) (unix.Stat_t, error) {
+	var st unix.Stat_t
+	if err := unix.Fstatat(int(parent.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return st, err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFLNK {
+		return st, ErrIO
+	}
+	return st, unix.Fchownat(int(parent.Fd()), name, owner.UID, owner.GID, unix.AT_SYMLINK_NOFOLLOW)
+}
+
 func rawMode(st unix.Stat_t) uint32       { return uint32(st.Mode) }
 func blockSize(st unix.Statfs_t) int64    { return int64(st.Bsize) }
 func fragmentSize(st unix.Statfs_t) int64 { return blockSize(st) }

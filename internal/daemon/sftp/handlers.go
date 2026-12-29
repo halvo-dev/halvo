@@ -68,7 +68,9 @@ func fsStatus(err error) error {
 	case errors.Is(err, fs.ErrExists):
 		return errExists
 	case errors.Is(err, fs.ErrSymlinkRefused):
-		return failure("symlinks are not supported")
+		return failure("symlinks are not followed")
+	case errors.Is(err, fs.ErrLinkTarget):
+		return failure("the link target must be an existing file or directory of this server, reached without a link")
 	case errors.Is(err, fs.ErrHardlinkRefused):
 		return failure("multiply linked files are not supported")
 	case errors.Is(err, fs.ErrNotRegular):
@@ -309,8 +311,22 @@ func (h *handlers) lstat(root *fs.Root, p string) (sftp.ListerAt, error) {
 	return singleLister{fileInfo{e}}, nil
 }
 
-// Readlink is refused: no symlink is ever followed or created (D3).
-func (h *handlers) Readlink(string) (string, error) { return "", errUnsupported }
+// Readlink returns the stored text of a link, never resolved (D56).
+func (h *handlers) Readlink(p string) (string, error) {
+	h.ss.srv.testHook("Readlink")
+	if err := h.need(h.ss.currentPerms().Read); err != nil {
+		return "", err
+	}
+	root, err := h.root()
+	if err != nil {
+		return "", err
+	}
+	text, err := root.Readlink(h.ss.ctx, rel(p))
+	if errors.Is(err, fs.ErrInvalidArgument) {
+		return "", failure("not a symbolic link")
+	}
+	return text, fsStatus(err)
+}
 
 // RealPath cleans the path without resolving links.
 func (h *handlers) RealPath(p string) (string, error) { return path.Clean("/" + p), nil }
@@ -386,8 +402,8 @@ func (h *handlers) Fileread(r *sftp.Request) (io.ReaderAt, error) {
 	return &reader{h: h, f: f}, nil
 }
 
-// Filecmd serves setstat/fsetstat, rename, remove, rmdir, mkdir; links and
-// symlinks are unsupported (D3). Every method is a mutation: in read-only
+// Filecmd serves setstat/fsetstat, rename, remove, rmdir, mkdir and symlink;
+// hard links are unsupported (D3). Every method is a mutation: in read-only
 // mode all of them are refused before the filesystem is touched (SPEC-0010
 // D29), and each runs inside the read-only gate.
 func (h *handlers) Filecmd(r *sftp.Request) error {
@@ -462,6 +478,17 @@ func (h *handlers) change(root *fs.Root, r *sftp.Request) error {
 			return err
 		}
 		return h.done(gen.ServerSftpCreate, p, root.Mkdir(h.ss.ctx, p, 0))
+	case "Symlink":
+		if err := h.need(perms.Create); err != nil {
+			return err
+		}
+		// pkg/sftp follows OpenSSH's argument order: Target is the cleaned
+		// path of the link, Filepath the raw target as the client sent it.
+		link := rel(r.Target)
+		if srv.writerFor(h.ss.info.ServerID, link) != nil {
+			return errBeingWriten
+		}
+		return h.done(gen.ServerSftpCreate, link, root.Symlink(h.ss.ctx, r.Filepath, link))
 	}
 	return errUnsupported
 }
