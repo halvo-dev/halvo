@@ -4,6 +4,7 @@
 |---|---|
 | [decisions/](decisions/README.md) | Decisions as ADRs, one file per decision. **Take precedence over everything else.** |
 | [architecture/](architecture/README.md) | Technical architecture v1 (draft) and threat model, with decisions ADR-0019 to 0030 |
+| [user/](user/README.md) | User guide for server owners and subusers |
 | [parity/v1-parity-list.md](parity/v1-parity-list.md) | What v1 has to match (panel + daemon), what is still being built and what is not in v1, with "do not adopt" and known bugs |
 | [roadmap-after-v1.md](roadmap-after-v1.md) | Order of the work after v1, including the import module and the plugin API |
 | [licenses.md](licenses.md) | Allowed licenses and the licenses of the third-party components chosen so far |
