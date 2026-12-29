@@ -250,6 +250,31 @@ async function appStorage(page: Page): Promise<string> {
 }
 
 test.describe("keyboard only", () => {
+  // Task: TASK-0757 AC-01
+  test("Enter on the finish button works again right after a refusal", async ({ page }) => {
+    await advanceTo(page, "finish");
+    // The panel refuses the first try, and the state read after it never answers.
+    await page.evaluate(() => {
+      const original = window.fetch.bind(window);
+      let refused = false;
+      window.fetch = async (input, init) => {
+        const { url } = new Request(input, init);
+        if (url.endsWith("/api/setup/state") && refused) return new Promise<Response>(() => {});
+        if (!url.endsWith("/api/setup/complete") || refused) return original(input, init);
+        refused = true;
+        return new Response(JSON.stringify({ status: 409, code: "conflict" }), {
+          status: 409,
+          headers: { "Content-Type": "application/problem+json" },
+        });
+      };
+    });
+    await pressButton(page, "Finish the setup");
+    await expect(page.getByRole("alert")).toContainText("A required step is not done yet.");
+    await expect(page.getByRole("button", { name: "Finish the setup" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/admin/);
+  });
+
   // AC: SPEC-0012 AC-08
   test("the whole setup: code, steps, sign-in, terminal confirmations, finish", async ({
     page,
