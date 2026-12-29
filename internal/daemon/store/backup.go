@@ -79,31 +79,8 @@ func (s *Store) initializeBackups(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, backupSchema+backupExportsSchema); err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO operation_meta VALUES (1,?,0,0)", s.epoch); err != nil {
-		return err
-	}
-	var epoch uint64
-	if err := s.db.QueryRowContext(ctx, "SELECT epoch FROM operation_meta WHERE id=1").Scan(&epoch); err != nil {
-		return err
-	}
-	if epoch > s.epoch {
-		return errors.New("store: operation epoch moved backwards")
-	}
-	if epoch == s.epoch {
-		return nil
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, "DELETE FROM operation_events"); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, "UPDATE operation_meta SET epoch=?,seq=0,ack=0 WHERE id=1", s.epoch); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO operation_meta VALUES (1,?,0,0)", s.epoch)
+	return err
 }
 
 // CommitOperation atomically journals the attempt and its lease proof in the

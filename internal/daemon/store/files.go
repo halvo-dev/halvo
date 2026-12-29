@@ -35,19 +35,8 @@ func (s *Store) initializeFiles(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, filesSchema); err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO revocation_meta VALUES (1,0,0,?)", s.epoch); err != nil {
-		return err
-	}
-	var epoch uint64
-	if err := s.db.QueryRowContext(ctx, "SELECT epoch FROM revocation_meta WHERE id=1").Scan(&epoch); err != nil {
-		return err
-	}
-	if epoch == s.epoch {
-		return nil
-	}
-	// A new enrollment talks to a (possibly) different revocation log: its
-	// cursor and versions start over; the next Hello catches up from 0.
-	return s.restartRevocations(ctx)
+	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO revocation_meta VALUES (1,0,0,?)", s.epoch)
+	return err
 }
 
 // RestartRevocations drops the cursor and the versions of the revocation log,
@@ -60,7 +49,15 @@ func (s *Store) initializeFiles(ctx context.Context) error {
 func (s *Store) RestartRevocations(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.restartRevocations(ctx)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err = restartRevocations(ctx, tx, s.epoch); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // FinishRevocationRestart records that the versions of the panel are applied.
@@ -71,21 +68,14 @@ func (s *Store) FinishRevocationRestart(ctx context.Context) error {
 	return err
 }
 
-func (s *Store) restartRevocations(ctx context.Context) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
+func restartRevocations(ctx context.Context, tx *sql.Tx, epoch uint64) error {
 	for _, q := range []string{"DELETE FROM revocation_seen", "DELETE FROM watermark_users", "DELETE FROM watermark_servers", "INSERT OR IGNORE INTO revocation_restart VALUES (1)"} {
-		if _, err = tx.ExecContext(ctx, q); err != nil {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE revocation_meta SET cursor=0,max_seen=0,epoch=? WHERE id=1", s.epoch); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := tx.ExecContext(ctx, "UPDATE revocation_meta SET cursor=0,max_seen=0,epoch=? WHERE id=1", epoch)
+	return err
 }
 
 // --- Recovery-area manifest (fs.TempManifest, D38, D44) ---

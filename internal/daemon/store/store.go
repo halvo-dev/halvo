@@ -373,15 +373,15 @@ type Store struct {
 	mu    sync.Mutex
 	db    *sql.DB
 	epoch uint64
+	lock  *os.File // of the daemon (OpenEnrolled)
 	Wake  chan struct{}
 
 	fences fences // write_fences in memory, for Restoring
 }
 
-func Open(ctx context.Context, dir string, epoch uint64) (*Store, error) {
-	if epoch == 0 {
-		return nil, errors.New("store: zero enrollment epoch")
-	}
+// open opens the store and creates what is missing in it. A new store gets the
+// number epoch; an existing one keeps its own.
+func open(ctx context.Context, dir string, epoch uint64) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
@@ -446,34 +446,17 @@ CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY,data BLOB NOT NULL);`
 	if _, err = s.db.ExecContext(ctx, transfersSchema); err != nil {
 		return err
 	}
-	if err = s.initializeActivity(ctx); err != nil {
-		return err
-	}
-	var epoch uint64
-	if err = s.db.QueryRowContext(ctx, "SELECT epoch FROM meta WHERE id=1").Scan(&epoch); err != nil {
-		return err
-	}
-	if epoch > s.epoch {
-		return errors.New("store: enrollment epoch moved backwards")
-	}
-	if epoch != s.epoch {
-		tx, e := s.db.BeginTx(ctx, nil)
-		if e != nil {
-			return e
-		}
-		defer func() { _ = tx.Rollback() }()
-		if _, e = tx.ExecContext(ctx, "DELETE FROM events"); e != nil {
-			return e
-		}
-		if _, e = tx.ExecContext(ctx, "UPDATE meta SET epoch=?,seq=0,ack=0 WHERE id=1", s.epoch); e != nil {
-			return e
-		}
-		return tx.Commit()
-	}
-	return nil
+	return s.initializeActivity(ctx)
 }
 
-func (s *Store) Close() error  { return s.db.Close() }
+func (s *Store) Close() error {
+	err := s.db.Close()
+	if s.lock != nil {
+		err = errors.Join(err, s.lock.Close())
+	}
+	return err
+}
+
 func (s *Store) Epoch() uint64 { return s.epoch }
 func (s *Store) notify() {
 	select {

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -98,16 +99,23 @@ type linkHarness struct {
 
 func newLinkHarness(t *testing.T) *linkHarness {
 	t.Helper()
+	return enrolledLinkHarness(t, t.TempDir(), 1)
+}
+
+// enrolledLinkHarness is a node that was enrolled anew, with this number, on the
+// state directory dir.
+func enrolledLinkHarness(t *testing.T, dir string, epoch uint64) *linkHarness {
+	t.Helper()
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	node := ids.New(ids.Node)
-	db, err := store.Open(context.Background(), t.TempDir(), 1)
+	db, err := store.OpenEnrolled(context.Background(), dir, store.Enrollment{Epoch: epoch, Key: pub}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := enroll.State{NodeID: node, Epoch: 1, Panel: "http://127.0.0.1:8080", PanelOrigin: "http://127.0.0.1:8080", SigningKeys: tokens.KeySet{"current": pub}}
+	state := enroll.State{NodeID: node, Epoch: epoch, Panel: "http://127.0.0.1:8080", PanelOrigin: "http://127.0.0.1:8080", SigningKeys: tokens.KeySet{"current": pub}}
 	c, err := New(state, secret.FromBytes(key), true, db)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +127,7 @@ func newLinkHarness(t *testing.T) *linkHarness {
 	h := &linkHarness{client: c, store: db, state: state, verifier: verifier, peers: make(chan *peer, 16)}
 	h.hello = func(*daemonv1.HelloRequest) (*daemonv1.HelloResponse, error) {
 		_, ack, e := db.Cursor(context.Background())
-		return &daemonv1.HelloResponse{EnrollmentEpoch: 1, AckedEventSeq: ack, PanelOrigin: state.PanelOrigin, SigningKeys: []*daemonv1.SigningKey{{Kid: "current", PublicKey: pub}}, HeartbeatIntervalSeconds: 15}, e
+		return &daemonv1.HelloResponse{EnrollmentEpoch: epoch, AckedEventSeq: ack, PanelOrigin: state.PanelOrigin, SigningKeys: []*daemonv1.SigningKey{{Kid: "current", PublicKey: pub}}, HeartbeatIntervalSeconds: 15}, e
 	}
 	rpc := daemonv1connect.NewNodeLinkClient(connect.NewClient(openTransport{open: h.open}))
 	c.unary = rpc
