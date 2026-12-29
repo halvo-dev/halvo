@@ -33,8 +33,9 @@ const (
 // never lowers one of the three. The revocation log of the node then starts
 // again, every server asks for its spec once, and the node settings of the panel
 // count (TASK-0717).
-// This comes before the events go back: if halvod ends in between, the next
-// session finds the same and does it again.
+// All of it is one transaction, and it comes before the events go back: if it
+// fails or halvod ends before it, the next session finds the same and does it
+// again.
 func (c *Client) restored(ctx context.Context, hello *daemonv1.HelloResponse, settings uint64) (bool, error) {
 	_, confirmed, err := c.Store.Cursor(ctx)
 	if err != nil {
@@ -48,22 +49,14 @@ func (c *Client) restored(ctx context.Context, hello *daemonv1.HelloResponse, se
 	c.logger().Warn("the panel was restored from an older database; events and revocations go on from there, and the open file, SFTP and console sessions end",
 		"acked_event_seq", hello.GetAckedEventSeq(), "confirmed_event_seq", confirmed, "revocation_head", head,
 		"received_settings_revision", revision, "stored_settings_revision", settings)
-	if err = c.Store.PanelRestored(ctx); err != nil {
-		return false, connect.NewError(connect.CodeUnavailable, "server specs not marked").WithCause(err)
-	}
+	save := c.Store.PanelRestored
 	if c.Revocations != nil {
-		if err = c.restartRevocations(ctx); err != nil {
-			return false, err
-		}
+		save = c.Revocations.PanelRestored
+	}
+	if err = save(ctx); err != nil {
+		return false, connect.NewError(connect.CodeUnavailable, "restore of the panel not stored").WithCause(err)
 	}
 	return true, nil
-}
-
-func (c *Client) restartRevocations(ctx context.Context) error {
-	if err := c.Revocations.Restart(ctx); err != nil {
-		return connect.NewError(connect.CodeUnavailable, "revocation state not applied").WithCause(err)
-	}
-	return nil
 }
 
 // catchUp applies the revocations of a HelloResponse (D42, § 6.4): the

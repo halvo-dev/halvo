@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"connectrpc.com/connect/v2"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/store"
 )
@@ -53,10 +54,14 @@ func (t *taken) tell(ctx context.Context) error {
 
 // forgetVersions starts the revocation log again on a node without a server: it
 // has no event to tell a restored panel from the one it knew. No session can be
-// open there, and the snapshot of the panel is empty.
+// open there. The snapshot of the panel always names the root administrators, so
+// such a node has versions again and takes a snapshot at every connection.
 func (c *Client) forgetVersions(ctx context.Context, hello *daemonv1.HelloRequest) (bool, error) {
 	if c.Revocations == nil || len(hello.GetServers()) > 0 || !c.Revocations.Versions() {
 		return false, nil
 	}
-	return true, c.restartRevocations(ctx)
+	if err := c.Revocations.Restart(ctx); err != nil {
+		return false, connect.NewError(connect.CodeUnavailable, "revocation state not applied").WithCause(err)
+	}
+	return true, nil
 }

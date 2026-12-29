@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -253,4 +254,56 @@ func TestStoredAnswerWithoutARevision(t *testing.T) {
 	if r := c.Result(); r.GetNodeSettings().GetSettingsRevision() != 3 || r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
 		t.Fatal(r)
 	}
+}
+
+// A restore is stored as a whole or not at all: with a part of it, nothing would
+// show the next session that the rest is missing.
+//
+// Task: TASK-0717 AC-02
+func TestRestoreIsStoredAsAWhole(t *testing.T) {
+	ctx := t.Context()
+	s := openTest(t, t.TempDir(), 1)
+	server, user := withSpec(t, s, 3, daemonv1.ServerState_SERVER_STATE_RUNNING), ids.New(ids.User)
+	if err := s.SetNodeSettings(ctx, &daemonv1.NodeSettings{SettingsRevision: 7}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ApplyRevocations(ctx, []RevocationEntry{{Seq: 1, UserID: user, AuthVersion: 4}}, 1, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	want := func(when string, restored bool) {
+		t.Helper()
+		settings, err := s.NodeSettings(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mark, err := s.Watermark(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.SpecStale(read(t, s, server.ID)); got != restored {
+			t.Errorf("%s: the spec is marked: %t", when, got)
+		}
+		if got := settings.GetSettingsRevision() == 0; got != restored {
+			t.Errorf("%s: revision %d", when, settings.GetSettingsRevision())
+		}
+		if got := mark.Restarted && mark.Cursor == 0 && len(mark.Users) == 0; got != restored {
+			t.Errorf("%s: revocations %+v", when, mark)
+		}
+	}
+	for _, table := range []string{"UPDATE ON servers", "UPDATE ON node_settings", "INSERT ON revocation_restart", "UPDATE ON revocation_meta"} {
+		if _, err := s.db.ExecContext(ctx, "CREATE TRIGGER broken BEFORE "+table+" BEGIN SELECT RAISE(ABORT,'disk full'); END"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.PanelRestored(ctx); err == nil {
+			t.Fatal(table, "does not fail")
+		}
+		if _, err := s.db.ExecContext(ctx, "DROP TRIGGER broken"); err != nil {
+			t.Fatal(err)
+		}
+		want(table, false)
+	}
+	if err := s.PanelRestored(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want("restored", true)
 }

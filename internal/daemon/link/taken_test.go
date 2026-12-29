@@ -347,14 +347,17 @@ func TestOneEventForABatchOfRevocations(t *testing.T) {
 
 // A node without a server has no event to send. It forgets the versions it has at
 // the next connection, so nobody stays locked out when it gets a server later.
-// If it has none, it does nothing.
+// If it has none, it does nothing. The snapshot names the administrators of the
+// panel, so from then on the node takes one at every connection.
 //
 // Task: TASK-0717 AC-01
 func TestNodeWithoutAServerTakesTheVersionsAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := newTestPanel(t, false)
 		defer p.close()
-		u := ids.New(ids.User)
+		u, admin := ids.New(ids.User), ids.New(ids.User)
+		clear(p.servers)
+		p.users[admin] = 2
 		p.connect(t)
 		p.disconnect(t)
 		if p.snapshots != 0 {
@@ -367,17 +370,16 @@ func TestNodeWithoutAServerTakesTheVersionsAgain(t *testing.T) {
 
 		p.panelState = dump
 		p.head, p.log[1] = 1, nil // the entry of a server of another node
-		clear(p.servers)
-		p.connect(t)
-		if err := p.check(u, 3); err != nil || p.snapshots != 1 || len(p.got) != 0 {
-			t.Errorf("the user of the restored panel: %v; %d snapshots, events %v", err, p.snapshots, p.got)
+		for n := 1; n <= 3; n++ {
+			p.connect(t)
+			if err := errors.Join(p.check(u, 3), p.check(admin, 2)); err != nil || p.snapshots != n || len(p.got) != 0 {
+				t.Errorf("connection %d with the restored panel: %v; %d snapshots, events %v", n, err, p.snapshots, p.got)
+			}
+			if p.check(admin, 1) == nil {
+				t.Error("an old credential of the administrator is accepted")
+			}
+			p.disconnect(t)
 		}
-		p.disconnect(t)
-		p.connect(t)
-		if p.snapshots != 1 {
-			t.Errorf("%d snapshots", p.snapshots)
-		}
-		p.disconnect(t)
 	})
 }
 
@@ -410,6 +412,14 @@ func TestOlderNodeSettingsShowARestore(t *testing.T) {
 				if stored, err := p.store.NodeSettings(t.Context()); err != nil || stored.GetSettingsRevision() != 8 || p.snapshots != 0 || withServer && p.stale(t) {
 					t.Fatalf("settings during the Hello: %v, %d snapshots, %v", stored, p.snapshots, err)
 				}
+				if withServer {
+					p.revision = 0 // an answer without settings says nothing
+					p.connect(t)
+					p.disconnect(t)
+					if p.snapshots != 0 || p.stale(t) {
+						t.Fatalf("a Hello without settings is a restore: %d snapshots", p.snapshots)
+					}
+				}
 
 				p.revision = 5
 				for range 2 {
@@ -418,6 +428,68 @@ func TestOlderNodeSettingsShowARestore(t *testing.T) {
 					if stored, err := p.store.NodeSettings(t.Context()); err != nil || stored.GetSettingsRevision() != 5 || p.snapshots != 1 || withServer && !p.stale(t) {
 						t.Fatalf("settings of the restored panel: %v, %d snapshots, %v", stored, p.snapshots, err)
 					}
+				}
+			})
+		})
+	}
+}
+
+// failingOnce cannot store the start of the revocation log again at first.
+type failingOnce struct {
+	*store.Store
+	failed bool
+}
+
+func (f *failingOnce) once(ctx context.Context, do func(context.Context) error) error {
+	if !f.failed {
+		f.failed = true
+		return errors.New("disk full")
+	}
+	return do(ctx)
+}
+
+func (f *failingOnce) RestartRevocations(ctx context.Context) error {
+	return f.once(ctx, f.Store.RestartRevocations)
+}
+
+func (f *failingOnce) PanelRestored(ctx context.Context) error {
+	return f.once(ctx, f.Store.PanelRestored)
+}
+
+// If a restore cannot be stored, the session ends, and the next one notices the
+// restore again, whatever shows it.
+//
+// Task: TASK-0717 AC-01, AC-02
+func TestRestoreIsNoticedAgainAfterAFailure(t *testing.T) {
+	for name, restore := range map[string]func(*testPanel){
+		"the revision": func(p *testPanel) { p.revision = 5 },
+		"the event":    func(p *testPanel) { p.events-- },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := newTestPanel(t, true)
+				defer p.close()
+				broken := &failingOnce{Store: p.store}
+				authority, err := revocation.New(t.Context(), broken, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer authority.Close()
+				p.authority, p.client.Revocations = authority, authority
+				u := ids.New(ids.User)
+				p.connect(t)
+				p.revoke(t, u, 4, true)
+				p.disconnect(t)
+
+				restore(p)
+				p.users[u] = 3
+				if err := p.client.session(t.Context()); err == nil || !broken.failed {
+					t.Fatal("the session goes on without the restore:", err)
+				}
+				p.connect(t)
+				p.disconnect(t)
+				if err := p.check(u, 3); err != nil || p.snapshots != 1 || !p.stale(t) {
+					t.Errorf("the user of the restored panel: %v; %d snapshots, the spec is marked: %t", err, p.snapshots, p.stale(t))
 				}
 			})
 		})

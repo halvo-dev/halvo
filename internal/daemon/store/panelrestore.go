@@ -90,9 +90,11 @@ func (s *Store) SpecStale(server *Server) bool {
 	return len(server.Spec) > 0 && (server.SpecStale || server.restores < s.Restores())
 }
 
-// PanelRestored marks the spec of every server and lets the next settings of the
-// node count. A server that is just being changed keeps the mark with its next
-// commit.
+// PanelRestored marks the spec of every server, lets the next settings of the
+// node count, and starts the revocation log again (RestartRevocations). All of it
+// is one transaction: the stored revision can be the only thing that shows the
+// restore, so nothing would do the rest later. A server that is just being
+// changed keeps the mark with its next commit.
 func (s *Store) PanelRestored(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -105,6 +107,9 @@ func (s *Store) PanelRestored(ctx context.Context) error {
 		return err
 	}
 	if err = forgetSettingsRevision(ctx, tx); err != nil {
+		return err
+	}
+	if err = restartRevocations(ctx, tx, s.epoch); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {
