@@ -95,7 +95,9 @@ func TestRootImageRefusesTheWrongContainer(t *testing.T) {
 		{"its own PID namespace and network", without("--pid", "--network"), "set pid: host"},
 		{"its own cgroup namespace", append(without("--cgroupns"), "--cgroupns=private"), "set cgroup: host"},
 		{"not privileged", without("--privileged"), "set privileged: true"},
-		{"a read-only cgroup tree", append(without("--privileged"), "--cap-add=ALL", "--security-opt=apparmor=unconfined", "--security-opt=label=disable"), "does not have the cgroup tree of its host"},
+		// The bind keeps the tree read-only with userns-remap, too: Docker mounts it
+		// writable in every container then.
+		{"a read-only cgroup tree", append(without("--privileged"), "--cap-add=ALL", "--security-opt=apparmor=unconfined", "--security-opt=label=disable", "--volume=/sys/fs/cgroup:/sys/fs/cgroup:ro"), "does not have the cgroup tree of its host"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := append([]string{"run", "--rm"}, tc.options...)
