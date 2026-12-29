@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -27,6 +28,7 @@ func TestAttackMetadataDoesNotOpenFIFO(t *testing.T) {
 	_, err = r.Open(context.Background(), "fifo", 0)
 	wantError(t, err, ErrNotRegular)
 	wantError(t, r.Chmod(context.Background(), "fifo", 0600), ErrNotRegular)
+	wantError(t, r.Chtimes(context.Background(), "fifo", time.Unix(1, 0), time.Unix(1, 0)), ErrNotRegular)
 	buffer := make([]byte, 4096)
 	_, err = unix.Read(watch, buffer)
 	if !errors.Is(err, unix.EAGAIN) {
@@ -47,6 +49,7 @@ func TestAttackDeviceRejectedBeforeDriverOpen(t *testing.T) {
 	_, err = r.Open(context.Background(), "device", 0)
 	wantError(t, err, ErrNotRegular)
 	wantError(t, r.Chmod(context.Background(), "device", 0600), ErrNotRegular)
+	wantError(t, r.Chtimes(context.Background(), "device", time.Unix(1, 0), time.Unix(1, 0)), ErrNotRegular)
 	must(t, r.Remove(context.Background(), "device"))
 }
 

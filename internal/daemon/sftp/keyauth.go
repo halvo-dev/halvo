@@ -102,6 +102,9 @@ func (a *connAuth) config() *ssh.ServerConfig {
 		PublicKeyCallback:         a.publicKey,
 		VerifiedPublicKeyCallback: a.verifiedKey,
 	}
+	if a.s.keyOnly() {
+		cfg.PasswordCallback = nil // clients are not even offered the method
+	}
 	cfg.AddHostKey(a.s.cfg.HostKey)
 	return cfg
 }
@@ -117,6 +120,10 @@ func (a *connAuth) password(meta ssh.ConnMetadata, password []byte) (*ssh.Permis
 	user, serverID, ok := splitUsername(meta.User())
 	if !ok {
 		return nil, ErrAuthFailed // no panel call (§ 5.3)
+	}
+	if a.s.keyOnly() { // switched on after the handshake began
+		a.s.refusePassword(a.clientIP, serverID)
+		return nil, ErrAuthFailed
 	}
 	actx, cancel := context.WithTimeout(a.ctx, a.s.lim.HandshakeTimeout)
 	defer cancel()

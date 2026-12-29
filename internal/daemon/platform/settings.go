@@ -17,6 +17,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/sftp"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -203,12 +204,20 @@ func localSettings(s, previous *daemonv1.NodeSettings) *daemonv1.NodeSettings {
 	return out
 }
 
-// sftpMode is the SFTP server's read-only switch (SPEC-0010 D29, D46).
-type sftpMode interface{ SetReadOnly(on bool) }
+// sftpMode is what the node settings switch on the SFTP server: read-only
+// mode (SPEC-0010 D29, D46), limits and key-only logins (TASK-0574).
+type sftpMode interface {
+	SetReadOnly(on bool)
+	SetAccess(a sftp.Access)
+}
 
-// attachSftp sets the stored sftp_read_only before the SFTP server serves
-// its first session, so a restart never opens a writable window before
-// Hello; every later accepted snapshot sets it again (Hello, GetServer,
+func sftpAccess(s *daemonv1.NodeSettings) sftp.Access {
+	return sftp.Access{SessionsPerUserServer: int(s.GetSftpMaxSessionsPerUserServer()), PreAuthPerIP: int(s.GetSftpMaxAuthenticatingConnectionsPerIp()), KeyOnly: s.GetSftpKeyOnly()}
+}
+
+// attachSftp sets the stored SFTP settings before the SFTP server serves its
+// first session, so a restart never opens a writable window, or one for
+// password logins on a key-only node, before Hello; every later accepted snapshot sets it again (Hello, GetServer,
 // UpdateResources and ApplyNodeSettings all pass through apply).
 func (c *nodeSettingsController) attachSftp(ctx context.Context, m sftpMode) error {
 	c.mu.Lock()
@@ -218,6 +227,7 @@ func (c *nodeSettingsController) attachSftp(ctx context.Context, m sftpMode) err
 		return err
 	}
 	m.SetReadOnly(stored.GetSftpReadOnly())
+	m.SetAccess(sftpAccess(stored))
 	c.sftp = m
 	return nil
 }
@@ -370,12 +380,13 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 			return c.applied, err
 		}
 	}
-	// The SFTP mode follows the durable desired settings, independent of
+	// The SFTP settings follow the durable desired settings, independent of
 	// the firewall result below; SetReadOnly(true) returns only after every
 	// SFTP mutation that saw the old mode has completed, so the
 	// acknowledgement never precedes the switch.
 	if c.sftp != nil {
 		c.sftp.SetReadOnly(validated.GetSftpReadOnly())
+		c.sftp.SetAccess(sftpAccess(validated))
 	}
 	c.console.Set(validated.GetConsoleLinesPerSecond(), validated.GetConsoleBacklogLines())
 	// SPEC-0013 D28: the pool of every accepted snapshot (lower revisions

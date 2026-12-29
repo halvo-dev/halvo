@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"net/netip"
 	"sync"
 	"time"
@@ -112,10 +111,10 @@ func (s *Server) admit(ctx context.Context, conn *ssh.ServerConn, g Grant, clien
 	// Take the slots under s.mu while the session is provably open; close
 	// releases them through ss.slotted on every later path.
 	s.mu.Lock()
-	if len(s.sessions) >= s.lim.SessionsPerNode || s.slotsIP[ipKey] >= s.lim.SessionsPerIP || s.slotsUS[ss.usKey] >= s.lim.SessionsPerUserServer {
+	if err := s.refuseSessionLocked(ss); err != nil {
 		s.mu.Unlock()
 		ss.unregister()
-		return nil, errors.New("sftp: session limit reached")
+		return nil, err
 	}
 	ss.mu.Lock()
 	if ss.closed {

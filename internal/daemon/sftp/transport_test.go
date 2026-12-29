@@ -239,7 +239,8 @@ func TestHandlePanicIsContainedPerConnection(t *testing.T) {
 }
 
 // Pre-auth caps: per IP the 9th is refused, per /24 the 65th, per node the
-// oldest is closed at 256 (limits scaled down here); slots are released.
+// oldest of the address that holds the most is closed at 256 (limits scaled
+// down here); slots are released.
 func TestPreAuthCaps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t, 0, withLimits(func(l *Limits) { l.PreAuthPerIP, l.PreAuthPerNet, l.PreAuthPerNode = 2, 3, 4 }))
@@ -275,7 +276,8 @@ func TestPreAuthCaps(t *testing.T) {
 		default:
 			t.Fatal("fourth pre-auth connection from one /24 not refused")
 		}
-		// Node cap 4: a fifth from elsewhere closes the oldest (a1).
+		// Node cap 4: a fifth from elsewhere closes a1, the older of
+		// the only address that holds two.
 		c1 := h.ln.dial(t, "203.0.113.1")
 		dc1 := closedAt(c1)
 		c2 := h.ln.dial(t, "203.0.113.200")
@@ -284,7 +286,7 @@ func TestPreAuthCaps(t *testing.T) {
 		select {
 		case <-d1:
 		default:
-			t.Fatal("the oldest pre-auth connection was not closed at the node cap")
+			t.Fatal("the oldest connection of the largest holder was not closed at the node cap")
 		}
 		for _, d := range []chan struct{}{d2, db1, dc1} {
 			select {
