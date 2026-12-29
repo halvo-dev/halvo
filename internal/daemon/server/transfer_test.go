@@ -24,6 +24,7 @@ type fakeTransfers struct {
 	s        *store.Store
 	calls    []string
 	claimErr error
+	claiming func()     // runs while the claim is not journaled yet
 	stream   chan error // AwaitStream returns its value
 	outState daemonv1.ServerState
 }
@@ -37,6 +38,9 @@ func (f *fakeTransfers) list() []string {
 
 func (f *fakeTransfers) Claim(ctx context.Context, c *store.Command, p *daemonv1.PrepareTransferIn) error {
 	f.record("claim")
+	if f.claiming != nil {
+		f.claiming()
+	}
 	if f.claimErr != nil {
 		return f.claimErr
 	}
@@ -237,6 +241,49 @@ func TestTransferTargetClaimRefusals(t *testing.T) {
 		}
 		synctest.Wait()
 	})
+}
+
+// D3: another command wakes the reports while a claim runs. The panel stops
+// the source once the claim is accepted, so neither the reports nor Hello
+// name the command before the claim is journaled.
+func TestTransferClaimIsNotReportedBeforeItEnds(t *testing.T) {
+	for name, claimErr := range map[string]error{"claimed": nil, "refused": runtime.Failure("transfer_target_insufficient")} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, f := transferHarness(t)
+				defer d.close()
+				f.claimErr = claimErr
+				c := transferCommand(prepareFor(testSpec(), ids.New(ids.Transfer)))
+				accepted := func() (reported, listed bool) {
+					reports, err := d.m.Reports(context.Background())
+					must(t, err)
+					hello, err := d.m.HelloSnapshot(context.Background())
+					must(t, err)
+					return slices.ContainsFunc(reports, func(r *daemonv1.ConnectRequest) bool {
+							return r.GetCommandAccepted().GetCommandId() == c.GetCommandId()
+						}), slices.ContainsFunc(hello.GetCommands(), func(s *daemonv1.CommandStatus) bool {
+							return s.GetOpen() && s.GetCommandId() == c.GetCommandId()
+						})
+				}
+				f.claiming = func() {
+					if reported, listed := accepted(); reported || listed {
+						t.Errorf("accepted before the claim: reported %t, in Hello %t", reported, listed)
+					}
+				}
+				if _, err := d.m.Submit(context.Background(), c); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				if reported, listed := accepted(); reported != (claimErr == nil) || listed != (claimErr == nil) {
+					t.Errorf("after the claim: reported %t, in Hello %t", reported, listed)
+				}
+				if claimErr == nil {
+					f.stream <- nil
+					synctest.Wait()
+				}
+			})
+		})
+	}
 }
 
 // A failed claim answers a failed result, never CommandAccepted.

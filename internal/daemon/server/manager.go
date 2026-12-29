@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -124,6 +125,13 @@ type Manager struct {
 	// again.
 	updatingMu sync.Mutex
 	updating   map[string]bool
+
+	// claiming holds the PrepareTransferIn commands that are journaled while
+	// their claim still runs. An open command counts as accepted, and the
+	// panel sends the source its TransferOut then, so Hello and the reports
+	// leave them out until the claim is journaled (SPEC-0011 D3).
+	claimingMu sync.Mutex
+	claiming   map[string]bool
 
 	// SPEC-0014 D37: the latest ServerRuntimeReport per known server and
 	// the ones changed since the last ServerRuntime call.
@@ -627,8 +635,36 @@ func (m *Manager) HelloSnapshot(ctx context.Context) (*daemonv1.HelloRequest, er
 		}
 		observations = append(observations, &daemonv1.ServerObservation{ServerId: s.ID, ObservedGeneration: spec.GetGeneration(), State: s.State})
 	}
-	statuses, truncation := boundedStatuses(commands)
+	statuses, truncation := boundedStatuses(m.withoutRunningClaims(commands))
 	return &daemonv1.HelloRequest{Servers: observations, Commands: statuses, LastEventSeq: seq, AppliedPorts: appliedPorts(servers), Truncation: truncation}, nil
+}
+
+// beginClaim keeps a transfer command out of Hello and the reports until the
+// returned function is called.
+func (m *Manager) beginClaim(id string) (end func()) {
+	m.claimingMu.Lock()
+	defer m.claimingMu.Unlock()
+	if m.claiming == nil {
+		m.claiming = map[string]bool{}
+	}
+	m.claiming[id] = true
+	return func() {
+		m.claimingMu.Lock()
+		defer m.claimingMu.Unlock()
+		delete(m.claiming, id)
+	}
+}
+
+// withoutRunningClaims drops the commands of beginClaim. It is called with
+// commands already read from the store: a claim starts before its command is
+// journaled, so none of them can be missed.
+func (m *Manager) withoutRunningClaims(commands []*store.Command) []*store.Command {
+	m.claimingMu.Lock()
+	defer m.claimingMu.Unlock()
+	if len(m.claiming) == 0 {
+		return commands
+	}
+	return slices.DeleteFunc(slices.Clone(commands), func(c *store.Command) bool { return c.Phase != "done" && m.claiming[c.ID] })
 }
 
 // Hello bounds (SPEC-0002 D39, D54; SPEC-0005 D60: install tails ≤ 256 KiB).
