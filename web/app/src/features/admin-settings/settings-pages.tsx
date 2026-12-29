@@ -10,6 +10,7 @@ import { Fragment, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Disclosure } from "@/features/admin/admin-ui";
 import { BrandingSection } from "@/features/admin-settings/branding-section";
+import { CompatDescription } from "@/features/admin-settings/compat-section";
 import { MailDeliveryStatusSection } from "@/features/admin-settings/mail-status";
 import {
   SettingsDraftScope,
@@ -158,6 +159,8 @@ function useSectionTitle() {
         return t`Webhooks`;
       case "api":
         return t`API rate limits`;
+      case "compat":
+        return t`API compatibility`;
       case "daemon":
         return t`Daemon connection`;
       case "avatars":
@@ -215,6 +218,8 @@ function SectionDescription({ section }: { section: SettingsSection }) {
       return (
         <Trans>Requests per minute; more requests are answered with “too many requests”.</Trans>
       );
+    case "compat":
+      return <CompatDescription />;
     case "notifications":
       return (
         <Trans>

@@ -19,6 +19,7 @@ import type {
   Schemas,
   User,
 } from "@/lib/api";
+import { applyCompatPreview, compatKeyParts, compatScopesAccepted } from "@/mocks/api-keys-compat";
 import { json, onDelete, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { MOCK_SSH_KEYS, parseMockSshKey, sshFingerprint } from "@/mocks/ssh-keys";
 
@@ -368,6 +369,7 @@ function recoveryCodes(): { codes: string[] } {
 const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
 export function createAuthAccountHandlers(ctx: AuthAccountContext): HttpHandler[] {
+  applyCompatPreview();
   const auth = () => ctx.auth();
   const factorKinds = (): MfaFactorKind[] => [
     ...auth().factors,
@@ -537,15 +539,28 @@ export function createAuthAccountHandlers(ctx: AuthAccountContext): HttpHandler[
     kind: "account" | "application",
     body: {
       description: string;
+      format?: Schemas["ApiKeyFormat"];
       scopes?: string[];
       allowed_ips?: string[];
       expires_at?: string | null;
     },
   ) => {
+    const format = body.format ?? "halvo";
+    const start = `halvo_${kind === "account" ? "k" : "a"}_`;
+    const random = randomBase32(32);
+    const { secret, ...parts } =
+      format === "halvo"
+        ? {
+            format,
+            identifier: `${start}${random.slice(0, 8)}`,
+            prefix: random.slice(0, 8),
+            secret: `${start}${random}_${randomBase32(7)}`,
+          }
+        : compatKeyParts(kind, format);
     const key: ApiKey = {
       id: ctx.nextId("key"),
       kind,
-      prefix: randomBase32(8),
+      ...parts,
       description: body.description,
       ...(body.scopes !== undefined ? { scopes: body.scopes } : {}),
       allowed_ips: body.allowed_ips ?? [],
@@ -555,7 +570,6 @@ export function createAuthAccountHandlers(ctx: AuthAccountContext): HttpHandler[
       created_at: new Date().toISOString(),
       ...(kind === "application" ? { created_by: ctx.user().id } : {}),
     };
-    const secret = `halvo_${kind === "account" ? "k" : "a"}_${randomBase32(32)}_${randomBase32(7)}`;
     return { key, created: { ...key, key: secret } };
   };
 
@@ -1088,7 +1102,12 @@ export function createAuthAccountHandlers(ctx: AuthAccountContext): HttpHandler[
       if (blocked !== undefined) return blocked;
       if (!ctx.user().root_admin) return problem("forbidden");
       const body = await request.json();
-      if (body.scopes === undefined || body.scopes.length === 0) {
+      const format = body.format ?? "halvo";
+      if (
+        body.scopes === undefined ||
+        body.scopes.length === 0 ||
+        (format !== "halvo" && !compatScopesAccepted(format, body.scopes))
+      ) {
         return problem("validation_failed", {
           errors: [{ pointer: "/scopes", code: "validation_failed" }],
         });

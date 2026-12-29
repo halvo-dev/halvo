@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"crypto/sha256"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,7 +28,13 @@ func FuzzApiKeyParse(f *testing.F) {
 	f.Add("")
 	f.Add("halvo_k_")
 	f.Add(strings.Repeat("\xff", 48))
+	for _, c := range compatCases {
+		k, _ := auth.NewCompatKey(c.kind, c.format)
+		f.Add(k.Reveal())
+		f.Add(k.Reveal()[:47] + "_")
+	}
 	f.Fuzz(func(t *testing.T, in string) {
+		fuzzCompatKey(t, in)
 		p, ok := auth.ParseKey(secret.New(in))
 		if !ok {
 			if p != (auth.ParsedKey{}) {
@@ -46,4 +53,26 @@ func FuzzApiKeyParse(f *testing.F) {
 			t.Fatalf("accepted %q without its checksum", in)
 		}
 	})
+}
+
+// fuzzCompatKey holds ParseCompatKey (SPEC-0016 D5, TASK-0614) against the
+// pattern of the contract: it accepts exactly the 48 characters of the other
+// panels' formats, and nothing that ParseKey accepts.
+func fuzzCompatKey(t *testing.T, in string) {
+	t.Helper()
+	p, ok := auth.ParseCompatKey(secret.New(in))
+	if ok != compatPattern.MatchString(in) {
+		t.Fatalf("%q: accepted %v", in, ok)
+	}
+	if !ok {
+		if p != (auth.ParsedKey{}) {
+			t.Fatal("a refusal carries a parsed key")
+		}
+		return
+	}
+	i := slices.IndexFunc(compatCases, func(c compatCase) bool { return c.prefix == in[:5] })
+	want := auth.ParsedKey{Kind: compatCases[i].kind, Format: compatCases[i].format, Identifier: in[:16], Prefix: in[5:13], Hash: sha256.Sum256([]byte(in))}
+	if _, native := auth.ParseKey(secret.New(in)); native || p != want {
+		t.Fatalf("accepted %q as %+v (native %v)", in, p, native)
+	}
 }

@@ -31,6 +31,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/platform/store"
+	"github.com/halvo/halvo/internal/shared/daemonsettings"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
 
@@ -227,6 +228,10 @@ func valid(d gensettings.Definition, v any) bool {
 			_, err := ParseCIDRList(s, d.MaxItems)
 			return err == nil
 		}
+		if d.Format == FormatOriginList {
+			_, err := ParseOriginList(s, d.MaxItems)
+			return err == nil
+		}
 		return true
 	}
 	return false
@@ -258,6 +263,31 @@ func ParseCIDRList(v string, maxItems int) ([]netip.Prefix, error) {
 			p = netip.PrefixFrom(p.Addr().Unmap(), max(p.Bits()-96, 0))
 		}
 		out = append(out, p.Masked())
+	}
+	return out, nil
+}
+
+// FormatOriginList is the catalog format of compat.cors_origins (SPEC-0016
+// D4, D37).
+const FormatOriginList = "origin_list"
+
+// ParseOriginList parses an origin_list value: comma-separated http or https
+// origins (spaces around an entry are ignored, an empty value is the empty
+// list), at most maxItems (0: no bound), each exactly as a browser sends it
+// (daemonsettings.ExactOrigin), in input order.
+func ParseOriginList(v string, maxItems int) ([]string, error) {
+	if strings.TrimSpace(v) == "" {
+		return nil, nil
+	}
+	out := strings.Split(v, ",")
+	if maxItems > 0 && len(out) > maxItems {
+		return nil, fmt.Errorf("settings: more than %d origins", maxItems)
+	}
+	for i, part := range out {
+		out[i] = strings.TrimSpace(part)
+		if !daemonsettings.ExactOrigin(out[i], true) {
+			return nil, fmt.Errorf("settings: %q is not an origin", out[i])
+		}
 	}
 	return out, nil
 }

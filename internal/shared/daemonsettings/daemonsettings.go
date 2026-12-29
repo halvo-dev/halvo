@@ -237,15 +237,25 @@ func validProxy(s string) bool {
 	return err == nil && p.Bits() > 0 && p.String() == s && p.Masked() == p && !p.Addr().Is4In6()
 }
 
-// validOrigin accepts an https origin exactly as a browser sends it: lower
-// case, without the default port, a path or a wildcard.
-func validOrigin(s string) bool {
+// validOrigin accepts an exact https origin.
+func validOrigin(s string) bool { return ExactOrigin(s, false) }
+
+// ExactOrigin reports whether s is an https origin exactly as a browser sends
+// it: lower case, without the default port, a path or a wildcard. With
+// plainHTTP it may be an http origin too (compat.cors_origins of the panel,
+// SPEC-0016 D37).
+func ExactOrigin(s string, plainHTTP bool) bool {
 	host, ok := strings.CutPrefix(s, "https://")
+	defaultPort := 443
+	if !ok && plainHTTP {
+		host, ok = strings.CutPrefix(s, "http://")
+		defaultPort = 80
+	}
 	if !ok || len(s) > maxOriginBytes {
 		return false
 	}
 	if i := strings.LastIndexByte(host, ':'); i >= 0 && !strings.HasSuffix(host, "]") {
-		if port, ok := parsePort(host[i+1:]); !ok || port == 443 {
+		if port, ok := parsePort(host[i+1:]); !ok || int(port) == defaultPort {
 			return false
 		}
 		host = host[:i]

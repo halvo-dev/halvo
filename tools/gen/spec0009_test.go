@@ -668,6 +668,8 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 		settings.IntegrationsTelemetryEnabled: true, settings.IntegrationsTelemetryPreset: true, settings.IntegrationsTelemetryUrl: true,
 		// SPEC-0009 D101, D102 (TASK-0514): the same for reCAPTCHA and avatars.
 		settings.AppAvatarsProvider: true, settings.AppAvatarsUpload: true, settings.AuthRecaptchaSecretKey: true, settings.AuthRecaptchaSiteKey: true,
+		// SPEC-0016 D37 (TASK-0614): the switch of a second API for the same keys.
+		settings.CompatEnabled: true,
 	}
 	for _, key := range settings.All() {
 		d, _ := settings.Describe(key)
@@ -701,7 +703,7 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 			t.Errorf("frozen key %s changed beyond root_only: %s", e.Key, b)
 		}
 	}
-	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount {
+	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount+task0614SettingCount {
 		t.Errorf("%d settings, want %d + %d", len(current), len(frozen), spec0009SettingCount)
 	}
 	for key, want := range map[settings.Key]struct {
@@ -836,7 +838,7 @@ func TestSPEC0009IdentifiersAndProviderCA(t *testing.T) {
 			t.Errorf("%s.%s must reference %s", c.schema, c.field, c.ref)
 		}
 	}
-	if property("ApiKey", "prefix") == nil || lookup(property("ApiKey", "prefix"), "pattern").Value != "^[a-z2-7]{8}$" {
+	if property("ApiKey", "prefix") == nil || lookup(property("ApiKey", "prefix"), "pattern").Value != "^[A-Za-z0-9]{8}$" { // SPEC-0016 D5 (TASK-0614): the alphabet of every format
 		t.Error("the 8-character prefix is a separate field (D85)")
 	}
 	// The Session gains its D85 and contract-delta fields as optional

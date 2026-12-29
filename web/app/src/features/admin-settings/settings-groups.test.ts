@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   areaOfHash,
   captchaKeys,
+  compatShown,
   GENERAL_PAGE_SECTIONS,
   NOT_SHOWN_YET as HIDDEN_PREFIXES,
   MAIL_PAGE_SECTIONS,
@@ -21,6 +22,9 @@ import { LOCALES } from "@/lib/i18n";
 
 /** Named one by one, so that a new key below a hidden prefix is not hidden unnoticed. */
 const NOT_SHOWN_YET: readonly SettingKey[] = [
+  "compat.cors_origins",
+  "compat.enabled",
+  "compat.websocket.enabled",
   "daemon.connect_timeout",
   "daemon.request_timeout",
   "files.editor_max_bytes",
@@ -90,6 +94,25 @@ describe("settings sections", () => {
         sections: ["avatars", "paste", "telemetry"],
       });
       expect(areaOfHash("settings-telemetry")).toBe("integrations");
+    });
+
+    // Task: TASK-0614 AC-06
+    it("show the compatible API next to the rate limits, with its switch first", () => {
+      HIDDEN_PREFIXES.splice(0, HIDDEN_PREFIXES.length, "daemon.", "compat.");
+      expect(compatShown()).toBe(false);
+      HIDDEN_PREFIXES.splice(0, HIDDEN_PREFIXES.length, "daemon.");
+      expect(compatShown()).toBe(true);
+      expect(shownAreas().find((area) => area.id === "network")?.sections).toEqual([
+        "proxies",
+        "api",
+        "compat",
+      ]);
+      expect(sectionKeys("compat")).toEqual([
+        "compat.enabled",
+        "compat.websocket.enabled",
+        "compat.cors_origins",
+      ]);
+      expect(areaOfHash("settings-compat")).toBe("network");
     });
 
     // Task: TASK-0598 AC-03

@@ -478,7 +478,7 @@ func TestSPEC0010Settings(t *testing.T) {
 			t.Errorf("frozen SPEC-0009 key %s changed", e.Key)
 		}
 	}
-	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount {
+	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount+task0614SettingCount {
 		t.Errorf("%d settings, want %d + %d + %d + %d + %d + %d", len(current), len(frozen), spec0010SettingCount, spec0011SettingCount, spec0012SettingCount, spec0014SettingCount, spec0012D56SettingCount)
 	}
 }

@@ -794,23 +794,23 @@ SELECT count(*) FROM auth.api_keys WHERE kind = $1;
 -- name: InsertApiKey :execrows
 -- A new key bound to the user's current password hash (D20): 0 rows when
 -- the prefix is taken (D56: the caller draws a new key).
-INSERT INTO auth.api_keys (id, kind, user_id, prefix, key_sha256, password_sha256, description, scopes, allowed_ips, expires_at, created_at)
-SELECT sqlc.arg(id), sqlc.arg(kind), u.id, sqlc.arg(prefix), sqlc.arg(key_sha256),
+INSERT INTO auth.api_keys (id, kind, format, user_id, identifier, prefix, key_sha256, password_sha256, description, scopes, allowed_ips, expires_at, created_at)
+SELECT sqlc.arg(id), sqlc.arg(kind), sqlc.arg(format), u.id, sqlc.narg(identifier), sqlc.arg(prefix), sqlc.arg(key_sha256),
        CASE WHEN u.password_hash IS NULL THEN NULL ELSE sha256(convert_to(u.password_hash, 'UTF8')) END,
        sqlc.arg(description), sqlc.narg(scopes)::text[], sqlc.arg(allowed_ips)::text[], sqlc.narg(expires_at), sqlc.arg(created_at)
 FROM auth.users u WHERE u.id = sqlc.arg(user_id)
 ON CONFLICT (prefix) DO NOTHING;
 
 -- name: ApiKeyByPrefix :one
--- The key of a presented prefix with its user (D16, D18): the stored hash,
+-- The native key of a presented prefix with its user (D16, D18): the stored hash,
 -- whether the user's password is still the one the key was bound to, and
 -- the user facts of the subject and the compliance check.
-SELECT k.id, k.kind, k.user_id, k.key_sha256, k.scopes, k.allowed_ips, k.expires_at, k.last_used_at,
+SELECT k.id, k.kind, k.format, k.user_id, k.key_sha256, k.scopes, k.allowed_ips, k.expires_at, k.last_used_at,
        (k.password_sha256 IS NOT DISTINCT FROM
         CASE WHEN u.password_hash IS NULL THEN NULL ELSE sha256(convert_to(u.password_hash, 'UTF8')) END)::boolean AS password_current,
        u.username, u.email, u.root_admin, u.auth_version, (u.suspended_at IS NOT NULL)::boolean AS suspended
 FROM auth.api_keys k JOIN auth.users u ON u.id = k.user_id
-WHERE k.prefix = $1;
+WHERE k.prefix = $1 AND k.format = 'halvo';
 
 -- name: LockApiKeyForShare :one
 -- LockForIssueKey (D41): the key row FOR SHARE after the user row, with
@@ -830,14 +830,14 @@ WHERE id = sqlc.arg(id) AND (last_used_at IS NULL OR last_used_at <= sqlc.arg(cu
 
 -- name: ListAccountApiKeys :many
 -- One keyset page of a user's account keys (never the hash, S-13).
-SELECT id, kind, user_id, prefix, description, scopes, allowed_ips, expires_at, last_used_at, last_used_ip, created_at
+SELECT id, kind, format, user_id, identifier, prefix, description, scopes, allowed_ips, expires_at, last_used_at, last_used_ip, created_at
 FROM auth.api_keys
 WHERE user_id = sqlc.arg(user_id) AND kind = 'account' AND id > sqlc.arg(after)
 ORDER BY id LIMIT sqlc.arg(n);
 
 -- name: ListApplicationApiKeys :many
 -- One keyset page of every creator's application keys (never the hash).
-SELECT id, kind, user_id, prefix, description, scopes, allowed_ips, expires_at, last_used_at, last_used_ip, created_at
+SELECT id, kind, format, user_id, identifier, prefix, description, scopes, allowed_ips, expires_at, last_used_at, last_used_ip, created_at
 FROM auth.api_keys
 WHERE kind = 'application' AND id > sqlc.arg(after)
 ORDER BY id LIMIT sqlc.arg(n);
@@ -1154,3 +1154,15 @@ ORDER BY id LIMIT sqlc.arg(n);
 -- name: DeleteUserApiKey :execrows
 -- A key of either kind; the caller holds the key user's row FOR UPDATE (D41).
 DELETE FROM auth.api_keys WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
+
+-- TASK-0614
+
+-- name: CompatApiKeyByIdentifier :one
+-- The key of another panel's format with a presented identifier (SPEC-0016 D5),
+-- with the columns of ApiKeyByPrefix. A native key has no identifier here.
+SELECT k.id, k.kind, k.format, k.user_id, k.key_sha256, k.scopes, k.allowed_ips, k.expires_at, k.last_used_at,
+       (k.password_sha256 IS NOT DISTINCT FROM
+        CASE WHEN u.password_hash IS NULL THEN NULL ELSE sha256(convert_to(u.password_hash, 'UTF8')) END)::boolean AS password_current,
+       u.username, u.email, u.root_admin, u.auth_version, (u.suspended_at IS NOT NULL)::boolean AS suspended
+FROM auth.api_keys k JOIN auth.users u ON u.id = k.user_id
+WHERE k.identifier = sqlc.arg(identifier)::text;

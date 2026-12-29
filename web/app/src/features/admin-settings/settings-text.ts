@@ -115,6 +115,18 @@ export function useSettingText() {
       label: t`Backup throttle window (seconds)`,
       hint: t`0 turns the backup throttle off.`,
     },
+    "compat.cors_origins": {
+      label: t`Web pages that may call this API`,
+      hint: t`Comma-separated addresses of web pages whose scripts call this API in the browser, for example https://shop.example.com. A tool that runs on a server needs no entry.`,
+    },
+    "compat.enabled": {
+      label: t`Answer tools made for Pterodactyl and Pelican`,
+      hint: t`When off, every key in one of these formats is refused. The keys are kept.`,
+    },
+    "compat.websocket.enabled": {
+      label: t`Live console for these tools`,
+      hint: t`When off, these tools can still send commands but cannot follow the console.`,
+    },
     "daemon.connect_timeout": {
       label: t`Daemon connect timeout (seconds)`,
       hint: t`How long the panel waits for a connection to a node.`,
@@ -291,6 +303,8 @@ export function useSettingText() {
           return t`Remove the control characters.`;
         case "email":
           return t`Enter an email address such as noreply@example.com.`;
+        case "origins":
+          return t`Enter at most ${n(entry.maxItems)} addresses such as https://shop.example.com, separated by commas and without a path.`;
       }
     },
     enumLabel: (key: SettingKey, value: string): string => {

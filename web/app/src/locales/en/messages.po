@@ -2888,6 +2888,11 @@ msgstr "A key acts as you in the client API, with your server permissions or few
 msgid "A key holds the admin permissions chosen at creation, as long as its creator still has them."
 msgstr "A key holds the admin permissions chosen at creation, as long as its creator still has them."
 
+#. placeholder {0}: window.location.origin
+#: src/features/account/api-keys-page.tsx
+msgid "A key in the format of Pterodactyl or Pelican works only in tools for that panel. Enter <0>{0}</0> there as the address of the panel."
+msgstr "A key in the format of Pterodactyl or Pelican works only in tools for that panel. Enter <0>{0}</0> there as the address of the panel."
+
 #: src/features/nodes/node-overview.tsx
 msgid "A known vulnerability matches, or the node cannot check its runtime versions. See the warning at the top of the page."
 msgstr "A known vulnerability matches, or the node cannot check its runtime versions. See the warning at the top of the page."
@@ -4327,6 +4332,10 @@ msgstr "Already imported"
 msgid "Already up to date"
 msgstr "Already up to date"
 
+#: src/features/account/api-key-compat-fields.tsx
+msgid "Also needs at least “Read” for the servers."
+msgstr "Also needs at least “Read” for the servers."
+
 #: src/features/nodes/node-overview.tsx
 msgid "always"
 msgstr "always"
@@ -4586,6 +4595,10 @@ msgstr "Another update is still running. Try again in a moment."
 msgid "Answer it got:"
 msgstr "Answer it got:"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Answer tools made for Pterodactyl and Pelican"
+msgstr "Answer tools made for Pterodactyl and Pelican"
+
 #: src/features/admin-health/health-model.ts
 msgid "Answered in {duration}."
 msgstr "Answered in {duration}."
@@ -4621,6 +4634,10 @@ msgstr "API"
 #: src/features/admin-users/user-keys.tsx
 msgid "API and SSH keys"
 msgstr "API and SSH keys"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "API compatibility"
+msgstr "API compatibility"
 
 #: src/features/api-docs/api-docs-page.tsx
 msgid "API documentation"
@@ -6289,6 +6306,10 @@ msgid "comes back"
 msgstr "comes back"
 
 #: src/features/admin-settings/settings-text.ts
+msgid "Comma-separated addresses of web pages whose scripts call this API in the browser, for example https://shop.example.com. A tool that runs on a server needs no entry."
+msgstr "Comma-separated addresses of web pages whose scripts call this API in the browser, for example https://shop.example.com. A tool that runs on a server needs no entry."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "Comma-separated IP ranges (CIDR) of reverse proxies whose forwarded client address is used."
 msgstr "Comma-separated IP ranges (CIDR) of reverse proxies whose forwarded client address is used."
 
@@ -7146,6 +7167,14 @@ msgstr "Create new recovery codes?"
 msgid "Create node"
 msgstr "Create node"
 
+#: src/features/admin-settings/compat-section.tsx
+msgid "Create one under <0>your API keys</0> or, for tools that manage the panel, under <1>application API keys</1>."
+msgstr "Create one under <0>your API keys</0> or, for tools that manage the panel, under <1>application API keys</1>."
+
+#: src/features/admin-settings/compat-section.tsx
+msgid "Create one under <0>your API keys</0>."
+msgstr "Create one under <0>your API keys</0>."
+
 #: src/features/account/passkeys-section.tsx
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "Create passkey"
@@ -7513,6 +7542,7 @@ msgstr "database created"
 msgid "Database host"
 msgstr "Database host"
 
+#: src/features/account/api-key-compat-fields.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/databases/admin-server-databases.tsx
@@ -7579,6 +7609,10 @@ msgstr "Databases of deleted servers that are still on their host."
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "Databases of deleted servers that could not be removed from their host yet. The panel keeps retrying."
 msgstr "Databases of deleted servers that could not be removed from their host yet. The panel keeps retrying."
+
+#: src/features/account/api-key-compat-fields.tsx
+msgid "Databases of servers"
+msgstr "Databases of servers"
 
 #. placeholder {0}: host.name
 #: src/features/databases/host-databases.tsx
@@ -8722,6 +8756,7 @@ msgid "Egg URL"
 msgstr "Egg URL"
 
 #: src/components/layout/main-nav.tsx
+#: src/features/account/api-key-compat-fields.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/api-docs/api-docs-page.tsx
@@ -9278,6 +9313,11 @@ msgstr "Enter at least one path."
 msgid "Enter at least one tag."
 msgstr "Enter at least one tag."
 
+#. placeholder {0}: n(entry.maxItems)
+#: src/features/admin-settings/settings-text.ts
+msgid "Enter at most {0} addresses such as https://shop.example.com, separated by commas and without a path."
+msgstr "Enter at most {0} addresses such as https://shop.example.com, separated by commas and without a path."
+
 #. placeholder {0}: n(entry.maxLen)
 #. placeholder {0}: n(problem.max)
 #: src/features/admin-settings/settings-text.ts
@@ -9361,6 +9401,11 @@ msgstr "Enter at most 8 tags."
 #: src/features/servers/deploy-fields.tsx
 msgid "Enter both ports from 1 to 65,535, the first not above the second, or leave both empty."
 msgstr "Enter both ports from 1 to 65,535, the first not above the second, or leave both empty."
+
+#. placeholder {0}: window.location.origin
+#: src/features/account/api-keys-page.tsx
+msgid "Enter it in your tool for {panel}, with <0>{0}</0> as the address of the panel."
+msgstr "Enter it in your tool for {panel}, with <0>{0}</0> as the address of the panel."
 
 #: src/features/transfers/transfer-dialog.tsx
 #: src/features/transfers/transfer-pages.tsx
@@ -10353,6 +10398,14 @@ msgstr "For a database server on a node itself: game containers of that node may
 msgid "For a target on the node; 0 means half of the backups file system."
 msgstr "For a target on the node; 0 means half of the backups file system."
 
+#: src/features/account/api-key-compat-fields.tsx
+msgid "For a tool made for Pelican."
+msgstr "For a tool made for Pelican."
+
+#: src/features/account/api-key-compat-fields.tsx
+msgid "For a tool made for Pterodactyl, for example a billing module or a bot."
+msgstr "For a tool made for Pterodactyl, for example a billing module or a bot."
+
 #: src/features/admin-users/user-page.tsx
 msgid "For a user who lost their second factors. Needs a fresh confirmation of your identity."
 msgstr "For a user who lost their second factors. Needs a fresh confirmation of your identity."
@@ -10414,6 +10467,10 @@ msgstr "For servers of this node without a value of their own."
 msgid "For the containers of servers and installations. Empty uses the time zone of the host."
 msgstr "For the containers of servers and installations. Empty uses the time zone of the host."
 
+#: src/features/account/api-keys-page.tsx
+msgid "For the databases of servers, also choose at least “Read” for the servers."
+msgstr "For the databases of servers, also choose at least “Read” for the servers."
+
 #: src/features/admin-users/preferences-form.tsx
 msgid "For the panel and the emails of this user. They can change both in their own account."
 msgstr "For the panel and the emails of this user. They can change both in their own account."
@@ -10425,6 +10482,10 @@ msgstr "For the servers of this node."
 #: src/features/admin-servers/container-fields.tsx
 msgid "For tools that read the labels of a container, such as a reverse proxy or monitoring."
 msgstr "For tools that read the labels of a container, such as a reverse proxy or monitoring."
+
+#: src/features/account/api-key-compat-fields.tsx
+msgid "For your own scripts and for tools that know the Halvo API."
+msgstr "For your own scripts and for tools that know the Halvo API."
 
 #: src/features/account/sessions-section.tsx
 msgid "For your security every other session of your account must sign in again, and running consoles, file transfers and SFTP connections end. This session stays signed in."
@@ -10493,6 +10554,7 @@ msgstr "Forgot your password?"
 msgid "Form {number}"
 msgstr "Form {number}"
 
+#: src/features/account/api-key-compat-fields.tsx
 #: src/features/eggs/egg-export.tsx
 #: src/features/eggs/import-page.tsx
 #: src/features/files/file-dialogs.tsx
@@ -11264,6 +11326,10 @@ msgstr "Icon with its label"
 #: src/features/nodes/node-redactions.ts
 msgid "ID of the node"
 msgstr "ID of the node"
+
+#: src/features/account/api-keys-page.tsx
+msgid "Identifier"
+msgstr "Identifier"
 
 #: src/features/activity/activity-model.ts
 msgid "Identity provider"
@@ -12528,6 +12594,10 @@ msgstr "List the eggs of this source"
 msgid "Literal (partial_revokes on)"
 msgstr "Literal (partial_revokes on)"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Live console for these tools"
+msgstr "Live console for these tools"
+
 #: src/features/console/server-charts.tsx
 msgid "Live usage"
 msgstr "Live usage"
@@ -13709,6 +13779,7 @@ msgstr "Mount"
 
 #: src/components/command-palette/command-palette.tsx
 #: src/components/layout/main-nav.tsx
+#: src/features/account/api-key-compat-fields.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/api-docs/api-docs-page.tsx
 #: src/features/mounts/mount-pages.tsx
@@ -13977,6 +14048,10 @@ msgstr "Needs attention."
 #: src/features/admin-settings/setting-notices.tsx
 msgid "Needs the program /usr/sbin/sendmail on the system the panel runs in. The container image of Halvo does not include it."
 msgstr "Needs the program /usr/sbin/sendmail on the system the panel runs in. The container image of Halvo does not include it."
+
+#: src/features/account/api-key-compat-fields.tsx
+msgid "Nests and eggs"
+msgstr "Nests and eggs"
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/admin-servers/network-mode.tsx
@@ -15153,6 +15228,10 @@ msgstr "Node-local backups will be deleted"
 msgid "Nodes"
 msgstr "Nodes"
 
+#: src/features/account/api-key-compat-fields.tsx
+msgid "Nodes and allocations"
+msgstr "Nodes and allocations"
+
 #: src/features/admin-health/health-model.ts
 msgid "Nodes and daemons"
 msgstr "Nodes and daemons"
@@ -15177,6 +15256,10 @@ msgstr "Nodes that are not responding"
 msgid "Nodes write through the append-only gateway and can never delete backups. Changes apply to new repositories; existing ones stay where they are."
 msgstr "Nodes write through the append-only gateway and can never delete backups. Changes apply to new repositories; existing ones stay where they are."
 
+#: src/features/account/api-key-compat-fields.tsx
+msgid "Nodes, allocations and locations"
+msgstr "Nodes, allocations and locations"
+
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-logs/log-table.tsx
 #: src/features/admin-servers/admin-resources-section.tsx
@@ -15185,6 +15268,11 @@ msgstr "Nodes write through the append-only gateway and can never delete backups
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/eggs/import-page.tsx
 #: src/features/webhooks/webhook-pages.tsx
+msgid "None"
+msgstr "None"
+
+#: src/features/account/api-key-compat-fields.tsx
+msgctxt "access to a resource"
 msgid "None"
 msgstr "None"
 
@@ -17388,6 +17476,16 @@ msgstr "Reachability from this browser"
 msgid "Read"
 msgstr "Read"
 
+#: src/features/account/api-key-compat-fields.tsx
+msgctxt "access to a resource"
+msgid "Read"
+msgstr "Read"
+
+#: src/features/account/api-key-compat-fields.tsx
+msgctxt "access to a resource"
+msgid "Read and write"
+msgstr "Read and write"
+
 #: src/features/admin-settings/settings-form.tsx
 msgid "Read only"
 msgstr "Read only"
@@ -18426,6 +18524,7 @@ msgid "Role"
 msgstr "Role"
 
 #: src/components/layout/main-nav.tsx
+#: src/features/account/api-key-compat-fields.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-roles/role-pages.tsx
@@ -19611,6 +19710,7 @@ msgid "Server, page or action"
 msgstr "Server, page or action"
 
 #: src/components/layout/main-nav.tsx
+#: src/features/account/api-key-compat-fields.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
@@ -24398,6 +24498,10 @@ msgstr "The panel did not accept the description."
 msgid "The panel did not accept the file. Nothing was saved."
 msgstr "The panel did not accept the file. Nothing was saved."
 
+#: src/features/account/api-keys-page.tsx
+msgid "The panel did not accept the format of the key."
+msgstr "The panel did not accept the format of the key."
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "The panel did not accept the host. Check the marked fields."
 msgstr "The panel did not accept the host. Check the marked fields."
@@ -27514,6 +27618,10 @@ msgstr "Too many wrong codes. Wait a moment and try again."
 msgid "Too much new output to read aloud. Go through the lines yourself."
 msgstr "Too much new output to read aloud. Go through the lines yourself."
 
+#: src/features/admin-settings/compat-section.tsx
+msgid "Tools made for Pterodactyl or Pelican, for example billing modules and bots, can use this panel with a key in the format of their panel."
+msgstr "Tools made for Pterodactyl or Pelican, for example billing modules and bots, can use this panel with a key in the format of their panel."
+
 #. placeholder {0}: format(top)
 #: src/components/charts/usage-history-chart.tsx
 msgid "Top {0}"
@@ -28627,6 +28735,7 @@ msgid "Username or email starts with"
 msgstr "Username or email starts with"
 
 #: src/components/layout/main-nav.tsx
+#: src/features/account/api-key-compat-fields.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-dashboard/dashboard-summary.tsx
 #: src/features/admin-roles/role-editor.tsx
@@ -28936,6 +29045,10 @@ msgstr "We send a confirmation link to the new address and a notice to the curre
 msgid "We sent a confirmation link to <0>{sentTo}</0>. Open it within 24 hours to finish the change."
 msgstr "We sent a confirmation link to <0>{sentTo}</0>. Open it within 24 hours to finish the change."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Web pages that may call this API"
+msgstr "Web pages that may call this API"
+
 #: src/features/activity/activity-model.ts
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-pages.tsx
@@ -28957,6 +29070,7 @@ msgstr "Webhook ID"
 
 #: src/components/command-palette/command-palette.tsx
 #: src/components/layout/main-nav.tsx
+#: src/features/account/api-key-compat-fields.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/api-docs/api-docs-page.tsx
@@ -29042,6 +29156,10 @@ msgid "When it runs"
 msgstr "When it runs"
 
 #: src/features/admin-settings/settings-text.ts
+msgid "When off, every key in one of these formats is refused. The keys are kept."
+msgstr "When off, every key in one of these formats is refused. The keys are kept."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "When off, nobody can download a file from a URL into a server; nodes can also turn it off for themselves."
 msgstr "When off, nobody can download a file from a URL into a server; nodes can also turn it off for themselves."
 
@@ -29056,6 +29174,10 @@ msgstr "When off, only admins create databases. Existing ones stay and keep work
 #: src/features/admin-settings/settings-text.ts
 msgid "When off, only root admins with a second factor can log in with a password."
 msgstr "When off, only root admins with a second factor can log in with a password."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "When off, these tools can still send commands but cannot follow the console."
+msgstr "When off, these tools can still send commands but cannot follow the console."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."

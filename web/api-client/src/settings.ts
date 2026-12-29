@@ -269,6 +269,31 @@ export const settingsCatalog = [
     "env": "HALVO_BACKUPS_THROTTLE_PERIOD"
   },
   {
+    "key": "compat.cors_origins",
+    "type": "string",
+    "default": "",
+    "max_len": 4096,
+    "secret": false,
+    "env": "HALVO_COMPAT_CORS_ORIGINS",
+    "format": "origin_list",
+    "max_items": 16
+  },
+  {
+    "key": "compat.enabled",
+    "type": "bool",
+    "default": true,
+    "secret": false,
+    "env": "HALVO_COMPAT_ENABLED",
+    "root_only": true
+  },
+  {
+    "key": "compat.websocket.enabled",
+    "type": "bool",
+    "default": true,
+    "secret": false,
+    "env": "HALVO_COMPAT_WEBSOCKET_ENABLED"
+  },
+  {
     "key": "daemon.connect_timeout",
     "type": "int",
     "default": 5,

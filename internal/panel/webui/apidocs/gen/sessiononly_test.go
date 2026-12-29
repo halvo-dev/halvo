@@ -28,7 +28,7 @@ var refusals = map[string]bool{
 	"internal/panel/platform/updates.sudoSession": true,
 	"internal/panel/auth.Admit":                   false, // sessions only
 	"internal/panel/auth.AdmitKey":                false, // the access class
-	"internal/panel/auth.AuthenticateKey":         false, // sessionOnlyOperations
+	"internal/panel/auth.admitKey":                false, // sessionOnlyOperations
 	"internal/panel/auth.actorForm":               false, // the adminRule
 	"internal/panel/auth.begin":                   false, // the adminRule
 	"internal/panel/auth/http.serveKey":           false, // the access class

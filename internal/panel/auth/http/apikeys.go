@@ -190,15 +190,23 @@ func (h *Handlers) creatorAllowed(ctx context.Context, creator auth.User) (bool,
 }
 
 // ParseKeyCreate reads an ApiKeyCreate strictly (D16, D17, D56): the
-// description (required string), scopes (omitted, or an array of strings;
+// description (required string), format (omitted, or a string; SPEC-0016 D5),
+// scopes (omitted, or an array of strings;
 // null and [] are refused), allowed_ips (an array of strings) and
 // expires_at (null or an RFC 3339 date-time). The service checks the
 // values (auth.ValidateKeyInput).
 func ParseKeyCreate(obj jsonbody.Object) (auth.CreateKeyInput, error) {
 	var f jsonbody.Fields
 	var in auth.CreateKeyInput
-	f.Only("", obj, "description", "scopes", "allowed_ips", "expires_at")
+	f.Only("", obj, "description", "format", "scopes", "allowed_ips", "expires_at")
 	in.Description, _ = f.String("", obj, "description", true)
+	in.Format = auth.FormatHalvo
+	if v, ok := f.String("", obj, "format", false); ok {
+		in.Format = auth.KeyFormat(v)
+		if v == "" { // the service reads it as omitted
+			f.Add("/format", apierrors.ValidationFailed)
+		}
+	}
 	if v, ok := obj["scopes"]; ok {
 		list, ok := stringList(v)
 		if !ok || len(list) == 0 {
@@ -251,8 +259,9 @@ func stringList(v any) ([]string, bool) {
 }
 
 func apiKeyJSON(k auth.KeyInfo) openapi.ApiKey {
+	format := openapi.ApiKeyFormat(k.Format)
 	out := openapi.ApiKey{
-		Id: k.ID, Kind: openapi.ApiKeyKind(k.Kind), Prefix: k.Prefix, Description: k.Description,
+		Id: k.ID, Kind: openapi.ApiKeyKind(k.Kind), Format: &format, Identifier: &k.Identifier, Prefix: k.Prefix, Description: k.Description,
 		AllowedIps: k.AllowedIPs, ExpiresAt: utcPtr(k.ExpiresAt), LastUsedAt: utcPtr(k.LastUsedAt),
 		LastUsedIp: k.LastUsedIP, CreatedAt: k.CreatedAt.UTC(),
 	}
@@ -323,7 +332,7 @@ func (h *Handlers) createKey(w http.ResponseWriter, r *http.Request, kind auth.K
 	k := apiKeyJSON(info)
 	raw := key.Reveal()
 	out := openapi.ApiKeyCreated{
-		Id: k.Id, Kind: openapi.ApiKeyCreatedKind(k.Kind), Prefix: k.Prefix, Description: k.Description, Scopes: k.Scopes,
+		Id: k.Id, Kind: openapi.ApiKeyCreatedKind(k.Kind), Format: k.Format, Identifier: k.Identifier, Prefix: k.Prefix, Description: k.Description, Scopes: k.Scopes,
 		AllowedIps: k.AllowedIps, ExpiresAt: k.ExpiresAt, LastUsedAt: k.LastUsedAt, LastUsedIp: k.LastUsedIp,
 		CreatedAt: k.CreatedAt, CreatedBy: k.CreatedBy, Key: &raw,
 	}

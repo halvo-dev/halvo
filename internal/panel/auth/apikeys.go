@@ -109,8 +109,9 @@ var (
 
 // APIKey is the API key that authenticated a request.
 type APIKey struct {
-	ID   string
-	Kind KeyKind
+	ID     string
+	Kind   KeyKind
+	Format KeyFormat
 	// User is the account key's user or the application key's creator,
 	// with the root flag read in this request (the base of its grants,
 	// never a root bypass of the key).
@@ -148,9 +149,12 @@ func APIKeyFrom(ctx context.Context) (APIKey, bool) {
 
 // KeyInfo is a stored key without its secret (ApiKey, S-13).
 type KeyInfo struct {
-	ID          string
-	Kind        KeyKind
-	UserID      string
+	ID     string
+	Kind   KeyKind
+	Format KeyFormat
+	UserID string
+	// Identifier is the first 16 characters of the key (SPEC-0016 D5).
+	Identifier  string
 	Prefix      string
 	Description string
 	Scopes      []string
@@ -199,6 +203,9 @@ type keyFields struct {
 	// keySource draws new keys (newKey; prefix collision tests replace it,
 	// export_test.go).
 	keySource func(KeyKind) (secret.Secret, ParsedKey)
+	// compatKeySource is keySource for the formats of other panels
+	// (newCompatKey).
+	compatKeySource func(KeyKind, KeyFormat) (secret.Secret, ParsedKey)
 	// keyIPDenied bounds the ip-denied events per key.
 	keyIPDenied *ratelimit.Limiter
 }
@@ -210,13 +217,15 @@ func newKeyFields(dbtx db.DBTX, s *Service) error {
 	}
 	s.keyIPDenied = lim
 	s.keySource = newKey
+	s.compatKeySource = newCompatKey
 	return nil
 }
 
 // CreateKeyInput is one key creation (createAccountApiKey,
-// createApplicationApiKey). Scopes nil means omitted.
+// createApplicationApiKey). Scopes nil means omitted, Format "" FormatHalvo.
 type CreateKeyInput struct {
 	Kind        KeyKind
+	Format      KeyFormat
 	Description string
 	Scopes      []string
 	AllowedIPs  []string
@@ -228,7 +237,9 @@ type CreateKeyInput struct {
 // returns the normalized scopes and allowlist: description ≤ 191
 // characters without NUL; scopes omitted only for account keys, otherwise
 // 1–64 distinct, key-grantable catalog permissions of the kind's scope
-// (server.* for account keys, admin.* for application keys); ≤ 50 allowlist entries,
+// (server.* for account keys, admin.* for application keys), for an
+// application key of another panel only those of its resource matrix
+// (checkCompatScopes); a known format; ≤ 50 allowlist entries,
 // each an IPv4 or IPv6 address or CIDR (stored as its canonical prefix,
 // duplicates once); an expiry in the future.
 func ValidateKeyInput(in CreateKeyInput, now time.Time) (scopes, allowed []string, err error) {
@@ -259,6 +270,15 @@ func ValidateKeyInput(in CreateKeyInput, now time.Time) (scopes, allowed []strin
 			seen[sc] = true
 			scopes = append(scopes, sc)
 		}
+	}
+	switch in.Format {
+	case "", FormatHalvo:
+	case FormatPterodactyl, FormatPelican:
+		if in.Kind == KeyApplication && len(fields) == 0 {
+			fields = append(fields, checkCompatScopes(in.Format, scopes)...)
+		}
+	default:
+		fields = append(fields, problem.Field("/format", apierrors.ValidationFailed))
 	}
 	allowed = []string{}
 	if len(in.AllowedIPs) > MaxKeyAllowedIPs {
@@ -345,6 +365,10 @@ func (s *Service) CreateKey(ctx context.Context, sess Session, in CreateKeyInput
 	if in.Scopes == nil {
 		scopes = nil
 	}
+	format := in.Format
+	if format == "" {
+		format = FormatHalvo
+	}
 	var info KeyInfo
 	var key secret.Secret
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -402,9 +426,9 @@ func (s *Service) CreateKey(ctx context.Context, sess Session, in CreateKeyInput
 			if attempt == 8 {
 				return errors.New("auth: no free API key prefix after 8 draws")
 			}
-			k, parsed := s.keySource(in.Kind)
+			k, parsed := s.drawKey(in.Kind, format)
 			rows, err := q.InsertApiKey(ctx, store.InsertApiKeyParams{
-				ID: id, Kind: string(in.Kind), Prefix: parsed.Prefix, KeySha256: parsed.Hash[:], Description: in.Description,
+				ID: id, Kind: string(in.Kind), Format: string(format), Identifier: storedIdentifier(parsed), Prefix: parsed.Prefix, KeySha256: parsed.Hash[:], Description: in.Description,
 				Scopes: scopes, AllowedIps: allowed, ExpiresAt: in.ExpiresAt, CreatedAt: now, UserID: sess.User.ID,
 			})
 			if err != nil {
@@ -412,7 +436,7 @@ func (s *Service) CreateKey(ctx context.Context, sess Session, in CreateKeyInput
 			}
 			if rows == 1 {
 				key = k
-				info = KeyInfo{ID: id, Kind: in.Kind, UserID: sess.User.ID, Prefix: parsed.Prefix, Description: in.Description,
+				info = KeyInfo{ID: id, Kind: in.Kind, Format: format, UserID: sess.User.ID, Identifier: parsed.Identifier, Prefix: parsed.Prefix, Description: in.Description,
 					Scopes: scopes, AllowedIPs: allowed, ExpiresAt: in.ExpiresAt, CreatedAt: now}
 				break
 			}
@@ -432,8 +456,33 @@ func (s *Service) CreateKey(ctx context.Context, sess Session, in CreateKeyInput
 	case err != nil:
 		return KeyInfo{}, secret.Secret{}, fmt.Errorf("auth: create api key: %w", err)
 	}
-	s.logger.InfoContext(ctx, "API key created", "user_id", sess.User.ID, "key_id", info.ID, "kind", string(in.Kind), "prefix", info.Prefix)
+	s.logger.InfoContext(ctx, "API key created", "user_id", sess.User.ID, "key_id", info.ID, "kind", string(in.Kind), "format", string(format), "prefix", info.Prefix)
 	return info, key, nil
+}
+
+// drawKey draws a new key of kind in format.
+func (s *Service) drawKey(kind KeyKind, format KeyFormat) (secret.Secret, ParsedKey) {
+	if format == FormatHalvo {
+		return s.keySource(kind)
+	}
+	return s.compatKeySource(kind, format)
+}
+
+// storedIdentifier is the identifier column of a key: NULL for a native key,
+// which is looked up by its prefix.
+func storedIdentifier(k ParsedKey) *string {
+	if k.Format == FormatHalvo {
+		return nil
+	}
+	return &k.Identifier
+}
+
+// keyIdentity returns the format and the identifier of a stored key.
+func keyIdentity(kind, format, prefix string, identifier *string) (KeyFormat, string) {
+	if identifier != nil {
+		return KeyFormat(format), *identifier
+	}
+	return KeyFormat(format), nativeIdentifier(KeyKind(kind), prefix)
 }
 
 // KeyRequest is one bearer authentication (D18): the presented key, the
@@ -464,7 +513,9 @@ var dummyKeyHash = make([]byte, 32)
 // the per-key rate limit (problem.RateLimited), the
 // access matrix for the key's kind (ErrKeyNotAllowed) and the compliance
 // of the user (ErrMfaRequired). An admitted key's last use is written at
-// most once per minute. Nothing is cached across requests (D20).
+// most once per minute. Nothing is cached across requests (D20). A key in the
+// format of another panel is ErrKeyInvalid here (T-A06); its counterpart is
+// AuthenticateCompatKey.
 func (s *Service) AuthenticateKey(ctx context.Context, in KeyRequest) (APIKey, error) {
 	parsed, ok := ParseKey(in.Presented)
 	if !ok {
@@ -482,8 +533,15 @@ func (s *Service) AuthenticateKey(ctx context.Context, in KeyRequest) (APIKey, e
 	if subtle.ConstantTimeCompare(parsed.Hash[:], stored) != 1 || !found || KeyKind(row.Kind) != parsed.Kind {
 		return APIKey{}, ErrKeyInvalid
 	}
+	return s.admitKey(ctx, row, in)
+}
+
+// admitKey runs the checks behind the hash comparison (AuthenticateKey,
+// AuthenticateCompatKey) for the key of row, which the presented secret
+// matched.
+func (s *Service) admitKey(ctx context.Context, row store.ApiKeyByPrefixRow, in KeyRequest) (APIKey, error) {
 	key := APIKey{
-		ID: row.ID, Kind: KeyKind(row.Kind), Scopes: row.Scopes, AuthVersion: row.AuthVersion,
+		ID: row.ID, Kind: KeyKind(row.Kind), Format: KeyFormat(row.Format), Scopes: row.Scopes, AuthVersion: row.AuthVersion,
 		User: User{ID: row.UserID, Username: row.Username, Email: row.Email, RootAdmin: row.RootAdmin},
 	}
 	now := s.clock.Now()
@@ -676,7 +734,8 @@ func (s *Service) listKeys(ctx context.Context, userID string, kind KeyKind, aft
 			return nil, fmt.Errorf("auth: list api keys: %w", err)
 		}
 		for _, r := range rows {
-			out = append(out, KeyInfo{ID: r.ID, Kind: KeyKind(r.Kind), UserID: r.UserID, Prefix: r.Prefix, Description: r.Description,
+			format, identifier := keyIdentity(r.Kind, r.Format, r.Prefix, r.Identifier)
+			out = append(out, KeyInfo{ID: r.ID, Kind: KeyKind(r.Kind), Format: format, UserID: r.UserID, Identifier: identifier, Prefix: r.Prefix, Description: r.Description,
 				Scopes: r.Scopes, AllowedIPs: r.AllowedIps, ExpiresAt: r.ExpiresAt, LastUsedAt: r.LastUsedAt, LastUsedIP: r.LastUsedIp, CreatedAt: r.CreatedAt})
 		}
 	case KeyApplication:
@@ -685,7 +744,8 @@ func (s *Service) listKeys(ctx context.Context, userID string, kind KeyKind, aft
 			return nil, fmt.Errorf("auth: list api keys: %w", err)
 		}
 		for _, r := range rows {
-			out = append(out, KeyInfo{ID: r.ID, Kind: KeyKind(r.Kind), UserID: r.UserID, Prefix: r.Prefix, Description: r.Description,
+			format, identifier := keyIdentity(r.Kind, r.Format, r.Prefix, r.Identifier)
+			out = append(out, KeyInfo{ID: r.ID, Kind: KeyKind(r.Kind), Format: format, UserID: r.UserID, Identifier: identifier, Prefix: r.Prefix, Description: r.Description,
 				Scopes: r.Scopes, AllowedIPs: r.AllowedIps, ExpiresAt: r.ExpiresAt, LastUsedAt: r.LastUsedAt, LastUsedIP: r.LastUsedIp, CreatedAt: r.CreatedAt})
 		}
 	default:

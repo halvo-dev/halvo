@@ -22,7 +22,7 @@ import (
 // (35 bits, the top 3 zero): secret scanners recognize the key and a
 // mistyped one is refused without a database read. Only the SHA-256 of the
 // full key is stored; the key itself exists once, in the creation
-// response.
+// response. Keys in the format of another panel: apikey_compat.go.
 
 // KeyKind is the kind of an API key.
 type KeyKind string
@@ -70,12 +70,24 @@ func keyChecksum(body string) string {
 	return string(out[:])
 }
 
-// ParsedKey is a well-formed presented key: its kind, public prefix and
-// the SHA-256 of the full text (the stored form). It never holds the key.
+// ParsedKey is a well-formed presented key: its kind and format, its public
+// parts and the SHA-256 of the full text (the stored form). It never holds
+// the key.
 type ParsedKey struct {
 	Kind   KeyKind
-	Prefix string
-	Hash   [32]byte
+	Format KeyFormat
+	// Identifier is the first KeyIdentifierChars characters of the key, its
+	// end is Prefix in the native format.
+	Identifier string
+	Prefix     string
+	Hash       [32]byte
+}
+
+// nativeIdentifier is the identifier of a native key, which the database
+// does not store: it follows from the kind and the prefix.
+func nativeIdentifier(kind KeyKind, prefix string) string {
+	tag, _ := keyTag(kind)
+	return "halvo_" + tag + "_" + prefix
 }
 
 // newKey draws a key of kind: the key (shown once) and its parsed form.
@@ -89,7 +101,7 @@ func newKey(kind KeyKind) (secret.Secret, ParsedKey) {
 	random := keyEncoding.EncodeToString(b[:])
 	body := "halvo_" + tag + "_" + random
 	full := body + "_" + keyChecksum(body)
-	return secret.New(full), ParsedKey{Kind: kind, Prefix: random[:KeyPrefixChars], Hash: sha256.Sum256([]byte(full))}
+	return secret.New(full), nativeKey(kind, random[:KeyPrefixChars], full)
 }
 
 // ParseKey checks a presented key's format and checksum (constant bounded
@@ -126,7 +138,14 @@ func ParseKey(presented secret.Secret) (ParsedKey, bool) {
 	if keyChecksum(body) != check {
 		return ParsedKey{}, false
 	}
-	return ParsedKey{Kind: kind, Prefix: random[:KeyPrefixChars], Hash: sha256.Sum256([]byte(raw))}, true
+	return nativeKey(kind, random[:KeyPrefixChars], raw), true
+}
+
+func nativeKey(kind KeyKind, prefix, full string) ParsedKey {
+	return ParsedKey{
+		Kind: kind, Format: FormatHalvo, Identifier: nativeIdentifier(kind, prefix), Prefix: prefix,
+		Hash: sha256.Sum256([]byte(full)),
+	}
 }
 
 func isKeyChars(s string) bool {
