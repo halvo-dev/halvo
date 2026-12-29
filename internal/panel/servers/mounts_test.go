@@ -411,10 +411,70 @@ func (w *mw) transferring(srv string) string {
 	return trf
 }
 
+// During a transfer the row of a mount stays while the mount applies on the
+// source or on the target after a change, and goes when it applies on neither.
+// That holds before and after the server has moved, because a revert brings it
+// back. Every change that a node must see raises the generation; a row that
+// applied nowhere does not come back.
+//
+// Task: TASK-0681 AC-01
+func TestMountRowsDuringATransfer(t *testing.T) {
+	t.Parallel()
+	w := newMW(t)
+	third, _ := w.p.CreateNode("third")
+	source, target := []string{w.d.NodeID}, []string{w.otherNode}
+	for _, state := range []string{"streaming", "commit_failed"} {
+		for _, by := range []string{"admin", "user"} {
+			name := state + " " + by
+			m := w.mount(map[string]any{"name": name, "source_path": "/srv/halvo/mounts/a", "target_path": "/mnt/maps", "user_mountable": true})
+			moving := func() string {
+				t.Helper()
+				srv := w.newServer()
+				if by == "admin" {
+					wantStatus(t, "assign", w.setMounts(srv, m), http.StatusOK, "")
+				} else {
+					wantStatus(t, "enable", w.toggle(w.ownerSession, srv, m, true), http.StatusOK, "")
+				}
+				trf := w.transferring(srv)
+				if state != "streaming" {
+					w.exec(`UPDATE servers.transfers SET state = $2 WHERE id = $1`, trf, state)
+					w.exec(`UPDATE servers.servers SET node_id = $2 WHERE id = $1`, srv, w.otherNode)
+				}
+				return srv
+			}
+			srv := moving()
+			change := func(what string, body map[string]any, stays, raises bool) {
+				t.Helper()
+				gen := w.gen(srv)
+				wantStatus(t, name+": "+what, w.do(w.admin, http.MethodPatch, "/api/application/mounts/"+m, body), http.StatusOK, "")
+				if got := slices.Contains(w.enabled(srv), m); got != stays {
+					t.Errorf("%s: %s: the row stays: %v, want %v", name, what, got, stays)
+				}
+				if got := w.gen(srv) - gen; got != map[bool]int64{true: 1}[raises] {
+					t.Errorf("%s: %s: the generation rose by %d", name, what, got)
+				}
+			}
+			change("for the target only", map[string]any{"node_ids": target}, true, true)
+			change("a description, for the target only", map[string]any{"description": "a"}, true, false)
+			change("a new source path, for the target only", map[string]any{"source_path": "/srv/halvo/mounts/b"}, true, true)
+			change("for the source only", map[string]any{"node_ids": source}, true, true)
+			change("a description, for the source only", map[string]any{"description": "b"}, true, false)
+			change("a new source path, for the source only", map[string]any{"source_path": "/srv/halvo/mounts/c"}, true, true)
+			change("for another node only", map[string]any{"node_ids": []string{third}}, false, true)
+			change("for every node again", map[string]any{"node_ids": []string{}}, false, false)
+			// A user's row needs user_mountable on either node.
+			srv = moving()
+			change("no longer for users", map[string]any{"user_mountable": false}, by == "admin", true)
+			change("for users again", map[string]any{"user_mountable": true}, by == "admin", by == "admin")
+		}
+	}
+}
+
 // Review F1, F2: a user-enabled mount whose user_mountable is cleared while
-// the server transfers keeps its row (D29) but stops applying: it leaves the
-// spec, the client view shows it no more, the generation moves; a source or
-// read_only change during the transfer reaches the next spec.
+// the server transfers stops applying: its row goes, because it applies on
+// neither node (TASK-0681), it leaves the spec, the client view shows it no
+// more, the generation moves; a source or read_only change during the
+// transfer reaches the next spec.
 func TestMountRevokedDuringTransfer(t *testing.T) {
 	t.Parallel()
 	w := newMW(t)
