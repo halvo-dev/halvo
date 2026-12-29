@@ -1,15 +1,20 @@
 //go:build linux || darwin
 
 // Package archive extracts and creates server-file archives (SPEC-0003 D9,
-// D10, § archive package, S-07, S-12). It reads and writes only through
-// *fs.Root and uses only the standard library: archive names never become
-// host paths, nothing is written around fs.Create / fs.StagingCreate, and no
-// link is ever created or followed (D3).
+// D10, D58, D59, § archive package, S-07, S-12). It reads and writes only
+// through *fs.Root: archive names never become host paths, nothing is written
+// around fs.Create / fs.StagingCreate, and no link is ever created or
+// followed (D3). Besides the standard library it uses the xz reader and
+// writer of github.com/ulikunitz/xz, the zstd reader of
+// github.com/klauspost/compress and the bzip2 writer of
+// github.com/dsnet/compress.
 //
 // Extraction builds the tree in a staging directory of the root's recovery
-// area and publishes it with one no-replace rename. Compression streams into
-// fs.Create with a reservation that is the exact worst-case size of the
-// archive, so quota is admitted before any byte is written.
+// area. Extract publishes it with one no-replace rename; Merge publishes it
+// entry by entry into an existing directory. Compression streams into
+// fs.Create. For zip and tar.gz the reservation is the exact worst-case size
+// of the archive, so quota is admitted before any byte is written; tar.bz2
+// and tar.xz have no such bound and reserve in windows (fs.SizeUnknown).
 package archive
 
 import (
@@ -26,13 +31,17 @@ import (
 // Format is an archive format.
 type Format string
 
-// The formats of D9. Extract detects all four by magic bytes; Compress
-// writes FormatZip and FormatTarGzip.
+// The formats of D9 and D59. Extract detects all of them by magic bytes;
+// Compress writes all but FormatTar and FormatTarZstd. A compressed stream
+// that holds no tar is detected as its tar format too: the difference shows
+// only in the decoded data.
 const (
 	FormatZip      Format = "zip"
 	FormatTar      Format = "tar"
 	FormatTarGzip  Format = "tar.gz"
 	FormatTarBzip2 Format = "tar.bz2"
+	FormatTarXz    Format = "tar.xz"
+	FormatTarZstd  Format = "tar.zst"
 )
 
 var (
@@ -114,6 +123,8 @@ type Progress struct {
 	TotalBytes                  int64 // -1 if unknown
 	SkippedAbsoluteSymlinks     int
 	SkippedAbsoluteSymlinkNames []string // bounded, sanitized restore-only sample
+	SkippedBy                   Skips    // Extract and Merge
+	Published                   int64    // Merge: publications so far
 }
 
 // Result is the outcome of a finished operation.
@@ -122,7 +133,21 @@ type Result struct {
 	Bytes                       int64
 	SkippedAbsoluteSymlinks     int
 	SkippedAbsoluteSymlinkNames []string // at most 16 names, each at most 256 UTF-8 bytes
+	SkippedBy                   Skips    // Extract and Merge; Skipped is its total
+	// Published counts what Merge published: a file, a new directory, or a
+	// new directory with its whole subtree. Extract publishes all or nothing.
+	Published int64
 }
+
+// Skips counts the archive entries an extraction left out (D58).
+type Skips struct {
+	Links    int // symbolic and hard links
+	Specials int // devices, FIFOs, sockets and unknown types
+	// Conflicts and Denied: targets Merge did not touch.
+	Conflicts, Denied int
+}
+
+func (s Skips) total() int { return s.Links + s.Specials + s.Conflicts + s.Denied }
 
 // Structural bounds of § archive package and § Limits.
 const (
@@ -136,8 +161,8 @@ const (
 )
 
 // Detect reads the magic bytes of name: zip (local file header or an empty
-// archive's end record), gzip, bzip2, or a POSIX/GNU tar header ("ustar" at
-// offset 257). Anything else is ErrInvalid.
+// archive's end record), gzip, bzip2, xz, zstd, or a POSIX/GNU tar header
+// ("ustar" at offset 257). Anything else is ErrInvalid.
 func Detect(ctx context.Context, root *fs.Root, name string) (Format, error) {
 	info, err := root.Lstat(ctx, name)
 	if err != nil {
@@ -166,6 +191,10 @@ func detect(r io.ReaderAt) (Format, error) {
 		return FormatTarGzip, nil
 	case bytes.HasPrefix(b, []byte("BZh")):
 		return FormatTarBzip2, nil
+	case bytes.HasPrefix(b, xzMagic):
+		return FormatTarXz, nil
+	case bytes.HasPrefix(b, []byte{0x28, 0xb5, 0x2f, 0xfd}):
+		return FormatTarZstd, nil
 	case len(b) >= 262 && bytes.Equal(b[257:262], []byte("ustar")):
 		return FormatTar, nil
 	}

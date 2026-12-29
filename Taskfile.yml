@@ -526,6 +526,11 @@ tasks:
         # daemon File API and the panel's AuthenticateSftp.
         - FuzzExtractZip
         - FuzzExtractTar
+        # SPEC-0003 AC-53, AC-54 (TASK-0576): xz, zstd, single files, merge.
+        - FuzzExtractXz
+        - FuzzExtractZstd
+        - FuzzDecompressFile
+        - FuzzMergeArchive
         - FuzzSFTPRequests
         - FuzzDenylist
         - FuzzSFTPUsername

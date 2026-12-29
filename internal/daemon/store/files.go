@@ -188,6 +188,19 @@ const (
 	OpCanceled  = "canceled"
 )
 
+// Extraction modes and phases (SPEC-0003 D58).
+const (
+	ExtractNew      = "new"
+	ExtractMerge    = "merge"
+	PhaseExtracting = "extracting"
+	PhasePublishing = "publishing"
+)
+
+// SkippedEntries counts the entries an extraction left out, by reason.
+type SkippedEntries struct {
+	Links, Specials, Conflicts, Denied int64
+}
+
 // FileOperation is one journaled compress or extract operation. It stores
 // the credential it runs under (D27 (4)).
 type FileOperation struct {
@@ -202,6 +215,10 @@ type FileOperation struct {
 	Inputs       []string
 	Destination  string
 	Format       string `json:",omitempty"`
+	// Slow marks an operation that has to wait for one of a few places of the
+	// node: MaxSlowOperations and MaxSlowPerUser bound it. A daemon without
+	// these bounds ignores it (a rollback).
+	Slow bool `json:",omitempty"`
 	// Target is a pull's published path once its name is decided
 	// (SPEC-0014 D13). A pull never journals its URL: Inputs holds only the
 	// URL's host and path (S-13).
@@ -220,6 +237,22 @@ type FileOperation struct {
 	TotalBytes     int64 // -1 while unknown
 	Skipped        int64
 
+	// SPEC-0003 D58, extract only. All of them are absent from the records of
+	// daemons that only extract into new directories, and such a daemon
+	// ignores them (a rollback); it drops them when it writes the record.
+	//
+	// Mode is ExtractNew or ExtractMerge; empty is ExtractNew. Phase is
+	// journaled as PhasePublishing before a merge publishes its first entry.
+	Mode  string `json:",omitempty"`
+	Phase string `json:",omitempty"`
+	// Published is the cursor of a merge: what it has published so far.
+	Published int64 `json:",omitempty"`
+	// Partial: the merge ended failed or canceled and what it had published
+	// stays. After a restart it can also mean that nothing was published yet.
+	Partial bool `json:",omitempty"`
+	// SkippedBy splits Skipped.
+	SkippedBy *SkippedEntries `json:",omitempty"`
+
 	CreatedAt     time.Time
 	StartedAt     time.Time `json:",omitzero"`
 	FinishedAt    time.Time `json:",omitzero"`
@@ -237,13 +270,23 @@ func (o *FileOperation) Open() bool {
 	return o.State == OpQueued || o.State == OpRunning || o.State == OpCleaning
 }
 
+// A Slow operation waits long, so it gets only a part of the node's queue, and
+// one user only a small part of that. The rest of the queue stays free for the
+// operations that need no such place (S-09).
+const (
+	MaxSlowOperations = 16
+	MaxSlowPerUser    = 4
+)
+
 // ErrOperationSlot is returned by InsertFileOperation when the server already
-// has an open operation or the node queue is full.
+// has an open operation or the node queue, or its part for Slow operations, is
+// full.
 var ErrOperationSlot = errors.New("store: file operation slot taken")
 
 // InsertFileOperation inserts a queued operation unless its server already has
-// an open one or maxQueued operations are queued node-wide; the check and the
-// insert share one transaction.
+// an open one, maxQueued operations are queued node-wide or, for a Slow one,
+// MaxSlowOperations or MaxSlowPerUser are open; the checks and the insert
+// share one transaction.
 func (s *Store) InsertFileOperation(ctx context.Context, op *FileOperation, maxQueued int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -262,6 +305,15 @@ func (s *Store) InsertFileOperation(ctx context.Context, op *FileOperation, maxQ
 	}
 	if open > 0 || queued >= maxQueued {
 		return ErrOperationSlot
+	}
+	if op.Slow {
+		node, user, err := slowOperations(ctx, tx, op.UserID)
+		if err != nil {
+			return err
+		}
+		if node >= MaxSlowOperations || user >= MaxSlowPerUser {
+			return ErrOperationSlot
+		}
 	}
 	if err = writeOperation(ctx, tx, op); err != nil {
 		return err
@@ -295,27 +347,50 @@ func (s *Store) InsertPullOperation(ctx context.Context, op *FileOperation, perS
 }
 
 // openOperations counts the server's open operations: pulls or the others.
-func openOperations(ctx context.Context, tx *sql.Tx, serverID string, pulls bool) (int, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT data FROM file_operations WHERE server_id=? AND state IN ('queued','running','cleaning')", serverID)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = rows.Close() }()
-	n := 0
-	for rows.Next() {
-		var b []byte
-		if err = rows.Scan(&b); err != nil {
-			return 0, err
-		}
-		var op FileOperation
-		if err = json.Unmarshal(b, &op); err != nil {
-			return 0, err
-		}
+func openOperations(ctx context.Context, tx *sql.Tx, serverID string, pulls bool) (n int, err error) {
+	err = eachOpen(ctx, tx, serverID, func(op *FileOperation) {
 		if (op.Kind == "pull") == pulls {
 			n++
 		}
+	})
+	return n, err
+}
+
+// slowOperations counts the open Slow operations of the node and of userID.
+// One that is cleaning up still has its place, so it counts too.
+func slowOperations(ctx context.Context, tx *sql.Tx, userID string) (node, user int, err error) {
+	err = eachOpen(ctx, tx, "", func(op *FileOperation) {
+		if !op.Slow {
+			return
+		}
+		node++
+		if op.UserID == userID {
+			user++
+		}
+	})
+	return node, user, err
+}
+
+// eachOpen calls f with every open operation of serverID, or of the node when
+// it is empty.
+func eachOpen(ctx context.Context, tx *sql.Tx, serverID string, f func(*FileOperation)) error {
+	rows, err := tx.QueryContext(ctx, "SELECT data FROM file_operations WHERE (?='' OR server_id=?) AND state IN ('queued','running','cleaning')", serverID, serverID)
+	if err != nil {
+		return err
 	}
-	return n, rows.Err()
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var b []byte
+		if err = rows.Scan(&b); err != nil {
+			return err
+		}
+		var op FileOperation
+		if err = json.Unmarshal(b, &op); err != nil {
+			return err
+		}
+		f(&op)
+	}
+	return rows.Err()
 }
 
 func writeOperation(ctx context.Context, tx *sql.Tx, op *FileOperation) error {

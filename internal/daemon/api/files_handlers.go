@@ -1,10 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -21,11 +23,14 @@ import (
 	gen "github.com/halvo/halvo/gen/activity"
 	"github.com/halvo/halvo/gen/daemonapi"
 	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/internal/daemon/archive"
 	"github.com/halvo/halvo/internal/daemon/fileops"
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/revocation"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
+	"github.com/halvo/halvo/internal/shared/strictjson"
+	"github.com/halvo/halvo/internal/shared/tokens"
 )
 
 var errEOF = io.EOF
@@ -168,6 +173,58 @@ func (f *Files) decode(req *request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// decodeExact is decode for a body whose members must mean the same to every
+// reader. encoding/json also matches names without case, takes the last of
+// several members and reads null as absent. So "mode":"merge","MODE":null
+// would run as another operation than the sender named. Here every member is
+// one of names, exactly written, at most once and not null, and what strictjson
+// refuses is never decoded: it stops at the first fault, so a lone surrogate
+// would hide a duplicate behind it.
+func (f *Files) decodeExact(req *request, v any, names ...string) bool {
+	raw, err := io.ReadAll(req.r.Body)
+	if err != nil {
+		f.problem(req.w, req.r, apierrors.BadRequest, nil, true)
+		return false
+	}
+	refused := strictjson.Check(raw, strictjson.Limits{MaxDepth: 8})
+	if refused != nil && json.Valid(raw) {
+		pointer := ""
+		if e, ok := errors.AsType[*strictjson.Error](refused); ok {
+			for _, name := range names {
+				if jsontext.Pointer("/" + name).Contains(e.Pointer) {
+					pointer = "/" + name
+				}
+			}
+		}
+		f.validation(req.w, req.r, pointer)
+		return false
+	}
+	req.r.Body = io.NopCloser(bytes.NewReader(raw))
+	if refused != nil {
+		// No JSON: decode's to answer. It reads over some of what follows the
+		// value, so its yes is not enough.
+		if f.decode(req, v) {
+			f.problem(req.w, req.r, apierrors.BadRequest, nil, true)
+		}
+		return false
+	}
+	// JSON that is no object is decode's to answer too.
+	var members map[string]json.RawMessage
+	if json.Unmarshal(raw, &members) == nil {
+		for name, value := range members {
+			if !slices.Contains(names, name) {
+				f.validation(req.w, req.r, "")
+				return false
+			}
+			if string(bytes.TrimSpace(value)) == "null" {
+				f.validation(req.w, req.r, "/"+name)
+				return false
+			}
+		}
+	}
+	return f.decode(req, v)
 }
 
 func (f *Files) writeJSON(req *request, status int, v any) {
@@ -747,7 +804,7 @@ func (f *Files) createArchive(req *request) {
 		f.validation(req.w, req.r, "/paths")
 		return
 	}
-	if body.Format != "zip" && body.Format != "tar.gz" {
+	if !body.Format.Valid() {
 		f.validation(req.w, req.r, "/format")
 		return
 	}
@@ -791,26 +848,38 @@ func (f *Files) createArchive(req *request) {
 	if !f.destinationFree(req, root, body.Destination) {
 		return
 	}
-	f.submit(req, "compress", body.Paths, body.Destination, string(body.Format))
+	f.submit(req, &store.FileOperation{Kind: "compress", Inputs: body.Paths, Destination: body.Destination, Format: string(body.Format)})
 }
 
 func (f *Files) extractArchive(req *request) {
 	var body daemonapi.ExtractionRequest
-	if !f.decode(req, &body) {
+	if !f.decodeExact(req, &body, "path", "destination", "mode") {
 		return
 	}
+	// SPEC-0003 D58. The mode decides what the destination must be, so it is
+	// checked first.
+	mode := daemonapi.ExtractionModeNew
+	if body.Mode != nil {
+		mode = *body.Mode
+	}
+	if !mode.Valid() {
+		f.validation(req.w, req.r, "/mode")
+		return
+	}
+	merge := mode == daemonapi.ExtractionModeMerge
 	if !validPath(body.Path, false) {
 		f.validation(req.w, req.r, "/path")
 		return
 	}
-	if !validPath(body.Destination, false) {
+	if !validPath(body.Destination, merge) {
 		f.validation(req.w, req.r, "/destination")
 		return
 	}
-	// SPEC-0003 D58 (TASK-0511): merge is refused until TASK-0576
-	// implements it; it must never run as a new extraction.
-	if body.Mode != nil && *body.Mode != daemonapi.ExtractionModeNew {
-		f.validation(req.w, req.r, "/mode")
+	// S-01: a merge replaces existing files, which needs files.update like
+	// every other replacement (writeContent), besides the route's own
+	// permissions.
+	if merge && !req.claims.HasPerm(tokens.PermFilesUpdate) {
+		f.problem(req.w, req.r, apierrors.Forbidden, nil, false)
 		return
 	}
 	root, release, ok := f.acquire(req)
@@ -827,10 +896,15 @@ func (f *Files) extractArchive(req *request) {
 		f.problem(req.w, req.r, apierrors.FileTypeUnsupported, nil, false)
 		return
 	}
-	if !f.destinationFree(req, root, body.Destination) {
+	if merge {
+		if err = archive.MergeDestination(req.ctx, root, body.Destination); err != nil {
+			f.fsError(req, err)
+			return
+		}
+	} else if !f.destinationFree(req, root, body.Destination) {
 		return
 	}
-	f.submit(req, "extract", []string{body.Path}, body.Destination, "")
+	f.submit(req, &store.FileOperation{Kind: "extract", Inputs: []string{body.Path}, Destination: body.Destination, Mode: string(mode)})
 }
 
 func (f *Files) destinationFree(req *request, root *fs.Root, dest string) bool {
@@ -846,9 +920,10 @@ func (f *Files) destinationFree(req *request, root *fs.Root, dest string) bool {
 	return false
 }
 
-func (f *Files) submit(req *request, kind string, inputs []string, dest, format string) {
-	op := &store.FileOperation{ServerID: req.serverID, Kind: kind, Inputs: inputs, Destination: dest, Format: format,
-		DenylistBypass: req.claims.DenylistBypass, UserID: req.claims.UserID, AuthVersion: req.claims.AuthVersion, GrantGeneration: req.claims.GrantGeneration, JTI: req.claims.ID}
+// submit queues op, which names what to do, under the request's credential.
+func (f *Files) submit(req *request, op *store.FileOperation) {
+	op.ServerID, op.DenylistBypass = req.serverID, req.claims.DenylistBypass
+	op.UserID, op.AuthVersion, op.GrantGeneration, op.JTI = req.claims.UserID, req.claims.AuthVersion, req.claims.GrantGeneration, req.claims.ID
 	if err := f.Ops.Submit(req.ctx, op); err != nil {
 		if errors.Is(err, fileops.ErrBusy) {
 			req.w.Header().Set("Retry-After", "1")
@@ -865,10 +940,10 @@ func (f *Files) submit(req *request, kind string, inputs []string, dest, format 
 	}
 	f.writeJSON(req, http.StatusAccepted, toOperation(op))
 	name := gen.ServerFileCompress
-	if kind == "extract" {
+	if op.Kind == "extract" {
 		name = gen.ServerFileDecompress
 	}
-	f.record(req, name, inputs...)
+	f.record(req, name, op.Inputs...)
 }
 
 // record writes the File API request's activity event (SPEC-0008 D10: one
@@ -936,6 +1011,25 @@ func toOperation(op *store.FileOperation) daemonapi.FileOperation {
 		// SPEC-0014 D13: the pull's published path once its name is decided.
 		t := op.Target
 		out.Target = &t
+	}
+	if op.Kind == "extract" {
+		// SPEC-0003 D58; records of older daemons have no mode and no counts.
+		mode := daemonapi.ExtractionModeNew
+		if op.Mode != "" {
+			mode = daemonapi.ExtractionMode(op.Mode)
+		}
+		out.Mode = &mode
+		if op.Phase != "" {
+			phase := daemonapi.ExtractionPhase(op.Phase)
+			out.Phase = &phase
+		}
+		if op.Partial {
+			partial := true
+			out.Partial = &partial
+		}
+		if by := op.SkippedBy; by != nil {
+			out.SkippedByReason = &daemonapi.SkippedByReason{Links: by.Links, Specials: by.Specials, Conflicts: by.Conflicts, Denied: by.Denied}
+		}
 	}
 	return out
 }

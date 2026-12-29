@@ -6,13 +6,12 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bufio"
-	"compress/bzip2"
-	"compress/gzip"
 	"context"
 	"encoding/binary"
 	"errors"
 	"io"
 	iofs "io/fs"
+	"path"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -25,8 +24,10 @@ import (
 // with one no-replace rename (D10). dest must not exist (ErrDestination).
 // Directories get the root's DirMode; files get its FileMode plus execute
 // bits if the entry had any; setuid, setgid and sticky never survive. Link,
-// device, FIFO, socket and unknown entries are skipped and counted. On any
-// error nothing is published; the caller then runs Cleanup until done.
+// device, FIFO, socket and unknown entries are skipped and counted. A gzip,
+// bzip2, xz or zstd stream without a tar inside becomes one file in dest
+// (D59). On any error nothing is published; the caller then runs Cleanup
+// until done.
 func Extract(ctx context.Context, root *fs.Root, src, dest string, staging fs.TempRecord, lim Limits, report func(Progress)) (Result, error) {
 	if !root.RecoveryActive() {
 		return Result{}, fs.ErrNoRecovery
@@ -46,48 +47,8 @@ func Extract(ctx context.Context, root *fs.Root, src, dest string, staging fs.Te
 	if err := root.CheckDenied(g.ctx, dest, true); err != nil {
 		return Result{}, err
 	}
-	info, err := root.Lstat(g.ctx, src)
-	if err != nil {
-		return Result{}, err
-	}
-	if info.Size <= 0 {
-		return Result{}, errorf(ErrInvalid, "empty archive")
-	}
-	f, err := root.Open(g.ctx, src, info.Size)
-	if err != nil {
-		return Result{}, err
-	}
-	defer func() { _ = f.Close() }()
-	format, err := detect(f)
-	if err != nil {
-		return Result{}, err
-	}
-	fileMode, _ := root.Modes()
-	x := &extractor{
-		g: g, root: root, staging: staging, dest: dest, lim: lim, report: report,
-		names: newNames(lim.MaxEntries), fileMode: fileMode,
-	}
-	switch format {
-	case FormatZip:
-		err = x.zip(f, info.Size)
-	default:
-		var stream io.Reader = &countingReader{r: io.NewSectionReader(f, 0, info.Size), n: &x.consumed}
-		switch format {
-		case FormatTarGzip:
-			gz, gerr := gzip.NewReader(stream)
-			if gerr != nil {
-				return Result{}, errorf(ErrInvalid, "corrupt gzip stream")
-			}
-			stream = gz
-		case FormatTarBzip2:
-			stream = bzip2.NewReader(stream)
-		}
-		err = x.tar(&tarWork{x: x, r: stream})
-	}
-	if err != nil {
-		return x.result(), x.cause(err)
-	}
-	if err := g.err(); err != nil {
+	x := newExtractor(g, root, dest, staging, lim, report)
+	if err := x.unpack(src); err != nil {
 		return x.result(), err
 	}
 	if err := root.PublishStaging(g.ctx, staging, dest); err != nil {
@@ -100,6 +61,111 @@ func Extract(ctx context.Context, root *fs.Root, src, dest string, staging fs.Te
 	return x.result(), nil
 }
 
+// Merge unpacks src like Extract, under the same rules and limits, and then
+// publishes the entries one by one into the existing directory dest ("." is
+// the root), as fs.MergeStaging describes (D58). Conflicts, denied targets
+// and an entry that would replace src itself are left out and counted.
+//
+// publishing runs once, when the whole archive is staged and nothing is
+// published yet; an error of it ends the merge there. A merge that stops
+// later (its context, a limit of time, an error) keeps what it published:
+// Result.Published counts it, also next to an error. The staging directory
+// remains in every case; the caller runs Cleanup until done.
+func Merge(ctx context.Context, root *fs.Root, src, dest string, staging fs.TempRecord, lim Limits, publishing func() error, report func(Progress)) (Result, error) {
+	if !root.RecoveryActive() {
+		return Result{}, fs.ErrNoRecovery
+	}
+	lim = lim.normalized()
+	g, stop := newGuard(ctx, lim)
+	defer stop()
+	if err := MergeDestination(g.ctx, root, dest); err != nil {
+		return Result{}, err
+	}
+	x := newExtractor(g, root, dest, staging, lim, report)
+	x.merge = true
+	if err := x.unpack(src); err != nil {
+		return x.result(), err
+	}
+	if err := publishing(); err != nil {
+		return x.result(), err
+	}
+	self := func(rel string) bool { return path.Join(dest, rel) == src }
+	published := func(p fs.MergeProgress) {
+		g.touch()
+		x.merged(p)
+		x.progress()
+	}
+	done, err := root.MergeStaging(g.ctx, staging, dest, self, published)
+	x.merged(done)
+	if err != nil {
+		return x.result(), x.cause(err)
+	}
+	x.progress()
+	return x.result(), nil
+}
+
+// MergeDestination checks that dest is a directory Merge may publish into:
+// fs.ErrNotFound when it is missing, fs.ErrNotRegular or
+// fs.ErrSymlinkRefused when it is something else, fs.ErrDenied when the
+// denylist denies it.
+func MergeDestination(ctx context.Context, root *fs.Root, dest string) error {
+	if err := root.CheckDenied(ctx, dest, true); err != nil {
+		return err
+	}
+	if dest == "." {
+		return nil
+	}
+	info, err := root.Lstat(ctx, dest)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fs.ErrNotRegular
+	}
+	return nil
+}
+
+func newExtractor(g *guard, root *fs.Root, dest string, staging fs.TempRecord, lim Limits, report func(Progress)) *extractor {
+	fileMode, _ := root.Modes()
+	return &extractor{
+		g: g, root: root, staging: staging, dest: dest, lim: lim, report: report,
+		names: newNames(lim.MaxEntries), fileMode: fileMode,
+	}
+}
+
+// unpack extracts src into the staging directory.
+func (x *extractor) unpack(src string) error {
+	info, err := x.root.Lstat(x.g.ctx, src)
+	if err != nil {
+		return err
+	}
+	if info.Size <= 0 {
+		return errorf(ErrInvalid, "empty archive")
+	}
+	f, err := x.root.Open(x.g.ctx, src, info.Size)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	format, err := detect(f)
+	if err != nil {
+		return err
+	}
+	stream := &countingReader{g: x.g, r: io.NewSectionReader(f, 0, info.Size), n: &x.consumed}
+	switch format {
+	case FormatZip:
+		err = x.zip(f, info.Size)
+	case FormatTar:
+		err = x.tar(&tarWork{x: x, r: stream})
+	default:
+		err = x.compressed(format, src, stream)
+	}
+	if err != nil {
+		return x.cause(err)
+	}
+	return x.g.err()
+}
+
 type extractor struct {
 	g        *guard
 	root     *fs.Root
@@ -109,10 +175,13 @@ type extractor struct {
 	report   func(Progress)
 	names    *names
 	fileMode iofs.FileMode
+	merge    bool // dest exists; fs.MergeStaging checks each target
 
-	entries, skipped int
-	bytes            int64
-	consumed         atomic.Int64 // compressed bytes read from the archive
+	entries   int
+	skipped   Skips
+	published int64 // publications of a merge
+	bytes     int64
+	consumed  atomic.Int64 // compressed bytes read from the archive
 
 	// tar parser work (DAEMON-02): every decompressed byte tar.Reader
 	// consumed, the non-payload part of it when the current entry's header
@@ -123,12 +192,18 @@ type extractor struct {
 }
 
 func (x *extractor) result() Result {
-	return Result{Entries: x.entries, Skipped: x.skipped, Bytes: x.bytes}
+	return Result{Entries: x.entries, Skipped: x.skipped.total(), SkippedBy: x.skipped, Published: x.published, Bytes: x.bytes}
+}
+
+// merged takes over the counts of a merge.
+func (x *extractor) merged(p fs.MergeProgress) {
+	x.published = p.Published
+	x.skipped.Conflicts, x.skipped.Denied = int(p.Conflicts), int(p.Denied)
 }
 
 func (x *extractor) progress() {
 	if x.report != nil {
-		x.report(Progress{Entries: x.entries, ProcessedBytes: x.bytes, TotalBytes: -1})
+		x.report(Progress{Entries: x.entries, ProcessedBytes: x.bytes, TotalBytes: -1, SkippedBy: x.skipped, Published: x.published})
 	}
 }
 
@@ -153,9 +228,30 @@ func (x *extractor) header() error {
 	return nil
 }
 
-func (x *extractor) skip() {
-	x.skipped++
+// skip counts an entry that is never created: a link or a special file (D3).
+func (x *extractor) skip(link bool) {
+	if link {
+		x.skipped.Links++
+	} else {
+		x.skipped.Specials++
+	}
 	x.g.touch()
+}
+
+// payload charges n extracted bytes: progress, the total size and
+// extracted ≤ MaxRatio × consumed + grace, checked while streaming.
+func (x *extractor) payload(n int) error {
+	x.bytes += int64(n)
+	if n > 0 {
+		x.g.touch()
+	}
+	if x.bytes > x.lim.MaxTotalBytes {
+		return errorf(ErrLimit, "more than %d extracted bytes", x.lim.MaxTotalBytes)
+	}
+	if c := x.consumed.Load(); x.bytes > x.lim.RatioGraceBytes && (x.bytes-x.lim.RatioGraceBytes)/x.lim.MaxRatio > c {
+		return errorf(ErrLimit, "compression ratio above %d", x.lim.MaxRatio)
+	}
+	return nil
 }
 
 // dir creates a directory entry (and its parents) in the staging tree.
@@ -226,8 +322,12 @@ func (x *extractor) file(raw string, zipName bool, perm iofs.FileMode, size int6
 // denied refuses an entry whose extract target dest/name the denylist
 // denies (SPEC-0014 D15). Each entry reads the root's current list, so a
 // live swap applies from the next entry on (D16); a denied parent denies
-// the entries below it.
+// the entries below it. A merge leaves denied targets out instead, when it
+// publishes them.
 func (x *extractor) denied(name string, dir bool) error {
+	if x.merge {
+		return nil
+	}
 	err := x.root.CheckDenied(x.g.ctx, x.dest+"/"+name, dir)
 	if err != nil && !errors.Is(err, fs.ErrDenied) {
 		return x.fsError(err)
@@ -301,17 +401,8 @@ func (e *exactReader) Read(p []byte) (int, error) {
 		return e.fail(e.x.workErr)
 	}
 	e.remaining -= int64(n)
-	x := e.x
-	x.bytes += int64(n)
-	if n > 0 {
-		x.g.touch()
-	}
-	if x.bytes > x.lim.MaxTotalBytes {
-		return e.fail(errorf(ErrLimit, "more than %d extracted bytes", x.lim.MaxTotalBytes))
-	}
-	// extracted ≤ MaxRatio × consumed + grace, checked while streaming.
-	if c := x.consumed.Load(); x.bytes > x.lim.RatioGraceBytes && (x.bytes-x.lim.RatioGraceBytes)/x.lim.MaxRatio > c {
-		return e.fail(errorf(ErrLimit, "compression ratio above %d", x.lim.MaxRatio))
+	if lerr := e.x.payload(n); lerr != nil {
+		return e.fail(lerr)
 	}
 	if err != nil {
 		if errors.Is(err, io.EOF) {
@@ -378,13 +469,19 @@ func (x *extractor) workLimit() error {
 	return nil
 }
 
-// countingReader counts the compressed bytes read from the archive.
+// countingReader counts the compressed bytes read from the archive. It ends
+// with the guard, so a decoder that reads on without any output (empty
+// members, frames or blocks) ends too.
 type countingReader struct {
+	g *guard
 	r io.Reader
 	n *atomic.Int64
 }
 
 func (c *countingReader) Read(p []byte) (int, error) {
+	if err := c.g.err(); err != nil {
+		return 0, err
+	}
 	n, err := c.r.Read(p)
 	c.n.Add(int64(n))
 	return n, err
@@ -435,8 +532,8 @@ func (x *extractor) tar(stream io.Reader) error {
 		case tar.TypeReg, tar.TypeRegA: //nolint:staticcheck // TypeRegA is the pre-POSIX regular file flag that old archives still carry
 			err = x.file(hdr.Name, false, iofs.FileMode(hdr.Mode&0777), hdr.Size, tr)
 		default:
-			// Symlinks, hard links, devices, FIFOs and unknown types (D3).
-			x.skip()
+			// Links, devices, FIFOs and unknown types (D3).
+			x.skip(hdr.Typeflag == tar.TypeSymlink || hdr.Typeflag == tar.TypeLink)
 		}
 		if err != nil {
 			return err
@@ -512,7 +609,7 @@ func (x *extractor) zip(f *fs.Reader, size int64) error {
 			err = x.file(zf.Name, true, mode.Perm(), int64(zf.UncompressedSize64), rc)
 			_ = rc.Close()
 		default:
-			x.skip()
+			x.skip(mode&iofs.ModeSymlink != 0)
 		}
 		if err != nil {
 			return err

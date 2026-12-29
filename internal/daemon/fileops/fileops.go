@@ -4,6 +4,12 @@
 // authority for their whole life, and cleaned up in repeated, bounded,
 // identity-checked and journaled steps that a restart resumes.
 //
+// A merge into an existing directory (D58) is not atomic: before its first
+// publication the phase "publishing" is journaled, a stop keeps what it
+// published (Partial), and it is never resumed, because the credential may
+// be gone by then. It leaves its staging directory behind also when it
+// succeeds, so it goes through the same cleanup before it is final.
+//
 // Archives are read and written only through internal/daemon/archive on a
 // root acquired from the root registry; every recovery-area entry an
 // operation causes is tagged with its ID in the manifest (store.WithTempOwner),
@@ -38,6 +44,11 @@ const (
 	BackoffMin    = time.Second
 	BackoffMax    = 60 * time.Second
 	ProgressEvery = time.Second
+	// SlowCompressions bounds the tar.bz2 and tar.xz compressions that run at
+	// the same time on the node (D59); others wait in the queue, where the
+	// store admits store.MaxSlowOperations of them, store.MaxSlowPerUser per
+	// user.
+	SlowCompressions = 2
 )
 
 // Catalog codes of file operations.
@@ -49,7 +60,8 @@ const (
 	CodeTimeout     = "file_operation_timeout"
 )
 
-// ErrBusy: the server already has an open operation, or the node queue is full.
+// ErrBusy: the server already has an open operation, or the node queue or its
+// part for slow compressions is full.
 var ErrBusy = errors.New("fileops: operation slot taken")
 
 // ErrNotFound: unknown or foreign operation ID.
@@ -92,7 +104,9 @@ type Manager struct {
 	Limits    archive.Limits
 	Logger    *slog.Logger
 	// Hook injects pauses and crashes in tests at "started" (after the
-	// watermark check, before the archive call) and "cleanup-step" (after a
+	// watermark check, before the archive call), "publishing" (the phase is
+	// journaled, nothing is published), "published" (after journaled
+	// progress of a publishing merge) and "cleanup-step" (after a
 	// journaled cleanup step); "final" reports a journaled final state. A
 	// hook error stops the operation's goroutine as a crash would (nothing
 	// more is written).
@@ -105,6 +119,7 @@ type Manager struct {
 	mu      sync.Mutex
 	cond    *sync.Cond
 	queue   []string
+	slow    map[string]int // running SlowCompressions by user
 	ops     map[string]*live
 	closed  bool
 	wg      sync.WaitGroup
@@ -119,6 +134,8 @@ type Manager struct {
 // live is the in-memory part of an open operation.
 type live struct {
 	serverID   string
+	userID     string
+	slow       bool                    // counts against SlowCompressions
 	cancel     context.CancelCauseFunc // set while running
 	unregister func()
 	closeCause error         // a revocation or staleness that arrived while queued
@@ -149,7 +166,7 @@ func (m *Manager) hook(point string, op *store.FileOperation) error {
 
 func (m *Manager) init() {
 	if m.ops == nil {
-		m.ops = map[string]*live{}
+		m.ops, m.slow = map[string]*live{}, map[string]int{}
 		m.cond = sync.NewCond(&m.mu)
 	}
 	if m.deleting == nil {
@@ -246,6 +263,8 @@ func (m *Manager) Resume(ctx context.Context) error {
 			op.State, op.ErrorType, op.FinishedAt = store.OpFailed, CodeInterrupted, now
 		case store.OpRunning:
 			op.State, op.PendingState, op.ErrorType = store.OpCleaning, store.OpFailed, CodeInterrupted
+			// An entry may have been published without its journal entry.
+			op.Partial = op.Mode == store.ExtractMerge && op.Phase == store.PhasePublishing
 		}
 		if err = m.Store.UpdateFileOperation(ctx, op); err != nil {
 			return err
@@ -289,8 +308,9 @@ func (m *Manager) Close() {
 	m.wg.Wait()
 }
 
-// Submit journals a queued operation (one open per server, MaxQueued
-// queued per node, both in one transaction) and registers it.
+// Submit journals a queued operation (one open per server, MaxQueued queued
+// per node and the bounds of slow ones, all in one transaction) and registers
+// it.
 func (m *Manager) Submit(ctx context.Context, op *store.FileOperation) error {
 	if m.Fenced != nil && m.Fenced(ctx, op.ServerID) {
 		return runtime.Failure("server_restoring")
@@ -305,13 +325,14 @@ func (m *Manager) Submit(ctx context.Context, op *store.FileOperation) error {
 	op.State = store.OpQueued
 	op.CreatedAt = time.Now()
 	op.TotalBytes = -1
+	op.Slow = slowCompression(op)
 	if err := m.Store.InsertFileOperation(ctx, op, MaxQueued); err != nil {
 		if errors.Is(err, store.ErrOperationSlot) {
 			return ErrBusy
 		}
 		return err
 	}
-	l := &live{serverID: op.ServerID, done: make(chan struct{})}
+	l := &live{serverID: op.ServerID, userID: op.UserID, slow: op.Slow, done: make(chan struct{})}
 	m.mu.Lock()
 	m.ops[op.ID] = l
 	m.mu.Unlock()
@@ -319,9 +340,15 @@ func (m *Manager) Submit(ctx context.Context, op *store.FileOperation) error {
 	l.unregister = m.Authority.Register(revocation.Session{UserID: op.UserID, ServerID: op.ServerID, AuthVersion: op.AuthVersion, GrantGeneration: op.GrantGeneration, Close: func(reason error) { m.closeOp(id, reason) }})
 	m.mu.Lock()
 	m.queue = append(m.queue, id)
-	m.cond.Signal()
+	m.cond.Broadcast() // not only workers wait on cond
 	m.mu.Unlock()
 	return nil
+}
+
+// slowCompression reports a compression of SlowCompressions.
+func slowCompression(op *store.FileOperation) bool {
+	f := archive.Format(op.Format)
+	return op.Kind == "compress" && (f == archive.FormatTarBzip2 || f == archive.FormatTarXz)
 }
 
 // closeOp is the Authority's Close: a revocation or staleness ends the
@@ -390,21 +417,65 @@ func (m *Manager) dequeueLocked(id string) bool {
 func (m *Manager) worker() {
 	for {
 		m.mu.Lock()
-		for len(m.queue) == 0 && !m.closed {
+		id, l := m.nextLocked()
+		for id == "" && !m.closed {
 			m.cond.Wait()
+			id, l = m.nextLocked()
 		}
-		if m.closed {
-			m.mu.Unlock()
+		m.mu.Unlock()
+		if id == "" {
 			return
 		}
-		id := m.queue[0]
-		m.queue = m.queue[1:]
-		l := m.ops[id]
-		m.mu.Unlock()
-		if l != nil {
-			m.execute(id, l)
+		if l == nil {
+			continue
+		}
+		m.execute(id, l)
+		if l.slow {
+			m.mu.Lock()
+			if m.slow[l.userID]--; m.slow[l.userID] == 0 {
+				delete(m.slow, l.userID)
+			}
+			m.cond.Broadcast()
+			m.mu.Unlock()
 		}
 	}
+}
+
+// nextLocked takes the first queued operation that may run now: a slow
+// compression waits while SlowCompressions run, the ones behind it do not. The
+// turn of a slow one goes to the first of a user who has none running, if one
+// waits (S-09). It returns "" when there is none or the manager is closed.
+func (m *Manager) nextLocked() (string, *live) {
+	if m.closed {
+		return "", nil
+	}
+	for i, id := range m.queue {
+		l := m.ops[id]
+		if l != nil && l.slow {
+			if m.slowLocked() >= SlowCompressions {
+				continue
+			}
+			for j, other := range m.queue[i:] {
+				if o := m.ops[other]; o != nil && o.slow && m.slow[o.userID] == 0 {
+					i, id, l = i+j, other, o
+					break
+				}
+			}
+			m.slow[l.userID]++
+		}
+		m.queue = append(m.queue[:i], m.queue[i+1:]...)
+		return id, l
+	}
+	return "", nil
+}
+
+// slowLocked counts the running slow compressions.
+func (m *Manager) slowLocked() int {
+	n := 0
+	for _, running := range m.slow {
+		n += running
+	}
+	return n
 }
 
 // execute runs one operation from queued to a final state.
@@ -449,6 +520,9 @@ func (m *Manager) execute(id string, l *live) {
 	}
 	m.mu.Unlock()
 	op.State, op.StartedAt = store.OpRunning, time.Now()
+	if op.Kind == "extract" {
+		op.Phase = store.PhaseExtracting
+	}
 	if !m.write(op) {
 		return
 	}
@@ -460,21 +534,35 @@ func (m *Manager) execute(id string, l *live) {
 	}
 	var result archive.Result
 	if work.Err() == nil {
-		result, err = m.run(work, root, op)
+		result, err = m.run(work, stopWork, root, op)
 	} else {
 		err = context.Cause(work)
 	}
 	if errors.Is(context.Cause(work), errShutdown) {
 		return // the daemon stops: the restart moves the operation to cleaning
 	}
-	if err == nil && work.Err() == nil {
-		op.State, op.FinishedAt = store.OpSucceeded, time.Now()
+	merge := op.Kind == "extract" && op.Mode == store.ExtractMerge
+	if err == nil && (work.Err() == nil || merge) {
 		op.Entries, op.ProcessedBytes, op.Skipped = int64(result.Entries), result.Bytes, int64(result.Skipped)
-		m.write(op)
-		return
+		op.Published = result.Published
+		if op.Kind == "extract" {
+			op.SkippedBy = skippedBy(result.SkippedBy)
+		}
+		if !merge {
+			op.State, op.FinishedAt = store.OpSucceeded, time.Now()
+			m.write(op)
+			return
+		}
+		// A cancel that arrives after the last entry changes nothing any more.
+		op.State, op.PendingState = store.OpCleaning, store.OpSucceeded
+	} else {
+		if merge && result.Published > 0 {
+			op.Published, op.Partial = result.Published, true
+			op.Skipped, op.SkippedBy = int64(result.Skipped), skippedBy(result.SkippedBy)
+		}
+		op.State = store.OpCleaning
+		op.PendingState, op.ErrorType = pending(context.Cause(work), err)
 	}
-	op.State = store.OpCleaning
-	op.PendingState, op.ErrorType = pending(context.Cause(work), err)
 	if !m.write(op) {
 		return
 	}
@@ -485,21 +573,44 @@ func (m *Manager) execute(id string, l *live) {
 
 var errShutdown = errors.New("fileops: daemon shutting down")
 
+var errJournal = errors.New("fileops: journal write failed")
+
 // run calls the archive package with progress reported at most once per
-// second. Recovery-area entries created under ctx are tagged with op.ID.
-func (m *Manager) run(ctx context.Context, root *fs.Root, op *store.FileOperation) (archive.Result, error) {
+// second and at a merge's first publication. Recovery-area entries created
+// under ctx are tagged with op.ID. crash ends ctx for a test's hook.
+func (m *Manager) run(ctx context.Context, crash context.CancelCauseFunc, root *fs.Root, op *store.FileOperation) (archive.Result, error) {
 	ctx = store.WithTempOwner(ctx, op.ID)
 	if op.DenylistBypass {
 		ctx = fs.BypassDenylist(ctx)
 	}
 	last := time.Time{}
 	report := func(p archive.Progress) {
-		if time.Since(last) < ProgressEvery {
+		first := p.Published > 0 && op.Published == 0
+		if !first && time.Since(last) < ProgressEvery {
 			return
 		}
 		last = time.Now()
 		op.Entries, op.ProcessedBytes, op.TotalBytes = int64(p.Entries), p.ProcessedBytes, p.TotalBytes
+		op.Published = p.Published
+		if op.Kind == "extract" {
+			by := skippedBy(p.SkippedBy)
+			op.SkippedBy, op.Skipped = by, by.Links+by.Specials+by.Conflicts+by.Denied
+		}
 		m.write(op)
+		if p.Published > 0 && m.hook("published", op) != nil {
+			crash(errShutdown)
+		}
+	}
+	publishing := func() error {
+		op.Phase = store.PhasePublishing
+		if !m.write(op) {
+			return errJournal
+		}
+		if err := m.hook("publishing", op); err != nil {
+			crash(errShutdown)
+			return err
+		}
+		return nil
 	}
 	switch op.Kind {
 	case "extract":
@@ -507,11 +618,18 @@ func (m *Manager) run(ctx context.Context, root *fs.Root, op *store.FileOperatio
 		if err != nil {
 			return archive.Result{}, err
 		}
+		if op.Mode == store.ExtractMerge {
+			return archive.Merge(ctx, root, op.Inputs[0], op.Destination, staging, m.Limits, publishing, report)
+		}
 		return archive.Extract(ctx, root, op.Inputs[0], op.Destination, staging, m.Limits, report)
 	case "compress":
 		return archive.Compress(ctx, root, op.Inputs, op.Destination, archive.Format(op.Format), m.Limits, report)
 	}
 	return archive.Result{}, archive.ErrInvalid
+}
+
+func skippedBy(s archive.Skips) *store.SkippedEntries {
+	return &store.SkippedEntries{Links: int64(s.Links), Specials: int64(s.Specials), Conflicts: int64(s.Conflicts), Denied: int64(s.Denied)}
 }
 
 // pending maps how the work ended to the final state and code (§ 4).
@@ -555,6 +673,9 @@ func Code(err error) string {
 		return "file_type_unsupported"
 	case errors.Is(err, context.DeadlineExceeded), strings.Contains(err.Error(), "idle timeout"):
 		return CodeTimeout
+	case errors.Is(err, fs.ErrBusy):
+		// A write waited 10 s for a quota repair's gate, as in FileCode.
+		return "server_busy"
 	}
 	return "internal"
 }
