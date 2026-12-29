@@ -429,7 +429,7 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 	host := &container.HostConfig{
 		ShmSize: 64 << 20, NetworkMode: "none", ReadonlyRootfs: true, ReadonlyPaths: readonlyPaths(), CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, Tmpfs: map[string]string{"/tmp": tmpOptions},
 		Resources: container.Resources{Memory: int64(memory), MemorySwap: swap, NanoCPUs: NanoCPUs(s, l.Dedicated), CpusetCpus: l.Cpuset, PidsLimit: &pids, BlkioWeight: uint16(weight)},
-		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": values.LogMaxSize, "max-file": strconv.Itoa(values.LogMaxFile)}},
+		LogConfig: logConfig(values),
 	}
 	config := &container.Config{
 		Image: l.Image, Entrypoint: append([]string{}, l.Argv...), Cmd: []string{}, Env: env, User: fmt.Sprintf("%d:%d", r.config.UID, r.config.GID), WorkingDir: "/home/container", Healthcheck: noHealthcheck(), Tty: false, OpenStdin: true, StdinOnce: false, AttachStdin: true, AttachStdout: true, AttachStderr: true,

@@ -145,6 +145,40 @@ func managed(t *testing.T, r *Runtime, s *daemonv1.ServerSpec) (*runtime.Contain
 	return c, a
 }
 
+// Docker starts a server with the fewest log files that the settings allow, and
+// its log can be read.
+//
+// Task: TASK-0728 AC-01
+func TestLinuxDockerStartsWithFewLogFiles(t *testing.T) {
+	r := testDocker(t)
+	for _, files := range []int{1, 2} {
+		t.Run(strconv.Itoa(files), func(t *testing.T) {
+			r.config.LogMaxFile = files
+			c, a := managed(t, r, dockerSpec())
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			first, err := bufio.NewReader(a).ReadString('\n')
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = a.Input(ctx, "stop"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = r.Wait(ctx, c.ID); err != nil {
+				t.Fatal(err)
+			}
+			logs, err := r.Logs(ctx, c.ID, time.Time{}, time.Now().Add(time.Minute))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = logs.Close() }()
+			if text, err := io.ReadAll(logs); err != nil || !strings.Contains(string(text), strings.TrimSpace(first)) {
+				t.Errorf("the log has no %q: %q, %v", first, text, err)
+			}
+		})
+	}
+}
+
 // AC: SPEC-0001 AC-26
 // AC: SPEC-0001 AC-27
 // AC: SPEC-0002 AC-33
