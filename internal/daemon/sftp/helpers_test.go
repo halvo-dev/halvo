@@ -614,6 +614,7 @@ const (
 	codePermission  = 3
 	codeFailure     = 4
 	codeUnsupported = 8
+	codeQuota       = 15
 )
 
 func wantCode(t testing.TB, what string, err error, code uint32) {

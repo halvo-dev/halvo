@@ -145,15 +145,13 @@ func TestOperationRows(t *testing.T) {
 	_, err = c.OpenFile("/missing/x", os.O_WRONLY)
 	wantCode(t, "write without create", err, codeNoSuchFile)
 
-	// setstat: permissions only.
+	// setstat: permissions; the other attributes are in setstat_test.go.
 	must(t, c.Chmod("/hello.txt", 0640))
 	info, _ := os.Stat(filepath.Join(h.dir, "hello.txt"))
 	if info.Mode().Perm() != 0640 {
 		t.Fatalf("chmod: %v", info.Mode())
 	}
-	wantCode(t, "setstat size", c.Truncate("/hello.txt", 1), codeUnsupported)
-	wantCode(t, "setstat times", c.Chtimes("/hello.txt", time.Now(), time.Now()), codeUnsupported)
-	wantCode(t, "setstat uid/gid", c.Chown("/hello.txt", 0, 0), codeUnsupported)
+	wantCode(t, "setstat uid/gid", c.Chown("/hello.txt", 1000, 1000), codeUnsupported)
 	wantCode(t, "setuid", c.Chmod("/hello.txt", 04755), codeUnsupported)
 
 	// rename and posix-rename never overwrite.
@@ -253,8 +251,8 @@ func TestPermissionDeniedPerRow(t *testing.T) {
 	}
 }
 
-// Quota and degraded-root errors are SSH_FX_FAILURE with fixed messages; a
-// disconnect mid-upload leaves no temporary file.
+// Quota errors are status 15 and degraded-root errors SSH_FX_FAILURE, both
+// with fixed messages; a disconnect mid-upload leaves no temporary file.
 func TestQuotaDegradedAndDisconnect(t *testing.T) {
 	h := newHarness(t, 256<<10)
 	sc, c := h.sftpClient()
@@ -266,7 +264,7 @@ func TestQuotaDegradedAndDisconnect(t *testing.T) {
 	} else {
 		_ = f.Close()
 	}
-	wantCode(t, "quota", err, codeFailure)
+	wantCode(t, "quota", err, codeQuota)
 	if !strings.Contains(err.Error(), "quota exceeded") {
 		t.Fatalf("quota message: %v", err)
 	}
@@ -310,6 +308,28 @@ func TestQuotaDegradedAndDisconnect(t *testing.T) {
 	st, err := dc.Stat("/x")
 	if err != nil || st.Size() != 4 {
 		t.Fatalf("read on a degraded root: %v", err)
+	}
+}
+
+// TestQuotaStatus: a client library sees status 15 for an upload over the
+// quota, on the write or on the close; the free-space reserve of the node is
+// no quota and stays a failure.
+// Task: TASK-0574 AC-02
+func TestQuotaStatus(t *testing.T) {
+	h := newHarness(t, 256<<10)
+	_, c := h.sftpClient()
+	f, err := c.Create("/big")
+	must(t, err)
+	_, err = f.Write(make([]byte, 1<<20))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	wantCode(t, "quota", err, codeQuota)
+	if !strings.Contains(err.Error(), "quota exceeded") {
+		t.Fatalf("message: %v", err)
+	}
+	if got := fsStatus(fs.ErrNoSpace); got.Error() != "disk reserve exceeded" || errors.Is(got, errQuota.code) {
+		t.Fatalf("reserve: %v", got)
 	}
 }
 

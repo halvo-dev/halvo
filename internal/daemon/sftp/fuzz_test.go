@@ -110,6 +110,14 @@ func FuzzSFTPRequests(f *testing.F) {
 	f.Add(frame(200, append(append(id(1), str("posix-rename@openssh.com")...), str("/a")...))) // extended
 	f.Add(frame(9, append(append(id(1), str("/f")...), 0, 0, 0, 0x4, 0, 0, 0x01, 0xff)))       // setstat perms
 	f.Add(frame(14, append(append(id(1), str("/d")...), 0, 0, 0, 0)))                          // mkdir
+	attrs := func(p string, b ...[]byte) []byte { return append(append(id(1), str(p)...), cat(b...)...) }
+	all := cat(be32(0xf), be64(3), be32(0), be32(0), be32(0o644), be32(1), be32(1))
+	for _, p := range []string{"/f", "/0130.123", "/0130-0", "/"} { // setstat of the file, the denied file and directory, the root (D57)
+		f.Add(frame(9, attrs(p, all)))
+		f.Add(frame(9, attrs(p, be32(0x1), be64(0))))
+	}
+	f.Add(append(frame(3, open), frame(10, append(append(id(2), str("1")...), all...))...))  // fsetstat of an open write handle
+	f.Add(frame(9, attrs("/f", be32(0x80000001), be64(1<<63), be32(1), str("k"), str("v")))) // extended
 	// SPEC-0014 D15 (T-R02): requests against the denied file 0130.123 and
 	// directory /0130-0/ must never change them. The names hold no letters:
 	// on a case-insensitive host filesystem (macOS APFS) "/SECRET.YML"

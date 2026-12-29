@@ -66,6 +66,7 @@ func TestRestoreFenceDrainsAndRefusesPublicWriters(t *testing.T) {
 			"remove":     func() error { return r.Remove(ctx, "file") },
 			"remove-all": func() error { return r.RemoveAll(ctx, "file") },
 			"chmod":      func() error { return r.Chmod(ctx, "file", 0777) },
+			"chtimes":    func() error { return r.Chtimes(ctx, "file", time.Unix(1, 0), time.Unix(1, 0)) },
 			"symlink":    func() error { return r.Symlink(ctx, "file", "link") },
 			"staging":    func() error { _, e := r.CreateStaging(ctx, "extract"); return e },
 			"dup-data":   func() error { _, e := r.DupDataDir(ctx); return e },

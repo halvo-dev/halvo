@@ -393,3 +393,51 @@ func TestRemoveDepthIsMeasuredFromRoot(t *testing.T) {
 		t.Fatal("traversed beyond the configured root-relative depth", err)
 	}
 }
+
+// TestCheckSpace: the check refuses what a write of that size would be
+// refused for, quota and free-space reserve alike, and holds nothing back.
+// Task: TASK-0574 AC-05 (S-06)
+func TestCheckSpace(t *testing.T) {
+	ctx := context.Background()
+	const quota = 1 << 20
+	r, err := New(ctx, t.TempDir(), Config{QuotaBytes: quota, Options: Options{MinFreeBytes: 1, Owner: testOwner()}})
+	must(t, err)
+	defer func() { must(t, r.Close(ctx)) }()
+	must(t, r.WriteFile(ctx, "f", strings.NewReader(strings.Repeat("x", quota/2)), quota/2, 0))
+	_, used, _ := r.UsageState()
+	_, block, err := space(int(r.dir.Fd()))
+	must(t, err)
+	fits := quota - used - 2*block
+	// Not even for a moment is anything reserved on the account that other
+	// servers of the disk share: every reservation counts the version up.
+	r.accounting.Lock()
+	before := r.usageState.version
+	r.accounting.Unlock()
+	for range 3 {
+		must(t, r.CheckSpace(ctx, 0))
+		must(t, r.CheckSpace(ctx, fits))
+	}
+	r.accounting.Lock()
+	after := r.usageState.version
+	r.accounting.Unlock()
+	if after != before {
+		t.Fatalf("the check reserved something: version %d, then %d", before, after)
+	}
+	for _, size := range []int64{fits + 1, quota, math.MaxInt64} {
+		wantError(t, r.CheckSpace(ctx, size), ErrQuotaExceeded)
+		if err := r.WriteFile(ctx, "g", strings.NewReader("x"), size, 0); !errors.Is(err, ErrQuotaExceeded) {
+			t.Fatalf("a write of %d bytes: %v", size, err)
+		}
+	}
+	wantError(t, r.CheckSpace(ctx, -1), ErrInvalidArgument)
+	must(t, r.WriteFile(ctx, "g", strings.NewReader("x"), fits, 0))
+
+	free := 100 * block
+	r.accounting.Lock()
+	original := r.accounting.space // the account is shared with the other tests
+	r.accounting.space = func(int) (int64, int64, error) { return free, block, nil }
+	r.accounting.Unlock()
+	defer func() { r.accounting.Lock(); r.accounting.space = original; r.accounting.Unlock() }()
+	must(t, r.CheckSpace(ctx, 97*block))
+	wantError(t, r.CheckSpace(ctx, 98*block), ErrNoSpace) // MinFreeBytes is 1
+}

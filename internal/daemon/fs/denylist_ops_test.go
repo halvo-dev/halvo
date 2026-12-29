@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // denyFixture is a root with config/secret.yml (denied), config/ok.yml,
@@ -76,6 +77,8 @@ func TestAttackDenylistOperations(t *testing.T) {
 	wantDenied(t, "removeall a denied directory", r.RemoveAll(ctx, "keys"))
 	wantDenied(t, "chmod", r.Chmod(ctx, "config/secret.yml", 0o644))
 	wantDenied(t, "chmod a denied directory", r.Chmod(ctx, "keys", 0o755))
+	wantDenied(t, "chtimes", r.Chtimes(ctx, "config/secret.yml", time.Unix(1, 0), time.Unix(1, 0)))
+	wantDenied(t, "chtimes a denied directory", r.Chtimes(ctx, "keys", time.Unix(1, 0), time.Unix(1, 0)))
 	_, _, err = r.CopyFile(ctx, "config/secret.yml")
 	wantDenied(t, "copy source", err)
 	wantDenied(t, "check", r.CheckDenied(ctx, "keys", true))
