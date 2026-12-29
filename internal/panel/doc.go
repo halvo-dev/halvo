@@ -133,7 +133,10 @@
 //     name, a unique key, where PostgreSQL takes that mode for the statement
 //     itself. Its holder never waits for a server row of the node. A
 //     deletion does wait for the mounts and the profile locations of the
-//     node, so their writers take the node row first.
+//     node, so their writers take the node row first. It locks the mounts
+//     that are restricted to the node, in ID order, before the servers that
+//     have left the node, because a mount change locks the mount and then
+//     its servers.
 //
 // PostgreSQL takes the FOR KEY SHARE of a foreign key for an inserted row,
 // and also when a transaction updates a row a second time, although the key

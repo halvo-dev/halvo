@@ -440,6 +440,9 @@ func (s *Service) DeleteNode(ctx context.Context, subj authz.Subject, nodeID str
 				return problem.New(apierrors.Conflict, fmt.Sprintf("%d backup repositories are still bound to the node; create servers from their backups or delete them first.", n))
 			}
 		}
+		if err := s.Infra.LockNodeMountsTx(ctx, tx, nodeID); err != nil {
+			return err
+		}
 		if err := s.forgetCommandsOfMovedServers(ctx, tx, nodeID); err != nil {
 			return err
 		}

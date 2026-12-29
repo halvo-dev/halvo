@@ -108,9 +108,28 @@ func (s *Service) LockNodeForDeleteTx(ctx context.Context, tx pgx.Tx, nodeID str
 	return node, nil
 }
 
+// LockNodeMountsTx locks the mounts that are restricted to the node, in ID
+// order. The deletion of the node takes the node out of their lists and
+// deletes those that have no other one. Without the lock another node could
+// leave the list at the same time, by a change of the mount or by a deletion
+// of its own, and the empty list would allow the mount on every node. The
+// caller holds the node row, so no mount is newly restricted to the node, and
+// has no server locked yet: a change of a mount holds the mount and then
+// waits for its servers. FOR NO KEY UPDATE, the mode of such a change, lets a
+// transaction that holds a server insert a row for the mount.
+func (s *Service) LockNodeMountsTx(ctx context.Context, tx pgx.Tx, nodeID string) error {
+	if _, err := tx.Exec(ctx, `SELECT m.id FROM infra.mounts m
+ WHERE EXISTS (SELECT 1 FROM infra.mount_nodes n WHERE n.mount_id=m.id AND n.node_id=$1)
+ ORDER BY m.id FOR NO KEY UPDATE`, nodeID); err != nil {
+		return mountErr("lock of a node", err)
+	}
+	return nil
+}
+
 // DeleteNodeTx removes the node's own rows and the node, inside the
 // deletion transaction of the servers module (the caller holds the node
-// row and has removed every server, command and transfer of it): its
+// row and its mounts (LockNodeMountsTx), and has removed every server,
+// command and transfer of it): its
 // allocations, its mount bindings (a mount restricted to this node alone is
 // deleted with it, because an empty node list would widen it to every
 // node), its database-host bindings (refused while a host is restricted to
