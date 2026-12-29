@@ -880,7 +880,8 @@ function FinishStep({ state }: { state: SetupState }) {
     } catch (error) {
       if (isApiError(error, "conflict")) {
         setFailure(t`A required step is not done yet. The setup shows it again.`);
-        await queryClient.invalidateQueries({ queryKey: setupKeys.state });
+        // Not awaited: the reason is on the page, so the next try may start.
+        void queryClient.invalidateQueries({ queryKey: setupKeys.state });
       } else if (isApiError(error, "token_invalid") || isApiError(error, "setup_completed")) {
         await queryClient.invalidateQueries({ queryKey: setupKeys.state });
       } else {
@@ -924,7 +925,8 @@ function FinishStep({ state }: { state: SetupState }) {
       <Button
         className="self-start"
         aria-busy={pending}
-        disabled={pending}
+        // Not `disabled`: the button would lose the focus, and Enter with it.
+        aria-disabled={pending}
         onClick={() => void finish()}
       >
         {pending ? t`Finishing…` : t`Finish the setup`}

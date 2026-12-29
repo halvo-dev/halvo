@@ -47,6 +47,7 @@ import {
   type SettingsUpdate,
   settingsKeys,
   shownValue,
+  storeSettings,
   wireValue,
 } from "@/features/admin-settings/settings-model";
 import { useSettingText } from "@/features/admin-settings/settings-text";
@@ -234,7 +235,7 @@ export function SettingsDraftScope({
           }),
         ),
       );
-      queryClient.setQueryData(settingsKeys.all, result);
+      await storeSettings(queryClient, result);
       focusAfterSave.current = changed[0];
       setDrafts(new Map());
       setStatus({ kind: "saved", text: t`Settings saved.` });
@@ -260,7 +261,8 @@ export function SettingsDraftScope({
           kind: "failed",
           text: t`A setting was locked by an environment variable in the meantime. The page now shows the current values; your other changes are still here.`,
         });
-        await queryClient.invalidateQueries({ queryKey: settingsKeys.all });
+        // Not awaited: the reason is on the page, so the next save may start.
+        void queryClient.invalidateQueries({ queryKey: settingsKeys.all });
       } else if (mapped.size > 0) {
         showErrors(mapped);
         setStatus({

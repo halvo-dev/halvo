@@ -530,6 +530,123 @@ describe("/admin/settings (D20, P-BASE-04)", () => {
     expect(patches).toEqual([{ "webhooks.retention_days": 100 }]);
   });
 
+  /** The first save finds a locked key; every later read of the settings waits for `answer`. */
+  function serveLateLock() {
+    const patches: Values[] = [];
+    let current = makeSettings();
+    let reads = 0;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    network.use(
+      onGet("/api/application/settings", async () => {
+        reads += 1;
+        const data = current;
+        if (reads > 1) await held;
+        return json({ data });
+      }),
+      onPatch("/api/application/settings", async ({ request }) => {
+        const { values } = await request.json();
+        patches.push(values);
+        const locked = {
+          "webhooks.retention_days": { value: 60, source: "environment", locked: true },
+        } as const;
+        if (values["webhooks.retention_days"] !== undefined) {
+          current = makeSettings(locked);
+          return problem("setting_locked", {
+            errors: [{ pointer: "/values/webhooks.retention_days", code: "setting_locked" }],
+          });
+        }
+        current = makeSettings({
+          ...locked,
+          "activity.retention_days": {
+            value: values["activity.retention_days"] ?? null,
+            source: "database",
+          },
+        });
+        return json({ data: current });
+      }),
+    );
+    return { patches, answer: () => answer(), reads: () => reads };
+  }
+
+  async function openRetention() {
+    const app = renderApp("/admin/settings#data");
+    const webhooks = await screen.findByRole("region", { name: "Webhooks" });
+    const activity = screen.getByRole("region", { name: "Activity log" });
+    return {
+      ...app,
+      locked: within(webhooks).getByLabelText("Keep webhook deliveries for (days)"),
+      other: within(activity).getByLabelText("Keep activity for (days)"),
+    };
+  }
+
+  // Task: TASK-0757 AC-01
+  it("takes Enter while the settings are still being read again after a lock", async () => {
+    signIn();
+    const { patches, answer, reads } = serveLateLock();
+    const { user, locked, other } = await openRetention();
+    await user.clear(other);
+    await user.type(other, "45");
+    await user.clear(locked);
+    await user.type(locked, "100{Enter}");
+    expect(
+      await screen.findByText(/locked by an environment variable in the meantime/),
+    ).toBeVisible();
+    await waitFor(() => expect(reads()).toBe(2));
+
+    // The page still shows both changes, and Enter sends what it shows.
+    await user.clear(other);
+    await user.type(other, "120{Enter}");
+    await waitFor(() => expect(patches).toHaveLength(2));
+    expect(patches[1]).toEqual({
+      "activity.retention_days": 120,
+      "webhooks.retention_days": 100,
+    });
+    expect(
+      await screen.findByText(/locked by an environment variable in the meantime/),
+    ).toBeVisible();
+
+    // The read ends: the lock shows, and what was typed since then stays.
+    await user.clear(other);
+    await user.type(other, "150");
+    answer();
+    await waitFor(() => expect(locked).toHaveAttribute("readonly"));
+    expect(locked).toHaveValue("60");
+    expect(other).toHaveValue("150");
+    await user.type(other, "{Enter}");
+    expect(await screen.findByText("Settings saved.")).toBeVisible();
+    expect(patches[2]).toEqual({ "activity.retention_days": 150 });
+  });
+
+  // Task: TASK-0757 AC-01
+  it("keeps a second save when the read after the lock answers later", async () => {
+    signIn();
+    const { patches, answer, reads } = serveLateLock();
+    const { user, queryClient, locked, other } = await openRetention();
+    const before = (locked as HTMLInputElement).value;
+    await user.clear(locked);
+    await user.type(locked, "100{Enter}");
+    expect(
+      await screen.findByText(/locked by an environment variable in the meantime/),
+    ).toBeVisible();
+    await waitFor(() => expect(reads()).toBe(2));
+
+    await user.clear(locked);
+    await user.type(locked, before);
+    await user.clear(other);
+    await user.type(other, "120{Enter}");
+    expect(await screen.findByText("Settings saved.")).toBeVisible();
+    expect(patches[1]).toEqual({ "activity.retention_days": 120 });
+
+    // That read started before the second save and still holds the old value.
+    answer();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(other).toHaveValue("120");
+    expect(locked).toHaveValue("60");
+  });
+
   // AC: SPEC-0008 AC-14
   it("does not count a trailing space as a change", async () => {
     signIn();
