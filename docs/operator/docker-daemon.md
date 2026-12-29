@@ -64,6 +64,8 @@ With it, `halvod run` first compares its container with the process behind Docke
 | `the container does not bind its directories as the Docker image needs them: --servers-dir …: not shared with the host` (also for `--mount-staging-dir`) | bind the directory, or one above it, at the same path with `rshared` |
 | `the container does not bind its directories …: --backups-dir …: the mounts of the host do not reach it` (also for `--mount-root`) | bind the directory, or one above it, at the same path with `rslave` |
 
+With `userns-remap`, Docker gives all files of an image to the first remapped user, although `halvod` runs as root of the host. `halvod` gives the directories of its own container, and its copy of restic, back to root at the first start. It changes nothing that is mounted into the container. For that the root file system of the container has to be writable: with `read_only: true` (`docker run --read-only`) the start ends with `… the root file system of the container is read-only`.
+
 One check comes later, when Docker has created the network of the servers. If the log says that `the bridge halvo0 of Docker's network halvo is not in the network namespace of halvod`, Docker's socket leads to a Docker in another network, for example through a proxy. `halvod` then starts no server, because its firewall would protect nothing.
 
 `halvod doctor` runs in the same container and shows the results as `deployment` and `mount_namespace`:
