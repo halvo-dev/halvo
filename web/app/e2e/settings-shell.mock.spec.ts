@@ -12,6 +12,11 @@ function saveBar(page: Page) {
   return page.getByRole("region", { name: /^(Unsaved changes|Ungespeicherte Änderungen)$/ });
 }
 
+/** The links to the sections of a long settings page, as phones show them. */
+function sectionNav(page: Page) {
+  return page.locator("details", { hasText: "Auf dieser Seite" });
+}
+
 test.describe("settings areas", () => {
   // Task: TASK-0305 AC-01
   // Task: TASK-0305 AC-03
@@ -177,15 +182,26 @@ test.describe("reflow at 320 CSS px with German text", () => {
     test(`no horizontal scroll on ${path}`, async ({ page }) => {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      // The section nav folds into one disclosure on phones.
-      const toc = page.locator("details", { hasText: "Auf dieser Seite" });
-      if ((await toc.count()) > 0) {
-        await toc.locator("summary").click();
-        await expect(toc.getByRole("navigation", { name: "Auf dieser Seite" })).toBeVisible();
-      }
+      await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+      // These pages lead to their areas with tabs; only the settings of a node
+      // have the section nav (the next test).
+      await expect(sectionNav(page)).toHaveCount(0);
       await expectNoHorizontalScroll(page);
     });
   }
+
+  // Task: TASK-0757 AC-03
+  test("no horizontal scroll with the section nav of a node open", async ({ page }) => {
+    await page.goto("/admin/nodes/node_01jd0000000000000000000001?tab=settings&mock=servers");
+    // The section nav folds into one disclosure on phones.
+    const nav = sectionNav(page);
+    await nav.locator("summary").click();
+    await expect(
+      nav.getByRole("navigation", { name: "Einstellungen dieses Knotens" }),
+    ).toBeVisible();
+    await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+  });
 
   test("the save bar wraps and stays usable", async ({ page }) => {
     await page.goto("/account/preferences?mock=servers");

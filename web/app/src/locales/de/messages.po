@@ -4384,6 +4384,10 @@ msgstr "ein automatischer Neustart war vorgesehen"
 msgid "An egg describes how a game server is installed and started. Import one first."
 msgstr "Ein Egg beschreibt, wie ein Spielserver installiert und gestartet wird. Importieren Sie zuerst eines."
 
+#: src/features/admin-users/preferences-form.tsx
+msgid "An empty field means that nothing was chosen yet. It stays that way if you leave it empty."
+msgstr "Ein leeres Feld bedeutet, dass noch nichts gewählt wurde. Wenn Sie es leer lassen, bleibt es dabei."
+
 #: src/features/eggs/egg-preview.tsx
 msgid "An entry exists twice"
 msgstr "Ein Eintrag ist doppelt vorhanden"
@@ -12320,10 +12324,6 @@ msgstr "Lassen Sie das Feld leer, um ihn zu behalten."
 msgid "Leave this server"
 msgstr "Diesen Server verlassen"
 
-#: src/features/admin-users/preferences-form.tsx
-msgid "Leave unchanged"
-msgstr "Unverändert lassen"
-
 #: src/features/webhooks/secret-panel.tsx
 msgid "Leave without storing the signing secret? It cannot be shown again."
 msgstr "Seite verlassen, ohne das Signaturgeheimnis zu sichern? Es kann nicht noch einmal angezeigt werden."
@@ -15293,6 +15293,11 @@ msgstr "Nicht gebunden"
 #: src/features/updates/update-model.ts
 msgid "Not checked yet"
 msgstr "Noch nicht geprüft"
+
+#: src/features/admin-users/preferences-form.tsx
+#: src/features/admin-users/user-page.tsx
+msgid "Not chosen"
+msgstr "Nicht gewählt"
 
 #: src/features/account/profile-section.tsx
 msgid "Not confirmed"
@@ -24489,10 +24494,6 @@ msgstr "Das Panel kennt diese Zeitzone nicht. Wählen Sie eine andere aus der Li
 #: src/lib/problem-messages.ts
 msgid "The panel does not send webhooks to this URL. Use a public https address; private and local addresses are allowed only for global webhooks when the settings permit it."
 msgstr "Das Panel sendet keine Webhooks an diese URL. Verwenden Sie eine öffentliche https-Adresse; private und lokale Adressen sind nur für globale Webhooks erlaubt, wenn die Einstellungen es zulassen."
-
-#: src/features/admin-users/preferences-form.tsx
-msgid "The panel does not show the current values. What you leave empty stays as it is."
-msgstr "Das Panel zeigt die aktuellen Werte nicht an. Was Sie leer lassen, bleibt unverändert."
 
 #: src/features/icons/picture-field.tsx
 msgid "The panel downloads the official picture once, from Steam, Microsoft or GitHub, and keeps its own copy."

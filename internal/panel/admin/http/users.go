@@ -364,6 +364,7 @@ func adminUserJSON(u admin.User) openapi.AdminUser {
 		Suspended: u.SuspendedAt != nil, SuspendedAt: suspendedAt, SetupPending: u.SetupPending, HasPassword: u.HasPassword,
 		MfaEnabled: u.MFAEnabled, Roles: roleRefs(u.Roles), CreatedAt: u.CreatedAt.UTC(),
 		AvatarUrl: avatarURL(u.AvatarURL), HasUploadedAvatar: u.HasUploadedAvatar,
+		Language: (*openapi.AdminUserLanguage)(u.Language), Timezone: u.Timezone,
 	}
 }
 

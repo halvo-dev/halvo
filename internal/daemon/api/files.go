@@ -119,6 +119,8 @@ type Files struct {
 	// SingleUse records download token IDs (D49, D51).
 	SingleUse tokens.SingleUseStore
 	Logger    *slog.Logger
+	// Links serves the link endpoints (SPEC-0016 D27); nil has none.
+	Links *Links
 	// Activity records the server:file.* event of each successful write
 	// request and download (SPEC-0008 D10). Nil records nothing.
 	Activity *activity.Recorder
@@ -265,6 +267,8 @@ func (f *Files) Register(mux *http.ServeMux) {
 	f.registerPeer(mux)
 	// SPEC-0014 D29, D61 (TASK-0128): the download-session reads.
 	f.registerSessions(mux)
+	// SPEC-0016 D27 (TASK-0615): the link endpoints.
+	f.registerLinks(mux)
 }
 
 func (f *Files) handlers() map[string]opHandler {

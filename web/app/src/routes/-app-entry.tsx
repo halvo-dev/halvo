@@ -8,7 +8,7 @@ import { WritingDirection } from "@/components/writing-direction";
 import { installServerAccessRefresh } from "@/features/servers/server-access-refresh";
 import { installAdminGrantsRefresh } from "@/lib/admin-grants";
 import { installUnauthorizedRedirect } from "@/lib/auth-redirect";
-import { activateLocale, i18n, type Locale } from "@/lib/i18n";
+import { activateLocale, i18n, type Locale, preloadSignedInTexts } from "@/lib/i18n";
 import { installMaintenanceRetry } from "@/lib/maintenance";
 import { createQueryClient } from "@/lib/query-client";
 import { routeTree } from "@/routeTree.gen";
@@ -59,6 +59,27 @@ async function activateInitialLocale(locale: Locale): Promise<void> {
   }
 }
 
+/**
+ * TASK-0690: the texts of the signed-in pages follow in the background once the
+ * page has loaded and the browser is idle, so the sign-in does not wait for
+ * them; again after a change of the language. Those pages start the load
+ * themselves (`_app`).
+ */
+function preloadTextsWhenIdle(): void {
+  const later = () => {
+    // Safari has no requestIdleCallback.
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(preloadSignedInTexts, { timeout: 2000 });
+    } else window.setTimeout(preloadSignedInTexts, 200);
+  };
+  const begin = () => {
+    later();
+    i18n.on("change", later);
+  };
+  if (document.readyState === "complete") begin();
+  else window.addEventListener("load", begin, { once: true });
+}
+
 export async function start(initialLocale: Locale) {
   // MOCK BUILDS ONLY (`vite build --mode mock`, used by the e2e suite): the
   // panel and the daemon console are replaced by MSW. In every other mode this
@@ -82,4 +103,5 @@ export async function start(initialLocale: Locale) {
       </I18nProvider>
     </StrictMode>,
   );
+  preloadTextsWhenIdle();
 }

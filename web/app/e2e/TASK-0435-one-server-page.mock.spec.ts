@@ -12,6 +12,7 @@ import {
   expectNoHorizontalScroll,
   waitForAnimations,
 } from "./axe";
+import { clickMenuItem } from "./helpers";
 
 const LOBBY = "/servers/srv_01jd0000000000000000000001";
 const SHOTS = process.env.HALVO_SHOTS;
@@ -51,7 +52,7 @@ test.describe("1440x900", () => {
     await page.keyboard.press("Escape");
     await expect(more).toBeFocused();
     await more.click();
-    await page.getByRole("menuitem", { name: "Network" }).click();
+    await clickMenuItem(page, "Network");
     await expect(page).toHaveURL(new RegExp(`${LOBBY}/network`));
     // The open section names the menu button, so the current section stays in the row.
     const current = tabRow(page).getByRole("button", { name: /Network/ });

@@ -549,6 +549,9 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 		if op.CredentialCookie != "" {
 			token = "cookie:" + op.CredentialCookie // SPEC-0014 D61
 		}
+		if op.CredentialQuery != "" {
+			token = "query:" + op.CredentialQuery // SPEC-0016 D27
+		}
 		if token == "" {
 			token = "-"
 		}
@@ -556,8 +559,9 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 	}
 	// SPEC-0011 D4 (TASK-0103): the node-to-node endpoints are rendered apart
 	// from the browser File API, in operation ID order like it; so are the
-	// SPEC-0014 D61 download-session reads (TASK-0128).
-	generatedEndpoints := append(append(datapath.Endpoints(), datapath.PeerEndpoints()...), datapath.SessionEndpoints()...)
+	// SPEC-0014 D61 download-session reads (TASK-0128) and the SPEC-0016 D27
+	// link endpoints (TASK-0615).
+	generatedEndpoints := slices.Concat(datapath.Endpoints(), datapath.PeerEndpoints(), datapath.SessionEndpoints(), datapath.LinkEndpoints())
 	slices.SortFunc(generatedEndpoints, func(a, b datapath.Endpoint) int { return strings.Compare(a.OperationID, b.OperationID) })
 	for _, e := range generatedEndpoints {
 		perms := permsText(e.Perms)
@@ -572,6 +576,9 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 		if e.CredentialCookie != "" {
 			token = "cookie:" + e.CredentialCookie
 		}
+		if e.CredentialQuery != "" {
+			token = "query:" + e.CredentialQuery
+		}
 		if token == "" {
 			token = "-"
 		}
@@ -582,6 +589,7 @@ func TestDatapathEndpointsGolden(t *testing.T) {
 	}
 	golden := goldenEndpoints(t)
 	golden = append(golden, "getConsoleLog GET /api/servers/{server_id}/console/log console.read [] rest -")
+	golden = append(golden, task0615Endpoints...)
 	slices.Sort(golden)
 	if !slices.Equal(validated, golden) {
 		t.Errorf("validated contract:\n%s\nwant:\n%s", strings.Join(validated, "\n"), strings.Join(golden, "\n"))

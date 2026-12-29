@@ -343,16 +343,20 @@ function UserDetail({ target }: { target: AdminUser }) {
           {target.is_managed_externally === true && (
             <Fact label={t`Managed by`}>{t`Another system, not this panel`}</Fact>
           )}
-          {target.language !== undefined && (
-            <Fact label={t`Language`}>
+          <Fact label={t`Language`}>
+            {target.language === undefined ? (
+              t`Not chosen`
+            ) : (
               <span lang={target.language}>{localeName(target.language)}</span>
-            </Fact>
-          )}
-          {target.timezone !== undefined && (
-            <Fact label={t`Time zone`}>
+            )}
+          </Fact>
+          <Fact label={t`Time zone`}>
+            {target.timezone === undefined ? (
+              t`Not chosen`
+            ) : (
               <span translate="no">{target.timezone}</span>
-            </Fact>
-          )}
+            )}
+          </Fact>
           {target.suspended && target.suspended_at !== null && (
             <Fact label={t`Suspended since`}>
               {formatDateTime(target.suspended_at, i18n.locale)}
