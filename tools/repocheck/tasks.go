@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/halvo/halvo/tools/internal/notes"
 )
 
 // securityCriticalPaths must match AGENTS.md §6 and .github/CODEOWNERS.
@@ -50,6 +52,7 @@ type task struct {
 	ID               string
 	File             string
 	Status           string
+	Spec             string
 	AllowedPaths     []string
 	ForbiddenPaths   []string
 	NewDependencies  []string
@@ -105,6 +108,7 @@ func loadTask(path string) (task, []string) {
 		ID:              fm.str("id"),
 		File:            path,
 		Status:          fm.str("status"),
+		Spec:            fm.str("spec"),
 		AllowedPaths:    fm.list("allowed_paths"),
 		ForbiddenPaths:  fm.list("forbidden_paths"),
 		NewDependencies: fm.list("new_dependencies"),
@@ -132,6 +136,26 @@ func loadTask(path string) (task, []string) {
 		problems = append(problems, "security_critical must be true or false")
 	}
 	return t, problems
+}
+
+// checkSpecFiles reports every task whose spec names a file that exists
+// neither in the repository at root nor in its internal notes (TASK-0723). A
+// spec that is no path ("none (post-v1)", "SPEC-0001") names no file.
+func checkSpecFiles(root string, tasks map[string]task) []string {
+	var problems []string
+	for _, t := range tasks {
+		if !strings.Contains(t.Spec, "/") && !strings.HasSuffix(t.Spec, ".md") {
+			continue
+		}
+		if path, ok := notes.Resolve(root, t.Spec); ok {
+			if info, err := os.Stat(filepath.Join(root, path)); err == nil && info.Mode().IsRegular() {
+				continue
+			}
+		}
+		problems = append(problems, fmt.Sprintf("%s: spec names a file that does not exist: %s", filepath.Base(t.File), t.Spec))
+	}
+	sort.Strings(problems)
+	return problems
 }
 
 // taskIDFromTitle extracts the task ID from a PR title like "TASK-0042: Do X".

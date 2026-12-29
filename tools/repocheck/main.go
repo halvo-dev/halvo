@@ -1,10 +1,11 @@
 // Command repocheck enforces repository rules from AGENTS.md that linters do
-// not cover: module import boundaries, valid task files, credentials in log
-// calls (S-13), no HTTP transport in the SPA outside the generated client
-// (webfetch, parity D3-01), that a pull request only touches the paths its task file
-// allows and adds only the dependencies it lists, and that no public file
-// links to a private path, names an internal host (public, TASK-0324) or
-// links to the repository under the wrong owner (public, TASK-0707).
+// not cover: module import boundaries, valid task files whose spec file
+// exists, credentials in log calls (S-13), no HTTP transport in the SPA
+// outside the generated client (webfetch, parity D3-01), that a pull request
+// only touches the paths its task file allows and adds only the dependencies
+// it lists, and that no public file links to a private path, names an
+// internal host (public, TASK-0324) or links to the repository under the
+// wrong owner (public, TASK-0707).
 //
 // Task files are internal notes: tasks and scope read the task directory at the root,
 // else under $HALVO_INTERNAL_DIR (default internal-notes). Without either
@@ -56,7 +57,9 @@ func command(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if !ok {
 			return notes.Missing(stdout, stderr, ".", "repocheck tasks")
 		}
-		_, problems, err = loadTasks(dir)
+		var tasks map[string]task
+		tasks, problems, err = loadTasks(dir)
+		problems = append(problems, checkSpecFiles(".", tasks)...)
 		problems = append(problems, markerInPrivateRepo(".", dir)...)
 	case "secrets":
 		patterns := args[1:]
