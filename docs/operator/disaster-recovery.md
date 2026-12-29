@@ -143,7 +143,8 @@ A node retries at most every 30 seconds, so every node must show `online` within
 | the old and the new certificate fingerprint with a re-pin command | the panel serves another certificate than the node pinned (for example the bundle was not restored) | restore `/var/lib/halvo/tls` from the bundle (step 4), or re-pin the node ([Nodes and a self-signed panel certificate](tls-and-domains.md#nodes-and-a-self-signed-panel-certificate)) |
 | `panel link failed permanently` with `unauthenticated: node authentication failed` | the node was re-enrolled after the dump; the restored database holds its previous key | re-enroll it with a new token (below) |
 | `panel link disconnected` with `event sequence gap`, again and again | the node runs `halvod` 1.0.0-beta.1 or 1.0.0-beta.2, which cannot go on with a restored database | update `halvod` on the node, or re-enroll the node (below) |
-| `halvod stopped` with `epoch moved backwards` | the node was enrolled more than once after the dump, and the restored panel counts the enrollments from there | re-enroll it again until it starts; every time raises the number by one |
+| `halvod stopped` with `epoch moved backwards` | the node runs `halvod` 1.0.0-beta.1 or 1.0.0-beta.2 and was enrolled more than once after the dump; the restored panel counts the enrollments from there | update `halvod` on the node, and it starts with the enrollment it has; or re-enroll it again until it starts, every time raises the number by one |
+| `halvod stopped` with `node.json and node.key are from an earlier enrollment` | these two files are older than the state of the node, for example from a backup; nothing was changed | put the current files back, or re-enroll the node (below) |
 
 Re-enrolling a node keeps its servers and their files:
 
@@ -157,7 +158,7 @@ sudo systemctl restart halvod
 sudo shred -u /root/halvo-token
 ```
 
-`halvo node token` prints `enrollment_token:`, `expires_at:` (one hour) and a ready `command:` line. `halvod enroll --force` prints nothing when it succeeds. The still-running daemon then logs `panel link failed permanently` once, because its old key is no longer valid; after the restart it logs `panel link connected`. Leave out `--fingerprint` for a panel with a publicly trusted certificate ([Nodes and a self-signed panel certificate](tls-and-domains.md#nodes-and-a-self-signed-panel-certificate)).
+`halvo node token` prints `enrollment_token:`, `expires_at:` (one hour) and a ready `command:` line. `halvod enroll --force` prints nothing when it succeeds. The still-running daemon then logs `panel link failed permanently` once, because its old key is no longer valid; after the restart it logs `panel link connected`. One new enrollment is enough, however often the node was enrolled before. Until the node has the revocations of the panel, it lets nobody into files, SFTP and consoles. Leave out `--fingerprint` for a panel with a publicly trusted certificate ([Nodes and a self-signed panel certificate](tls-and-domains.md#nodes-and-a-self-signed-panel-certificate)).
 
 ## Verify the restored panel
 

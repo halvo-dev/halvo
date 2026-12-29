@@ -37,7 +37,7 @@ disk_quota               warning
 
 Accept only `ok`. A `failed` line means the probe could not run at all; the detail in brackets names the reason. For a servers directory that is not `0700` and owned by root, or `probe project ID in use`, fix it as the line says and probe again.
 
-On a node that was re-enrolled (`halvod enroll --force`, for example after a [panel restore](disaster-recovery.md#reconnect-the-nodes) or a re-pin), the probe currently fails with `the quota probe could not run: the daemon store cannot be opened`, and its `fix:` line about `--servers-dir` does not apply. Read the mode the running daemon detected at its last start instead:
+With `halvod` 1.0.0-beta.1 or 1.0.0-beta.2 the probe fails on a node that was re-enrolled (`halvod enroll --force`, for example after a [panel restore](disaster-recovery.md#reconnect-the-nodes) or a re-pin): `the quota probe could not run: the daemon store cannot be opened`. The `fix:` line about `--servers-dir` does not apply then. Update `halvod`, or read the mode the running daemon detected at its last start:
 
 ```sh
 sudo journalctl -u halvod -b -o cat | grep '"disk quota' | tail -n 1
