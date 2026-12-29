@@ -14,6 +14,7 @@ import { selectClass } from "@/features/eggs/form-fields";
 import { api, type Schemas, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText, pointerErrors } from "@/lib/form-errors";
+import { isLocale, LOCALES, localeName } from "@/lib/i18n";
 
 type Preferences = Schemas["AdminUserPreferencesUpdate"];
 type Language = NonNullable<Preferences["language"]>;
@@ -38,6 +39,11 @@ export function PreferencesForm({
     pending,
   );
   const { language, timezone } = form.values;
+  // The stored language stays in the list even if it has no translations.
+  const choices = [
+    ...Object.keys(LOCALES),
+    ...(target.language !== undefined && !isLocale(target.language) ? [target.language] : []),
+  ];
   const unknown = target.language === undefined || target.timezone === undefined;
   /** What a save would send: an empty field changes nothing. */
   const body: Preferences = {
@@ -144,12 +150,11 @@ export function PreferencesForm({
             className={`${selectClass} max-w-sm`}
           >
             {target.language === undefined && <option value="">{t`Leave unchanged`}</option>}
-            <option value="de" lang="de">
-              Deutsch
-            </option>
-            <option value="en" lang="en">
-              English
-            </option>
+            {choices.map((code) => (
+              <option key={code} value={code} lang={code}>
+                {localeName(code)}
+              </option>
+            ))}
           </select>
           {errors.language !== undefined && (
             <p id={`${id}-language-error`} className="text-sm break-words text-destructive">

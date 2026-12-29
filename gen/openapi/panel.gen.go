@@ -22,16 +22,106 @@ import (
 
 // Defines values for AccountLanguage.
 const (
-	AccountLanguageDe AccountLanguage = "de"
-	AccountLanguageEn AccountLanguage = "en"
+	AccountLanguageAr   AccountLanguage = "ar"
+	AccountLanguageBe   AccountLanguage = "be"
+	AccountLanguageBg   AccountLanguage = "bg"
+	AccountLanguageCs   AccountLanguage = "cs"
+	AccountLanguageDa   AccountLanguage = "da"
+	AccountLanguageDe   AccountLanguage = "de"
+	AccountLanguageEl   AccountLanguage = "el"
+	AccountLanguageEn   AccountLanguage = "en"
+	AccountLanguageEs   AccountLanguage = "es"
+	AccountLanguageFi   AccountLanguage = "fi"
+	AccountLanguageFr   AccountLanguage = "fr"
+	AccountLanguageHu   AccountLanguage = "hu"
+	AccountLanguageId   AccountLanguage = "id"
+	AccountLanguageIt   AccountLanguage = "it"
+	AccountLanguageJa   AccountLanguage = "ja"
+	AccountLanguageKo   AccountLanguage = "ko"
+	AccountLanguageLt   AccountLanguage = "lt"
+	AccountLanguageNl   AccountLanguage = "nl"
+	AccountLanguageNo   AccountLanguage = "no"
+	AccountLanguagePl   AccountLanguage = "pl"
+	AccountLanguagePt   AccountLanguage = "pt"
+	AccountLanguagePtBR AccountLanguage = "pt-BR"
+	AccountLanguageRo   AccountLanguage = "ro"
+	AccountLanguageRu   AccountLanguage = "ru"
+	AccountLanguageSk   AccountLanguage = "sk"
+	AccountLanguageSr   AccountLanguage = "sr"
+	AccountLanguageSv   AccountLanguage = "sv"
+	AccountLanguageTr   AccountLanguage = "tr"
+	AccountLanguageUk   AccountLanguage = "uk"
+	AccountLanguageVi   AccountLanguage = "vi"
+	AccountLanguageZhCN AccountLanguage = "zh-CN"
+	AccountLanguageZhTW AccountLanguage = "zh-TW"
 )
 
 // Valid indicates whether the value is a known member of the AccountLanguage enum.
 func (e AccountLanguage) Valid() bool {
 	switch e {
+	case AccountLanguageAr:
+		return true
+	case AccountLanguageBe:
+		return true
+	case AccountLanguageBg:
+		return true
+	case AccountLanguageCs:
+		return true
+	case AccountLanguageDa:
+		return true
 	case AccountLanguageDe:
 		return true
+	case AccountLanguageEl:
+		return true
 	case AccountLanguageEn:
+		return true
+	case AccountLanguageEs:
+		return true
+	case AccountLanguageFi:
+		return true
+	case AccountLanguageFr:
+		return true
+	case AccountLanguageHu:
+		return true
+	case AccountLanguageId:
+		return true
+	case AccountLanguageIt:
+		return true
+	case AccountLanguageJa:
+		return true
+	case AccountLanguageKo:
+		return true
+	case AccountLanguageLt:
+		return true
+	case AccountLanguageNl:
+		return true
+	case AccountLanguageNo:
+		return true
+	case AccountLanguagePl:
+		return true
+	case AccountLanguagePt:
+		return true
+	case AccountLanguagePtBR:
+		return true
+	case AccountLanguageRo:
+		return true
+	case AccountLanguageRu:
+		return true
+	case AccountLanguageSk:
+		return true
+	case AccountLanguageSr:
+		return true
+	case AccountLanguageSv:
+		return true
+	case AccountLanguageTr:
+		return true
+	case AccountLanguageUk:
+		return true
+	case AccountLanguageVi:
+		return true
+	case AccountLanguageZhCN:
+		return true
+	case AccountLanguageZhTW:
 		return true
 	default:
 		return false
@@ -394,16 +484,106 @@ func (e AccountPreferencesUpdateUnits) Valid() bool {
 
 // Defines values for AccountUpdateLanguage.
 const (
-	AccountUpdateLanguageDe AccountUpdateLanguage = "de"
-	AccountUpdateLanguageEn AccountUpdateLanguage = "en"
+	AccountUpdateLanguageAr   AccountUpdateLanguage = "ar"
+	AccountUpdateLanguageBe   AccountUpdateLanguage = "be"
+	AccountUpdateLanguageBg   AccountUpdateLanguage = "bg"
+	AccountUpdateLanguageCs   AccountUpdateLanguage = "cs"
+	AccountUpdateLanguageDa   AccountUpdateLanguage = "da"
+	AccountUpdateLanguageDe   AccountUpdateLanguage = "de"
+	AccountUpdateLanguageEl   AccountUpdateLanguage = "el"
+	AccountUpdateLanguageEn   AccountUpdateLanguage = "en"
+	AccountUpdateLanguageEs   AccountUpdateLanguage = "es"
+	AccountUpdateLanguageFi   AccountUpdateLanguage = "fi"
+	AccountUpdateLanguageFr   AccountUpdateLanguage = "fr"
+	AccountUpdateLanguageHu   AccountUpdateLanguage = "hu"
+	AccountUpdateLanguageId   AccountUpdateLanguage = "id"
+	AccountUpdateLanguageIt   AccountUpdateLanguage = "it"
+	AccountUpdateLanguageJa   AccountUpdateLanguage = "ja"
+	AccountUpdateLanguageKo   AccountUpdateLanguage = "ko"
+	AccountUpdateLanguageLt   AccountUpdateLanguage = "lt"
+	AccountUpdateLanguageNl   AccountUpdateLanguage = "nl"
+	AccountUpdateLanguageNo   AccountUpdateLanguage = "no"
+	AccountUpdateLanguagePl   AccountUpdateLanguage = "pl"
+	AccountUpdateLanguagePt   AccountUpdateLanguage = "pt"
+	AccountUpdateLanguagePtBR AccountUpdateLanguage = "pt-BR"
+	AccountUpdateLanguageRo   AccountUpdateLanguage = "ro"
+	AccountUpdateLanguageRu   AccountUpdateLanguage = "ru"
+	AccountUpdateLanguageSk   AccountUpdateLanguage = "sk"
+	AccountUpdateLanguageSr   AccountUpdateLanguage = "sr"
+	AccountUpdateLanguageSv   AccountUpdateLanguage = "sv"
+	AccountUpdateLanguageTr   AccountUpdateLanguage = "tr"
+	AccountUpdateLanguageUk   AccountUpdateLanguage = "uk"
+	AccountUpdateLanguageVi   AccountUpdateLanguage = "vi"
+	AccountUpdateLanguageZhCN AccountUpdateLanguage = "zh-CN"
+	AccountUpdateLanguageZhTW AccountUpdateLanguage = "zh-TW"
 )
 
 // Valid indicates whether the value is a known member of the AccountUpdateLanguage enum.
 func (e AccountUpdateLanguage) Valid() bool {
 	switch e {
+	case AccountUpdateLanguageAr:
+		return true
+	case AccountUpdateLanguageBe:
+		return true
+	case AccountUpdateLanguageBg:
+		return true
+	case AccountUpdateLanguageCs:
+		return true
+	case AccountUpdateLanguageDa:
+		return true
 	case AccountUpdateLanguageDe:
 		return true
+	case AccountUpdateLanguageEl:
+		return true
 	case AccountUpdateLanguageEn:
+		return true
+	case AccountUpdateLanguageEs:
+		return true
+	case AccountUpdateLanguageFi:
+		return true
+	case AccountUpdateLanguageFr:
+		return true
+	case AccountUpdateLanguageHu:
+		return true
+	case AccountUpdateLanguageId:
+		return true
+	case AccountUpdateLanguageIt:
+		return true
+	case AccountUpdateLanguageJa:
+		return true
+	case AccountUpdateLanguageKo:
+		return true
+	case AccountUpdateLanguageLt:
+		return true
+	case AccountUpdateLanguageNl:
+		return true
+	case AccountUpdateLanguageNo:
+		return true
+	case AccountUpdateLanguagePl:
+		return true
+	case AccountUpdateLanguagePt:
+		return true
+	case AccountUpdateLanguagePtBR:
+		return true
+	case AccountUpdateLanguageRo:
+		return true
+	case AccountUpdateLanguageRu:
+		return true
+	case AccountUpdateLanguageSk:
+		return true
+	case AccountUpdateLanguageSr:
+		return true
+	case AccountUpdateLanguageSv:
+		return true
+	case AccountUpdateLanguageTr:
+		return true
+	case AccountUpdateLanguageUk:
+		return true
+	case AccountUpdateLanguageVi:
+		return true
+	case AccountUpdateLanguageZhCN:
+		return true
+	case AccountUpdateLanguageZhTW:
 		return true
 	default:
 		return false
@@ -550,16 +730,106 @@ func (e AdminServerListItemRuntimeState) Valid() bool {
 
 // Defines values for AdminUserLanguage.
 const (
-	AdminUserLanguageDe AdminUserLanguage = "de"
-	AdminUserLanguageEn AdminUserLanguage = "en"
+	AdminUserLanguageAr   AdminUserLanguage = "ar"
+	AdminUserLanguageBe   AdminUserLanguage = "be"
+	AdminUserLanguageBg   AdminUserLanguage = "bg"
+	AdminUserLanguageCs   AdminUserLanguage = "cs"
+	AdminUserLanguageDa   AdminUserLanguage = "da"
+	AdminUserLanguageDe   AdminUserLanguage = "de"
+	AdminUserLanguageEl   AdminUserLanguage = "el"
+	AdminUserLanguageEn   AdminUserLanguage = "en"
+	AdminUserLanguageEs   AdminUserLanguage = "es"
+	AdminUserLanguageFi   AdminUserLanguage = "fi"
+	AdminUserLanguageFr   AdminUserLanguage = "fr"
+	AdminUserLanguageHu   AdminUserLanguage = "hu"
+	AdminUserLanguageId   AdminUserLanguage = "id"
+	AdminUserLanguageIt   AdminUserLanguage = "it"
+	AdminUserLanguageJa   AdminUserLanguage = "ja"
+	AdminUserLanguageKo   AdminUserLanguage = "ko"
+	AdminUserLanguageLt   AdminUserLanguage = "lt"
+	AdminUserLanguageNl   AdminUserLanguage = "nl"
+	AdminUserLanguageNo   AdminUserLanguage = "no"
+	AdminUserLanguagePl   AdminUserLanguage = "pl"
+	AdminUserLanguagePt   AdminUserLanguage = "pt"
+	AdminUserLanguagePtBR AdminUserLanguage = "pt-BR"
+	AdminUserLanguageRo   AdminUserLanguage = "ro"
+	AdminUserLanguageRu   AdminUserLanguage = "ru"
+	AdminUserLanguageSk   AdminUserLanguage = "sk"
+	AdminUserLanguageSr   AdminUserLanguage = "sr"
+	AdminUserLanguageSv   AdminUserLanguage = "sv"
+	AdminUserLanguageTr   AdminUserLanguage = "tr"
+	AdminUserLanguageUk   AdminUserLanguage = "uk"
+	AdminUserLanguageVi   AdminUserLanguage = "vi"
+	AdminUserLanguageZhCN AdminUserLanguage = "zh-CN"
+	AdminUserLanguageZhTW AdminUserLanguage = "zh-TW"
 )
 
 // Valid indicates whether the value is a known member of the AdminUserLanguage enum.
 func (e AdminUserLanguage) Valid() bool {
 	switch e {
+	case AdminUserLanguageAr:
+		return true
+	case AdminUserLanguageBe:
+		return true
+	case AdminUserLanguageBg:
+		return true
+	case AdminUserLanguageCs:
+		return true
+	case AdminUserLanguageDa:
+		return true
 	case AdminUserLanguageDe:
 		return true
+	case AdminUserLanguageEl:
+		return true
 	case AdminUserLanguageEn:
+		return true
+	case AdminUserLanguageEs:
+		return true
+	case AdminUserLanguageFi:
+		return true
+	case AdminUserLanguageFr:
+		return true
+	case AdminUserLanguageHu:
+		return true
+	case AdminUserLanguageId:
+		return true
+	case AdminUserLanguageIt:
+		return true
+	case AdminUserLanguageJa:
+		return true
+	case AdminUserLanguageKo:
+		return true
+	case AdminUserLanguageLt:
+		return true
+	case AdminUserLanguageNl:
+		return true
+	case AdminUserLanguageNo:
+		return true
+	case AdminUserLanguagePl:
+		return true
+	case AdminUserLanguagePt:
+		return true
+	case AdminUserLanguagePtBR:
+		return true
+	case AdminUserLanguageRo:
+		return true
+	case AdminUserLanguageRu:
+		return true
+	case AdminUserLanguageSk:
+		return true
+	case AdminUserLanguageSr:
+		return true
+	case AdminUserLanguageSv:
+		return true
+	case AdminUserLanguageTr:
+		return true
+	case AdminUserLanguageUk:
+		return true
+	case AdminUserLanguageVi:
+		return true
+	case AdminUserLanguageZhCN:
+		return true
+	case AdminUserLanguageZhTW:
 		return true
 	default:
 		return false
@@ -586,16 +856,106 @@ func (e AdminUserApiKeyKind) Valid() bool {
 
 // Defines values for AdminUserPreferencesUpdateLanguage.
 const (
-	AdminUserPreferencesUpdateLanguageDe AdminUserPreferencesUpdateLanguage = "de"
-	AdminUserPreferencesUpdateLanguageEn AdminUserPreferencesUpdateLanguage = "en"
+	AdminUserPreferencesUpdateLanguageAr   AdminUserPreferencesUpdateLanguage = "ar"
+	AdminUserPreferencesUpdateLanguageBe   AdminUserPreferencesUpdateLanguage = "be"
+	AdminUserPreferencesUpdateLanguageBg   AdminUserPreferencesUpdateLanguage = "bg"
+	AdminUserPreferencesUpdateLanguageCs   AdminUserPreferencesUpdateLanguage = "cs"
+	AdminUserPreferencesUpdateLanguageDa   AdminUserPreferencesUpdateLanguage = "da"
+	AdminUserPreferencesUpdateLanguageDe   AdminUserPreferencesUpdateLanguage = "de"
+	AdminUserPreferencesUpdateLanguageEl   AdminUserPreferencesUpdateLanguage = "el"
+	AdminUserPreferencesUpdateLanguageEn   AdminUserPreferencesUpdateLanguage = "en"
+	AdminUserPreferencesUpdateLanguageEs   AdminUserPreferencesUpdateLanguage = "es"
+	AdminUserPreferencesUpdateLanguageFi   AdminUserPreferencesUpdateLanguage = "fi"
+	AdminUserPreferencesUpdateLanguageFr   AdminUserPreferencesUpdateLanguage = "fr"
+	AdminUserPreferencesUpdateLanguageHu   AdminUserPreferencesUpdateLanguage = "hu"
+	AdminUserPreferencesUpdateLanguageId   AdminUserPreferencesUpdateLanguage = "id"
+	AdminUserPreferencesUpdateLanguageIt   AdminUserPreferencesUpdateLanguage = "it"
+	AdminUserPreferencesUpdateLanguageJa   AdminUserPreferencesUpdateLanguage = "ja"
+	AdminUserPreferencesUpdateLanguageKo   AdminUserPreferencesUpdateLanguage = "ko"
+	AdminUserPreferencesUpdateLanguageLt   AdminUserPreferencesUpdateLanguage = "lt"
+	AdminUserPreferencesUpdateLanguageNl   AdminUserPreferencesUpdateLanguage = "nl"
+	AdminUserPreferencesUpdateLanguageNo   AdminUserPreferencesUpdateLanguage = "no"
+	AdminUserPreferencesUpdateLanguagePl   AdminUserPreferencesUpdateLanguage = "pl"
+	AdminUserPreferencesUpdateLanguagePt   AdminUserPreferencesUpdateLanguage = "pt"
+	AdminUserPreferencesUpdateLanguagePtBR AdminUserPreferencesUpdateLanguage = "pt-BR"
+	AdminUserPreferencesUpdateLanguageRo   AdminUserPreferencesUpdateLanguage = "ro"
+	AdminUserPreferencesUpdateLanguageRu   AdminUserPreferencesUpdateLanguage = "ru"
+	AdminUserPreferencesUpdateLanguageSk   AdminUserPreferencesUpdateLanguage = "sk"
+	AdminUserPreferencesUpdateLanguageSr   AdminUserPreferencesUpdateLanguage = "sr"
+	AdminUserPreferencesUpdateLanguageSv   AdminUserPreferencesUpdateLanguage = "sv"
+	AdminUserPreferencesUpdateLanguageTr   AdminUserPreferencesUpdateLanguage = "tr"
+	AdminUserPreferencesUpdateLanguageUk   AdminUserPreferencesUpdateLanguage = "uk"
+	AdminUserPreferencesUpdateLanguageVi   AdminUserPreferencesUpdateLanguage = "vi"
+	AdminUserPreferencesUpdateLanguageZhCN AdminUserPreferencesUpdateLanguage = "zh-CN"
+	AdminUserPreferencesUpdateLanguageZhTW AdminUserPreferencesUpdateLanguage = "zh-TW"
 )
 
 // Valid indicates whether the value is a known member of the AdminUserPreferencesUpdateLanguage enum.
 func (e AdminUserPreferencesUpdateLanguage) Valid() bool {
 	switch e {
+	case AdminUserPreferencesUpdateLanguageAr:
+		return true
+	case AdminUserPreferencesUpdateLanguageBe:
+		return true
+	case AdminUserPreferencesUpdateLanguageBg:
+		return true
+	case AdminUserPreferencesUpdateLanguageCs:
+		return true
+	case AdminUserPreferencesUpdateLanguageDa:
+		return true
 	case AdminUserPreferencesUpdateLanguageDe:
 		return true
+	case AdminUserPreferencesUpdateLanguageEl:
+		return true
 	case AdminUserPreferencesUpdateLanguageEn:
+		return true
+	case AdminUserPreferencesUpdateLanguageEs:
+		return true
+	case AdminUserPreferencesUpdateLanguageFi:
+		return true
+	case AdminUserPreferencesUpdateLanguageFr:
+		return true
+	case AdminUserPreferencesUpdateLanguageHu:
+		return true
+	case AdminUserPreferencesUpdateLanguageId:
+		return true
+	case AdminUserPreferencesUpdateLanguageIt:
+		return true
+	case AdminUserPreferencesUpdateLanguageJa:
+		return true
+	case AdminUserPreferencesUpdateLanguageKo:
+		return true
+	case AdminUserPreferencesUpdateLanguageLt:
+		return true
+	case AdminUserPreferencesUpdateLanguageNl:
+		return true
+	case AdminUserPreferencesUpdateLanguageNo:
+		return true
+	case AdminUserPreferencesUpdateLanguagePl:
+		return true
+	case AdminUserPreferencesUpdateLanguagePt:
+		return true
+	case AdminUserPreferencesUpdateLanguagePtBR:
+		return true
+	case AdminUserPreferencesUpdateLanguageRo:
+		return true
+	case AdminUserPreferencesUpdateLanguageRu:
+		return true
+	case AdminUserPreferencesUpdateLanguageSk:
+		return true
+	case AdminUserPreferencesUpdateLanguageSr:
+		return true
+	case AdminUserPreferencesUpdateLanguageSv:
+		return true
+	case AdminUserPreferencesUpdateLanguageTr:
+		return true
+	case AdminUserPreferencesUpdateLanguageUk:
+		return true
+	case AdminUserPreferencesUpdateLanguageVi:
+		return true
+	case AdminUserPreferencesUpdateLanguageZhCN:
+		return true
+	case AdminUserPreferencesUpdateLanguageZhTW:
 		return true
 	default:
 		return false
@@ -5044,16 +5404,106 @@ func (e SettingsUpdateValuesAppDefaultConsoleFont) Valid() bool {
 
 // Defines values for SettingsUpdateValuesAppDefaultLocale.
 const (
-	SettingsUpdateValuesAppDefaultLocaleDe SettingsUpdateValuesAppDefaultLocale = "de"
-	SettingsUpdateValuesAppDefaultLocaleEn SettingsUpdateValuesAppDefaultLocale = "en"
+	SettingsUpdateValuesAppDefaultLocaleAr   SettingsUpdateValuesAppDefaultLocale = "ar"
+	SettingsUpdateValuesAppDefaultLocaleBe   SettingsUpdateValuesAppDefaultLocale = "be"
+	SettingsUpdateValuesAppDefaultLocaleBg   SettingsUpdateValuesAppDefaultLocale = "bg"
+	SettingsUpdateValuesAppDefaultLocaleCs   SettingsUpdateValuesAppDefaultLocale = "cs"
+	SettingsUpdateValuesAppDefaultLocaleDa   SettingsUpdateValuesAppDefaultLocale = "da"
+	SettingsUpdateValuesAppDefaultLocaleDe   SettingsUpdateValuesAppDefaultLocale = "de"
+	SettingsUpdateValuesAppDefaultLocaleEl   SettingsUpdateValuesAppDefaultLocale = "el"
+	SettingsUpdateValuesAppDefaultLocaleEn   SettingsUpdateValuesAppDefaultLocale = "en"
+	SettingsUpdateValuesAppDefaultLocaleEs   SettingsUpdateValuesAppDefaultLocale = "es"
+	SettingsUpdateValuesAppDefaultLocaleFi   SettingsUpdateValuesAppDefaultLocale = "fi"
+	SettingsUpdateValuesAppDefaultLocaleFr   SettingsUpdateValuesAppDefaultLocale = "fr"
+	SettingsUpdateValuesAppDefaultLocaleHu   SettingsUpdateValuesAppDefaultLocale = "hu"
+	SettingsUpdateValuesAppDefaultLocaleId   SettingsUpdateValuesAppDefaultLocale = "id"
+	SettingsUpdateValuesAppDefaultLocaleIt   SettingsUpdateValuesAppDefaultLocale = "it"
+	SettingsUpdateValuesAppDefaultLocaleJa   SettingsUpdateValuesAppDefaultLocale = "ja"
+	SettingsUpdateValuesAppDefaultLocaleKo   SettingsUpdateValuesAppDefaultLocale = "ko"
+	SettingsUpdateValuesAppDefaultLocaleLt   SettingsUpdateValuesAppDefaultLocale = "lt"
+	SettingsUpdateValuesAppDefaultLocaleNl   SettingsUpdateValuesAppDefaultLocale = "nl"
+	SettingsUpdateValuesAppDefaultLocaleNo   SettingsUpdateValuesAppDefaultLocale = "no"
+	SettingsUpdateValuesAppDefaultLocalePl   SettingsUpdateValuesAppDefaultLocale = "pl"
+	SettingsUpdateValuesAppDefaultLocalePt   SettingsUpdateValuesAppDefaultLocale = "pt"
+	SettingsUpdateValuesAppDefaultLocalePtBr SettingsUpdateValuesAppDefaultLocale = "pt-BR"
+	SettingsUpdateValuesAppDefaultLocaleRo   SettingsUpdateValuesAppDefaultLocale = "ro"
+	SettingsUpdateValuesAppDefaultLocaleRu   SettingsUpdateValuesAppDefaultLocale = "ru"
+	SettingsUpdateValuesAppDefaultLocaleSk   SettingsUpdateValuesAppDefaultLocale = "sk"
+	SettingsUpdateValuesAppDefaultLocaleSr   SettingsUpdateValuesAppDefaultLocale = "sr"
+	SettingsUpdateValuesAppDefaultLocaleSv   SettingsUpdateValuesAppDefaultLocale = "sv"
+	SettingsUpdateValuesAppDefaultLocaleTr   SettingsUpdateValuesAppDefaultLocale = "tr"
+	SettingsUpdateValuesAppDefaultLocaleUk   SettingsUpdateValuesAppDefaultLocale = "uk"
+	SettingsUpdateValuesAppDefaultLocaleVi   SettingsUpdateValuesAppDefaultLocale = "vi"
+	SettingsUpdateValuesAppDefaultLocaleZhCn SettingsUpdateValuesAppDefaultLocale = "zh-CN"
+	SettingsUpdateValuesAppDefaultLocaleZhTw SettingsUpdateValuesAppDefaultLocale = "zh-TW"
 )
 
 // Valid indicates whether the value is a known member of the SettingsUpdateValuesAppDefaultLocale enum.
 func (e SettingsUpdateValuesAppDefaultLocale) Valid() bool {
 	switch e {
+	case SettingsUpdateValuesAppDefaultLocaleAr:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleBe:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleBg:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleCs:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleDa:
+		return true
 	case SettingsUpdateValuesAppDefaultLocaleDe:
 		return true
+	case SettingsUpdateValuesAppDefaultLocaleEl:
+		return true
 	case SettingsUpdateValuesAppDefaultLocaleEn:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleEs:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleFi:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleFr:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleHu:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleId:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleIt:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleJa:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleKo:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleLt:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleNl:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleNo:
+		return true
+	case SettingsUpdateValuesAppDefaultLocalePl:
+		return true
+	case SettingsUpdateValuesAppDefaultLocalePt:
+		return true
+	case SettingsUpdateValuesAppDefaultLocalePtBr:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleRo:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleRu:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleSk:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleSr:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleSv:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleTr:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleUk:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleVi:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleZhCn:
+		return true
+	case SettingsUpdateValuesAppDefaultLocaleZhTw:
 		return true
 	default:
 		return false
@@ -5389,16 +5839,106 @@ func (e SetupStepUpdateAction) Valid() bool {
 
 // Defines values for SetupStepUpdateLanguage.
 const (
-	SetupLanguageDe SetupStepUpdateLanguage = "de"
-	SetupLanguageEn SetupStepUpdateLanguage = "en"
+	SetupLanguageAr   SetupStepUpdateLanguage = "ar"
+	SetupLanguageBe   SetupStepUpdateLanguage = "be"
+	SetupLanguageBg   SetupStepUpdateLanguage = "bg"
+	SetupLanguageCs   SetupStepUpdateLanguage = "cs"
+	SetupLanguageDa   SetupStepUpdateLanguage = "da"
+	SetupLanguageDe   SetupStepUpdateLanguage = "de"
+	SetupLanguageEl   SetupStepUpdateLanguage = "el"
+	SetupLanguageEn   SetupStepUpdateLanguage = "en"
+	SetupLanguageEs   SetupStepUpdateLanguage = "es"
+	SetupLanguageFi   SetupStepUpdateLanguage = "fi"
+	SetupLanguageFr   SetupStepUpdateLanguage = "fr"
+	SetupLanguageHu   SetupStepUpdateLanguage = "hu"
+	SetupLanguageId   SetupStepUpdateLanguage = "id"
+	SetupLanguageIt   SetupStepUpdateLanguage = "it"
+	SetupLanguageJa   SetupStepUpdateLanguage = "ja"
+	SetupLanguageKo   SetupStepUpdateLanguage = "ko"
+	SetupLanguageLt   SetupStepUpdateLanguage = "lt"
+	SetupLanguageNl   SetupStepUpdateLanguage = "nl"
+	SetupLanguageNo   SetupStepUpdateLanguage = "no"
+	SetupLanguagePl   SetupStepUpdateLanguage = "pl"
+	SetupLanguagePt   SetupStepUpdateLanguage = "pt"
+	SetupLanguagePtBr SetupStepUpdateLanguage = "pt-BR"
+	SetupLanguageRo   SetupStepUpdateLanguage = "ro"
+	SetupLanguageRu   SetupStepUpdateLanguage = "ru"
+	SetupLanguageSk   SetupStepUpdateLanguage = "sk"
+	SetupLanguageSr   SetupStepUpdateLanguage = "sr"
+	SetupLanguageSv   SetupStepUpdateLanguage = "sv"
+	SetupLanguageTr   SetupStepUpdateLanguage = "tr"
+	SetupLanguageUk   SetupStepUpdateLanguage = "uk"
+	SetupLanguageVi   SetupStepUpdateLanguage = "vi"
+	SetupLanguageZhCn SetupStepUpdateLanguage = "zh-CN"
+	SetupLanguageZhTw SetupStepUpdateLanguage = "zh-TW"
 )
 
 // Valid indicates whether the value is a known member of the SetupStepUpdateLanguage enum.
 func (e SetupStepUpdateLanguage) Valid() bool {
 	switch e {
+	case SetupLanguageAr:
+		return true
+	case SetupLanguageBe:
+		return true
+	case SetupLanguageBg:
+		return true
+	case SetupLanguageCs:
+		return true
+	case SetupLanguageDa:
+		return true
 	case SetupLanguageDe:
 		return true
+	case SetupLanguageEl:
+		return true
 	case SetupLanguageEn:
+		return true
+	case SetupLanguageEs:
+		return true
+	case SetupLanguageFi:
+		return true
+	case SetupLanguageFr:
+		return true
+	case SetupLanguageHu:
+		return true
+	case SetupLanguageId:
+		return true
+	case SetupLanguageIt:
+		return true
+	case SetupLanguageJa:
+		return true
+	case SetupLanguageKo:
+		return true
+	case SetupLanguageLt:
+		return true
+	case SetupLanguageNl:
+		return true
+	case SetupLanguageNo:
+		return true
+	case SetupLanguagePl:
+		return true
+	case SetupLanguagePt:
+		return true
+	case SetupLanguagePtBr:
+		return true
+	case SetupLanguageRo:
+		return true
+	case SetupLanguageRu:
+		return true
+	case SetupLanguageSk:
+		return true
+	case SetupLanguageSr:
+		return true
+	case SetupLanguageSv:
+		return true
+	case SetupLanguageTr:
+		return true
+	case SetupLanguageUk:
+		return true
+	case SetupLanguageVi:
+		return true
+	case SetupLanguageZhCn:
+		return true
+	case SetupLanguageZhTw:
 		return true
 	default:
 		return false

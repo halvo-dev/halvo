@@ -55,6 +55,7 @@ import { pageHeading, useFocusTarget } from "@/lib/action-focus";
 import { api, isApiError, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
+import { localeName } from "@/lib/i18n";
 import { useCurrentUser } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 
@@ -344,11 +345,7 @@ function UserDetail({ target }: { target: AdminUser }) {
           )}
           {target.language !== undefined && (
             <Fact label={t`Language`}>
-              {target.language === "de" ? (
-                <span lang="de">Deutsch</span>
-              ) : (
-                <span lang="en">English</span>
-              )}
+              <span lang={target.language}>{localeName(target.language)}</span>
             </Fact>
           )}
           {target.timezone !== undefined && (

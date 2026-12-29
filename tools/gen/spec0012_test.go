@@ -450,6 +450,14 @@ func TestAttackSPEC0012MaintenanceAndSetupValidators(t *testing.T) {
 	}
 }
 
+// halvoLanguages are the languages of Halvo (ADR-0046 §8), which TASK-0672
+// added to the contract. internal/panel/i18n compares every list with its own.
+var halvoLanguages = []string{
+	"en", "de",
+	"ar", "be", "bg", "cs", "da", "el", "es", "fi", "fr", "hu", "id", "it", "ja", "ko", "lt",
+	"nl", "no", "pl", "pt", "pt-BR", "ro", "ru", "sk", "sr", "sv", "tr", "uk", "vi", "zh-CN", "zh-TW",
+}
+
 // D45(6): the three settings keys; the frozen SPEC-0011 keys unchanged.
 func TestSPEC0012Settings(t *testing.T) {
 	for key, want := range map[settings.Key]struct {
@@ -459,7 +467,7 @@ func TestSPEC0012Settings(t *testing.T) {
 	}{
 		settings.UpdateBaseUrl:    {"string", "https://get.halvo.dev", nil, true},
 		settings.UpdateChannel:    {"enum", "stable", []string{"stable", "beta"}, false},
-		settings.AppDefaultLocale: {"enum", "en", []string{"en", "de"}, false},
+		settings.AppDefaultLocale: {"enum", "en", halvoLanguages, false},
 	} {
 		d, ok := settings.Describe(key)
 		if !ok || d.Type != want.typ || fmt.Sprint(d.Default) != want.def || !slices.Equal(d.Values, want.values) || d.RootOnly != want.rootOnly || d.Secret {
