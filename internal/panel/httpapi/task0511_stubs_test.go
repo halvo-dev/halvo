@@ -16,14 +16,10 @@ import (
 func TestTASK0511NewRequestFieldsAreRefused(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	cookie := p.Login(p.CreateUser("root", true))
-	node := p.EnrollNode("node").NodeID
 	for _, c := range []struct {
 		method, path, field string
 		value               any
 	}{
-		{http.MethodPatch, "/api/application/nodes/" + node, "pull_private_allowlist", []any{}},
-		{http.MethodPatch, "/api/application/nodes/" + node, "pull_plain_http", "all"},
-		{http.MethodPatch, "/api/application/nodes/" + node, "pull_max_redirects", 5},
 		{http.MethodPost, "/api/application/servers/" + ids.New(ids.Server) + "/transfer", "mode", "shared"},
 	} {
 		got := p.Do(paneltest.Request{Method: c.method, Path: c.path, Cookie: cookie, Body: map[string]any{c.field: c.value}})

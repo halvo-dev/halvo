@@ -17,6 +17,7 @@ import { createAdminMock } from "@/mocks/admin";
 import { createBuildKnobHandlers } from "@/mocks/admin-build-knobs";
 import { createEggParityHandlers } from "@/mocks/admin-eggs-parity";
 import { createNodeOpsHandlers } from "@/mocks/admin-node-ops";
+import { createNodePullHandlers } from "@/mocks/admin-node-pulls";
 import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
 import { createServerLifecycleHandlers } from "@/mocks/admin-server-lifecycle";
 import { createIntegrationsHandlers } from "@/mocks/admin-settings-integrations";
@@ -869,6 +870,9 @@ function initialState(scenario: MockScenario): MockState {
             "console_lines_per_second",
             "console_backlog_lines",
             "upload_limit_mib",
+            "pull_private_allowlist",
+            "pull_plain_http",
+            "pull_max_redirects",
           ],
           io_weight_supported: false,
         } satisfies Partial<Node>);
@@ -1732,6 +1736,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
     ),
     ...createBuildKnobHandlers(core, () => handlers),
     ...createEggParityHandlers(core),
+    ...createNodePullHandlers(core),
     ...createAdminNodeHandlers(core, () => state.scheduleDb),
     onGet("/api/application/nodes", ({ request }) => {
       if (!state.signedIn) return unauthorized();
