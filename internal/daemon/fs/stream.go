@@ -23,19 +23,22 @@ var writeContent = func(f *os.File, p []byte) (int, error) { return f.Write(p) }
 // statContent is the publication metadata seam for physical-allocation tests.
 var statContent = unix.Fstat
 
-func (t *reservation) writeChunk(ctx context.Context, f *os.File, buf []byte, end, limit, chunk, block int64, unknown bool) error {
+// writeChunk writes buf, whose last byte is at end, under the reservation. A
+// hold beyond end is the size the file will get (FinalSizer): quota and disk
+// space up to there are reserved before the first byte of buf is written.
+func (t *reservation) writeChunk(ctx context.Context, f *os.File, buf []byte, end, hold, limit, chunk, block int64, unknown bool) error {
 	leave, err := t.root.enterRepair(ctx)
 	if err != nil {
 		return err
 	}
 	defer leave()
 	if unknown {
-		limit, err = t.growQuota(end, chunk, block)
+		limit, err = t.growQuota(max(end, hold), chunk, block)
 		if err != nil {
 			return err
 		}
 	}
-	consumed, err := t.prepareContent(ctx, int(t.root.dir.Fd()), end, limit, chunk, block)
+	consumed, err := t.prepareContent(ctx, int(t.root.dir.Fd()), end, hold, limit, chunk, block)
 	if err != nil {
 		return err
 	}
@@ -61,6 +64,16 @@ func progressContext(parent context.Context, idle time.Duration) (context.Contex
 	progress := func() { timer.Reset(idle) }
 	stop := func() { timer.Stop(); cancel(context.Canceled) }
 	return ctx, progress, stop
+}
+
+// FinalSizer lets the source of a write of unknown size (SizeUnknown) name the
+// size the file will get as soon as it knows it; 0 while it does not. fs asks
+// after every read, an empty one included, and then reserves quota and disk
+// space for all of it at once, so the rest does not fail half-way because
+// another write took the space. The source may still end before or beyond that
+// size.
+type FinalSizer interface {
+	FinalSize() int64
 }
 
 // PublishModer lets a Create/WriteFile source choose the permission bits at

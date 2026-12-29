@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"io"
 	"net/netip"
 	"sync"
 	"time"
@@ -265,6 +267,7 @@ func (ss *session) serveRequests(ch ssh.Channel, handlers sftp.Handlers) {
 	defer func() {
 		if r := recover(); r != nil {
 			ss.recovered("serve", r)
+			ss.exitStatus(ch, errPanic, errPanic)
 			ss.close(errPanic)
 			ss.calls.stop()
 		}
@@ -277,8 +280,34 @@ func (ss *session) serveRequests(ch ssh.Channel, handlers sftp.Handlers) {
 		ss.finishClose()
 	}()
 	rs := sftp.NewRequestServer(rw, handlers, sftp.WithRSMaxTxPacket(32<<10))
-	_ = rs.Serve()
+	err := rs.Serve()
+	ss.exitStatus(ch, err, errClientClosed)
 	_ = rs.Close()
+	if ss.conn != nil {
+		// The client ends the connection once it has read the status. Ending
+		// it here at once would make ssh report a lost connection.
+		t := time.AfterFunc(clientEndWait, func() { ss.close(errClientClosed) })
+		defer t.Stop()
+		<-ss.ctx.Done()
+	}
+}
+
+// clientEndWait is how long the client has to read the exit status, and to end
+// the connection after it. The session keeps its slot meanwhile.
+const clientEndWait = 5 * time.Second
+
+// exitStatus tells the client how the subsystem ended (RFC 4254 § 6.10): 0
+// when the client ended it with no handle open, else 1. scp passes it on as
+// its own exit status and fails without one. A client that does not read
+// loses the connection for reason.
+func (ss *session) exitStatus(ch ssh.Channel, err, reason error) {
+	status := struct{ Status uint32 }{}
+	if err != nil && !errors.Is(err, io.EOF) {
+		status.Status = 1
+	}
+	t := time.AfterFunc(clientEndWait, func() { ss.close(reason) })
+	defer t.Stop()
+	_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(&status)) // fails when the connection is gone
 }
 
 // touch records SFTP activity for the idle timeout.

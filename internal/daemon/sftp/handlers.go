@@ -34,12 +34,13 @@ var (
 	errUnsupported = &statusError{code: sftp.ErrSSHFxOpUnsupported, msg: "operation unsupported"}
 	errDenied      = &statusError{code: sftp.ErrSSHFxPermissionDenied, msg: "path denied by the file denylist"}
 	errBeingWriten = failure("file is being written")
-	errResizing    = failure("the size of another file of this server is being changed")
+	errCopying     = failure("another file of this server is being copied, try again later")
+	errReplaced    = failure("the file was replaced by another one during the upload")
 	errExists      = failure("file exists")
 	errTooMany     = failure("too many open handles")
-	// SSH_FX_QUOTA_EXCEEDED (15) of draft-ietf-secsh-filexfer-13, which v3
-	// clients such as OpenSSH and WinSCP know by number; pkg/sftp has no
-	// constant for it. The free-space reserve of the node is no quota of
+	// SSH_FX_QUOTA_EXCEEDED (15) of draft-ietf-secsh-filexfer-13; clients
+	// that do not know the number take it as a failure (OpenSSH prints
+	// "Unknown status"). pkg/sftp has no constant for it. The free-space reserve of the node is no quota of
 	// the server and stays a plain failure.
 	errQuota = &statusError{code: sftp.ErrSSHFxFailure + 11, msg: "quota exceeded"}
 )
