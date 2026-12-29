@@ -252,18 +252,12 @@ Users can let the node download a file into a server from a URL.
 
 ### A mirror in your own network
 
-Three flags of `halvod run` open more, for the whole node. Set them in `halvod.env` and restart `halvod`:
+Three settings open more, for the whole node. An admin who may manage the node sets them on the node page under **Downloads from a URL** (**Downloads von einer URL**). They need no restart:
 
-```bash
-HALVOD_PULL_PRIVATE_ALLOWLIST="10.0.0.5 443,mirror.lan 443,192.168.20.0/24 8443"
-HALVOD_PULL_PLAIN_HTTP=off
-HALVOD_PULL_MAX_REDIRECTS=5
-```
-
-- `--pull-private-allowlist` lists the private targets that pulls may reach, each as `HOST PORT`. Repeat a host for a second port. The value needs quotes in `halvod.env`, because it has spaces. A host is an address, a prefix (IPv4 from `/8`, IPv6 from `/48`) or a DNS name without a wildcard; up to 32 hosts with up to 16 ports each. Addresses must be private: RFC 1918, RFC 6598 (carrier-grade NAT, Tailscale) or IPv6 `fc00::/7`. `none` is an empty list; an empty value counts as not set.
+- **Private addresses allowed for downloads** (**Für Downloads erlaubte private Adressen**) lists the private targets that pulls may reach, each with its ports. An address is a single address, a range (IPv4 from `/8`, IPv6 from `/48`) or a DNS name without a wildcard; up to 32 entries with up to 16 ports each. Addresses must be private: RFC 1918, RFC 6598 (carrier-grade NAT, Tailscale) or IPv6 `fc00::/7`. The page names the entry that the panel refuses.
 - An entry with an address or a prefix counts for URLs that contain the address. For a URL with a name, list that name. All its addresses must then be private.
-- `--pull-plain-http` allows `http://`: `private` only if every target on the way, redirects included, is in the list; `all` also for public targets. Anybody on the way can change a file that comes over `http://`. A redirect from `https://` to `http://` is always refused.
-- `--pull-max-redirects` is the number of redirects a pull follows, from 0 to 10.
+- **Downloads over http://** (**Downloads über http://**) allows `http://`: only if every target on the way, redirects included, is in the list, or also for public targets. Anybody on the way can change a file that comes over `http://`. A redirect from `https://` to `http://` is always refused.
+- **Redirects per download** (**Weiterleitungen pro Download**) is the number of redirects a pull follows, from 0 to 10.
 
 **Every tenant of the node reaches what you list.** List single addresses and ports instead of whole networks, and nothing that trusts its network instead of asking for a password.
 
@@ -283,9 +277,21 @@ The node looks up the address of the panel at the start of such a pull, and its 
 - further addresses of the panel, for example a private one while the name of the panel has the public one,
 - other addresses that no interface has, for example one that a router forwards to the node.
 
-A private one of these is reachable only if the list covers it, so list single addresses and ports instead of broad ranges. A public one is reachable over `https://` like any other public address, and with `HALVOD_PULL_PLAIN_HTTP=all` over `http://` too, so use `private` if your mirror is in the list.
+A private one of these is reachable only if the list covers it, so list single addresses and ports instead of broad ranges. A public one is reachable over `https://` like any other public address, and over `http://` too if you allow that for public targets, so allow `http://` only for the addresses in the list if your mirror is one of them.
 
 **Every tenant can find out which of the listed targets answer.** A pull from a target that answers ends differently from one that does not. A range with a port is therefore a way to search that range for this port.
+
+The node applies the values of the panel from daemon protocol version 1.13 on. For an older node, the panel saves only the default values and refuses everything else with `feature_unavailable`. If a node with stored values goes back to an older version, it does not apply them, and the page says so at each of them.
+
+The same settings are flags of `halvod run`. Set them in `halvod.env` and restart `halvod`:
+
+```bash
+HALVOD_PULL_PRIVATE_ALLOWLIST="10.0.0.5 443,mirror.lan 443,192.168.20.0/24 8443"
+HALVOD_PULL_PLAIN_HTTP=off
+HALVOD_PULL_MAX_REDIRECTS=5
+```
+
+A flag wins over the panel: the page then shows the field as locked, and a change answers 409 `remote_settings_disabled`. `--pull-private-allowlist` takes each target as `HOST PORT`; repeat a host for a second port. `none` is an empty list that the panel cannot change; an empty value counts as not set, so the list of the panel applies. The value needs quotes in `halvod.env`, because it has spaces. `--pull-plain-http` is `off`, `private` (only targets in the list) or `all`.
 
 ## Moving or removing a node
 

@@ -2489,6 +2489,11 @@ msgstr "0 bis {0}. Größte Datei, die ein Benutzer im Dateimanager hochladen ka
 msgid "0 to {0}. Scales the node's RAM, never the memory reserve."
 msgstr "0 bis {0}. Skaliert den RAM des Knotens, nie die Arbeitsspeicher-Reserve."
 
+#. placeholder {0}: PULL_DEFAULTS.pull_max_redirects
+#: src/features/nodes/node-pull-form.tsx
+msgid "0 to {PULL_REDIRECTS_MAX}, default {0}. The target of every redirect is checked like the first address."
+msgstr "0 bis {PULL_REDIRECTS_MAX}, Standard {0}. Das Ziel jeder Weiterleitung wird wie die erste Adresse geprüft."
+
 #: src/features/backups/admin-server-backups.tsx
 msgid "0 to 1,000 backups the owner and subusers may keep. 0 turns backups off; existing backups stay."
 msgstr "0 bis 1.000 Backups, die Besitzer und Unterbenutzer behalten dürfen. 0 schaltet Backups aus; vorhandene Backups bleiben."
@@ -3612,6 +3617,10 @@ msgstr "Quelle hinzufügen"
 msgid "Add a target"
 msgstr "Ziel hinzufügen"
 
+#: src/features/nodes/node-pull-list.tsx
+msgid "Add address"
+msgstr "Adresse hinzufügen"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Add allowed value"
 msgstr "Erlaubten Wert hinzufügen"
@@ -3814,6 +3823,14 @@ msgstr "Adresse der Veröffentlichungen"
 #: src/features/admin-settings/settings-text.ts
 msgid "Address of the telemetry target"
 msgstr "Adresse des Telemetrie-Ziels"
+
+#: src/features/nodes/node-pull-list.tsx
+msgid "Address or name"
+msgstr "Adresse oder Name"
+
+#: src/features/nodes/node-pull-list.tsx
+msgid "Address or name of entry {number}"
+msgstr "Adresse oder Name von Eintrag {number}"
 
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "Address range for servers"
@@ -4252,6 +4269,7 @@ msgstr "Benutzer dürfen Datenbanken anlegen"
 
 #: src/features/admin-servers/container-fields.tsx
 #: src/features/admin-servers/container-settings.tsx
+#: src/features/nodes/node-pull-form.tsx
 msgid "Allowed"
 msgstr "Erlaubt"
 
@@ -8543,6 +8561,14 @@ msgstr "Das Herunterladen des Images hat zu lange gedauert."
 msgid "Downloading…"
 msgstr "Wird geladen …"
 
+#: src/features/nodes/node-settings.tsx
+msgid "Downloads from a URL"
+msgstr "Downloads von einer URL"
+
+#: src/features/nodes/node-pull-form.tsx
+msgid "Downloads over http://"
+msgstr "Downloads über http://"
+
 #: src/components/node-trust-hint.tsx
 msgid "Drag the certificate icon to your desktop and open the file. Keychain Access adds it to your login keychain."
 msgstr "Ziehen Sie das Zertifikatssymbol auf Ihren Schreibtisch und öffnen Sie die Datei. Die Schlüsselbundverwaltung fügt es Ihrem Anmeldeschlüsselbund hinzu."
@@ -8950,6 +8976,10 @@ msgstr "Geben Sie % für jede Adresse ein, eine IP-Adresse oder ein IPv4-Netz wi
 msgid "Enter 0 or a whole number of {gib}, at least 1."
 msgstr "Geben Sie 0 oder eine ganze Zahl in {gib} ein, mindestens 1."
 
+#: src/features/nodes/node-pull-list.tsx
+msgid "Enter 1 to {PULL_PORTS_MAX} ports from 1 to 65535, separated by commas."
+msgstr "Geben Sie 1 bis {PULL_PORTS_MAX} Ports von 1 bis 65535 ein, durch Kommas getrennt."
+
 #: src/features/servers/create-server-page.tsx
 msgid "Enter 1 to 8 valid node tags."
 msgstr "Geben Sie 1 bis 8 gültige Knoten-Tags ein."
@@ -9180,6 +9210,10 @@ msgstr "Geben Sie eine ganze Zahl von {lowest} bis {highest} ein."
 #: src/features/backups/node-backups.tsx
 msgid "Enter a whole number from 0 to {0}."
 msgstr "Geben Sie eine ganze Zahl von 0 bis {0} ein."
+
+#: src/features/nodes/node-pull-form.tsx
+msgid "Enter a whole number from 0 to {PULL_REDIRECTS_MAX}."
+msgstr "Geben Sie eine ganze Zahl von 0 bis {PULL_REDIRECTS_MAX} ein."
 
 #: src/features/backups/admin-server-backups.tsx
 #: src/features/databases/database-list.tsx
@@ -15331,15 +15365,18 @@ msgstr "Nicht betroffen"
 
 #: src/features/admin-servers/container-fields.tsx
 #: src/features/admin-servers/container-settings.tsx
+#: src/features/nodes/node-pull-form.tsx
 msgid "Not allowed"
 msgstr "Nicht erlaubt"
 
 #: src/features/nodes/node-container-form.tsx
+#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
 msgid "Not applied: the node's daemon does not support this setting."
 msgstr "Nicht angewendet: Der Daemon des Knotens unterstützt diese Einstellung nicht."
 
 #: src/features/nodes/node-container-form.tsx
+#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
 msgid "Not applied: the node's daemon is too old for this setting."
 msgstr "Nicht angewendet: Der Daemon des Knotens ist für diese Einstellung zu alt."
@@ -15639,6 +15676,7 @@ msgstr "Nichts zu speichern: Kein Feld wurde geändert."
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-form.tsx
 #: src/features/nodes/node-general-form.tsx
+#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-remainder.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
@@ -16117,6 +16155,10 @@ msgstr "Nur Fehler (ganzer Tag)"
 #: src/features/admin-roles/role-editor.tsx
 msgid "Only for roles on all nodes."
 msgstr "Nur für Rollen auf allen Knoten."
+
+#: src/features/nodes/node-pull-form.tsx
+msgid "Only from the private addresses in the list"
+msgstr "Nur von den privaten Adressen in der Liste"
 
 #: src/features/files/file-remainder.tsx
 msgid "Only https addresses can be used. Plain http works only where the node allows it."
@@ -17095,8 +17137,13 @@ msgstr "Port mit oder ohne Adresse des Knotens, zum Beispiel :8443 oder 203.0.11
 #: src/features/network/network-page.tsx
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
+#: src/features/nodes/node-pull-list.tsx
 msgid "Ports"
 msgstr "Ports"
+
+#: src/features/nodes/node-pull-list.tsx
+msgid "Ports {ports}"
+msgstr "Ports {ports}"
 
 #: src/features/nodes/node-card.tsx
 msgid "Ports assigned"
@@ -17124,6 +17171,10 @@ msgstr "Ports von {ip} auf {to} umgezogen: {0}."
 #: src/features/network/network-page.tsx
 msgid "Ports of {0}"
 msgstr "Ports von {0}"
+
+#: src/features/nodes/node-pull-list.tsx
+msgid "Ports of entry {number}"
+msgstr "Ports von Eintrag {number}"
 
 #: src/features/admin-logs/log-table.tsx
 msgid "Position"
@@ -17279,6 +17330,7 @@ msgstr "Primär von"
 msgid "Primary: {address}"
 msgstr "Primär: {address}"
 
+#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-redactions.ts
 msgid "Private addresses allowed for downloads"
 msgstr "Für Downloads erlaubte private Adressen"
@@ -17648,6 +17700,10 @@ msgstr "Erneut zustellen"
 msgid "Redirect address"
 msgstr "Weiterleitungsadresse"
 
+#: src/features/nodes/node-pull-form.tsx
+msgid "Redirects per download"
+msgstr "Weiterleitungen pro Download"
+
 #: src/features/nodes/node-isolation.tsx
 msgid "Reduced isolation"
 msgstr "Reduzierte Isolation"
@@ -17835,6 +17891,7 @@ msgid "Remove colour codes before matching"
 msgstr "Farbcodes vor dem Vergleich entfernen"
 
 #: src/features/databases/database-hosts-page.tsx
+#: src/features/nodes/node-pull-list.tsx
 msgid "Remove entry {number}"
 msgstr "Eintrag {number} entfernen"
 
@@ -18825,6 +18882,10 @@ msgstr "Absturzrichtlinie speichern"
 #: src/features/nodes/node-general-form.tsx
 msgid "Save details"
 msgstr "Details speichern"
+
+#: src/features/nodes/node-pull-form.tsx
+msgid "Save downloads"
+msgstr "Downloads speichern"
 
 #: src/features/eggs/import-page.tsx
 msgid "Save egg"
@@ -23618,6 +23679,10 @@ msgstr "Die Verknüpfungen mit diesem Anbieter werden entfernt; die Benutzerkont
 msgid "The list could not be loaded."
 msgstr "Die Liste konnte nicht geladen werden."
 
+#: src/features/nodes/node-pull-list.tsx
+msgid "The list is empty."
+msgstr "Die Liste ist leer."
+
 #: src/features/admin-logs/logs-page.tsx
 msgid "The log days could not be loaded"
 msgstr "Die Protokolltage konnten nicht geladen werden"
@@ -23834,6 +23899,10 @@ msgstr "Auf dem Knoten {node_name} läuft die veraltete Version {version}."
 #: src/features/nodes/node-sftp-form.tsx
 msgid "The node applies these settings from daemon protocol version 1.12. For an older node, only the default values can be saved."
 msgstr "Der Knoten wendet diese Einstellungen ab Daemon-Protokollversion 1.12 an. Für einen älteren Knoten lassen sich nur die Standardwerte speichern."
+
+#: src/features/nodes/node-pull-form.tsx
+msgid "The node applies these settings from daemon protocol version 1.13. For an older node, only the default values can be saved."
+msgstr "Der Knoten wendet diese Einstellungen ab Daemon-Protokollversion 1.13 an. Für einen älteren Knoten lassen sich nur die Standardwerte speichern."
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
@@ -24301,6 +24370,7 @@ msgstr "Der Knoten, seine Ports und seine Zuordnungen zu Mounts werden entfernt.
 msgid "The node's capacity could not be loaded."
 msgstr "Die Kapazität des Knotens konnte nicht geladen werden."
 
+#: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
 msgid "The node's daemon cannot apply these settings yet. Update the node and try again; nothing was saved."
 msgstr "Der Daemon des Knotens kann diese Einstellungen noch nicht anwenden. Aktualisieren Sie den Knoten und versuchen Sie es erneut; es wurde nichts gespeichert."
@@ -25834,6 +25904,14 @@ msgstr "Die Einstellungen konnten nicht gespeichert werden. Prüfen Sie Ihre Ver
 msgid "The settings could not be saved. Try again."
 msgstr "Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut."
 
+#: src/features/nodes/node-pull-form.tsx
+msgid "The settings for downloads could not be saved. Try again."
+msgstr "Die Einstellungen für Downloads konnten nicht gespeichert werden. Versuchen Sie es erneut."
+
+#: src/features/nodes/node-pull-form.tsx
+msgid "The settings for downloads were saved."
+msgstr "Die Einstellungen für Downloads wurden gespeichert."
+
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
 #: src/features/nodes/node-settings-form.tsx
@@ -26771,6 +26849,10 @@ msgstr "Diese Aktion ist mit einem API-Schlüssel nicht verfügbar."
 msgid "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
 msgstr "Diese Adresse gibt es auf dem Knoten nicht. Verwenden Sie eine IP-Adresse des Knotens oder lassen Sie sie weg, um auf allen Adressen zu lauschen."
 
+#: src/features/nodes/node-pull-list.tsx
+msgid "This address is not allowed. Enter a private address, a range or a DNS name. Private are 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 and fc00::/7, without the metadata addresses of cloud providers. A range has at least /8 (IPv4) or /48 (IPv6) and starts with its first address. A DNS name has no wildcard, protocol or port."
+msgstr "Diese Adresse ist nicht erlaubt. Geben Sie eine private Adresse, einen Bereich oder einen DNS-Namen ein. Privat sind 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 und fc00::/7, ohne die Metadaten-Adressen von Cloud-Anbietern. Ein Bereich hat mindestens /8 (IPv4) oder /48 (IPv6) und beginnt mit seiner ersten Adresse. Ein DNS-Name enthält keinen Platzhalter, kein Protokoll und keinen Port."
+
 #: src/features/files/file-remainder.tsx
 msgid "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
 msgstr "Diese Adresse ist unverschlüsselt: Unterwegs kann jeder die Datei lesen oder verändern. Sie funktioniert nur, wenn ein Admin unverschlüsseltes http auf dem Knoten erlaubt hat."
@@ -27111,6 +27193,10 @@ msgstr "Dieser Knoten nutzt den Hostnamen des Panels {code}"
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
 msgstr "Dieser Knoten wurde am {when} stillgelegt. Sein Daemon kann sich erst nach einer neuen Registrierung wieder verbinden. Löschen Sie den Knoten, sobald nichts mehr auf ihm liegt."
+
+#: src/features/nodes/node-pull-form.tsx
+msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."
+msgstr "Damit öffnen Sie das eigene Netz des Knotens: Wer auf einem Server dieses Knotens Dateien von einer URL herunterladen darf, erreicht die Adressen in der Liste und kann herausfinden, welche davon antworten."
 
 #: src/features/nodes/node-daemon-settings.tsx
 msgid "This page shows the result by itself. You can keep working."
@@ -28238,6 +28324,10 @@ msgstr "Bis zu {0} Netze der Proxys vor dem Knoten, eines pro Zeile, zum Beispie
 #: src/features/resources/resource-fields.tsx
 msgid "Up to {0} of {1} physical cores can become dedicated ({2} stay for shared servers). The panel checks the rest when you save."
 msgstr "Bis zu {0} von {1} physischen Kernen können dediziert werden (für geteilte Server: {2}). Das Panel prüft den Rest beim Speichern."
+
+#: src/features/nodes/node-pull-form.tsx
+msgid "Up to {PULL_ENTRIES_MAX} addresses, ranges or DNS names, each with its ports. The node always blocks the networks of Docker, but its own addresses and those of the panel only as far as it knows them. So list single addresses instead of ranges. Public addresses need no entry."
+msgstr "Bis zu {PULL_ENTRIES_MAX} Adressen, Bereiche oder DNS-Namen, jeweils mit ihren Ports. Die Netze von Docker sperrt der Knoten immer, seine eigenen Adressen und die des Panels nur, soweit er sie kennt. Tragen Sie deshalb einzelne Adressen statt ganzer Bereiche ein. Öffentliche Adressen brauchen keinen Eintrag."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Up to 10 tasks, or fewer if the panel is set so. A failed task stops the run unless it continues on failure."
@@ -29401,6 +29491,10 @@ msgstr "ohne Adressen"
 #: src/features/eggs/egg-list-page.tsx
 msgid "Without category"
 msgstr "Ohne Kategorie"
+
+#: src/features/nodes/node-pull-form.tsx
+msgid "Without encryption, others on the way can read and change a file. A redirect from https:// to http:// is always refused."
+msgstr "Ohne Verschlüsselung können andere auf dem Übertragungsweg eine Datei lesen und verändern. Eine Weiterleitung von https:// auf http:// wird immer abgelehnt."
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Without it, only users who linked the provider in their account settings can sign in."

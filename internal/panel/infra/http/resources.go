@@ -17,6 +17,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
 	servershttp "github.com/halvo/halvo/internal/panel/servers/http"
+	"github.com/halvo/halvo/internal/shared/safehttp"
 )
 
 // NodeResources is the servers module's node view (SPEC-0004 § Behavior
@@ -25,6 +26,7 @@ type NodeResources interface {
 	NodeView(ctx context.Context, nodeID string) (servers.NodeView, error)
 	UnappliedNodeSettings(ctx context.Context, node infra.Node, uploadSFTP nodesettings.UploadSFTP, bridgeMTU int32) ([]openapi.UnappliedNodeSetting, error)
 	UnappliedBackupExports(ctx context.Context, node infra.Node, settings nodesettings.BackupExports) ([]openapi.UnappliedNodeSetting, error)
+	UnappliedPullSettings(node infra.Node, settings nodesettings.Pull) []openapi.UnappliedNodeSetting
 	DeployableNodes(ctx context.Context, scope authz.NodeScope, f servers.DeployableFilter) ([]infra.Node, error)
 	UpdateNodeSettings(ctx context.Context, subj authz.Subject, nodeID string, upd servers.SettingsUpdate) (servers.NodeView, error)
 	// TASK-0539: the daemon settings (SPEC-0017 D9).
@@ -121,6 +123,7 @@ func withView(out *openapi.Node, v servers.NodeView) {
 	out.Settings.BackupExportMaxBytes = v.BackupExports.MaxBytes
 	digest := openapi.BackupArchiveDigest(v.BackupExports.ArchiveDigest)
 	out.Settings.BackupArchiveDigest = &digest
+	withPull(out.Settings, v.Pull)
 	// SPEC-0014 D70 (TASK-0183).
 	out.MaintenanceMode = &v.MaintenanceMode
 	// SPEC-0010 D46 (TASK-0093).
@@ -165,6 +168,20 @@ func withContainer(out *openapi.NodeSettings, c nodesettings.Container) {
 	out.BridgeMtu, out.ChownOnStart, out.ConsoleLinesPerSecond, out.ConsoleBacklogLines = &mtu, &c.ChownOnStart, &lines, &backlog
 }
 
+// withPull adds what the remote pulls of the node may reach (SPEC-0014 D78).
+func withPull(out *openapi.NodeSettings, p nodesettings.Pull) {
+	entries := make([]openapi.PullAllowEntry, 0, len(p.PrivateAllowlist))
+	for _, t := range p.PrivateAllowlist {
+		ports := make([]int, 0, len(t.Ports))
+		for _, port := range t.Ports {
+			ports = append(ports, int(port))
+		}
+		entries = append(entries, openapi.PullAllowEntry{Host: t.Host, Ports: ports})
+	}
+	plain, redirects := openapi.PullPlainHttpMode(p.PlainHTTP), int(p.MaxRedirects)
+	out.PullPrivateAllowlist, out.PullPlainHttp, out.PullMaxRedirects = &entries, &plain, &redirects
+}
+
 func intPtr(v *int64) *int {
 	if v == nil {
 		return nil
@@ -198,7 +215,8 @@ func (h *Handlers) node(ctx context.Context, n infra.Node) (openapi.Node, error)
 		if err != nil {
 			return openapi.Node{}, err
 		}
-		if fields = append(fields, exports...); fields != nil {
+		fields = append(fields, exports...)
+		if fields = append(fields, h.resources.UnappliedPullSettings(n, v.Pull)...); fields != nil {
 			out.Settings.UnappliedFields = &fields
 		}
 	}
@@ -352,6 +370,59 @@ func parseBackupExports(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.Ba
 	return u
 }
 
+// parsePull reads the settings for remote pulls (SPEC-0014 D78); absent or null
+// keeps a value. The entries are checked on saving.
+func parsePull(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.PullUpdate {
+	var u nodesettings.PullUpdate
+	if raw := obj[nodesettings.PullAllowlistField]; raw != nil {
+		u.PrivateAllowlist = parsePullTargets(f, raw)
+	}
+	if raw := obj[nodesettings.PullPlainHTTPField]; raw != nil {
+		if s, ok := raw.(string); ok && openapi.PullPlainHttpMode(s).Valid() {
+			u.PlainHTTP = &s
+		} else {
+			f.Add("/"+nodesettings.PullPlainHTTPField, apierrors.ValidationFailed)
+		}
+	}
+	if obj[nodesettings.PullRedirectsField] != nil {
+		u.MaxRedirects = optInt32(f, obj, nodesettings.PullRedirectsField, 0, safehttp.MaxRedirectsLimit)
+	}
+	return u
+}
+
+func parsePullTargets(f *jsonbody.Fields, raw any) *[]nodesettings.PullTarget {
+	const field = "/" + nodesettings.PullAllowlistField
+	list, ok := raw.([]any)
+	if !ok {
+		f.Add(field, apierrors.ValidationFailed)
+		return nil
+	}
+	targets := make([]nodesettings.PullTarget, 0, len(list))
+	for i, item := range list {
+		p := field + "/" + strconv.Itoa(i)
+		entry, ok := item.(jsonbody.Object)
+		if !ok {
+			f.Add(p, apierrors.ValidationFailed)
+			continue
+		}
+		f.Only(p, entry, "host", "ports")
+		host, _ := f.String(p, entry, "host", true)
+		target := nodesettings.PullTarget{Host: host}
+		ports, ok := entry["ports"].([]any)
+		for _, port := range ports {
+			number, _ := port.(json.Number)
+			n, err := strconv.ParseUint(number.String(), 10, 32)
+			ok = ok && err == nil
+			target.Ports = append(target.Ports, uint32(n))
+		}
+		if !ok {
+			f.Add(p+"/ports", apierrors.ValidationFailed)
+		}
+		targets = append(targets, target)
+	}
+	return &targets
+}
+
 // ParseNodeSettings reads a NodeSettingsUpdate strictly. Null keeps a value
 // unless the individual field permits clearing.
 func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
@@ -359,7 +430,8 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	f.Only("", obj, append([]string{"disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "auto_allocation", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "sftp_read_only", "macvlan", "maintenance_mode",
 		"tags", "crash_defaults", "default_network", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField,
 		nodesettings.TmpfsSizeField, nodesettings.TmpfsExecField, nodesettings.PidsField, nodesettings.DNSServersField,
-		nodesettings.BridgeMTUField, nodesettings.ChownOnStartField, nodesettings.ConsoleLinesField, nodesettings.ConsoleBacklogField, nodesettings.BackupExportMaxBytesField, nodesettings.BackupArchiveDigestField, infra.AdvertisedIPsField}, profileFields...)...)
+		nodesettings.BridgeMTUField, nodesettings.ChownOnStartField, nodesettings.ConsoleLinesField, nodesettings.ConsoleBacklogField, nodesettings.BackupExportMaxBytesField, nodesettings.BackupArchiveDigestField,
+		nodesettings.PullAllowlistField, nodesettings.PullPlainHTTPField, nodesettings.PullRedirectsField, infra.AdvertisedIPsField}, profileFields...)...)
 	u := servers.SettingsUpdate{
 		DiskOverallocationPercent:   optInt32(&f, obj, "disk_overallocation_percent", 0, infra.MaxOverallocationPercent),
 		MemoryOverallocationPercent: optInt32(&f, obj, "memory_overallocation_percent", 0, infra.MaxOverallocationPercent),
@@ -384,6 +456,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	}
 	u.Container = parseContainer(&f, obj)
 	u.BackupExports = parseBackupExports(&f, obj)
+	u.Pull = parsePull(&f, obj)
 	u.Profile = parseProfile(&f, obj)
 	u.Profile.AdvertisedIPs = parseAdvertisedIPs(&f, obj[infra.AdvertisedIPsField])
 	for _, v := range []struct {
@@ -450,7 +523,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 		u.CrashDefaults == nil && obj["crash_defaults"] == nil && u.DefaultNetwork == nil && obj["default_network"] == nil &&
 		u.AutoAllocation == nil && u.SftpReadOnly == nil && obj["sftp_read_only"] == nil && u.BackupUploadLimitKiB == nil && u.BackupDownloadLimitKiB == nil && u.BackupLocalMaxBytes == nil && obj["disk_overallocation_percent"] == nil && obj["memory_overallocation_percent"] == nil &&
 		obj["reserved_shared_cores"] == nil && obj["memory_reserve_mib"] == nil && obj["auto_allocation"] == nil &&
-		u.UploadSFTP == (nodesettings.UploadSFTPUpdate{}) && u.Container == (nodesettings.ContainerUpdate{}) && u.BackupExports == (nodesettings.BackupExportsUpdate{}) && u.Profile == (infra.NodeProfileUpdate{}) {
+		u.UploadSFTP == (nodesettings.UploadSFTPUpdate{}) && u.Container == (nodesettings.ContainerUpdate{}) && u.BackupExports == (nodesettings.BackupExportsUpdate{}) && u.Pull == (nodesettings.PullUpdate{}) && u.Profile == (infra.NodeProfileUpdate{}) {
 		f.Add("", apierrors.ValidationFailed)
 	}
 	return u, f.Err()
