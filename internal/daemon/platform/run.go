@@ -53,6 +53,16 @@ import (
 // pinned restic.
 var newBackups = backup.New
 
+func enrollmentOf(s enroll.State) store.Enrollment {
+	return store.Enrollment{Epoch: s.Epoch, Key: s.NodePublicKey}
+}
+
+// openStore opens the store for the daemon. Commands beside it use
+// store.OpenBeside.
+func openStore(ctx context.Context, stateDir string, s enroll.State) (*store.Store, error) {
+	return store.OpenEnrolled(ctx, stateDir, enrollmentOf(s), slog.Default())
+}
+
 func Run(ctx context.Context, c config.Config) error {
 	// SPEC-0017 D13: from here on c has the real paths of the daemon's
 	// directories; no symlink of the settings is followed again.
@@ -87,14 +97,14 @@ func Run(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return err
 	}
-	db, err := store.Open(ctx, c.StateDir, state.Epoch)
+	db, err := openStore(ctx, c.StateDir, state)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
 	// SPEC-0017 D9: the values the panel may change come from remote, not
 	// from c.
-	remote := newRemoteSettings(c, contractVersion, state.NodeID, state.Epoch, slog.Default())
+	remote := newRemoteSettings(c, contractVersion, state.NodeID, enrollmentOf(state), slog.Default())
 	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile, Values: remote.containerValues, Identity: rp.accounts, NodeSettings: db.NodeSettings})
 	if err != nil {
 		return err

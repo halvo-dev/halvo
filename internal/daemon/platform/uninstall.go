@@ -17,6 +17,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
 	"github.com/halvo/halvo/internal/daemon/selfupdate"
+	"github.com/halvo/halvo/internal/daemon/store"
 )
 
 // Uninstall bits (SPEC-0012 D23, D45(2)).
@@ -57,7 +58,7 @@ const holderImageLabel = "halvo.netns_holder.sha256"
 // default it is halvod's own /var/lib/halvod (SPEC-0012 D53), but an
 // operator may point it at a shared directory (review H1).
 var daemonStateEntries = []string{
-	"node.json", "node.key", "node.key.pending", "daemon.db", "daemon.db-wal", "daemon.db-shm", HostKeyName,
+	"node.json", "node.key", "node.key.pending", "daemon.db", "daemon.db-wal", "daemon.db-shm", store.EnrollmentFile, HostKeyName,
 	"macvlan.json", "container-access.status", "firewall.state", "panel-addrs", mountNamespaceFile,
 	"migration", "install-scripts", "config-staging",
 	// D9 accounts, the status files and the D52 ACME cache.

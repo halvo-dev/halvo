@@ -43,8 +43,7 @@ const (
 // node:maintenance.* event with counts only in the daemon store; the
 // running daemon delivers it on its Connect stream.
 func Maintenance(ctx context.Context, c config.Config, w io.Writer) int {
-	state, _, err := enroll.Load(c.StateDir)
-	if err != nil {
+	if _, _, err := enroll.Load(c.StateDir); err != nil {
 		_, _ = fmt.Fprintln(w, "halvod maintenance: the node is not enrolled:", err)
 		return 1
 	}
@@ -59,7 +58,7 @@ func Maintenance(ctx context.Context, c config.Config, w io.Writer) int {
 		return 1
 	}
 	defer func() { _ = rt.Close() }()
-	db, err := store.Open(ctx, c.StateDir, state.Epoch)
+	db, err := store.OpenBeside(ctx, c.StateDir)
 	if err != nil {
 		_, _ = fmt.Fprintln(w, "halvod maintenance: the daemon store cannot be opened:", err)
 		return 1

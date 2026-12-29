@@ -216,7 +216,7 @@ func quotaDirectoryFix(err error) string {
 // probeMode runs quota.Detect (writes the probe directory and the probe ID
 // reservation in the state directory's store).
 func probeMode(ctx context.Context, c config.Config, remapped bool, f *doctor.Facts) string {
-	db, err := store.Open(ctx, c.StateDir, 1)
+	db, err := store.OpenBeside(ctx, c.StateDir)
 	if err != nil {
 		f.ProbeFailed, f.ProbeReason = true, "the daemon store cannot be opened"
 		return "measured"
