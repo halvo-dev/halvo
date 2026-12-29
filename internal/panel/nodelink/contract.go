@@ -40,7 +40,7 @@ var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ConfigEdit":            {5},
 	"halvo.daemon.v1.ConfigFile":            {5},
 	"halvo.daemon.v1.StopMethod":            {3},
-	"halvo.daemon.v1.Command":               {48, 49, 50, 51, 52, 53, 54, 55},
+	"halvo.daemon.v1.Command":               {48, 49, 50, 51, 52, 53, 54, 55, 56},
 	"halvo.daemon.v1.CommandResult":         {20, 21, 22, 23, 24, 25, 26},
 	"halvo.daemon.v1.HelloRequest":          {16, 17},
 	"halvo.daemon.v1.PrepareBackupDownload": {10},
@@ -65,7 +65,8 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	// their results, and the reports of a v1.13 daemon. TASK-0512: the Docker
 	// disk usage, image prune and diagnostics commands (52 to 54), their
 	// results and the diagnostics text. TASK-0551: DropBackupExport (55).
-	"halvo.daemon.v1.Command":        {48: 0, 49: 0, 50: 0, 51: 0, 52: 0, 53: 0, 54: 0, 55: 0},
+	// TASK-0615: GrantLinkToken (56).
+	"halvo.daemon.v1.Command":        {48: 0, 49: 0, 50: 0, 51: 0, 52: 0, 53: 0, 54: 0, 55: 0, 56: 0},
 	"halvo.daemon.v1.CommandResult":  {20: 0, 21: 0, 22: 0, 23: 0, 24: 0, 25: 0, 26: 0},
 	"halvo.daemon.v1.ConnectRequest": {27: 0},
 	"halvo.daemon.v1.HelloRequest":   {16: 0, 17: 0},
@@ -99,9 +100,10 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // TASK-0555: the startup mode, the installer's rootfs and the node's budget for
 // a writable one (SPEC-0002 D72); the daemon refuses an unknown enum value.
 // TASK-0556: the native stop.
+// TASK-0615: GrantLinkToken (SPEC-0016 D27).
 // TASK-0653: the waiting start of the server runtime report.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
-	"halvo.daemon.v1.Command":               {48, 52, 53, 54, 55},
+	"halvo.daemon.v1.Command":               {48, 52, 53, 54, 55, 56},
 	"halvo.daemon.v1.CommandResult":         {20, 24, 25, 26},
 	"halvo.daemon.v1.ConnectRequest":        {27},
 	"halvo.daemon.v1.BackupOutcome":         {11},

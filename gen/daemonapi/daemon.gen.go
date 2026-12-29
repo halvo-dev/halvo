@@ -12,11 +12,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"time"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for ArchiveFormat.
@@ -1128,6 +1130,17 @@ type FileOperationState string
 // ItemError A code from contracts/errors.yaml for one batch item, or null on success.
 type ItemError = string
 
+// LinkUpload defines model for LinkUpload.
+type LinkUpload struct {
+	// Files The written files, in the order of the request.
+	Files []Entry `json:"files"`
+}
+
+// LinkUploadForm defines model for LinkUploadForm.
+type LinkUploadForm struct {
+	Files []openapi_types.File `json:"files"`
+}
+
 // ModeRequest defines model for ModeRequest.
 type ModeRequest struct {
 	// Mode Octal permissions without setuid, setgid or sticky, never silently masked.
@@ -1272,6 +1285,9 @@ type IfMatch = string
 // IfRange defines model for IfRange.
 type IfRange = string
 
+// LinkDirectory defines model for LinkDirectory.
+type LinkDirectory = string
+
 // Range defines model for Range.
 type Range = string
 
@@ -1283,6 +1299,12 @@ type SearchRoot = Path
 
 // WriteMode defines model for WriteMode.
 type WriteMode string
+
+// LinkUploadFilesParams defines parameters for LinkUploadFiles.
+type LinkUploadFilesParams struct {
+	// Directory The directory to upload into, relative to the server's root or with one leading slash; the directory of the link when it is missing.
+	Directory *LinkDirectory `form:"directory,omitempty" json:"directory,omitempty"`
+}
 
 // DownloadBackupFormdataBody defines parameters for DownloadBackup.
 type DownloadBackupFormdataBody struct {
@@ -1364,6 +1386,9 @@ type GetInstallLogParams struct {
 	IfRange *IfRange `json:"If-Range,omitempty"`
 }
 
+// LinkUploadFilesMultipartRequestBody defines body for LinkUploadFiles for multipart/form-data ContentType.
+type LinkUploadFilesMultipartRequestBody = LinkUploadForm
+
 // DownloadBackupFormdataRequestBody defines body for DownloadBackup for application/x-www-form-urlencoded ContentType.
 type DownloadBackupFormdataRequestBody DownloadBackupFormdataBody
 
@@ -1402,6 +1427,15 @@ type CreatePullJSONRequestBody = PullRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// LinkDownloadBackup Download the backup of a link
+	// (GET /api/links/servers/{server_id}/backups/{backup_id}/download)
+	LinkDownloadBackup(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId string)
+	// LinkDownloadFile Download the file of a link
+	// (GET /api/links/servers/{server_id}/files/download)
+	LinkDownloadFile(w http.ResponseWriter, r *http.Request, serverId ServerID)
+	// LinkUploadFiles Upload files with a link
+	// (POST /api/links/servers/{server_id}/files/upload)
+	LinkUploadFiles(w http.ResponseWriter, r *http.Request, serverId ServerID, params LinkUploadFilesParams)
 	// DownloadBackup Stream a prepared backup as gzip tar
 	// (POST /api/servers/{server_id}/backups/{backup_id}/download)
 	DownloadBackup(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId string)
@@ -1490,6 +1524,109 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// LinkDownloadBackup operation middleware
+func (siw *ServerInterfaceWrapper) LinkDownloadBackup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "backup_id" -------------
+	var backupId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "backup_id", r.PathValue("backup_id"), &backupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "backup_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkDownloadBackup(w, r, serverId, backupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkDownloadFile operation middleware
+func (siw *ServerInterfaceWrapper) LinkDownloadFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkDownloadFile(w, r, serverId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkUploadFiles operation middleware
+func (siw *ServerInterfaceWrapper) LinkUploadFiles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "server_id" -------------
+	var serverId ServerID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "server_id", r.PathValue("server_id"), &serverId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "server_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LinkUploadFilesParams
+
+	// ------------- Optional query parameter "directory" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "directory", r.URL.Query(), &params.Directory, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "directory"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "directory", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkUploadFiles(w, r, serverId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // DownloadBackup operation middleware
 func (siw *ServerInterfaceWrapper) DownloadBackup(w http.ResponseWriter, r *http.Request) {
@@ -2692,6 +2829,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/servers/{server_id}/backups/{backup_id}/download", wrapper.DownloadBackup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}", wrapper.GetBackupDownloadSession)
 	m.HandleFunc(http.MethodHead+" "+options.BaseURL+"/api/servers/{server_id}/backups/{backup_id}/download-sessions/{session_id}", wrapper.HeadBackupDownloadSession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/links/servers/{server_id}/files/download", wrapper.LinkDownloadFile)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/links/servers/{server_id}/files/upload", wrapper.LinkUploadFiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/links/servers/{server_id}/backups/{backup_id}/download", wrapper.LinkDownloadBackup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/transfers/{transfer_id}/stream", wrapper.StreamTransfer)
 
 	return m
@@ -2704,6 +2844,166 @@ type ProblemApplicationProblemPlusJSONResponse struct {
 	Body Problem
 
 	Headers ProblemResponseHeaders
+}
+
+type LinkDownloadBackupRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+	BackupId string   `json:"backup_id"`
+}
+
+type LinkDownloadBackupResponseObject interface {
+	VisitLinkDownloadBackupResponse(w http.ResponseWriter) error
+}
+
+type LinkDownloadBackup200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type LinkDownloadBackup200ApplicationgzipResponse struct {
+	Body          io.Reader
+	Headers       LinkDownloadBackup200ResponseHeaders
+	ContentLength int64
+}
+
+func (response LinkDownloadBackup200ApplicationgzipResponse) VisitLinkDownloadBackupResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/gzip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type LinkDownloadBackupdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response LinkDownloadBackupdefaultApplicationProblemPlusJSONResponse) VisitLinkDownloadBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDownloadFileRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+}
+
+type LinkDownloadFileResponseObject interface {
+	VisitLinkDownloadFileResponse(w http.ResponseWriter) error
+}
+
+type LinkDownloadFile200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type LinkDownloadFile200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	Headers       LinkDownloadFile200ResponseHeaders
+	ContentLength int64
+}
+
+func (response LinkDownloadFile200ApplicationoctetStreamResponse) VisitLinkDownloadFileResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type LinkDownloadFiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response LinkDownloadFiledefaultApplicationProblemPlusJSONResponse) VisitLinkDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkUploadFilesRequestObject struct {
+	ServerId ServerID `json:"server_id"`
+	Params   LinkUploadFilesParams
+	Body     *multipart.Reader
+}
+
+type LinkUploadFilesResponseObject interface {
+	VisitLinkUploadFilesResponse(w http.ResponseWriter) error
+}
+
+type LinkUploadFiles200JSONResponse LinkUpload
+
+func (response LinkUploadFiles200JSONResponse) VisitLinkUploadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkUploadFilesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response LinkUploadFilesdefaultApplicationProblemPlusJSONResponse) VisitLinkUploadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DownloadBackupRequestObject struct {
@@ -4268,6 +4568,15 @@ func (response StreamTransferdefaultApplicationProblemPlusJSONResponse) VisitStr
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// LinkDownloadBackup Download the backup of a link
+	// (GET /api/links/servers/{server_id}/backups/{backup_id}/download)
+	LinkDownloadBackup(ctx context.Context, request LinkDownloadBackupRequestObject) (LinkDownloadBackupResponseObject, error)
+	// LinkDownloadFile Download the file of a link
+	// (GET /api/links/servers/{server_id}/files/download)
+	LinkDownloadFile(ctx context.Context, request LinkDownloadFileRequestObject) (LinkDownloadFileResponseObject, error)
+	// LinkUploadFiles Upload files with a link
+	// (POST /api/links/servers/{server_id}/files/upload)
+	LinkUploadFiles(ctx context.Context, request LinkUploadFilesRequestObject) (LinkUploadFilesResponseObject, error)
 	// DownloadBackup Stream a prepared backup as gzip tar
 	// (POST /api/servers/{server_id}/backups/{backup_id}/download)
 	DownloadBackup(ctx context.Context, request DownloadBackupRequestObject) (DownloadBackupResponseObject, error)
@@ -4385,6 +4694,93 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// LinkDownloadBackup operation middleware
+func (sh *strictHandler) LinkDownloadBackup(w http.ResponseWriter, r *http.Request, serverId ServerID, backupId string) {
+	var request LinkDownloadBackupRequestObject
+
+	request.ServerId = serverId
+	request.BackupId = backupId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LinkDownloadBackup(ctx, request.(LinkDownloadBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkDownloadBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkDownloadBackupResponseObject); ok {
+		if err := validResponse.VisitLinkDownloadBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LinkDownloadFile operation middleware
+func (sh *strictHandler) LinkDownloadFile(w http.ResponseWriter, r *http.Request, serverId ServerID) {
+	var request LinkDownloadFileRequestObject
+
+	request.ServerId = serverId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LinkDownloadFile(ctx, request.(LinkDownloadFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkDownloadFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkDownloadFileResponseObject); ok {
+		if err := validResponse.VisitLinkDownloadFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LinkUploadFiles operation middleware
+func (sh *strictHandler) LinkUploadFiles(w http.ResponseWriter, r *http.Request, serverId ServerID, params LinkUploadFilesParams) {
+	var request LinkUploadFilesRequestObject
+
+	request.ServerId = serverId
+	request.Params = params
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LinkUploadFiles(ctx, request.(LinkUploadFilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkUploadFiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkUploadFilesResponseObject); ok {
+		if err := validResponse.VisitLinkUploadFilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // DownloadBackup operation middleware

@@ -527,6 +527,14 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		// TASK-0511 (v1.13): file paths inside the server root.
 		"DeleteServerFiles.paths": "1–20 literal paths relative to the server root, opened only through internal/daemon/fs (S-06, S-12)",
 	}
+	// TASK-0615 (v1.13): what a link token opens. The path stays below the
+	// server's root and is opened only through internal/daemon/fs.
+	for field, reason := range map[string]string{
+		"user_id": "a panel user (usr_…) a link counts as, not an OS user (SPEC-0016 D27)",
+		"path":    "a file or directory of the server's own data, opened only through internal/daemon/fs (SPEC-0016 D27, S-06, S-12)",
+	} {
+		reviewed["GrantLinkToken."+field] = reason
+	}
 	forbidden := []string{"mount", "volume", "bind", "network", "port", "privileged", "capabilit", "cap_add", "device", "host", "path", "security_opt", "seccomp", "apparmor", "user", "sysctl", "ulimit", "dns"}
 	used := map[string]bool{}
 	for i := range file.Messages().Len() {

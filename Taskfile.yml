@@ -474,6 +474,8 @@ tasks:
         - ./internal/shared/tokens FuzzVerifyDataPathBypass
         - ./internal/shared/tokens FuzzVerifyNodeAssertion
         - ./internal/shared/tokens FuzzParseOpaque
+        # TASK-0615: the query of a link request.
+        - ./internal/shared/tokens FuzzParseLinkQuery
         # SPEC-0001 AC-44, daemon part (TASK-0009): WebSocket message decoder
         # and command handling.
         - ./internal/daemon/api FuzzWebSocketDecoder

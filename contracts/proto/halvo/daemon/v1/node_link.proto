@@ -245,6 +245,9 @@ message ServerObservation {
 // sequenced event until the panel acknowledges it.
 // TASK-0551 amends the reserved v1.13 additively (SPEC-0006 D124): Command 55,
 // never sent to a node below v1.13, which builds no exports.
+// TASK-0615 amends the reserved v1.13 additively (SPEC-0016 D27): Command 56,
+// never sent to a node below v1.13, which has no link endpoints: the panel
+// makes no link for a server on such a node (503 feature_unavailable).
 // TASK-0653 amends the reserved v1.13 additively: ServerRuntimeReport 9. From
 // a node below v1.13 the panel strips it (informative only) and shows no
 // waiting start there.
@@ -679,6 +682,10 @@ message Command {
     // stream (S-04) and never to a node below v1.13; its result is accepted
     // only from that node.
     DropBackupExport drop_backup_export = 55;
+    // SPEC-0016 D27 (TASK-0615, v1.13): sent only on the server's own node
+    // stream (S-04) and never to a node below v1.13; its result is accepted
+    // only from that node.
+    GrantLinkToken grant_link_token = 56;
   }
 }
 
@@ -733,6 +740,55 @@ message DeleteServerFiles {
 message DropBackupExport {
   string server_id = 1; // srv_…, a server of this node
   string backup_id = 2; // bkp_…
+}
+
+// SPEC-0016 D27 (TASK-0615, v1.13): what a link token opens.
+enum LinkTokenOperation {
+  LINK_TOKEN_OPERATION_UNSPECIFIED = 0; // refused (validation_failed)
+  LINK_TOKEN_OPERATION_FILE_DOWNLOAD = 1; // linkDownloadFile
+  LINK_TOKEN_OPERATION_FILE_UPLOAD = 2; // linkUploadFiles
+  LINK_TOKEN_OPERATION_BACKUP_DOWNLOAD = 3; // linkDownloadBackup
+}
+
+// SPEC-0016 D27 (TASK-0615, v1.13): the state with which the node verifies one
+// link token. The token itself never travels here: the panel shows it once in
+// the URL it returns, and both sides store only its SHA-256.
+//
+// The node stores the state in its own database before it answers, so a restart
+// neither loses an unused token nor revives a used one. It redeems the token
+// once, in a single conditional update, before expires_at, and refuses it when
+// it has applied a higher auth_version of the user or a higher
+// grant_generation of the server since (S-03, RevocationEntry). There is
+// therefore no command that takes a link back.
+//
+// Idempotent by token_sha256: a repeated command changes nothing, also after
+// the token was used. A message for another node or for a server that is not on
+// this node fails with not_found, one outside the bounds below or past its
+// expires_at with validation_failed; the node holds at most 4 096 states per
+// server and 16 384 in total, used ones included until they expire
+// (rate_limited).
+message GrantLinkToken {
+  bytes token_sha256 = 1; // exactly 32 bytes
+  string node_id = 2; // node_…, the receiving node
+  string server_id = 3; // srv_…, a server of this node
+  string user_id = 4; // usr_…, who the request counts as (activity, S-03)
+  LinkTokenOperation operation = 5;
+  // FILE_DOWNLOAD: the file. FILE_UPLOAD: the directory, "." for the root.
+  // Relative and clean, 1–4096 UTF-8 bytes. Empty for BACKUP_DOWNLOAD.
+  string path = 6;
+  // FILE_UPLOAD only: the user may also update files, so an upload may replace
+  // one.
+  bool replace = 7;
+  // BACKUP_DOWNLOAD only: the backup, and the token_jti of the
+  // PrepareBackupDownload (without resumable_export) that the link opens.
+  string backup_id = 8; // bkp_…
+  string download_jti = 9;
+  // At most 15 minutes from now, with 5 seconds of clock difference; for
+  // BACKUP_DOWNLOAD not after the expires_at of the prepared download.
+  google.protobuf.Timestamp expires_at = 10;
+  // The versions the panel read when it checked the user's permission.
+  uint64 auth_version = 11; // ≥ 1
+  uint64 grant_generation = 12; // ≥ 1
 }
 
 // TASK-0511 (v1.13): what happened to each path. The command succeeds when
