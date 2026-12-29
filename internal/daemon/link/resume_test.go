@@ -91,7 +91,9 @@ func TestEventsGoOnAfterThePanelWentBack(t *testing.T) {
 
 		// An ordinary reconnect: the same numbers, and nothing goes back.
 		p.fail <- errors.New("connection lost")
-		_ = <-done
+		if err := <-done; err == nil || errors.Is(err, context.Canceled) {
+			t.Fatalf("a lost connection ends the session with %v", err)
+		}
 		p = dial()
 		if state, _ := next(p); state.GetSeq() != 2 {
 			t.Fatalf("after a reconnect: %v, want number 2", state)
@@ -105,7 +107,9 @@ func TestEventsGoOnAfterThePanelWentBack(t *testing.T) {
 			t.Fatalf("operations left: %v, %v", left, err)
 		}
 		cancel()
-		_ = <-done
+		if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+			t.Error(err)
+		}
 	})
 }
 
@@ -179,7 +183,9 @@ func TestRevocationsGoOnAfterThePanelWentBack(t *testing.T) {
 					t.Fatalf("snapshots %d, versions %d and %d, want %d and %d, cursor %d, fresh %t", snapshots, av, gg, wantAV, wantGG, a.Cursor(), a.Fresh())
 				}
 				cancel()
-				_ = <-done
+				if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+					t.Error(err)
+				}
 			})
 		})
 	}
