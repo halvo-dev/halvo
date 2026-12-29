@@ -384,6 +384,14 @@ func (s *Service) Sweep(ctx context.Context) error {
 	if err := s.SweepOperations(ctx); err != nil {
 		return err
 	}
+	if err := s.scheduleMaintenance(ctx); err != nil {
+		return err
+	}
+	return s.PruneHistory(ctx)
+}
+
+// scheduleMaintenance adds the jobs of a sweep.
+func (s *Service) scheduleMaintenance(ctx context.Context) error {
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		// Concurrent sweep workers must not repeatedly select the same page.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('backups.maintenance.sweep',0))`); err != nil {

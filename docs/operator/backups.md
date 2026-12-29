@@ -146,6 +146,8 @@ sudo sh -c 'umask 077; runuser -u postgres -- pg_dump -Fc halvo > /var/backups/h
 
 The root shell opens the file with umask `077`, so it is `0600 root`; `pg_dump` itself runs as `postgres`. Copy the dumps off the host over an encrypted channel and keep them `0600` there too. The update helper also keeps a dump of the last three updates (see [Updates](updates.md)), which is no replacement.
 
+The panel keeps the technical records of its backup work (the commands it sent to the nodes and their locks on the repositories) for 90 days after the work ended; backups, restores and the activity log are not affected. If you restore a dump, use one that is less than 80 days old: the nodes still report their work of the last days, and with an older dump the panel may already have removed what these reports belong to.
+
 ## Restore drills
 
 Test restores before you need them: after the first backup, after every `recovery rotate`, and regularly (for example quarterly).
