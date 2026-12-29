@@ -166,8 +166,11 @@ type Server struct {
 	ForceOutgoingIP     bool
 	SuspendedAt         *time.Time
 	DeletionState       *string
-	// NetworkMode is bridge or macvlan (SPEC-0013 D1, TASK-0123).
+	// NetworkMode is one of the modes in network.go (SPEC-0013 D1,
+	// SPEC-0017 D3, D4). NetworkName is the Docker network of a custom server,
+	// else nil.
 	NetworkMode string
+	NetworkName *string
 	// StartupCommand is the server's own startup line, unrendered; nil while
 	// the egg's is in force. With SkipInstall no install runs a script
 	// (TASK-0535).
@@ -423,6 +426,10 @@ type CreateInput struct {
 	Crash     *CrashOverrides `json:"crash_overrides,omitempty"`
 	Timezone  *string         `json:"timezone,omitempty"`
 	Autostart *bool           `json:"autostart,omitempty"`
+	// NetworkMode "" is the default network of the node (SPEC-0017 D3 to D5);
+	// NetworkName is the Docker network of the mode custom.
+	NetworkMode string `json:"network_mode,omitempty"`
+	NetworkName string `json:"network_name,omitempty"`
 	// SPEC-0005 (TASK-0043): allocations at create (D5), the client
 	// self-service limit (D8) and forced egress (D10).
 	Allocations     *AllocationSelection `json:"allocations"`
@@ -531,6 +538,9 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 	if in.OwnerID != nil {
 		owner = *in.OwnerID
 	}
+	if err := checkForcedEgress(in.NetworkMode); err != nil && in.ForceOutgoingIP {
+		return CreateResult{}, err
+	}
 	reqHash := hashInput(in)
 	now := s.Clock.Now()
 	srv := Server{
@@ -604,6 +614,11 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 			res = *replay
 			return errReplay
 		}
+		network, err := s.networkForCreate(ctx, tx, subj, in)
+		if err != nil {
+			return err
+		}
+		srv.NetworkMode, srv.NetworkName = network.Mode, network.stored()
 		if err := validateCPU(resourceInput{Limits: srv.Limits, CPU: srv.CPU, JVM: srv.JVM}); err != nil {
 			return err
 		}
@@ -617,7 +632,14 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		}
 		// SPEC-0005 D5, D37, D46: the allocations are locked after the egg
 		// and before the server row; the node row is held exclusively.
-		allocs, err := s.selectForCreate(ctx, tx, srv.ID, srv.NodeID, nodeRes, in.Allocations)
+		var allocs []infra.Allocation
+		if network.pool != nil {
+			var a infra.Allocation
+			a, err = s.addressForCreate(ctx, tx, srv, network, in.Allocations)
+			allocs = []infra.Allocation{a}
+		} else {
+			allocs, err = s.selectForCreate(ctx, tx, srv.ID, srv.NodeID, nodeRes, in.Allocations)
+		}
 		if err != nil {
 			return err
 		}
@@ -651,6 +673,9 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		}
 		if err := q.SetServerStartupSettings(ctx, store.SetServerStartupSettingsParams{ID: srv.ID, StartupCommand: srv.StartupCommand, SkipInstall: srv.SkipInstall}); err != nil {
 			return dbErr("set startup settings", err)
+		}
+		if err := setNetworkMode(ctx, tx, srv); err != nil {
+			return err
 		}
 		if err := setLifecycle(ctx, tx, srv.ID, srv.Lifecycle); err != nil {
 			return err
@@ -825,6 +850,10 @@ func fromRow(r store.ListServersByOwnerRow) Server {
 	srv.SuspendedAt, srv.DeletionState = r.SuspendedAt, r.DeletionState
 	srv.Description, srv.ExternalID, srv.CustomImage = r.Description, r.ExternalID, r.CustomImage
 	srv.NetworkMode = r.NetworkMode // SPEC-0013 D1 (TASK-0123)
+	// A panel before TASK-0535 leaves the name behind when it changes the mode.
+	if r.NetworkMode == NetworkCustom {
+		srv.NetworkName = r.NetworkName
+	}
 	srv.StartupCommand, srv.SkipInstall = r.StartupCommand, r.SkipInstall
 	srv.DeletionErrorCode, srv.DeletionAttempts, srv.DeletionRetryAt = r.DeletionErrorCode, r.DeletionAttempts, r.DeletionRetryAt
 	srv.Applied = parseApplied(r.AppliedResources)
@@ -1242,6 +1271,10 @@ func (s *Service) powerTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, c 
 		// a port-less bridge container; powerServer's x-halvo-errors
 		// carry no macvlan code, so this is server_not_ready.
 		return errMacvlanPreviousMinor
+	case starts && needsNetworkConsent(srv.NetworkMode) && !node.SupportsNetworkModes():
+		// Only a node that went back to an older daemon. A consent that its
+		// operator took back is the daemon's to refuse.
+		return errNetworkOutdated()
 	case c.action == ActionStart && srv.RuntimeState == "stopping":
 		return problem.New(apierrors.ServerBusy, "The server is stopping.")
 	}

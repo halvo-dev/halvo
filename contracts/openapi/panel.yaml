@@ -10478,7 +10478,7 @@ components:
           $ref: "#/components/schemas/ScheduleTimezone"
         language:
           type: "string"
-          enum: ["en", "de"]
+          enum: ["en", "de", "ar", "be", "bg", "cs", "da", "el", "es", "fi", "fr", "hu", "id", "it", "ja", "ko", "lt", "nl", "no", "pl", "pt", "pt-BR", "ro", "ru", "sk", "sr", "sv", "tr", "uk", "vi", "zh-CN", "zh-TW"]
     AdminUserServerSuspension:
       type: object
       additionalProperties: false
@@ -18454,8 +18454,8 @@ components:
               oneOf:
                 -
                   type: "string"
-                  enum: ["en", "de"]
-                  x-enum-varnames: ["SettingsUpdateValuesAppDefaultLocaleEn", "SettingsUpdateValuesAppDefaultLocaleDe"]
+                  enum: ["en", "de", "ar", "be", "bg", "cs", "da", "el", "es", "fi", "fr", "hu", "id", "it", "ja", "ko", "lt", "nl", "no", "pl", "pt", "pt-BR", "ro", "ru", "sk", "sr", "sv", "tr", "uk", "vi", "zh-CN", "zh-TW"]
+                  x-enum-varnames: ["SettingsUpdateValuesAppDefaultLocaleEn", "SettingsUpdateValuesAppDefaultLocaleDe", "SettingsUpdateValuesAppDefaultLocaleAr", "SettingsUpdateValuesAppDefaultLocaleBe", "SettingsUpdateValuesAppDefaultLocaleBg", "SettingsUpdateValuesAppDefaultLocaleCs", "SettingsUpdateValuesAppDefaultLocaleDa", "SettingsUpdateValuesAppDefaultLocaleEl", "SettingsUpdateValuesAppDefaultLocaleEs", "SettingsUpdateValuesAppDefaultLocaleFi", "SettingsUpdateValuesAppDefaultLocaleFr", "SettingsUpdateValuesAppDefaultLocaleHu", "SettingsUpdateValuesAppDefaultLocaleId", "SettingsUpdateValuesAppDefaultLocaleIt", "SettingsUpdateValuesAppDefaultLocaleJa", "SettingsUpdateValuesAppDefaultLocaleKo", "SettingsUpdateValuesAppDefaultLocaleLt", "SettingsUpdateValuesAppDefaultLocaleNl", "SettingsUpdateValuesAppDefaultLocaleNo", "SettingsUpdateValuesAppDefaultLocalePl", "SettingsUpdateValuesAppDefaultLocalePt", "SettingsUpdateValuesAppDefaultLocalePtBr", "SettingsUpdateValuesAppDefaultLocaleRo", "SettingsUpdateValuesAppDefaultLocaleRu", "SettingsUpdateValuesAppDefaultLocaleSk", "SettingsUpdateValuesAppDefaultLocaleSr", "SettingsUpdateValuesAppDefaultLocaleSv", "SettingsUpdateValuesAppDefaultLocaleTr", "SettingsUpdateValuesAppDefaultLocaleUk", "SettingsUpdateValuesAppDefaultLocaleVi", "SettingsUpdateValuesAppDefaultLocaleZhCn", "SettingsUpdateValuesAppDefaultLocaleZhTw"]
                 -
                   type: "null"
             app.default_navigation:
@@ -20435,7 +20435,7 @@ components:
           maxLength: 64
         language:
           type: string
-          enum: [en, de]
+          enum: [en, de, ar, be, bg, cs, da, el, es, fi, fr, hu, id, it, ja, ko, lt, nl, "no", pl, pt, pt-BR, ro, ru, sk, sr, sv, tr, uk, vi, zh-CN, zh-TW]
         preferences:
           $ref: '#/components/schemas/AccountPreferences'
         security_notices:
@@ -20557,7 +20557,7 @@ components:
           pattern: '^[A-Za-z0-9_+/-]+$'
         language:
           type: string
-          enum: [en, de]
+          enum: [en, de, ar, be, bg, cs, da, el, es, fi, fr, hu, id, it, ja, ko, lt, nl, "no", pl, pt, pt-BR, ro, ru, sk, sr, sv, tr, uk, vi, zh-CN, zh-TW]
         preferences:
           $ref: '#/components/schemas/AccountPreferencesUpdate'
         security_notices:
@@ -21491,7 +21491,7 @@ components:
           $ref: "#/components/schemas/ScheduleTimezone"
         language:
           type: "string"
-          enum: ["en", "de"]
+          enum: ["en", "de", "ar", "be", "bg", "cs", "da", "el", "es", "fi", "fr", "hu", "id", "it", "ja", "ko", "lt", "nl", "no", "pl", "pt", "pt-BR", "ro", "ru", "sk", "sr", "sv", "tr", "uk", "vi", "zh-CN", "zh-TW"]
         external_id:
           type: ["string", "null"]
           minLength: 1
@@ -23027,8 +23027,8 @@ components:
           x-enum-varnames: [SetupActionComplete, SetupActionSkip]
         language:
           type: string
-          enum: [en, de]
-          x-enum-varnames: [SetupLanguageEn, SetupLanguageDe]
+          enum: [en, de, ar, be, bg, cs, da, el, es, fi, fr, hu, id, it, ja, ko, lt, nl, "no", pl, pt, pt-BR, ro, ru, sk, sr, sv, tr, uk, vi, zh-CN, zh-TW]
+          x-enum-varnames: [SetupLanguageEn, SetupLanguageDe, SetupLanguageAr, SetupLanguageBe, SetupLanguageBg, SetupLanguageCs, SetupLanguageDa, SetupLanguageEl, SetupLanguageEs, SetupLanguageFi, SetupLanguageFr, SetupLanguageHu, SetupLanguageId, SetupLanguageIt, SetupLanguageJa, SetupLanguageKo, SetupLanguageLt, SetupLanguageNl, SetupLanguageNo, SetupLanguagePl, SetupLanguagePt, SetupLanguagePtBr, SetupLanguageRo, SetupLanguageRu, SetupLanguageSk, SetupLanguageSr, SetupLanguageSv, SetupLanguageTr, SetupLanguageUk, SetupLanguageVi, SetupLanguageZhCn, SetupLanguageZhTw]
         name:
           description: app.name (SPEC-0010 D18).
           type: string

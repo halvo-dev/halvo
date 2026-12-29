@@ -52,7 +52,7 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_APP_AVATARS_UPLOAD` | `app.avatars.upload` | bool | `false` | root-only in the UI |
 | `HALVO_APP_DEBUG` | `app.debug` | bool | `false` |  |
 | `HALVO_APP_DEFAULT_CONSOLE_FONT` | `app.default_console_font` | enum | `system` | one of `system`, `jetbrains_mono`, `fira_code`, `source_code_pro`, `ibm_plex_mono` |
-| `HALVO_APP_DEFAULT_LOCALE` | `app.default_locale` | enum | `en` | one of `en`, `de` |
+| `HALVO_APP_DEFAULT_LOCALE` | `app.default_locale` | enum | `en` | one of `en`, `de`, `ar`, `be`, `bg`, `cs`, `da`, `el`, `es`, `fi`, `fr`, `hu`, `id`, `it`, `ja`, `ko`, `lt`, `nl`, `no`, `pl`, `pt`, `pt-BR`, `ro`, `ru`, `sk`, `sr`, `sv`, `tr`, `uk`, `vi`, `zh-CN`, `zh-TW` |
 | `HALVO_APP_DEFAULT_NAVIGATION` | `app.default_navigation` | enum | `sidebar` | one of `sidebar`, `top` |
 | `HALVO_APP_NAME` | `app.name` | string | `Halvo` | at most 64 characters |
 | `HALVO_PUBLIC_URL` | `app.public_url` | string | – | at most 255 characters; root-only in the UI |

@@ -1,15 +1,20 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -129,20 +134,21 @@ func osCodename() string {
 //
 // The owner login does not own the activity tables (SPEC-0008 D55), so it
 // first gets SELECT on those it cannot read yet (grantActivityRead).
-func backupBeforeMigrate(ctx context.Context, pool *pgxpool.Pool, cfg config.Migrate, logger *slog.Logger) error {
+//
+// It returns the name of the new dump.
+func backupBeforeMigrate(ctx context.Context, pool *pgxpool.Pool, cfg config.Migrate, now time.Time, logger *slog.Logger) (string, error) {
 	cur, err := migrations.Current(ctx, pool)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := os.MkdirAll(cfg.BackupDir, 0o700); err != nil {
-		return fmt.Errorf("migrate: backup directory: %w", err)
+		return "", fmt.Errorf("migrate: backup directory: %w", err)
 	}
-	name := fmt.Sprintf("halvo-%d-%s.dump", cur, time.Now().UTC().Format("20060102T150405Z"))
-	path := filepath.Join(cfg.BackupDir, name)
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // operator-configured directory, generated name
+	f, err := createDump(cfg.BackupDir, cur, now)
 	if err != nil {
-		return fmt.Errorf("migrate: backup file: %w", err)
+		return "", fmt.Errorf("migrate: backup file: %w", err)
 	}
+	path := f.Name()
 	conn := cfg.DatabaseURL
 	if !cfg.OwnerURL.IsZero() {
 		conn = cfg.OwnerURL
@@ -154,7 +160,7 @@ func backupBeforeMigrate(ctx context.Context, pool *pgxpool.Pool, cfg config.Mig
 	if err != nil {
 		_ = f.Close()
 		_ = os.Remove(path)
-		return err
+		return "", err
 	}
 	cmd := exec.CommandContext(ctx, "pg_dump", "-Fc", "--no-password")
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C"}, env...)
@@ -168,10 +174,100 @@ func backupBeforeMigrate(ctx context.Context, pool *pgxpool.Pool, cfg config.Mig
 	_ = f.Close()
 	if err != nil {
 		_ = os.Remove(path)
-		return fmt.Errorf("migrate: pg_dump failed: %w: %s", err, out.String())
+		return "", fmt.Errorf("migrate: pg_dump failed: %w: %s", err, out.String())
 	}
 	logger.Info("database backed up before migrating", "file", path, "schema_version", cur)
-	return nil
+	return filepath.Base(path), nil
+}
+
+const (
+	// keepDumps is how many dumps of migrate --backup-dir stay.
+	keepDumps = 10
+	// keepSchemas is of how many older schema versions the newest dump stays
+	// besides these. The next lower version alone is not enough: a migration
+	// that failed partway leaves dumps of versions no release ever had.
+	keepSchemas = 3
+
+	dumpTime = "20060102T150405Z"
+)
+
+// dumpPattern matches the names of createDump: schema version, time and, from
+// the second dump within a second on, its number.
+var dumpPattern = regexp.MustCompile(`^halvo-(0|[1-9][0-9]{0,17})-([0-9]{8}T[0-9]{6}Z)(?:_([2-9]|[1-9][0-9]))?\.dump$`)
+
+// createDump creates the file of a dump of schema version cur in dir. It never
+// opens an existing one.
+func createDump(dir string, cur int64, now time.Time) (*os.File, error) {
+	base := fmt.Sprintf("halvo-%d-%s", cur, now.UTC().Format(dumpTime))
+	name := base + ".dump"
+	for n := 2; ; n++ {
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // operator-configured directory, generated name
+		if n > 99 || !errors.Is(err, os.ErrExist) {
+			return f, err
+		}
+		name = fmt.Sprintf("%s_%d.dump", base, n)
+	}
+}
+
+type dumpFile struct {
+	name   string
+	schema int64
+	time   string
+	n      int
+}
+
+// pruneDumps removes old dumps of dir after a successful migrate. It keeps the
+// newest keepDumps, always the one named latest, and the newest one of each of
+// the last keepSchemas schema versions below current: a rollback restores the
+// dump of the version before the update, however often the panel started since.
+// Only regular files with a name of createDump count; everything else stays.
+func pruneDumps(dir, latest string, current int64) (removed int, err error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, err
+	}
+	var dumps []dumpFile
+	for _, e := range entries {
+		m := dumpPattern.FindStringSubmatch(e.Name())
+		if m == nil || !e.Type().IsRegular() {
+			continue
+		}
+		if _, err := time.Parse(dumpTime, m[2]); err != nil {
+			continue
+		}
+		d := dumpFile{name: e.Name(), time: m[2]}
+		d.schema, _ = strconv.ParseInt(m[1], 10, 64) // at most 18 digits
+		d.n, _ = strconv.Atoi(m[3])                  // 0 without a number
+		dumps = append(dumps, d)
+	}
+	slices.SortFunc(dumps, func(a, b dumpFile) int { // newest first
+		return cmp.Or(cmp.Compare(b.time, a.time), cmp.Compare(b.n, a.n), cmp.Compare(b.schema, a.schema))
+	})
+	keep := map[string]bool{latest: true}
+	older := map[int64]string{}
+	for i, d := range dumps {
+		if i < keepDumps {
+			keep[d.name] = true
+		}
+		if d.schema < current && older[d.schema] == "" {
+			older[d.schema] = d.name
+		}
+	}
+	schemas := slices.Sorted(maps.Keys(older))
+	for _, v := range schemas[max(0, len(schemas)-keepSchemas):] {
+		keep[older[v]] = true
+	}
+	for _, d := range dumps {
+		if keep[d.name] {
+			continue
+		}
+		if rerr := os.Remove(filepath.Join(dir, d.name)); rerr == nil {
+			removed++
+		} else if !errors.Is(rerr, os.ErrNotExist) { // another start may be faster
+			err = errors.Join(err, rerr)
+		}
+	}
+	return removed, err
 }
 
 // migrationLock is the advisory lock of migrations.Apply. Both change the

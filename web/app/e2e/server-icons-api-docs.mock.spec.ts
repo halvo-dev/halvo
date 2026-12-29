@@ -6,7 +6,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
-import { pressButton, recordCspViolations } from "./helpers";
+import { openAllDetails, pressButton, recordCspViolations } from "./helpers";
 
 const SERVER = "srv_01jd0000000000000000000001";
 const PICTURE = fileURLToPath(new URL("../src/assets/alpenglow/tile-cabin.webp", import.meta.url));
@@ -140,10 +140,7 @@ test.describe("API documentation", () => {
           entry.getByRole("heading", { level: 4, name: "Beispiel mit curl" }),
         ).toBeVisible();
         await expectNoHorizontalScroll(page);
-        const closed = entry.locator("details:not([open]) > summary");
-        for (let left = 12; left > 0 && (await closed.count()) > 0; left -= 1) {
-          await closed.first().click();
-        }
+        await openAllDetails(entry);
         await expectNoHorizontalScroll(page);
         await waitForAnimations(page);
         await expectNoAxeViolations(page);

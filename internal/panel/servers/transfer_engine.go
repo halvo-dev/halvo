@@ -850,6 +850,11 @@ func (s *Service) completed(ctx context.Context, tx pgx.Tx, t *Transfer, now tim
 		s.Logger.WarnContext(ctx, "Transfer start_on_completion skipped: macvlan needs NodeLink v1.9 or later", "server_id", srv.ID)
 		return nil
 	}
+	if needsNetworkConsent(srv.NetworkMode) && !node.SupportsNetworkModes() {
+		s.Logger.WarnContext(ctx, "Transfer start_on_completion skipped: the network mode of the server needs NodeLink "+
+			infra.DeleteFilesContractVersion+" or later", "server_id", srv.ID)
+		return nil
+	}
 	// SPEC-0002 D72: the target can go back to an older daemon after its
 	// admission.
 	def, err := s.eggOf(ctx, tx, srv.EggID)
@@ -1412,15 +1417,15 @@ func (s *Service) prepareMessage(ctx context.Context, t Transfer) (*daemonv1.Pre
 		}
 		spec.Ports = Bindings(srv, allocs)
 		spec.Suspended = srv.SuspendedAt != nil
-		if srv.ForceOutgoingIP && srv.NetworkMode != NetworkMacvlan {
+		if srv.ForceOutgoingIP && checkForcedEgress(srv.NetworkMode) == nil {
 			for _, a := range allocs {
 				if t.TargetPrimaryID != nil && a.ID == *t.TargetPrimaryID {
 					spec.EgressIp = a.IP
 				}
 			}
 		}
-		// SPEC-0013 D3, D32(3): a macvlan server runs on its pending
-		// target pool address with the target pool's gateway.
+		// SPEC-0013 D3, D32(3), SPEC-0017 D4: a server with its own address
+		// runs on its pending target address with the gateway of the target.
 		if err := s.addServerNetwork(ctx, tx, spec, srv, t.TargetNodeID, allocs); err != nil {
 			return err
 		}

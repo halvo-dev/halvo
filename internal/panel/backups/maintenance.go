@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/halvo/halvo/internal/panel/backups/gatewayproxy"
@@ -14,6 +15,7 @@ import (
 	"github.com/halvo/halvo/internal/shared/restic"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/riverqueue/river"
 
 	"github.com/halvo/halvo/internal/panel/platform/db"
@@ -376,6 +378,38 @@ func (w *SweepWorker) Work(ctx context.Context, _ *river.Job[SweepArgs]) error {
 	return w.Service.Sweep(ctx)
 }
 
+// sweepPage is how many repositories and how many gateway targets one sweep
+// visits at most. sweepBatch is how many of them share a transaction: it holds
+// their targets, and the result of a backup waits for its target.
+//
+// sweepWait is how long the sweep waits for a target that somebody holds, and
+// sweepWaits how long for all of them. PostgreSQL gives the target to those who
+// wait in their order, so results that come one after another do not keep it
+// from the sweep; one long transaction does, until the next run.
+const (
+	sweepPage  = 1000
+	sweepBatch = 50
+	sweepWait  = 500 * time.Millisecond
+	sweepWaits = 2 * time.Second
+)
+
+// sweepStep is one of the two parts of a sweep. unvisited selects the targets t
+// and repositories r that it has not visited since the number $1.
+type sweepStep struct {
+	unvisited string
+	visit     func(ctx context.Context, tx pgx.Tx, start int64, limit int) (int, error)
+}
+
+const (
+	unvisitedTargets = ` FROM backups.targets t
+ JOIN backups.repositories r ON r.id=(SELECT id FROM backups.repositories WHERE target_id=t.id ORDER BY id LIMIT 1)
+ LEFT JOIN backups.maintenance_results m ON m.repository_id=r.id AND m.operation='sweep_target'
+ WHERE t.kind<>'node_local' AND coalesce(m.event_seq,0)<$1`
+	unvisitedRepositories = ` FROM backups.repositories r JOIN backups.targets t ON t.id=r.target_id
+ LEFT JOIN backups.maintenance_results m ON m.repository_id=r.id AND m.operation='sweep_repository'
+ WHERE r.state='ready' AND coalesce(m.event_seq,0)<$1`
+)
+
 // Sweep visits at most 1000 repositories and 1000 nonempty gateway targets.
 // Durable visit sequence numbers advance independently of measurement success;
 // monthly tasks retain their separate outcome records. Empty targets have no
@@ -384,100 +418,158 @@ func (s *Service) Sweep(ctx context.Context) error {
 	if err := s.SweepOperations(ctx); err != nil {
 		return err
 	}
-	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		// Concurrent sweep workers must not repeatedly select the same page.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('backups.maintenance.sweep',0))`); err != nil {
-			return err
-		}
-		// The visits need their repositories (foreign key) and the jobs are
-		// unique, while others hold a repository and add the same jobs. So
-		// the sweep never waits for a repository: it takes the free ones
-		// here, before the first job, and leaves the others to its next run.
-		targets, err := tx.Query(ctx, `SELECT t.id,r.id FROM backups.targets t
- JOIN backups.repositories r ON r.id=(SELECT id FROM backups.repositories WHERE target_id=t.id ORDER BY id LIMIT 1)
- LEFT JOIN backups.maintenance_results m ON m.repository_id=r.id AND m.operation='sweep_target'
- WHERE t.kind<>'node_local' ORDER BY coalesce(m.event_seq,0),t.id LIMIT 1000 FOR KEY SHARE OF r SKIP LOCKED`)
-		if err != nil {
-			return err
-		}
-		type targetVisit struct{ id, repository string }
-		var targetIDs []targetVisit
-		for targets.Next() {
-			var target targetVisit
-			if err := targets.Scan(&target.id, &target.repository); err != nil {
-				targets.Close()
-				return err
-			}
-			targetIDs = append(targetIDs, target)
-		}
-		err = targets.Err()
-		targets.Close()
-		if err != nil {
-			return err
-		}
-		for _, target := range targetIDs {
-			if err := s.enqueue(ctx, tx, JobArgs{Operation: "gateway_refusals", TargetID: target.id}); err != nil {
-				return err
-			}
-			if err := s.recordSweepVisit(ctx, tx, target.repository, "sweep_target"); err != nil {
-				return err
-			}
-		}
-		rows, err := tx.Query(ctx, `SELECT r.id,r.used_measured_at,EXISTS(SELECT 1 FROM backups.backups b WHERE b.repository_id=r.id AND b.state='running')
- FROM backups.repositories r LEFT JOIN backups.maintenance_results m ON m.repository_id=r.id AND m.operation='sweep_repository'
- WHERE r.state='ready' ORDER BY coalesce(m.event_seq,0),r.id LIMIT 1000 FOR KEY SHARE OF r SKIP LOCKED`)
-		if err != nil {
-			return err
-		}
-		type candidate struct {
-			id       string
-			measured *time.Time
-			active   bool
-		}
-		var candidates []candidate
-		for rows.Next() {
-			var c candidate
-			if err := rows.Scan(&c.id, &c.measured, &c.active); err != nil {
-				rows.Close()
-				return err
-			}
-			candidates = append(candidates, c)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return err
-		}
-		for _, c := range candidates {
-			if err := s.recordSweepVisit(ctx, tx, c.id, "sweep_repository"); err != nil {
-				return err
-			}
-			if err := s.pruneIfDueTx(ctx, tx, c.id); err != nil {
-				return err
-			}
-			interval := time.Hour
-			if c.active {
-				interval = time.Minute
-			}
-			if c.measured == nil || !c.measured.Add(interval).After(s.Clock.Now()) {
-				if err := s.enqueue(ctx, tx, JobArgs{Operation: "measure", RepositoryID: c.id}); err != nil {
+	if err := s.scheduleMaintenance(ctx); err != nil {
+		return err
+	}
+	return s.PruneHistory(ctx)
+}
+
+// scheduleMaintenance adds the jobs of a sweep.
+func (s *Service) scheduleMaintenance(ctx context.Context) error {
+	// Every visit gets a higher number than this one, so nothing is visited
+	// twice.
+	var start int64
+	if err := s.Pool.QueryRow(ctx, `SELECT nextval('backups.maintenance_event_seq')`).Scan(&start); err != nil {
+		return err
+	}
+	var waited time.Duration
+	passed := []string{} // the targets that this run gave up
+	for _, step := range []sweepStep{{unvisitedTargets, s.sweepTargetsTx}, {unvisitedRepositories, s.sweepRepositoriesTx}} {
+		target := "" // to wait for
+		for visited := 0; visited < sweepPage; {
+			var n int
+			err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) (err error) {
+				// Concurrent sweep workers must not repeatedly select the same page.
+				if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('backups.maintenance.sweep',0))`); err != nil {
 					return err
 				}
-			}
-			for _, op := range []string{"check", "sample"} {
-				var recent bool
-				if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.maintenance_results WHERE repository_id=$1 AND operation=$2 AND checked_at>$3)`, c.id, op, s.Clock.Now().Add(-30*24*time.Hour)).Scan(&recent); err != nil {
-					return err
-				}
-				if !recent {
-					if err := s.enqueue(ctx, tx, JobArgs{Operation: op, RepositoryID: c.id}); err != nil {
+				if target != "" {
+					began := time.Now()
+					err := waitForTargetTx(ctx, tx, target)
+					waited += time.Since(began)
+					if err != nil {
 						return err
 					}
 				}
+				n, err = step.visit(ctx, tx, start, min(sweepBatch, sweepPage-visited))
+				return err
+			})
+			if err != nil && !errors.Is(err, errTargetTaken) {
+				return err
+			}
+			visited += n
+			if n > 0 {
+				target = ""
+				continue
+			}
+			if target != "" {
+				passed = append(passed, target)
+			}
+			if waited >= sweepWaits {
+				break
+			}
+			// Only what somebody holds is left.
+			if err := s.Pool.QueryRow(ctx, `SELECT t.id`+step.unvisited+` AND t.id<>ALL($2) ORDER BY t.id LIMIT 1`, start, passed).Scan(&target); db.IsNoRows(err) {
+				break
+			} else if err != nil {
+				return err
 			}
 		}
-		return nil
-	})
+	}
+	return nil
+}
+
+var errTargetTaken = errors.New("backups: the target is taken")
+
+// waitForTargetTx locks a target. It is the first row that the transaction
+// locks, so nobody can wait for this one meanwhile.
+func waitForTargetTx(ctx context.Context, tx pgx.Tx, target string) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('lock_timeout',$1,true)`, strconv.FormatInt(sweepWait.Milliseconds(), 10)+"ms"); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `SELECT id FROM backups.targets WHERE id=$1 FOR NO KEY UPDATE`, target); err != nil {
+		var failure *pgconn.PgError
+		if errors.As(err, &failure) && failure.Code == "55P03" { // lock_not_available
+			return errTargetTaken
+		}
+		return err
+	}
+	_, err := tx.Exec(ctx, `SET LOCAL lock_timeout TO DEFAULT`)
+	return err
+}
+
+// sweepTargetsTx visits the next targets that this sweep, which began at start,
+// has not visited yet.
+//
+// The visits need their repositories (foreign key) and the jobs are unique,
+// while others hold a repository or a target and add the same jobs. So this never
+// waits for either: it takes the free ones, and the target that its transaction
+// has already, before the first job.
+func (s *Service) sweepTargetsTx(ctx context.Context, tx pgx.Tx, start int64, limit int) (int, error) {
+	rows, err := tx.Query(ctx, `SELECT t.id,r.id`+unvisitedTargets+` ORDER BY coalesce(m.event_seq,0),t.id LIMIT $2 FOR NO KEY UPDATE OF t SKIP LOCKED FOR KEY SHARE OF r SKIP LOCKED`, start, limit)
+	if err != nil {
+		return 0, err
+	}
+	type visit struct{ Target, Repository string }
+	visits, err := pgx.CollectRows(rows, pgx.RowToStructByPos[visit])
+	if err != nil {
+		return 0, err
+	}
+	for _, v := range visits {
+		if err := s.enqueue(ctx, tx, JobArgs{Operation: "gateway_refusals", TargetID: v.Target}); err != nil {
+			return 0, err
+		}
+		if err := s.recordSweepVisit(ctx, tx, v.Repository, "sweep_target"); err != nil {
+			return 0, err
+		}
+	}
+	return len(visits), nil
+}
+
+// sweepRepositoriesTx is sweepTargetsTx for the ready repositories.
+func (s *Service) sweepRepositoriesTx(ctx context.Context, tx pgx.Tx, start int64, limit int) (int, error) {
+	rows, err := tx.Query(ctx, `SELECT r.id,r.used_measured_at,EXISTS(SELECT 1 FROM backups.backups b WHERE b.repository_id=r.id AND b.state='running')`+unvisitedRepositories+` ORDER BY coalesce(m.event_seq,0),r.id LIMIT $2 FOR NO KEY UPDATE OF t SKIP LOCKED FOR KEY SHARE OF r SKIP LOCKED`, start, limit)
+	if err != nil {
+		return 0, err
+	}
+	type candidate struct {
+		ID       string
+		Measured *time.Time
+		Active   bool
+	}
+	candidates, err := pgx.CollectRows(rows, pgx.RowToStructByPos[candidate])
+	if err != nil {
+		return 0, err
+	}
+	for _, c := range candidates {
+		if err := s.recordSweepVisit(ctx, tx, c.ID, "sweep_repository"); err != nil {
+			return 0, err
+		}
+		if err := s.pruneIfDueTx(ctx, tx, c.ID); err != nil {
+			return 0, err
+		}
+		interval := time.Hour
+		if c.Active {
+			interval = time.Minute
+		}
+		if c.Measured == nil || !c.Measured.Add(interval).After(s.Clock.Now()) {
+			if err := s.enqueue(ctx, tx, JobArgs{Operation: "measure", RepositoryID: c.ID}); err != nil {
+				return 0, err
+			}
+		}
+		for _, op := range []string{"check", "sample"} {
+			var recent bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.maintenance_results WHERE repository_id=$1 AND operation=$2 AND checked_at>$3)`, c.ID, op, s.Clock.Now().Add(-30*24*time.Hour)).Scan(&recent); err != nil {
+				return 0, err
+			}
+			if !recent {
+				if err := s.enqueue(ctx, tx, JobArgs{Operation: op, RepositoryID: c.ID}); err != nil {
+					return 0, err
+				}
+			}
+		}
+	}
+	return len(candidates), nil
 }
 
 // The existing unbounded operation key provides separate scheduling markers

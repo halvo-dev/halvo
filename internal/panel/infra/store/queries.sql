@@ -76,9 +76,13 @@ SET public_key = sqlc.arg(public_key),
     docker_version = sqlc.narg(docker_version),
     cpu_count = sqlc.narg(cpu_count),
     memory_bytes = sqlc.narg(memory_bytes),
-    -- TASK-0580: they describe the host of the previous enrollment.
+    -- TASK-0580, TASK-0535: they describe the host of the previous enrollment
+    -- and what its operator allows.
     interface_addresses = NULL,
     swap_accounting = NULL,
+    host_network_allowed = NULL,
+    custom_networks = NULL,
+    data_mount_targets_allowed = NULL,
     decommissioned_at = NULL
 WHERE id = sqlc.arg(id)
 RETURNING enrollment_epoch;

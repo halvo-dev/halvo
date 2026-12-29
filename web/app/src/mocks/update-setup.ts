@@ -17,6 +17,7 @@ import type {
   UpdateRun,
   UpdateStep,
 } from "@/lib/api";
+import type { Locale } from "@/lib/i18n";
 import { json, onDelete, onGet, onPost, onPut, problem } from "@/mocks/http";
 import {
   CHANGELOG,
@@ -426,7 +427,7 @@ export interface UpdateSetupContext {
   importPreview: (eggUrl: string) => EggImportPreview;
   /** The admin step creates the root admin, who then signs in normally (D45(8)). */
   createAdmin: (username: string, email: string, password: string) => void;
-  setLocale: (locale: "en" | "de") => void;
+  setLocale: (locale: Locale) => void;
 }
 
 /** Requests that stay up in maintenance (D49(1)): sign-in, the state probe, health and branding. */

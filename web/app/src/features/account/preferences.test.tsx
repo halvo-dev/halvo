@@ -131,6 +131,20 @@ describe("language and time zone (D25)", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
+  // Task: TASK-0672 AC-01
+  it("shows a stored language without translations by its name", async () => {
+    signIn();
+    const { bodies } = serveAccount({ language: "fr" });
+    const { user } = renderApp("/account/preferences");
+    const section = await region("Language and time zone");
+    const french = await within(section).findByRole("radio", { name: /^Français/ });
+    expect(french).toBeChecked();
+    await user.click(within(section).getByRole("radio", { name: "Deutsch" }));
+    await user.click(french);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(bodies).toEqual([]);
+  });
+
   it("switches the UI to German at once and saves only the language, without sudo", async () => {
     signIn();
     const { bodies, sudoAsked } = serveAccount();

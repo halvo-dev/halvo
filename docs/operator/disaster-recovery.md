@@ -89,15 +89,30 @@ Pass the same options as for the original installation: `--public-url` only if y
 
 ### 3. Replace the database with the dump
 
+Open a root shell with `sudo -i` and run all of this in it:
+
 ```sh
-sudo systemctl stop halvo.service
-sudo runuser -u postgres -- dropdb halvo
-sudo runuser -u postgres -- createdb -O halvo_owner halvo
-sudo sh -c 'runuser -u postgres -- pg_restore --exit-on-error --single-transaction -d halvo < /root/halvo-restore/halvo-YYYY-MM-DD.dump'
-sudo halvo migrate
+systemctl stop halvo.service
+# an empty database, owned by the owner login
+runuser -u postgres -- dropdb halvo
+runuser -u postgres -- createdb -O halvo_owner halvo
+# the dump, restored by the owner login; port and password come from its credential file
+URL_FILE=/etc/halvo/credentials/database-owner-url
+export PGHOST=127.0.0.1 PGUSER=halvo_owner PGDATABASE=halvo
+export PGPORT="$(sed -nE 's|^.*@[^/]*:([0-9]+)/.*|\1|p' "$URL_FILE")"
+export PGPASSWORD="$(sed -nE 's|^[a-z]+://[^:/@]*:([0-9a-f]+)@.*|\1|p' "$URL_FILE")"
+runuser -u postgres -- psql -X -c 'GRANT halvo_activity_owner TO halvo_owner WITH INHERIT TRUE, SET TRUE'
+runuser -u postgres -- pg_restore --exit-on-error --single-transaction -d halvo < /root/halvo-restore/halvo-YYYY-MM-DD.dump
+runuser -u postgres -- psql -X -c 'REVOKE halvo_activity_owner FROM halvo_owner'
+unset PGHOST PGUSER PGDATABASE PGPORT PGPASSWORD
+halvo migrate
 ```
 
-`pg_restore` reads the dump from standard input, so the file can stay `0600 root`. It runs as the `postgres` superuser and restores every object with its original owner and grants; the roles exist since step 2. With `--single-transaction` a failed restore leaves the database empty rather than half restored: fix the cause and repeat the four commands from `dropdb`. A successful `pg_restore` prints nothing. `halvo migrate` applies the migrations of a newer release, if any, and logs `migrate done`.
+Then leave the root shell with `exit`.
+
+`pg_restore` reads the dump from standard input, so the file can stay `0600 root`. It connects as `halvo_owner`, not as a superuser: a dump holds functions and commands that PostgreSQL runs during the restore, and this way they get no more rights than that login has. Every object keeps its original owner and grants; the roles exist since step 2. `halvo_owner` takes the role `halvo_activity_owner` only for the restore, and gives it up itself: run as `postgres`, the `REVOKE` would take away its right to grant the role, and later updates would fail.
+
+A successful `pg_restore` prints nothing. With `--single-transaction` a failed one leaves the database empty rather than half restored: run the `REVOKE` and the `unset` anyway, fix the cause and repeat everything from `dropdb`. `halvo migrate` applies the migrations of a newer release, if any, and logs `migrate done`.
 
 ### 4. Restore the configuration and certificates
 
