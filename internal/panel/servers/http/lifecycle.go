@@ -88,27 +88,21 @@ func parseNameDescription(f *jsonbody.Fields, obj jsonbody.Object) (name, descri
 func ParseServerDetails(obj jsonbody.Object) (servers.DetailsInput, error) {
 	var f jsonbody.Fields
 	var in servers.DetailsInput
-	f.Only("", obj, "name", "description", "external_id", "owner_id", "crash_policy")
+	f.Only("", obj, "name", "description", "external_id", "owner_id", "crash_policy", "crash_overrides", "oom_killer", "timezone", "autostart")
 	if len(obj) == 0 {
 		f.Add("/", apierrors.ValidationFailed)
 	}
-	// SPEC-0014 D1 (TASK-0136): both members required.
-	if _, present := obj["crash_policy"]; present {
-		if c, ok := f.Object("", obj, "crash_policy"); ok {
-			f.Only("/crash_policy", c, "enabled", "clean_exit_is_crash")
-			en, ok1 := c["enabled"].(bool)
-			clean, ok2 := c["clean_exit_is_crash"].(bool)
-			if !ok1 {
-				f.Add("/crash_policy/enabled", apierrors.ValidationFailed)
-			}
-			if !ok2 {
-				f.Add("/crash_policy/clean_exit_is_crash", apierrors.ValidationFailed)
-			}
-			if ok1 && ok2 {
-				in.CrashPolicy = &servers.CrashPolicy{Enabled: en, CleanExitIsCrash: clean}
-			}
+	_, policy := obj["crash_policy"]
+	if policy {
+		in.CrashPolicy = parseCrashPolicy(&f, obj)
+	}
+	if _, present := obj["crash_overrides"]; present {
+		if in.CrashOverrides = parseCrashOverrides(&f, obj); policy {
+			f.Add("/crash_overrides", apierrors.ValidationFailed) // exclusive with crash_policy
 		}
 	}
+	in.OOMKiller, in.Autostart = optionalBool(&f, "", obj, "oom_killer"), optionalBool(&f, "", obj, "autostart")
+	in.Timezone = parseTimezone(&f, obj)
 	in.Name, in.Description = parseNameDescription(&f, obj)
 	if v, present := obj["external_id"]; present {
 		in.ExternalIDSet = true
@@ -165,11 +159,25 @@ func parseVariables(f *jsonbody.Fields, obj jsonbody.Object) map[string]secret.S
 	return out
 }
 
+// parseStartupCommand reads a server's own startup line (ServerStartupCommand);
+// absent and null are nil. Its placeholders are checked against the egg.
+func parseStartupCommand(f *jsonbody.Fields, obj jsonbody.Object) *string {
+	if obj["startup_command"] == nil {
+		return nil
+	}
+	line := optionalString(f, "", obj, "startup_command")
+	if line != nil && !servers.ValidStartupCommand(*line) {
+		f.Add("/startup_command", apierrors.ValidationFailed)
+	}
+	return line
+}
+
 // ParseAdminStartup reads an AdminStartupUpdate strictly.
 func ParseAdminStartup(obj jsonbody.Object) (servers.AdminStartupInput, error) {
 	var f jsonbody.Fields
 	var in servers.AdminStartupInput
-	f.Only("", obj, "expected_generation", "egg_id", "image_label", "custom_image", "startup_label", "variables", "reinstall", "network_mode")
+	f.Only("", obj, "expected_generation", "egg_id", "image_label", "custom_image", "startup_label", "variables", "reinstall", "network_mode",
+		"startup_command", "skip_install")
 	if g, ok := f.Int("", obj, "expected_generation", 1, 1<<62); ok {
 		in.ExpectedGeneration = g
 	}
@@ -193,6 +201,12 @@ func ParseAdminStartup(obj jsonbody.Object) (servers.AdminStartupInput, error) {
 	in.Variables = parseVariables(&f, obj)
 	if _, present := obj["reinstall"]; present {
 		in.Reinstall = boolMember(&f, "", obj, "reinstall")
+	}
+	_, in.StartupCommandSet = obj["startup_command"]
+	in.StartupCommand = parseStartupCommand(&f, obj)
+	if _, present := obj["skip_install"]; present {
+		skip := boolMember(&f, "", obj, "skip_install")
+		in.SkipInstall = &skip
 	}
 	// SPEC-0013 D1, D3 (TASK-0123): absent keeps the mode. The contract also
 	// names host and custom (SPEC-0017 D3, D4, TASK-0513). They stay refused
@@ -322,9 +336,7 @@ func (h *Handlers) UpdateServerDetails(w http.ResponseWriter, r *http.Request, s
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	jsonbody.Write(w, http.StatusOK, openapi.ServerDetailsResult{Id: res.ID, Name: res.Name, Description: res.Description,
-		ExternalId: res.ExternalID, OwnerId: res.OwnerID,
-		CrashPolicy: &openapi.CrashPolicy{Enabled: res.CrashPolicy.Enabled, CleanExitIsCrash: res.CrashPolicy.CleanExitIsCrash}})
+	jsonbody.Write(w, http.StatusOK, detailsResultJSON(res))
 }
 
 // UpdateAdminServerStartup implements PATCH /api/application/servers/{server_id}/startup.
@@ -348,9 +360,15 @@ func (h *Handlers) UpdateAdminServerStartup(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	mode := openapi.NetworkMode(res.NetworkMode)
-	jsonbody.Write(w, http.StatusOK, openapi.StartupUpdateResult{Generation: int(res.Generation), EggId: res.EggID,
+	jsonbody.Write(w, http.StatusOK, startupUpdateResultJSON{StartupUpdateResult: openapi.StartupUpdateResult{Generation: int(res.Generation), EggId: res.EggID,
 		ImageLabel: res.ImageLabel, CustomImage: res.CustomImage, StartupLabel: res.StartupLabel, ReinstallCommandId: res.ReinstallCommandID,
-		NetworkMode: &mode})
+		NetworkMode: &mode, SkipInstall: &res.SkipInstall}, StartupCommand: res.StartupCommand})
+}
+
+// startupUpdateResultJSON sends startup_command also as null: the egg's line.
+type startupUpdateResultJSON struct {
+	openapi.StartupUpdateResult
+	StartupCommand *string `json:"startup_command"`
 }
 
 // SetServerSuspension implements POST /api/application/servers/{server_id}/suspension.

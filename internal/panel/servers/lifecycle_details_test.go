@@ -32,7 +32,7 @@ func TestDetailsAndSettings(t *testing.T) {
 
 	res := details(srv, map[string]any{"name": "Lobby", "description": "Line one\nline two", "external_id": "billing:42"})
 	okStatus(t, "details", res, http.StatusOK)
-	wantJSONKeys(t, "ServerDetailsResult", res, "id", "name", "description", "external_id", "owner_id", "crash_policy")
+	wantJSONKeys(t, "ServerDetailsResult", res, "id", "name", "description", "external_id", "owner_id", "crash_policy", "crash_policy_sources", "oom_killer", "timezone", "autostart")
 	var out struct {
 		Name, Description string
 		ExternalID        *string `json:"external_id"`
@@ -269,11 +269,11 @@ func TestSuspension(t *testing.T) {
 	// Admin details, startup and allocations stay allowed; reinstall not.
 	wantStatus(t, "admin details", w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/details"), map[string]any{"name": "s"}), http.StatusOK, "")
 	wantStatus(t, "admin startup", w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/startup"),
-		map[string]any{"expected_generation": w.gen(srv), "variables": map[string]string{"HALVO_TEST_GREETING": "hi"}}), http.StatusOK, "")
+		map[string]any{"expected_generation": w.config(srv), "variables": map[string]string{"HALVO_TEST_GREETING": "hi"}}), http.StatusOK, "")
 	wantStatus(t, "admin allocations", w.build(srv, map[string]any{}), http.StatusOK, "")
 	wantStatus(t, "admin reinstall", w.do(w.admin, http.MethodPost, w.adminPath(srv, "/reinstall"), nil), http.StatusConflict, "server_suspended")
 	wantStatus(t, "admin startup reinstall", w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/startup"),
-		map[string]any{"expected_generation": w.gen(srv), "reinstall": true}), http.StatusConflict, "server_suspended")
+		map[string]any{"expected_generation": w.config(srv), "reinstall": true}), http.StatusConflict, "server_suspended")
 
 	// Unsuspend keeps a failed install and starts nothing.
 	w.exec("UPDATE servers.servers SET install_state = 'failed', install_error_code = 'install_failed', runtime_state = 'offline' WHERE id = $1", srv)

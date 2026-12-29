@@ -525,6 +525,34 @@ func updateEgg(p *paneltest.Panel, root paneltest.User, eggID string) error {
 	return err
 }
 
+// A change of the PID limit and of the crash defaults of a node reaches two
+// sets of servers. An egg update takes all its servers in ID order, so the
+// change must not lock the second set after the first.
+//
+// Task: TASK-0535 AC-02
+func TestNodeDefaultsVersusEggUpdateLockOrder(t *testing.T) {
+	t.Parallel()
+	w := newLW(t)
+	srvs := []string{w.ownedServer(nil), w.ownedServer(nil)}
+	slices.Sort(srvs)
+	// The first one follows only the crash defaults, the second one both.
+	w.exec(`UPDATE servers.servers SET pids = 700 WHERE id = $1`, srvs[0])
+	s, ready, release := pausedService(t, w.p, "-- name: RequestSpecSyncOfCrashDefaults ")
+	errNode, errEgg := raceNodeLock(t, w.p, ready, release, func() error {
+		_, err := s.UpdateNodeSettings(context.Background(), authz.Subject{UserID: w.root.ID, RootAdmin: true}, w.d.NodeID, servers.SettingsUpdate{
+			Container:     nodesettings.ContainerUpdate{Pids: ptr[int32](4096)},
+			CrashDefaults: &servers.CrashPolicy{Enabled: false, CleanExitIsCrash: true, LockSeconds: 60, ExcerptLines: 2},
+		})
+		return err
+	}, func() error { return updateServersEgg(w.p, w.root) })
+	wantNoError(t, map[string]error{"node settings": errNode, "egg update": errEgg})
+	for _, srv := range srvs {
+		if !w.flagged(srv) {
+			t.Errorf("%s does not get the crash defaults", srv)
+		}
+	}
+}
+
 // An egg update reaches servers of several nodes in no order of the nodes. It
 // writes every server once, so it takes no node row: a transaction that locks
 // several nodes in ID order (a change of the public address) would otherwise
@@ -687,7 +715,7 @@ func TestServerChangeVersusEggUpdateLockOrder(t *testing.T) {
 // Task: TASK-0635 AC-01
 func TestTransferVersusEggUpdateLockOrder(t *testing.T) {
 	t.Parallel()
-	const moveServer = "UPDATE servers.servers SET node_id=$2, runtime_state='unknown'"
+	const moveServer = "-- name: MoveServer "
 	for _, name := range []string{"commit", "revert"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -852,7 +880,7 @@ func TestServerChangeRefusesAnotherEgg(t *testing.T) {
 				w := newMW(t)
 				srv := w.newServer()
 				subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
-				generation := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv))
+				generation := int64(w.count("SELECT config_generation FROM servers.servers WHERE id = $1", srv))
 				s, ready, release := pausedService(t, w.p, tc.pause)
 				errChange, errEgg := raceNodeLock(t, w.p, ready, release,
 					func() error { return tc.run(s, subj, srv, generation+1) },
@@ -865,7 +893,7 @@ func TestServerChangeRefusesAnotherEgg(t *testing.T) {
 				if errEgg != nil {
 					t.Fatalf("egg change: %v", errEgg)
 				}
-				if n := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv)); n != generation+1 {
+				if n := int64(w.count("SELECT config_generation FROM servers.servers WHERE id = $1", srv)); n != generation+1 {
 					t.Fatalf("generation %d after the egg change, want %d", n, generation+1)
 				}
 				if problem.CodeOf(errChange) != apierrors.Conflict {

@@ -44,10 +44,10 @@ func TestNarrowResults(t *testing.T) {
 	}
 	calls := []call{
 		{"details", w.admin, http.MethodPatch, w.adminPath(srv, "/details"), map[string]any{"name": "n", "description": "d"}, http.StatusOK,
-			[]string{"id", "name", "description", "external_id", "owner_id", "crash_policy"}},
+			[]string{"id", "name", "description", "external_id", "owner_id", "crash_policy", "crash_policy_sources", "oom_killer", "timezone", "autostart"}},
 		{"admin startup", w.admin, http.MethodPatch, w.adminPath(srv, "/startup"), nil, http.StatusOK,
 			// SPEC-0013 D1 (TASK-0123): the result names the network mode.
-			[]string{"generation", "egg_id", "image_label", "custom_image", "startup_label", "reinstall_command_id", "network_mode"}},
+			[]string{"generation", "egg_id", "image_label", "custom_image", "startup_label", "startup_command", "skip_install", "reinstall_command_id", "network_mode"}},
 		{"admin build", w.admin, http.MethodPatch, w.adminPath(srv, "/allocations"), nil, http.StatusOK,
 			[]string{"generation", "allocations", "allocation_limit", "force_outgoing_ip"}},
 		{"client startup", w.ownerSession, http.MethodPatch, w.clientPath(srv, "/startup"), map[string]any{"variables": map[string]string{"MOTD": "m"}}, http.StatusOK,
@@ -69,9 +69,9 @@ func TestNarrowResults(t *testing.T) {
 		body := c.body
 		switch c.name {
 		case "admin startup":
-			body = map[string]any{"expected_generation": w.gen(srv), "variables": map[string]string{"SECRET_TOKEN": "rotated-" + hiddenMarker}}
+			body = map[string]any{"expected_generation": w.config(srv), "variables": map[string]string{"SECRET_TOKEN": "rotated-" + hiddenMarker}}
 		case "admin build":
-			body = map[string]any{"expected_generation": w.gen(srv), "add_ids": []string{}, "remove_ids": []string{}}
+			body = map[string]any{"expected_generation": w.config(srv), "add_ids": []string{}, "remove_ids": []string{}}
 		case "client reinstall", "restart", "install state":
 			w.exec("UPDATE servers.servers SET install_state = 'succeeded' WHERE id = $1", srv)
 		}

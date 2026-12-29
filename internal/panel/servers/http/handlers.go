@@ -170,6 +170,8 @@ func utc(t *time.Time) *time.Time {
 // TASK-0136), always sent.
 func addRuntime(out *openapi.Server, s servers.Server) {
 	rt := s.Runtime
+	oomKiller := s.Lifecycle.OOMKiller // SPEC-0017 D1 (TASK-0535)
+	out.OomKiller = &oomKiller
 	locked, detached, outdated := rt.CrashLocked, rt.ConsoleDetached, s.NodeOutdated
 	out.CrashLocked, out.ConsoleDetached, out.NodeOutdated = &locked, &detached, &outdated
 	if c := rt.LastCrash; c != nil {
@@ -181,16 +183,32 @@ func addRuntime(out *openapi.Server, s servers.Server) {
 	}
 }
 
+// parsePortRange reads the DeployPortRange name of obj: start ≤ end.
+func parsePortRange(f *jsonbody.Fields, prefix string, obj jsonbody.Object, name string) (servers.PortRange, bool) {
+	r, ok := f.Object(prefix, obj, name)
+	if !ok {
+		return servers.PortRange{}, false
+	}
+	p := prefix + "/" + name
+	f.Only(p, r, "start", "end")
+	lo, ok1 := f.Int(p, r, "start", 1024, 65535)
+	hi, ok2 := f.Int(p, r, "end", 1024, 65535)
+	if ok1 && ok2 && lo > hi {
+		f.Add(p, apierrors.ValidationFailed)
+	}
+	return servers.PortRange{Start: int32(lo), End: int32(hi)}, ok1 && ok2 && lo <= hi //nolint:gosec // range-checked
+}
+
 // parseDeploy reads ServerCreateRequest.deploy (SPEC-0014 D21): 0–8
-// distinct node tags, dedicated_ip and port_range {start ≤ end}, both
-// optional.
+// distinct node tags, dedicated_ip and either port_range or port_ranges
+// (SPEC-0017 D8), all optional.
 func parseDeploy(f *jsonbody.Fields, obj jsonbody.Object) *servers.DeployInput {
 	d, ok := f.Object("", obj, "deploy")
 	if !ok {
 		return nil
 	}
 	const p = "/deploy"
-	f.Only(p, d, "tags", "dedicated_ip", "port_range")
+	f.Only(p, d, "tags", "dedicated_ip", "port_range", "port_ranges")
 	out := &servers.DeployInput{Tags: []string{}}
 	list, ok := d["tags"].([]any)
 	if !ok {
@@ -219,18 +237,22 @@ func parseDeploy(f *jsonbody.Fields, obj jsonbody.Object) *servers.DeployInput {
 		out.DedicatedIP = boolMember(f, p, d, "dedicated_ip")
 	}
 	if _, present := d["port_range"]; present {
-		if pr, ok := f.Object(p, d, "port_range"); ok {
-			const pp = p + "/port_range"
-			f.Only(pp, pr, "start", "end")
-			lo, ok1 := f.Int(pp, pr, "start", 1024, 65535)
-			hi, ok2 := f.Int(pp, pr, "end", 1024, 65535)
-			if ok1 && ok2 {
-				if lo > hi {
-					f.Add(pp, apierrors.ValidationFailed)
-				} else {
-					start, end := int32(lo), int32(hi) //nolint:gosec // range-checked
-					out.PortStart, out.PortEnd = &start, &end
-				}
+		if r, ok := parsePortRange(f, p, d, "port_range"); ok {
+			out.PortStart, out.PortEnd = &r.Start, &r.End
+		}
+	}
+	if v, present := d["port_ranges"]; present {
+		const pp = p + "/port_ranges"
+		list, ok := v.([]any)
+		if _, both := d["port_range"]; !ok || both || len(list) < 1 || len(list) > servers.MaxPortRanges {
+			f.Add(pp, apierrors.ValidationFailed)
+			return out
+		}
+		for i, e := range list {
+			// The member reader names a member of an object, so the element is one.
+			name := strconv.Itoa(i)
+			if r, ok := parsePortRange(f, pp, jsonbody.Object{name: e}, name); ok {
+				out.PortRanges = append(out.PortRanges, r)
 			}
 		}
 	}
@@ -246,7 +268,7 @@ func ParseServerCreate(obj jsonbody.Object) (servers.CreateInput, error) {
 	f.Only("", obj, "name", "node_id", "egg", "owner_id", "limits", "egg_id", "container_port", "image_label",
 		"startup_label", "variables", "skip_install", "cpu", "jvm", "confirm_unlimited_cpu_contention",
 		"allocations", "allocation_limit", "force_outgoing_ip", "description", "external_id", "backup_limit", "from_backup_id", "database_limit",
-		"deploy", "start_on_completion", "container_settings")
+		"deploy", "start_on_completion", "container_settings", "startup_command", "oom_killer", "crash_overrides", "timezone", "autostart")
 	if _, present := obj["start_on_completion"]; present {
 		in.StartOnCompletion = boolMember(&f, "", obj, "start_on_completion")
 	}
@@ -363,6 +385,15 @@ func ParseServerCreate(obj jsonbody.Object) (servers.CreateInput, error) {
 			} else {
 				in.StartupLabel = &l
 			}
+		}
+	}
+	in.StartupCommand = parseStartupCommand(&f, obj)
+	in.OOMKiller, in.Autostart = optionalBool(&f, "", obj, "oom_killer"), optionalBool(&f, "", obj, "autostart")
+	in.Timezone = parseTimezone(&f, obj).Value
+	if _, present := obj["crash_overrides"]; present {
+		if o := parseCrashOverrides(&f, obj); o != nil {
+			own := o.Apply(servers.CrashOverrides{})
+			in.Crash = &own
 		}
 	}
 	if v, present := obj["skip_install"]; present {
@@ -593,6 +624,13 @@ type AdminServerJSON struct {
 	IOWeight    *int                 `json:"io_weight,omitempty"`
 	// TASK-0534: always sent; a missing member inherits the node default.
 	ContainerSettings openapi.ServerContainerSettings `json:"container_settings"`
+	// TASK-0535: always sent; a null startup_command is the egg's line.
+	StartupCommand *string `json:"startup_command"`
+	SkipInstall    bool    `json:"skip_install"`
+	// SPEC-0017 D2: always sent; a null timezone is that of the node.
+	Timezone           *string                     `json:"timezone"`
+	Autostart          bool                        `json:"autostart"`
+	CrashPolicySources *openapi.CrashPolicySources `json:"crash_policy_sources"`
 }
 
 // InstallStatusJSON is InstallStatus with its nullable members always
@@ -613,11 +651,13 @@ type InstallStatusJSON struct {
 func AdminJSON(v servers.AdminView) AdminServerJSON {
 	jvm := JVMJSON(v.Server.JVM)
 	out := AdminServerJSON{Server: JSON(v.Server), Variables: []openapi.AdminServerVariable{}, JVM: &jvm,
-		Allocations: []openapi.ServerAllocation{}, ForceOutgoingIP: v.Server.ForceOutgoingIP, Generation: int(v.Server.Generation),
+		Allocations: []openapi.ServerAllocation{}, ForceOutgoingIP: v.Server.ForceOutgoingIP, Generation: int(v.Server.ConfigGeneration),
 		ExternalID: v.Server.ExternalID, CustomImage: v.Server.CustomImage, NetworkMode: networkModeJSON(v.Server.NetworkMode)}
-	cp, w := v.Server.CrashPolicy, int(v.Server.IOWeight)
+	life, w := v.Server.Lifecycle, int(v.Server.IOWeight)
 	out.ContainerSettings = containerJSON(v.Server.Container)
-	out.CrashPolicy, out.IOWeight = &openapi.CrashPolicy{Enabled: cp.Enabled, CleanExitIsCrash: cp.CleanExitIsCrash}, &w
+	out.StartupCommand, out.SkipInstall = v.Server.StartupCommand, v.Server.SkipInstall
+	out.CrashPolicy, out.IOWeight = crashPolicyJSON(v.Server.CrashPolicy), &w
+	out.Timezone, out.Autostart, out.CrashPolicySources = life.Timezone, life.Autostart, crashSourcesJSON(life.Crash)
 	if st := v.Server.DeletionState; st != nil {
 		out.Deletion = &openapi.ServerDeletion{State: openapi.DeletionState(*st), ErrorType: servers.ErrorType(v.Server.DeletionErrorCode)}
 	}

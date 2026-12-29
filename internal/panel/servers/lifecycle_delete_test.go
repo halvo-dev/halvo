@@ -131,7 +131,7 @@ func TestDeleteNormal(t *testing.T) {
 		t.Fatalf("a repeated delete queued %s besides %s", again, cmd)
 	}
 	wantStatus(t, "details while deleting", w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/details"), map[string]any{"name": "x"}), http.StatusConflict, "server_deleting")
-	wantStatus(t, "startup while deleting", w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/startup"), map[string]any{"expected_generation": w.gen(srv)}), http.StatusConflict, "server_deleting")
+	wantStatus(t, "startup while deleting", w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/startup"), map[string]any{"expected_generation": w.config(srv)}), http.StatusConflict, "server_deleting")
 	wantStatus(t, "suspend while deleting", w.do(w.admin, http.MethodPost, w.adminPath(srv, "/suspension"), map[string]any{"suspended": true}), http.StatusConflict, "server_deleting")
 
 	// S-04: DeleteServer goes to the server's node only.

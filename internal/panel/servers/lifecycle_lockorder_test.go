@@ -48,7 +48,7 @@ func TestLockOrderBuildVersusDelete(t *testing.T) {
 	for i := range lockOrderIterations {
 		force := i%2 == 1
 		add := free[i%2]
-		gen := w.gen(srv)
+		gen := w.config(srv)
 		build, del := concurrently(
 			func() paneltest.Response {
 				return w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/allocations"),

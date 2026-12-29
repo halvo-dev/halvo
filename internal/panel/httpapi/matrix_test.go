@@ -327,7 +327,7 @@ func (w *world) openResources() int64 {
 		w.p.T.Fatal(err)
 	}
 	var gen int64
-	if err := w.p.Pool.QueryRow(ctx, "SELECT generation FROM servers.servers WHERE id = $1", w.serverID).Scan(&gen); err != nil {
+	if err := w.p.Pool.QueryRow(ctx, "SELECT config_generation FROM servers.servers WHERE id = $1", w.serverID).Scan(&gen); err != nil {
 		w.p.T.Fatal(err)
 	}
 	return gen
@@ -1396,6 +1396,16 @@ func TestNoContractStubsLeft(t *testing.T) {
 		// TASK-0581: the node operations on a node below NodeLink v1.13 answer
 		// 503 feature_unavailable, as their contract says; not a stub.
 		if filepath.ToSlash(path) == "../infra/diagnostics.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
+			}
+			return nil
+		}
+		// TASK-0535: a time zone, no autostart and other crash limits on a node
+		// below NodeLink v1.13 answer 503 feature_unavailable, as the contracts
+		// of createServer, updateServerDetails and updateNodeSettings say; not a
+		// stub.
+		if filepath.ToSlash(path) == "../servers/lifecycle_settings.go" {
 			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
 				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
 			}

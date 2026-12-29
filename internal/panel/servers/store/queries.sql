@@ -41,7 +41,8 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.id = $1;
@@ -62,7 +63,8 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.id = ANY (sqlc.arg(ids)::text[])
@@ -82,7 +84,8 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.owner_id = sqlc.arg(owner_id) AND s.id > sqlc.arg(after)
@@ -216,11 +219,12 @@ SELECT egg_id::text AS egg_id, count(*)::bigint AS n FROM servers.servers
 WHERE egg_id = ANY (sqlc.arg(egg_ids)::text[]) GROUP BY egg_id;
 
 -- name: BumpGenerations :exec
-UPDATE servers.servers SET generation = generation + 1 WHERE id = ANY (sqlc.arg(ids)::text[]);
+UPDATE servers.servers SET generation = generation + 1, config_generation = config_generation + 1
+WHERE id = ANY (sqlc.arg(ids)::text[]);
 
 -- name: SetServerLabels :exec
 UPDATE servers.servers SET image_label = sqlc.arg(image_label), startup_label = sqlc.arg(startup_label),
-    generation = generation + 1
+    generation = generation + 1, config_generation = config_generation + 1
 WHERE id = sqlc.arg(id);
 
 -- name: SetInstallAttempt :exec
@@ -364,12 +368,12 @@ VALUES (sqlc.arg(command_id), sqlc.arg(server_id), sqlc.arg(node_id), 'pending',
 -- name: GetResourceUpdate :one
 SELECT command_id, server_id, node_id, state, outdated, base_generation, new_generation, memory_mib, cpu_percent,
        disk_mib, unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode, jvm_profile, jvm_extra_flags,
-       error_code, requested_at, finished_at, swap_mib, pids, container_settings
+       error_code, requested_at, finished_at, swap_mib, pids, container_settings, spec_sync
 FROM servers.resource_updates WHERE command_id = $1;
 
 -- name: LatestResourceUpdates :many
--- The latest update of each server (API: pending_resource_update).
-SELECT DISTINCT ON (server_id) command_id, server_id, state, outdated, error_code, requested_at, finished_at
+-- The latest update of each server, also a spec sync.
+SELECT DISTINCT ON (server_id) command_id, server_id, state, outdated, error_code, requested_at, finished_at, spec_sync
 FROM servers.resource_updates WHERE server_id = ANY (sqlc.arg(ids)::text[])
 ORDER BY server_id, requested_at DESC, command_id DESC;
 
@@ -384,12 +388,14 @@ SELECT command_id FROM servers.resource_updates WHERE node_id = $1 AND state = '
 
 -- name: ApplyResources :exec
 -- An applied resource update (§ Behavior 17): the new values become the
--- desired resources with the new generation.
+-- desired resources with the new generation. A spec sync applies the values the
+-- server has, so it is no change of its configuration.
 UPDATE servers.servers
 SET memory_mib = sqlc.arg(memory_mib), cpu_percent = sqlc.arg(cpu_percent), disk_mib = sqlc.arg(disk_mib),
     unlimited_disk = sqlc.arg(unlimited_disk), unlimited_cpu = sqlc.arg(unlimited_cpu), cpu_mode = sqlc.arg(cpu_mode),
     dedicated_cores = sqlc.narg(dedicated_cores), jvm_mode = sqlc.arg(jvm_mode), jvm_profile = sqlc.narg(jvm_profile),
     jvm_extra_flags = sqlc.arg(jvm_extra_flags), generation = sqlc.arg(generation),
+    config_generation = config_generation + CASE WHEN sqlc.arg(spec_sync)::boolean THEN 0 ELSE 1 END,
     restart_required = sqlc.arg(restart_required), restart_required_fields = sqlc.arg(restart_required_fields),
     restart_required_generation = sqlc.narg(restart_required_generation),
     swap_mib = sqlc.arg(swap_mib), pids = sqlc.narg(pids), container_settings = sqlc.arg(container_settings)
@@ -492,9 +498,10 @@ SELECT id FROM servers.servers WHERE node_id = sqlc.arg(node_id) AND id = ANY (s
 
 -- name: OpenUpdatesOfEgg :one
 -- Servers of an egg with a pending or uncertain resource update (review M2:
--- a generation bump would make the update's success outdated).
+-- a generation bump would make the update's success outdated). A spec sync
+-- does not count: nobody sees it, and an outdated one is requested again.
 SELECT count(*)::bigint FROM servers.resource_updates u JOIN servers.servers s ON s.id = u.server_id
-WHERE s.egg_id = $1 AND u.state IN ('pending', 'uncertain');
+WHERE s.egg_id = $1 AND u.state IN ('pending', 'uncertain') AND NOT u.spec_sync;
 
 -- SPEC-0005 allocations (TASK-0043). The primary is set last at create and
 -- moved before a release (D45); every change the daemon must see bumps the
@@ -509,7 +516,20 @@ SET allocation_limit = sqlc.narg(allocation_limit), force_outgoing_ip = sqlc.arg
 WHERE id = sqlc.arg(id);
 
 -- name: BumpGeneration :one
+-- A change made on the server that its node must see. generation makes the node
+-- load the spec again, config_generation refuses the forms that were opened
+-- before the change.
+UPDATE servers.servers SET generation = generation + 1, config_generation = config_generation + 1
+WHERE id = $1 RETURNING generation, config_generation;
+
+-- name: BumpNodeGeneration :one
+-- The node must load the spec again, for a change that was made elsewhere or
+-- that is counted already.
 UPDATE servers.servers SET generation = generation + 1 WHERE id = $1 RETURNING generation;
+
+-- name: BumpConfigGeneration :exec
+-- A change made on the server that its node does not need, or not yet.
+UPDATE servers.servers SET config_generation = config_generation + 1 WHERE id = $1;
 
 -- name: ServerNames :many
 SELECT id, name, primary_allocation_id FROM servers.servers WHERE id = ANY (sqlc.arg(ids)::text[]);
@@ -555,11 +575,12 @@ INSERT INTO servers.server_variables (server_id, egg_id, env_name, value) VALUES
 ON CONFLICT (server_id, env_name) DO UPDATE SET value = EXCLUDED.value;
 
 -- name: SetSuspended :one
--- D30: suspend (now) or unsuspend (NULL); both bump the generation, neither
+-- D30: suspend (now) or unsuspend (NULL); both bump the generations, neither
 -- touches install_state (D29). A waiting start stays stored and is not shown
 -- meanwhile: after an unsuspension the node may have nothing new to report.
-UPDATE servers.servers SET suspended_at = sqlc.narg(suspended_at), generation = generation + 1
-WHERE id = sqlc.arg(id) RETURNING generation;
+UPDATE servers.servers
+SET suspended_at = sqlc.narg(suspended_at), generation = generation + 1, config_generation = config_generation + 1
+WHERE id = sqlc.arg(id) RETURNING generation, config_generation;
 
 -- name: OverrideInstallState :exec
 -- D28: succeeded clears the error code, failed stores install_state_overridden.
@@ -702,13 +723,13 @@ WHERE s.id = sqlc.arg(server_id) AND s.start_on_completion
     SELECT 1 FROM backups.restores r
     WHERE r.id = sqlc.narg(restore_id) AND r.id = s.restore_id
       AND r.server_id = s.id AND r.backup_id = s.from_backup_id))
-RETURNING s.node_id, s.generation, s.last_command_id, s.provisioning;
+RETURNING s.node_id, s.config_generation, s.last_command_id, s.provisioning;
 
 -- name: CompletionStartCurrent :one
 SELECT EXISTS (
     SELECT 1 FROM servers.servers
     WHERE id = sqlc.arg(server_id) AND node_id = sqlc.arg(node_id)
-      AND generation = sqlc.arg(generation)
+      AND config_generation = sqlc.arg(config_generation)
       AND last_command_id IS NOT DISTINCT FROM sqlc.narg(last_command_id)::text
 );
 
@@ -770,4 +791,192 @@ WHERE s.id > sqlc.arg(after)
                                   OR '[' || a.ip || ']:' || a.port ILIKE '%' || sqlc.narg(pattern)::text || '%' ESCAPE '\'
                                   OR a.alias ILIKE '%' || sqlc.narg(pattern)::text || '%' ESCAPE '\')))))
 ORDER BY s.id
+LIMIT sqlc.arg(max);
+
+-- TASK-0535
+
+-- name: SetServerStartupSettings :exec
+-- The server's own startup line (NULL: the egg's) and the install switch;
+-- the caller bumps the generation.
+UPDATE servers.servers SET startup_command = sqlc.narg(startup_command), skip_install = sqlc.arg(skip_install)
+WHERE id = sqlc.arg(id);
+
+-- name: StartupCommandsOfEgg :many
+-- The servers of an egg with their own startup line, for an egg update that
+-- holds the rows.
+SELECT id, startup_command::text AS startup_command FROM servers.servers
+WHERE egg_id = sqlc.arg(egg_id) AND startup_command IS NOT NULL ORDER BY id;
+
+-- name: ServerSkipsInstall :one
+SELECT skip_install FROM servers.servers WHERE id = $1;
+
+-- name: SetServerLifecycle :exec
+-- The lifecycle settings of SPEC-0017 D1 and D2. A crash value without its
+-- own mark, or NULL, follows the node.
+UPDATE servers.servers
+SET crash_policy_enabled = sqlc.arg(crash_policy_enabled), crash_enabled_own = sqlc.arg(crash_enabled_own),
+    crash_clean_exit_is_crash = sqlc.arg(crash_clean_exit_is_crash), crash_clean_exit_own = sqlc.arg(crash_clean_exit_own),
+    crash_lock_seconds = sqlc.narg(crash_lock_seconds), crash_excerpt_lines = sqlc.narg(crash_excerpt_lines),
+    oom_killer = sqlc.arg(oom_killer), timezone = sqlc.narg(timezone), autostart = sqlc.arg(autostart)
+WHERE id = sqlc.arg(id);
+
+-- name: RequestSpecSync :exec
+-- The node has to get the current spec of the server.
+UPDATE servers.servers SET spec_sync_pending = true WHERE id = $1;
+
+-- name: LockServersOfNodeDefaults :exec
+-- Every server that a change of the node's PID limit or of its crash defaults
+-- can reach, at once and in ID order, before the first update (doc.go).
+SELECT id FROM servers.servers
+WHERE node_id = sqlc.arg(node_id)
+  AND (sqlc.arg(pids)::boolean AND pids IS NULL
+       OR sqlc.arg(crash)::boolean AND deletion_state IS NULL
+          AND (crash_policy_enabled AND NOT crash_enabled_own OR crash_clean_exit_is_crash AND NOT crash_clean_exit_own
+               OR crash_lock_seconds IS NULL OR crash_excerpt_lines IS NULL))
+ORDER BY id FOR UPDATE;
+
+-- name: RequestSpecSyncOfCrashDefaults :exec
+-- The servers that follow a changed crash default of their node. The caller
+-- holds their rows (LockServersOfNodeDefaults); the order here is the same.
+WITH inheriting AS (
+    SELECT l.id FROM servers.servers l
+    WHERE l.node_id = sqlc.arg(node_id) AND l.deletion_state IS NULL
+      AND (sqlc.arg(enabled)::boolean AND l.crash_policy_enabled AND NOT l.crash_enabled_own
+           OR sqlc.arg(clean_exit)::boolean AND l.crash_clean_exit_is_crash AND NOT l.crash_clean_exit_own
+           OR sqlc.arg(lock_seconds)::boolean AND l.crash_lock_seconds IS NULL
+           OR sqlc.arg(excerpt_lines)::boolean AND l.crash_excerpt_lines IS NULL)
+    ORDER BY l.id FOR UPDATE
+)
+UPDATE servers.servers s SET spec_sync_pending = true FROM inheriting i WHERE s.id = i.id;
+
+-- name: SpecSyncNodes :many
+SELECT DISTINCT node_id FROM servers.servers
+WHERE spec_sync_pending AND node_id > sqlc.arg(after) ORDER BY node_id LIMIT sqlc.arg(max);
+
+-- name: OpenSpecSyncsOfNode :one
+SELECT count(*)::bigint FROM servers.resource_updates
+WHERE node_id = $1 AND spec_sync AND state IN ('pending', 'uncertain');
+
+-- name: DueSpecSyncs :many
+-- The servers of a node whose spec sync can go on (with id: only that one),
+-- those with a container first. One with an open update or start waits, because
+-- the node works on an older generation then. So does one that is suspended,
+-- installed, restored or moved, and one that the node did not report. After n
+-- failures since the last success the pause is 5 minutes, doubled n - 1 times,
+-- at most 6 hours. The transfer states are those outside transferstate.Settled.
+SELECT s.id FROM servers.servers s
+LEFT JOIN LATERAL (
+    SELECT count(*) AS n, max(u.finished_at) AS last FROM servers.resource_updates u
+    WHERE u.server_id = s.id AND u.spec_sync AND u.state = 'failed'
+      AND NOT EXISTS (SELECT 1 FROM servers.resource_updates a WHERE a.server_id = s.id
+                      AND a.spec_sync AND a.state = 'applied' AND a.new_generation > u.new_generation)
+) f ON true
+WHERE s.node_id = sqlc.arg(node_id) AND s.spec_sync_pending AND s.deletion_state IS NULL
+  AND (sqlc.narg(id)::text IS NULL OR s.id = sqlc.narg(id)::text)
+  AND s.provisioning = 'ready' AND s.runtime_state <> 'unknown' AND s.suspended_at IS NULL
+  AND s.install_state NOT IN ('pending', 'running') AND coalesce(s.restore_state, '') NOT IN ('pending', 'running')
+  AND (f.n = 0
+       OR f.last + least(interval '5 minutes' * power(2, least(f.n, 10) - 1), interval '6 hours') <= sqlc.arg(now)::timestamptz)
+  AND NOT EXISTS (SELECT 1 FROM servers.resource_updates u WHERE u.server_id = s.id AND u.state IN ('pending', 'uncertain'))
+  AND NOT EXISTS (SELECT 1 FROM servers.commands c WHERE c.server_id = s.id
+                  AND c.action IN ('start', 'restart') AND c.status IN ('pending', 'sent', 'accepted'))
+  AND NOT EXISTS (SELECT 1 FROM servers.transfers t WHERE t.server_id = s.id
+                  AND t.state NOT IN ('done', 'failed', 'canceled', 'reverted', 'committed', 'source_cleaned'))
+ORDER BY s.runtime_state IN ('offline', 'stopping'), s.id LIMIT sqlc.arg(max);
+
+-- name: TakeSpecSync :one
+-- Raises the generation of a marked server, so that the node loads the current
+-- spec. The new generation is above everything the node can hold: a
+-- sync that expired here may have run there, and after a restore of the
+-- panel's database the node is ahead. The update that follows takes the hint
+-- away that a restart was already needed, so restart_pending keeps it. keep:
+-- the request stays.
+WITH next AS (
+    SELECT greatest(l.generation, l.observed_generation,
+                    (SELECT max(u.new_generation) FROM servers.resource_updates u WHERE u.server_id = l.id)) + 1 AS generation
+    FROM servers.servers l WHERE l.id = sqlc.arg(id)
+)
+UPDATE servers.servers s
+SET spec_sync_pending = sqlc.arg(keep)::boolean, generation = next.generation,
+    restart_required = s.restart_required OR sqlc.arg(restart_pending)::boolean,
+    restart_required_generation = CASE WHEN sqlc.arg(restart_pending)::boolean THEN next.generation ELSE s.restart_required_generation END
+FROM next WHERE s.id = sqlc.arg(id) AND s.spec_sync_pending RETURNING s.generation;
+
+-- name: DropOldSpecSyncs :exec
+-- A sync that keeps failing leaves only its latest failures. The caller holds
+-- the server, which comes after the commands in the lock order (doc.go): a late
+-- result of a node that the server has left can hold one of these commands and
+-- wait for the server. So this waits for no command. One that is locked stays
+-- until the next change or sync drops it, and until then it can only make the
+-- pause of DueSpecSyncs one step longer.
+WITH old AS (
+    SELECT u.command_id FROM servers.resource_updates u
+    WHERE u.server_id = sqlc.arg(server_id) AND u.spec_sync AND u.state = 'failed'
+    ORDER BY u.new_generation DESC OFFSET sqlc.arg(keep)::integer
+), free AS (
+    SELECT c.id FROM servers.commands c JOIN old o ON o.command_id = c.id FOR UPDATE OF c SKIP LOCKED
+), dropped AS (
+    DELETE FROM servers.resource_updates WHERE command_id IN (SELECT id FROM free) RETURNING command_id
+)
+DELETE FROM servers.commands WHERE id IN (SELECT command_id FROM dropped);
+
+-- name: MarkSpecSync :exec
+UPDATE servers.resource_updates SET spec_sync = true WHERE command_id = $1;
+
+-- name: RetrySpecSync :execrows
+-- A sync that did not reach the container is requested again.
+UPDATE servers.servers s SET spec_sync_pending = true
+FROM servers.resource_updates u
+WHERE u.command_id = sqlc.arg(command_id) AND u.spec_sync AND s.id = u.server_id;
+
+-- name: MoveServer :exec
+-- The server goes to the other node of its transfer. That node has the spec of
+-- an earlier moment, and the new generation makes the next start load it again
+-- with the crash defaults of the node by now. An open resource update that
+-- somebody asked for may still succeed on the node before and needs the
+-- generation it started from, so a spec sync after it brings the spec. The
+-- node and the allocations change, so forms of before are outdated in any case.
+UPDATE servers.servers s
+SET node_id = sqlc.arg(node_id), runtime_state = 'unknown', pending_start = NULL, pending_start_at = NULL,
+    generation = s.generation + CASE WHEN u.open THEN 0 ELSE 1 END, config_generation = s.config_generation + 1,
+    spec_sync_pending = s.spec_sync_pending OR u.open
+FROM (SELECT EXISTS (SELECT 1 FROM servers.resource_updates r WHERE r.server_id = sqlc.arg(id)
+                     AND r.state IN ('pending', 'uncertain') AND NOT r.spec_sync) AS open) u
+WHERE s.id = sqlc.arg(id);
+
+-- name: RequireRestart :exec
+-- A change that waits for the open update of a running server.
+UPDATE servers.servers SET restart_required = true, restart_required_generation = generation + 1 WHERE id = $1;
+
+-- name: PendingResourceUpdates :many
+-- The latest update of each server that somebody asked for (API:
+-- pending_resource_update).
+SELECT DISTINCT ON (server_id) command_id, server_id, state, outdated, error_code, requested_at, finished_at
+FROM servers.resource_updates WHERE server_id = ANY (sqlc.arg(ids)::text[]) AND NOT spec_sync
+ORDER BY server_id, requested_at DESC, command_id DESC;
+
+-- name: OwnSpecSyncs :many
+-- The servers whose generation was last raised by a spec sync: what the node
+-- lacks is the panel's own doing. The node keeps reporting the base generation
+-- after a success, because that is the spec it loaded.
+SELECT u.server_id FROM servers.resource_updates u JOIN servers.servers s ON s.id = u.server_id
+WHERE u.server_id = ANY (sqlc.arg(ids)::text[]) AND u.spec_sync
+  AND (u.base_generation = s.generation OR u.new_generation = s.generation AND u.state = 'applied' AND NOT u.outdated);
+
+-- name: FreeAllocationsInRanges :many
+-- SPEC-0017 D8: the free allocations of a node, as infra.FreeAllocations
+-- selects them, whose port is in one of the ranges, lowest (ip, port) first.
+-- dedicated: only on an address without any holder or hold (SPEC-0005 D46).
+-- The addresses are grouped once, as infra.DedicatedAddresses does. A lookup
+-- per port reads the whole table for each of them right after the ports were
+-- added, when there are no statistics yet.
+SELECT a.id FROM infra.allocations a
+WHERE a.node_id = sqlc.arg(node_id) AND a.server_id IS NULL AND a.hold_state IS NULL AND a.kind = 'port'
+  AND (sqlc.arg(ipv6_allowed)::boolean OR NOT a.ipv6)
+  AND EXISTS (SELECT 1 FROM generate_subscripts(sqlc.arg(port_starts)::integer[], 1) i
+              WHERE a.port BETWEEN (sqlc.arg(port_starts)::integer[])[i] AND (sqlc.arg(port_ends)::integer[])[i])
+  AND (NOT sqlc.arg(dedicated)::boolean
+       OR a.ip IN (SELECT o.ip FROM infra.allocations o WHERE o.node_id = sqlc.arg(node_id) AND o.kind = 'port'
+                   GROUP BY o.ip HAVING bool_and(o.server_id IS NULL AND o.hold_state IS NULL)))
+ORDER BY a.ip::inet, a.port
 LIMIT sqlc.arg(max);

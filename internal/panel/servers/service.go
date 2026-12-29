@@ -168,6 +168,16 @@ type Server struct {
 	DeletionState       *string
 	// NetworkMode is bridge or macvlan (SPEC-0013 D1, TASK-0123).
 	NetworkMode string
+	// StartupCommand is the server's own startup line, unrendered; nil while
+	// the egg's is in force. With SkipInstall no install runs a script
+	// (TASK-0535).
+	StartupCommand *string
+	SkipInstall    bool
+	// ConfigGeneration counts the changes made on the server (TASK-0535). The API
+	// shows it as generation and checks expected_generation against it.
+	// Generation is the number the node knows, which the panel also raises on its
+	// own to make the node load the spec again.
+	ConfigGeneration int64
 	// SPEC-0005 (TASK-0047): the caller's view, filled by personalize
 	// (D22, D43, D52).
 	Access               string
@@ -207,6 +217,12 @@ type Server struct {
 	IOWeight     int32
 	Runtime      Runtime
 	NodeOutdated bool
+	// Lifecycle are the stored settings (TASK-0535), filled by decorate;
+	// CrashPolicy is the policy in force on the node.
+	Lifecycle Lifecycle
+	// specSyncOnly: what the node does not have yet is only what a spec sync
+	// brings (spec_sync.go); filled by decorate.
+	specSyncOnly bool
 	// ReportsPendingStart: the node says when a start waits (TASK-0653), so
 	// Runtime.PendingStart nil means that none does.
 	ReportsPendingStart bool
@@ -396,9 +412,17 @@ type CreateInput struct {
 	StartupLabel  *string     `json:"startup_label"`
 	// Variables are secret.Secret: any of them may be a hidden variable
 	// (D19, D41, S-13); they are never logged.
-	Variables         []VariableInput `json:"-"`
-	SkipInstall       bool            `json:"skip_install"`
-	StartOnCompletion bool            `json:"start_on_completion,omitempty"`
+	Variables []VariableInput `json:"-"`
+	// StartupCommand needs admin.servers.startup as well. omitempty here and
+	// below keeps the request hash of a key stored before TASK-0535.
+	StartupCommand    *string `json:"startup_command,omitempty"`
+	SkipInstall       bool    `json:"skip_install"`
+	StartOnCompletion bool    `json:"start_on_completion,omitempty"`
+	// The lifecycle settings (SPEC-0017 D1, D2); nil is the default.
+	OOMKiller *bool           `json:"oom_killer,omitempty"`
+	Crash     *CrashOverrides `json:"crash_overrides,omitempty"`
+	Timezone  *string         `json:"timezone,omitempty"`
+	Autostart *bool           `json:"autostart,omitempty"`
 	// SPEC-0005 (TASK-0043): allocations at create (D5), the client
 	// self-service limit (D8) and forced egress (D10).
 	Allocations     *AllocationSelection `json:"allocations"`
@@ -412,6 +436,22 @@ type CreateInput struct {
 	// Deploy is SPEC-0014 D21, D65 (TASK-0136): the panel picks the node
 	// (NodeID empty until then) and one allocation.
 	Deploy *DeployInput `json:"deploy"`
+}
+
+// lifecycle are the requested lifecycle settings over the defaults.
+func (in CreateInput) lifecycle() Lifecycle {
+	l := DefaultLifecycle()
+	if in.OOMKiller != nil {
+		l.OOMKiller = *in.OOMKiller
+	}
+	if in.Crash != nil {
+		l.Crash = *in.Crash
+	}
+	if in.Autostart != nil {
+		l.Autostart = *in.Autostart
+	}
+	l.Timezone = in.Timezone
+	return l
 }
 
 // VariableInput is one requested variable value.
@@ -452,15 +492,20 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		return CreateResult{}, problem.Validation(problem.Field("/allocations", apierrors.ValidationFailed))
 	case in.Deploy != nil:
 		var err error
-		if deployScope, err = s.deployScope(ctx, subj, in.Limits.UnlimitedDisk || in.Limits.UnlimitedCPU); err != nil {
+		if deployScope, err = s.deployScope(ctx, subj, createPermissions(in)...); err != nil {
 			return CreateResult{}, err
 		}
 	}
+	// S-01, D40: every permission the values need, before one is used.
 	if in.Deploy == nil {
-		if err := s.adminTargetNodeCheck(ctx, subj, permissions.AdminServersCreate, in.NodeID); err != nil {
-			return CreateResult{}, err
+		for _, p := range createPermissions(in) {
+			if err := s.adminTargetNodeCheck(ctx, subj, p, in.NodeID); err != nil {
+				return CreateResult{}, err
+			}
 		}
 	}
+	// A restore replaces the first install only, so it is not the stored switch.
+	skipInstall := in.SkipInstall
 	if in.FromBackupID != nil {
 		if err := s.adminTargetNodeCheck(ctx, subj, permissions.AdminBackupsManage, in.NodeID); err != nil {
 			return CreateResult{}, err
@@ -472,13 +517,6 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 	}
 	if in.DatabaseLimit < 0 || in.DatabaseLimit > 100 {
 		return CreateResult{}, problem.Validation(problem.Field("/database_limit", apierrors.ValidationFailed))
-	}
-	// S-01, D40: an unlimited flag needs admin.servers.unlimited as well,
-	// before any value is used.
-	if (in.Limits.UnlimitedDisk || in.Limits.UnlimitedCPU) && in.Deploy == nil {
-		if err := s.adminTargetNodeCheck(ctx, subj, permissions.AdminServersUnlimited, in.NodeID); err != nil {
-			return CreateResult{}, err
-		}
 	}
 	if in.CPU.Mode == "" {
 		in.CPU.Mode = CPUShared
@@ -501,8 +539,9 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 			UnlimitedDisk: in.Limits.UnlimitedDisk, UnlimitedCPU: in.Limits.UnlimitedCPU,
 			SwapMiB: in.Limits.SwapMiB, Pids: in.Limits.Pids},
 		CPU: in.CPU, JVM: in.JVM, RestartRequiredFields: []string{},
-		Generation: 1, Provisioning: ProvisioningPending, RuntimeState: StateUnknown, CreatedAt: now,
-		Install: InstallInfo{LogTail: []string{}},
+		Generation: 1, ConfigGeneration: 1, Provisioning: ProvisioningPending, RuntimeState: StateUnknown, CreatedAt: now,
+		Install:        InstallInfo{LogTail: []string{}},
+		StartupCommand: in.StartupCommand, SkipInstall: skipInstall, Lifecycle: in.lifecycle(),
 	}
 	if in.Container != nil {
 		srv.Container = *in.Container
@@ -610,6 +649,12 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		if _, err := tx.Exec(ctx, `UPDATE servers.servers SET backup_limit=$2,from_backup_id=$3,database_limit=$4 WHERE id=$1`, srv.ID, in.BackupLimit, in.FromBackupID, in.DatabaseLimit); err != nil {
 			return err
 		}
+		if err := q.SetServerStartupSettings(ctx, store.SetServerStartupSettingsParams{ID: srv.ID, StartupCommand: srv.StartupCommand, SkipInstall: srv.SkipInstall}); err != nil {
+			return dbErr("set startup settings", err)
+		}
+		if err := setLifecycle(ctx, tx, srv.ID, srv.Lifecycle); err != nil {
+			return err
+		}
 		// S-11, D42, D46, D49: memory, disk and core admission under the
 		// node row lock, the new server counted with its values.
 		if err := s.admit(ctx, tx, subj, nodeRes, Server{ID: srv.ID, NodeID: srv.NodeID}, srv, in.Confirm, nil); err != nil {
@@ -658,7 +703,7 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		if err != nil {
 			return err
 		}
-		if err := cmp.Or(requireContainerSupport(node, srv), requireEggSupport(node, def)); err != nil {
+		if err := cmp.Or(requireContainerSupport(node, srv), requireEggSupport(node, def), requireLifecycleSupport(node, DefaultLifecycle(), srv.Lifecycle)); err != nil {
 			return err
 		}
 		srv.NodeOnline, srv.NodeLastSeenAt = node.Online(now), node.LastSeenAt
@@ -748,7 +793,7 @@ func fromRow(r store.ListServersByOwnerRow) Server {
 	srv := Server{
 		ID: r.ID, Name: r.Name, NodeID: r.NodeID, OwnerID: r.OwnerID, Egg: r.Egg,
 		Limits:     Limits{MemoryMiB: r.MemoryMib, CPUPercent: r.CpuPercent, DiskMiB: r.DiskMib},
-		Generation: r.Generation, Provisioning: r.Provisioning, ProvisioningErrorCode: r.ProvisioningErrorCode,
+		Generation: r.Generation, ConfigGeneration: r.ConfigGeneration, Provisioning: r.Provisioning, ProvisioningErrorCode: r.ProvisioningErrorCode,
 		RuntimeState: r.RuntimeState, CreatedAt: r.CreatedAt,
 		// A row written by M1 code (self-update rollback) has no egg columns:
 		// it is a server of the migrated test-server egg (D30).
@@ -780,6 +825,7 @@ func fromRow(r store.ListServersByOwnerRow) Server {
 	srv.SuspendedAt, srv.DeletionState = r.SuspendedAt, r.DeletionState
 	srv.Description, srv.ExternalID, srv.CustomImage = r.Description, r.ExternalID, r.CustomImage
 	srv.NetworkMode = r.NetworkMode // SPEC-0013 D1 (TASK-0123)
+	srv.StartupCommand, srv.SkipInstall = r.StartupCommand, r.SkipInstall
 	srv.DeletionErrorCode, srv.DeletionAttempts, srv.DeletionRetryAt = r.DeletionErrorCode, r.DeletionAttempts, r.DeletionRetryAt
 	srv.Applied = parseApplied(r.AppliedResources)
 	srv.QuotaRepairPending = r.QuotaRepairPending
@@ -1219,6 +1265,9 @@ func (s *Service) powerTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, c 
 		if locked && c.link != nil {
 			return ErrCrashLocked
 		}
+		if srv, err = s.raiseForStart(ctx, tx, srv, c.action); err != nil {
+			return err
+		}
 	}
 	if err := s.insertCommand(ctx, tx, c.cmdID, srv, c.action, now.Add(PowerExpiry), now); err != nil {
 		return err
@@ -1598,7 +1647,7 @@ func (s *Service) ServerSpec(ctx context.Context, tx pgx.Tx, nodeID, serverID st
 	if err != nil {
 		return nil, err
 	}
-	if err := addRuntimeSpec(ctx, tx, spec, srv.ID); err != nil {
+	if err := s.addRuntimeSpec(ctx, tx, spec, srv); err != nil {
 		return nil, err
 	}
 	r, err := s.Infra.NodeResources(ctx, tx, nodeID)

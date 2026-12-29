@@ -46,7 +46,7 @@ func TestStartup(t *testing.T) {
 	srv := w.ownedServer(map[string]any{"egg": "egg_id", "egg_id": egg, "skip_install": true,
 		"variables": []map[string]any{{"env_name": "SECRET_TOKEN", "value": hiddenMarker}}})
 	admin := func(body map[string]any) paneltest.Response {
-		full := map[string]any{"expected_generation": w.gen(srv)}
+		full := map[string]any{"expected_generation": w.config(srv)}
 		for k, v := range body {
 			full[k] = v
 		}
@@ -136,7 +136,7 @@ func TestStartup(t *testing.T) {
 	res = admin(map[string]any{"startup_label": "Verbose", "variables": map[string]string{"SECRET_TOKEN": "rotated-" + hiddenMarker, "HALVO_TEST_GREETING": "hey"}})
 	okStatus(t, "admin startup", res, http.StatusOK)
 	// SPEC-0013 D1 (TASK-0123): plus the network mode.
-	wantJSONKeys(t, "StartupUpdateResult", res, "generation", "egg_id", "image_label", "custom_image", "startup_label", "reinstall_command_id", "network_mode")
+	wantJSONKeys(t, "StartupUpdateResult", res, "generation", "egg_id", "image_label", "custom_image", "startup_label", "startup_command", "skip_install", "reinstall_command_id", "network_mode")
 	noHidden(t, "admin startup", res, hiddenMarker)
 	activitytest.AssertOne(t, w.p.Pool, genactivity.AdminServerStartup, activitytest.Server(srv), activitytest.Actor(genactivity.UserActor, w.root.ID),
 		activitytest.Props(map[string]any{"changed": []string{"startup_label", "variables"}}))
@@ -251,7 +251,7 @@ func TestRenderCheckOnStartupChange(t *testing.T) {
 			t.Fatalf("%s: a value was stored (%s, %s)", bad, o, v)
 		}
 		res = w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/startup"),
-			map[string]any{"expected_generation": w.gen(srv), "variables": map[string]string{"OPTS": bad, "MINECRAFT_VERSION": "1.21.4"}})
+			map[string]any{"expected_generation": w.config(srv), "variables": map[string]string{"OPTS": bad, "MINECRAFT_VERSION": "1.21.4"}})
 		wantStatus(t, "admin "+bad, res, http.StatusUnprocessableEntity, "validation_failed")
 		wantPointer(t, res, "/variables/OPTS")
 		if o, v := values(); o != opts0 || v != ver0 {
@@ -299,7 +299,7 @@ func TestPrimaryKeysInRenderCheck(t *testing.T) {
 		res := w.do(w.ownerSession, http.MethodPatch, w.clientPath(id, "/startup"), map[string]any{"variables": map[string]string{"MOTD": "/bin/sh"}})
 		wantStatus(t, "client D57", res, http.StatusUnprocessableEntity, "validation_failed")
 		wantPointer(t, res, "/variables/MOTD")
-		res = w.do(w.admin, http.MethodPatch, w.adminPath(id, "/startup"), map[string]any{"expected_generation": w.gen(id), "variables": map[string]string{"MOTD": "sh"}})
+		res = w.do(w.admin, http.MethodPatch, w.adminPath(id, "/startup"), map[string]any{"expected_generation": w.config(id), "variables": map[string]string{"MOTD": "sh"}})
 		wantPointer(t, res, "/variables/MOTD")
 		wantStatus(t, "client harmless", w.do(w.ownerSession, http.MethodPatch, w.clientPath(id, "/startup"),
 			map[string]any{"variables": map[string]string{"MOTD": "hi"}}), http.StatusOK, "")

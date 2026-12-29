@@ -21,13 +21,12 @@ func task0513Versions(t *testing.T) []string {
 
 // A start never fails over the crash window, the excerpt, the time zone or the
 // autostart: the older daemon gets the rest of the spec and keeps its own
-// behavior. A v1.13 node gets what TASK-0557 built.
+// behavior. A v1.13 node gets all of them.
 //
-// Task: TASK-0513 AC-01 AC-03, TASK-0557 AC-01 AC-02
+// Task: TASK-0513 AC-01 AC-03, TASK-0535 AC-02, TASK-0557 AC-01 AC-02
 func TestTASK0513ServerFieldsAreStripped(t *testing.T) {
 	want := &daemonv1.ServerSpec{ServerId: "srv_x", Generation: 3, Image: "img", CrashPolicy: &daemonv1.CrashPolicy{Enabled: true},
 		Limits: &daemonv1.ServerLimits{Pids: 512}}
-	stripped := map[string]bool{"timezone": true} // not built yet
 	for _, version := range task0513Versions(t) {
 		for name, change := range map[string]func(*daemonv1.ServerSpec){
 			"always restart": func(s *daemonv1.ServerSpec) { s.CrashPolicy.LockSeconds = proto.Uint32(0) },
@@ -40,7 +39,7 @@ func TestTASK0513ServerFieldsAreStripped(t *testing.T) {
 			sent := proto.CloneOf(want)
 			change(sent)
 			original, want := proto.CloneOf(sent), want
-			if version == infra.DeleteFilesContractVersion && !stripped[name] {
+			if version == infra.DeleteFilesContractVersion {
 				want = original
 			}
 			if got, ok := ForContract(sent, version); !ok || !proto.Equal(got, want) {

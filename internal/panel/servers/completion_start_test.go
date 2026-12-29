@@ -100,6 +100,60 @@ func TestStartOnCompletion(t *testing.T) {
 	}
 }
 
+// The start waits in a job. What the panel itself brings to the node meanwhile
+// does not call it off; a change made on the server still does.
+//
+// Task: TASK-0535 AC-02
+func TestStartOnCompletionAfterAChange(t *testing.T) {
+	f := newEggFixture(t)
+	patch := func(path string, body map[string]any) {
+		t.Helper()
+		okStatus(t, path, f.p.Do(paneltest.Request{Method: http.MethodPatch, Path: path, Cookie: f.admin, Body: body}), http.StatusOK)
+	}
+	count := func(action string) (n int) {
+		t.Helper()
+		if err := f.p.Pool.QueryRow(t.Context(), `SELECT count(*) FROM servers.commands WHERE server_id = $1 AND action = $2`, f.srv, action).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for i, tc := range []struct {
+		name          string
+		change        func()
+		syncs, starts int
+	}{
+		{"crash defaults of the node", func() {
+			patch("/api/application/nodes/"+f.d.NodeID, map[string]any{"disk_overallocation_percent": nil, "memory_overallocation_percent": nil,
+				"reserved_shared_cores": nil, "memory_reserve_mib": nil, "crash_defaults": crash(false, true, 60, 2)})
+			// The node reports the new server before the sweep.
+			if _, err := f.p.Pool.Exec(t.Context(), `UPDATE servers.servers SET runtime_state = 'offline' WHERE id = $1`, f.srv); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.p.App.Servers.Sweep(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}, 1, 1},
+		{"image of the server", func() {
+			patch("/api/application/servers/"+f.srv+"/startup", map[string]any{"expected_generation": 1, "custom_image": "ghcr.io/x/y:1"})
+		}, 0, 0},
+	} {
+		res := f.newServer(map[string]any{"start_on_completion": true, "skip_install": true})
+		wantStatus(t, "create", res, http.StatusCreated, "")
+		var srv apiServer
+		res.JSON(t, &srv)
+		f.srv, f.create = srv.ID, srv.LastCommand.ID
+		f.send(paneltest.Result(f.create, ""))
+		job := checkCompletionStart(t, f, false, true)
+		tc.change()
+		if err := f.p.App.Servers.StartOnCompletion(t.Context(), job); err != nil {
+			t.Fatal(err)
+		}
+		if syncs, starts := count("update_resources"), count("start"); syncs != tc.syncs || starts != tc.starts {
+			t.Errorf("%d, %s: %d syncs and %d starts, want %d and %d", i, tc.name, syncs, starts, tc.syncs, tc.starts)
+		}
+	}
+}
+
 func checkCompletionStart(t *testing.T, f *eggFixture, wantFlag, wantJob bool) servers.CompletionStartArgs {
 	t.Helper()
 	var flag bool

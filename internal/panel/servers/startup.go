@@ -53,8 +53,9 @@ type StartupView struct {
 }
 
 // GetStartup returns the startup page (server.startup.read): the image
-// labels, the startup label with its unrendered argv templates and the read
-// and write variables; hidden variables are omitted entirely (D27).
+// labels, the startup label with the unrendered argv templates in force (the
+// server's own line while it has one) and the read and write variables;
+// hidden variables are omitted entirely (D27).
 func (s *Service) GetStartup(ctx context.Context, subj authz.Subject, serverID string) (StartupView, error) {
 	srv, err := s.operable(ctx, subj, serverID)
 	if err != nil {
@@ -95,8 +96,7 @@ func startupView(srv Server, def format.Definition, values map[string]string) St
 	for _, im := range def.Images {
 		out.Images = append(out.Images, im.Label)
 	}
-	sc := startupOf(def, srv.StartupLabel)
-	out.StartupLabel, out.StartupArgv = sc.Label, slices.Clone(sc.Argv)
+	out.StartupLabel, out.StartupArgv = startupOf(def, srv.StartupLabel).Label, startupArgv(def, srv)
 	for _, v := range def.Variables {
 		if v.UserAccess != "read" && v.UserAccess != "write" {
 			continue // hidden: absent, not even its name (D27)
@@ -148,6 +148,11 @@ func (s *Service) AdmitClientStartup(ctx context.Context, subj authz.Subject, se
 		return problem.RateLimited(retry)
 	}
 	return nil
+}
+
+// installOpen reports whether an install of the server may still run.
+func installOpen(srv Server) bool {
+	return (srv.InstallState == InstallPending || srv.InstallState == InstallRunning) && srv.Install.CommandID != nil
 }
 
 func varPointer(env string) string { return "/variables/" + env }
@@ -222,7 +227,7 @@ func (s *Service) UpdateClientStartup(ctx context.Context, subj authz.Subject, s
 			return err
 		}
 		imageChanged := next.ImageLabel != imageOf(def, cur.ImageLabel).Label
-		out = ClientStartupResult{Generation: cur.Generation}
+		out = ClientStartupResult{Generation: cur.ConfigGeneration}
 		if cur.CustomImage == nil {
 			label := imageOf(def, next.ImageLabel).Label
 			out.ImageLabel = &label
@@ -230,7 +235,7 @@ func (s *Service) UpdateClientStartup(ctx context.Context, subj authz.Subject, s
 		if len(changed) == 0 && !imageChanged {
 			return nil
 		}
-		if open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
+		if _, open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
 			return err
 		} else if open {
 			return problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
@@ -261,7 +266,7 @@ func (s *Service) UpdateClientStartup(ctx context.Context, subj authz.Subject, s
 		if err != nil {
 			return dbErr("bump generation", err)
 		}
-		out.Generation = gen
+		out.Generation = gen.ConfigGeneration
 		// SPEC-0008 D3, D5: one event per changed variable with its name,
 		// never its value; the image event names the chosen label.
 		batch := ""
@@ -409,6 +414,11 @@ type AdminStartupInput struct {
 	StartupLabel       *string
 	Variables          map[string]secret.Secret
 	Reinstall          bool
+	// StartupCommand is the server's own startup line when StartupCommandSet,
+	// nil goes back to the egg's; SkipInstall nil keeps the switch (TASK-0535).
+	StartupCommandSet bool
+	StartupCommand    *string
+	SkipInstall       *bool
 	// NetworkMode is SPEC-0013 D1, D3 (TASK-0123); nil keeps the mode.
 	NetworkMode *string
 }
@@ -422,6 +432,8 @@ type AdminStartupResult struct {
 	StartupLabel       string
 	ReinstallCommandID *string
 	NetworkMode        string
+	StartupCommand     *string
+	SkipInstall        bool
 }
 
 // UpdateAdminStartup is the admin startup change (D26, admin.servers.startup):
@@ -488,15 +500,19 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		switch {
 		case cur.DeletionState != nil:
 			return errDeleting
-		case cur.Generation != in.ExpectedGeneration, cur.EggID != ref.EggID, cur.NodeID != ref.NodeID, cur.NetworkMode != ref.NetworkMode:
+		case cur.ConfigGeneration != in.ExpectedGeneration, cur.EggID != ref.EggID, cur.NodeID != ref.NodeID, cur.NetworkMode != ref.NetworkMode:
 			return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
 		case modeChange && !offlineForEggChange(cur):
 			return problem.New(apierrors.ServerMustBeOffline, "The network mode can only be changed while the server is offline.")
 		case eggChanged && !offlineForEggChange(cur):
 			return problem.New(apierrors.ServerMustBeOffline, "The egg can only be changed while the server is offline.")
-		case eggChanged && (cur.InstallState == InstallPending || cur.InstallState == InstallRunning) && cur.Install.CommandID != nil:
+		case eggChanged && installOpen(cur):
 			// The installer of the old egg may still run.
 			return problem.New(apierrors.ServerInstalling, "The egg cannot be changed while an install is pending or running.")
+		case in.SkipInstall != nil && *in.SkipInstall != cur.SkipInstall && installOpen(cur):
+			// The result of the install is read with the switch it was queued
+			// with (installOutcome).
+			return problem.New(apierrors.ServerInstalling, "The install script cannot be switched on or off while an install is pending or running.")
 		}
 		next, err := nextStartup(cur, newDef, eggChanged, in)
 		if err != nil {
@@ -524,7 +540,7 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		if len(missing) > 0 {
 			return problem.Validation(missing...)
 		}
-		if open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
+		if _, open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
 			return err
 		} else if open {
 			return problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
@@ -568,6 +584,12 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 			CustomImage: next.CustomImage, StartupLabel: &next.StartupLabel}); err != nil {
 			return dbErr("set startup", err)
 		}
+		lineChanged, skipChanged := !eqPtr(next.StartupCommand, cur.StartupCommand), next.SkipInstall != cur.SkipInstall
+		if lineChanged || skipChanged {
+			if err := q.SetServerStartupSettings(ctx, store.SetServerStartupSettingsParams{ID: cur.ID, StartupCommand: next.StartupCommand, SkipInstall: next.SkipInstall}); err != nil {
+				return dbErr("set startup settings", err)
+			}
+		}
 		write := changed
 		if eggChanged {
 			write = make([]string, 0, len(newDef.Variables))
@@ -592,9 +614,9 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		if err != nil {
 			return dbErr("bump generation", err)
 		}
-		next.Generation = gen
-		out = AdminStartupResult{Generation: gen, EggID: next.EggID, CustomImage: next.CustomImage, StartupLabel: next.StartupLabel,
-			NetworkMode: next.NetworkMode}
+		next.Generation, next.ConfigGeneration = gen.Generation, gen.ConfigGeneration
+		out = AdminStartupResult{Generation: gen.ConfigGeneration, EggID: next.EggID, CustomImage: next.CustomImage, StartupLabel: next.StartupLabel,
+			NetworkMode: next.NetworkMode, StartupCommand: next.StartupCommand, SkipInstall: next.SkipInstall}
 		if next.CustomImage == nil {
 			label := next.ImageLabel
 			out.ImageLabel = &label
@@ -612,7 +634,8 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		changedFields := activity.Changed(activity.Field("egg_id", eggChanged), activity.Field("image_label", next.ImageLabel != cur.ImageLabel),
 			activity.Field("custom_image", !eqPtr(next.CustomImage, cur.CustomImage)), activity.Field("startup_label", next.StartupLabel != cur.StartupLabel),
 			activity.Field("variables", len(changed) > 0), activity.Field("mounts", pruned > 0),
-			activity.Field("network_mode", modeChange)) // SPEC-0013 D30(1)
+			activity.Field("network_mode", modeChange), // SPEC-0013 D30(1)
+			activity.Field("startup_command", lineChanged), activity.Field("skip_install", skipChanged))
 		if len(changedFields) > 0 {
 			p, err := activity.Properties(genactivity.AdminServerStartupProperties{Changed: changedFields})
 			if err != nil {
@@ -643,7 +666,10 @@ func offlineForEggChange(srv Server) bool {
 // nextStartup applies the egg, image and startup members to cur under def
 // (the new egg on an egg change): a label must be one of the egg's labels
 // (422); after an egg change a label the new egg lacks falls back to its
-// first one.
+// first one, and the server's own startup line, written for the old egg, is
+// cleared unless the same request sets one. def must allow a line in the
+// request; a kept one passed before. One that def's argv mode gives no effect,
+// which only a panel before TASK-0535 leaves behind, is cleared too.
 func nextStartup(cur Server, def format.Definition, eggChanged bool, in AdminStartupInput) (Server, error) {
 	next := cur
 	if eggChanged {
@@ -651,7 +677,17 @@ func nextStartup(cur Server, def format.Definition, eggChanged bool, in AdminSta
 		next.ImageLabel = imageOf(def, cur.ImageLabel).Label
 		next.StartupLabel = startupOf(def, cur.StartupLabel).Label
 	}
+	if eggChanged || !def.Shell() {
+		next.StartupCommand = nil
+	}
+	if in.SkipInstall != nil {
+		next.SkipInstall = *in.SkipInstall
+	}
 	var fields []problem.FieldError
+	if in.StartupCommandSet {
+		next.StartupCommand = in.StartupCommand
+		fields = checkStartupCommand(def, in.StartupCommand)
+	}
 	if in.ImageLabel != nil {
 		if !slices.ContainsFunc(def.Images, func(im format.Image) bool { return im.Label == *in.ImageLabel }) {
 			fields = append(fields, problem.Field("/image_label", apierrors.ValidationFailed))

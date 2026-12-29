@@ -103,10 +103,26 @@ func (w *rw) gen(serverID string) int64 {
 	return g
 }
 
+// config is the value that the API shows as generation and that
+// expected_generation is checked against; gen is the number the node knows.
+func (w *rw) config(serverID string) int64 {
+	w.t.Helper()
+	return configGeneration(w.t, w.p, serverID)
+}
+
+func configGeneration(t *testing.T, p *paneltest.Panel, serverID string) int64 {
+	t.Helper()
+	var g int64
+	if err := p.Pool.QueryRow(context.Background(), "SELECT config_generation FROM servers.servers WHERE id = $1", serverID).Scan(&g); err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
 // update sends a resource update with the server's current generation.
 func (w *rw) update(serverID string, body map[string]any) paneltest.Response {
 	w.t.Helper()
-	full := map[string]any{"expected_generation": w.gen(serverID), "limits": nil, "cpu": nil, "jvm": nil, "confirm_unlimited_cpu_contention": false}
+	full := map[string]any{"expected_generation": w.config(serverID), "limits": nil, "cpu": nil, "jvm": nil, "confirm_unlimited_cpu_contention": false}
 	for k, v := range body {
 		full[k] = v
 	}

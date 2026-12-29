@@ -174,6 +174,13 @@ func (s *Service) installOutcome(ctx context.Context, tx pgx.Tx, cmd store.LockC
 	state := InstallSucceeded
 	if code != nil {
 		state = InstallFailed
+	} else if exit == nil {
+		// Without a script the node has no exit code to report.
+		if skips, err := q.ServerSkipsInstall(ctx, cmd.ServerID); err != nil && !db.IsNoRows(err) {
+			return dbErr("skip install", err)
+		} else if skips {
+			state = InstallSkipped
+		}
 	}
 	n, err := q.SetInstallOutcome(ctx, store.SetInstallOutcomeParams{
 		ID: cmd.ServerID, CommandID: &cmd.ID, InstallState: &state, InstallErrorCode: code,
@@ -817,8 +824,10 @@ func (s *Service) Sweep(ctx context.Context) error {
 	if err := s.sweepSuspensions(ctx); err != nil {
 		return err
 	}
+	// A failed spec sync holds back no transfer.
+	syncErr := s.sweepSpecSyncs(ctx)
 	// SPEC-0011 D10, D24, D27: due transfers and open cleanup records.
-	return s.SweepTransfers(ctx)
+	return errors.Join(syncErr, s.SweepTransfers(ctx))
 }
 
 const sweepPage = 500

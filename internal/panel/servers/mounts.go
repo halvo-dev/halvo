@@ -202,7 +202,7 @@ func (h mountHooks) MountChanged(ctx context.Context, tx pgx.Tx, before, after i
 		if srv.Deleting || (is && !applied && (!srv.Transfers || !restricted)) {
 			continue
 		}
-		if _, err := q.BumpGeneration(ctx, srv.ID); err != nil {
+		if _, err := q.BumpNodeGeneration(ctx, srv.ID); err != nil {
 			return dbErr("bump generation", err)
 		}
 	}
@@ -229,7 +229,7 @@ func (h mountHooks) MountDeleting(ctx context.Context, tx pgx.Tx, m infra.Mount)
 		if srv.Deleting {
 			continue
 		}
-		if _, err := q.BumpGeneration(ctx, srv.ID); err != nil {
+		if _, err := q.BumpNodeGeneration(ctx, srv.ID); err != nil {
 			return dbErr("bump generation", err)
 		}
 	}

@@ -295,10 +295,9 @@ func TestAdminBuild(t *testing.T) {
 	wantStatus(t, "add loopback", w.build(srv, map[string]any{"add_ids": []string{loop}}), http.StatusOK, "")
 	wantStatus(t, "client primary loopback", w.client(w.admin, http.MethodPost, srv, "/"+loop+"/primary", nil), http.StatusUnprocessableEntity, "validation_failed")
 	wantStatus(t, "drop loopback", w.build(srv, map[string]any{"remove_ids": []string{loop}}), http.StatusOK, "")
-	g = w.gen(srv)
 	// Stale generation.
 	res = w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/servers/" + srv + "/allocations", Cookie: w.admin,
-		Body: map[string]any{"expected_generation": g - 1, "add_ids": []string{}, "remove_ids": []string{}}})
+		Body: map[string]any{"expected_generation": w.config(srv) - 1, "add_ids": []string{}, "remove_ids": []string{}}})
 	wantStatus(t, "stale", res, http.StatusConflict, "conflict")
 	// IPv6 without node IPv6 (D40, D55).
 	wantStatus(t, "ipv6", w.build(srv, map[string]any{"add_ids": []string{w.alloc("2001:db8::1", 25565)}}), http.StatusConflict, "allocation_unavailable")

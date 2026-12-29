@@ -160,7 +160,7 @@ func auto(ip any, lo, hi any, dedicated bool, count int) map[string]any {
 // build sends an admin build with the server's current generation.
 func (w *aw) build(serverID string, body map[string]any) paneltest.Response {
 	w.t.Helper()
-	full := map[string]any{"expected_generation": w.gen(serverID), "add_ids": []string{}, "remove_ids": []string{}}
+	full := map[string]any{"expected_generation": w.config(serverID), "add_ids": []string{}, "remove_ids": []string{}}
 	for k, v := range body {
 		full[k] = v
 	}

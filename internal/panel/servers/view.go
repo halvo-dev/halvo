@@ -3,6 +3,7 @@ package servers
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -67,7 +68,7 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 	for _, srv := range list {
 		ids = append(ids, srv.ID)
 	}
-	updates, err := q.LatestResourceUpdates(ctx, ids)
+	updates, err := q.PendingResourceUpdates(ctx, ids)
 	if err != nil {
 		return dbErr("latest updates", err)
 	}
@@ -77,6 +78,10 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 			continue
 		}
 		upd[u.ServerID] = &PendingUpdate{CommandID: u.CommandID, State: u.State, ErrorCode: u.ErrorCode, RequestedAt: u.RequestedAt, FinishedAt: u.FinishedAt}
+	}
+	syncing, err := q.OwnSpecSyncs(ctx, ids)
+	if err != nil {
+		return dbErr("own spec syncs", err)
 	}
 	samples, err := q.Samples(ctx, ids)
 	if err != nil {
@@ -130,6 +135,7 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 	nodes := map[string]infra.Resources{}
 	defs := map[string]format.Definition{}
 	viewNodes := map[string]infra.Node{}
+	crash := map[string]CrashPolicy{}
 	for i := range list {
 		srv := &list[i]
 		srv.RestoreResult = restores[srv.ID]
@@ -140,9 +146,18 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 		srv.BackupLimit, srv.DatabaseLimit, srv.RestoreState, srv.RestoreID, srv.RestoreProgress = f.backupLimit, f.databaseLimit, f.restoreState, f.restoreID, f.restoreProgress
 		srv.IconUpdatedAt, srv.EffectiveIconUpdatedAt = f.iconUpdatedAt, effectiveIcon(f.iconUpdatedAt, eggIcons, srv.EggID)
 		srv.Transferring = transferring[srv.ID]
+		srv.specSyncOnly = slices.Contains(syncing, srv.ID)
 		// SPEC-0014 D1, D23, D37, D56 (TASK-0136): crash policy, IO
 		// weight, the runtime report and whether the node is outdated.
-		srv.CrashPolicy, srv.IOWeight, srv.Runtime = f.runtime.values()
+		srv.Lifecycle, srv.IOWeight, srv.Runtime = f.runtime.values()
+		defaults, ok := crash[srv.NodeID]
+		if !ok {
+			if defaults, err = s.Infra.CrashDefaults(ctx, dbtx, srv.NodeID); err != nil {
+				return err
+			}
+			crash[srv.NodeID] = defaults
+		}
+		srv.CrashPolicy = srv.Lifecycle.Crash.Resolve(defaults)
 		node, ok := viewNodes[srv.NodeID]
 		if !ok {
 			if node, err = s.Infra.GetNode(ctx, dbtx, srv.NodeID); err != nil {
@@ -169,6 +184,9 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 			defs[srv.EggID] = def
 		}
 		srv.NodeOutdated = NodeOutdated(node) || !eggSupported(node, def)
+		if !def.Shell() {
+			srv.StartupCommand = nil // without effect (startupArgv)
+		}
 		x := &Extra{HeapMiB: HeapMiB(def, *srv, r), CoreIndexes: []int{}, PendingUpdate: upd[srv.ID], Sample: sample[srv.ID],
 			Allocations: views(*srv, allocs[srv.ID])}
 		if r.DiskQuotaMode != nil {

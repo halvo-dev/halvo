@@ -29,10 +29,8 @@ func TestTASK0513NewRequestFieldsAreRefused(t *testing.T) {
 
 	limits := map[string]int{"memory_mib": 128, "cpu_percent": 10, "disk_mib": 256}
 	create := map[string]any{"name": "new", "node_id": nodeID, "egg": "halvo-test-server", "limits": limits}
-	deploy := map[string]any{"name": "new", "deploy": map[string]any{"tags": []string{"eu"}}, "egg": "halvo-test-server", "limits": limits}
 	startup := map[string]any{"expected_generation": 1}
 	settings := map[string]any{"disk_overallocation_percent": 0, "memory_overallocation_percent": 0, "reserved_shared_cores": 1, "memory_reserve_mib": 1024}
-	crash := map[string]any{"enabled": true, "clean_exit_is_crash": true, "lock_seconds": 60, "excerpt_lines": 2}
 
 	type field struct {
 		pointer string
@@ -44,33 +42,14 @@ func TestTASK0513NewRequestFieldsAreRefused(t *testing.T) {
 		fields             []field
 	}{
 		{"create", http.MethodPost, "/api/application/servers", create, []field{
-			{"/oom_killer", []any{true, false}},
-			{"/crash_overrides", []any{map[string]any{"lock_seconds": 0}}},
 			{"/network_mode", []any{"bridge", "macvlan", "host", "custom"}},
 			{"/network_name", []any{"games"}},
-			{"/startup_command", []any{"./start.sh", nil}},
-			{"/timezone", []any{"Europe/Berlin", nil}},
-			{"/autostart", []any{true, false}},
-		}},
-		{"deploy", http.MethodPost, "/api/application/servers", deploy, []field{
-			{"/deploy/port_ranges", []any{[]any{map[string]int{"start": 25565, "end": 25570}}}},
-		}},
-		{"details", http.MethodPatch, server + "/details", map[string]any{"name": "renamed"}, []field{
-			{"/oom_killer", []any{true, false}},
-			{"/crash_overrides", []any{map[string]any{"enabled": nil}, map[string]any{"lock_seconds": 0}}},
-			{"/timezone", []any{"Europe/Berlin", nil}},
-			{"/autostart", []any{true, false}},
-			{"/crash_policy/lock_seconds", []any{60}},
-			{"/crash_policy/excerpt_lines", []any{2}},
 		}},
 		{"startup", http.MethodPatch, server + "/startup", startup, []field{
 			{"/network_mode", []any{"host", "custom", "Host", "none", "container:x"}},
 			{"/network_name", []any{"games"}},
-			{"/startup_command", []any{"./start.sh", nil}},
-			{"/skip_install", []any{true, false}},
 		}},
 		{"node settings", http.MethodPatch, node, settings, []field{
-			{"/crash_defaults", []any{crash, nil}},
 			{"/default_network", []any{map[string]any{"mode": "bridge"}, map[string]any{"mode": "host"}, nil}},
 		}},
 	} {
@@ -78,14 +57,7 @@ func TestTASK0513NewRequestFieldsAreRefused(t *testing.T) {
 		for _, f := range c.fields {
 			for _, value := range f.values {
 				body := maps.Clone(c.body)
-				switch f.pointer {
-				case "/deploy/port_ranges":
-					body["deploy"] = map[string]any{"tags": []string{"eu"}, "port_ranges": value}
-				case "/crash_policy/lock_seconds", "/crash_policy/excerpt_lines":
-					body["crash_policy"] = map[string]any{"enabled": false, "clean_exit_is_crash": true, f.pointer[len("/crash_policy/"):]: value}
-				default:
-					body[f.pointer[1:]] = value
-				}
+				body[f.pointer[1:]] = value
 				got := p.Do(paneltest.Request{Method: c.method, Path: c.path, Cookie: cookie, Body: body})
 				if !refusesField(got, f.pointer) {
 					t.Errorf("%s %s = %v: %d %s, want 422 validation_failed for the field", c.name, f.pointer, value, got.Status, got.Body)

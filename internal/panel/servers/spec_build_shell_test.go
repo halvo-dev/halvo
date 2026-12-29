@@ -161,7 +161,7 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 			return w.do(w.ownerSession, http.MethodPost, w.clientPath(srv, "/power"), map[string]any{"action": action})
 		}
 		startup := func(body map[string]any) paneltest.Response {
-			body["expected_generation"] = w.gen(srv)
+			body["expected_generation"] = w.config(srv)
 			if _, ok := body["reinstall"]; !ok {
 				body["reinstall"] = true
 			}
@@ -368,9 +368,9 @@ func TestStartOnCompletionDropsAShellEgg(t *testing.T) {
 	}
 	f.d.Contract = "v1.12"
 	f.d.MustHello(t)
-	// The update raised the generation, which alone closes the job; keep the
+	// The update is a change of the server, which alone closes the job; keep the
 	// state the job was made for, so the egg is what decides.
-	if _, err := f.p.Pool.Exec(t.Context(), `UPDATE servers.servers SET generation = $2 WHERE id = $1`, srv.ID, job.Generation); err != nil {
+	if _, err := f.p.Pool.Exec(t.Context(), `UPDATE servers.servers SET config_generation = $2 WHERE id = $1`, srv.ID, job.ConfigGeneration); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.p.App.Servers.StartOnCompletion(t.Context(), job); err != nil {

@@ -177,7 +177,7 @@ func TestMountDeletionVersusTransferStart(t *testing.T) {
 		t.Parallel()
 		w := newTW(t)
 		mount := w.mounted()
-		s, ready, release := pausedMounts(t, w.p, "-- name: BumpGeneration ")
+		s, ready, release := pausedMounts(t, w.p, "-- name: BumpNodeGeneration ")
 		errDelete, errStart := raceNodeLock(t, w.p, ready, release,
 			func() error { return remove(w, s, mount) },
 			func() error { return start(w, w.p.App.Servers) })

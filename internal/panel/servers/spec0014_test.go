@@ -323,8 +323,17 @@ func TestCrashPolicyIOWeightAndSpec(t *testing.T) {
 	wantStatus(t, "details", res, http.StatusOK, "")
 	var details map[string]any
 	res.JSON(t, &details)
-	if cp, _ := details["crash_policy"].(map[string]any); cp["enabled"] != false || w.gen(id) != gen+1 {
-		t.Fatalf("details result %v, generation %d", details, w.gen(id))
+	if cp, _ := details["crash_policy"].(map[string]any); cp["enabled"] != false {
+		t.Fatalf("details result %v", details)
+	}
+	// The change reaches the node in the background (SPEC-0017 D2) and leaves the
+	// generation to the resources update that follows it here.
+	var marked bool
+	if err := w.p.Pool.QueryRow(t.Context(), `SELECT spec_sync_pending FROM servers.servers WHERE id = $1`, id).Scan(&marked); err != nil {
+		t.Fatal(err)
+	}
+	if !marked || w.gen(id) != gen {
+		t.Fatalf("marked %v, generation %d after %d", marked, w.gen(id), gen)
 	}
 	if ev := activitytest.Events(t, w.p.Pool, genactivity.AdminServerDetails); len(ev) != 1 || !slices.Equal(strs(ev[0].Properties["changed"]), []string{"crash_policy"}) {
 		t.Fatalf("details events %+v", ev)

@@ -142,12 +142,12 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 			return err
 		}
 		now := s.Clock.Now()
-		open, err := s.openUpdate(ctx, tx, srv.ID)
+		open, _, err := s.openUpdate(ctx, tx, srv.ID)
 		if err != nil {
 			return err
 		}
 		switch {
-		case srv.Generation != in.ExpectedGeneration, srv.EggID != ref.EggID:
+		case srv.ConfigGeneration != in.ExpectedGeneration, srv.EggID != ref.EggID:
 			return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
 		case open:
 			return problem.New(apierrors.ServerBusy, "A resource update of this server is still open.")
@@ -203,15 +203,8 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 		if err := s.admit(ctx, tx, subj, r, srv, next, in.Confirm, &cmdID); err != nil {
 			return err
 		}
-		if err := store.New(tx).InsertResourceUpdate(ctx, store.InsertResourceUpdateParams{
-			CommandID: cmdID, ServerID: srv.ID, NodeID: srv.NodeID, BaseGeneration: srv.Generation,
-			MemoryMib: next.Limits.MemoryMiB, CpuPercent: next.Limits.CPUPercent, DiskMib: next.Limits.DiskMiB,
-			UnlimitedDisk: next.Limits.UnlimitedDisk, UnlimitedCpu: next.Limits.UnlimitedCPU, CpuMode: next.CPU.Mode,
-			DedicatedCores: next.CPU.DedicatedCores, JvmMode: next.JVM.Mode, JvmProfile: next.JVM.Profile,
-			JvmExtraFlags: flagsJSON(next.JVM.ExtraFlags), RequestedAt: now,
-			SwapMib: &next.Limits.SwapMiB, Pids: optPids(next.Limits.Pids), ContainerSettings: next.Container.stored(),
-		}); err != nil {
-			return dbErr("insert resource update", err)
+		if err := insertResourceUpdate(ctx, tx, cmdID, srv, next, now); err != nil {
+			return err
 		}
 		// SPEC-0014 D49 (TASK-0136): the IO weight the update sets.
 		_, curWeight, _, err := runtimeOf(ctx, tx, srv.ID)
@@ -251,12 +244,28 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 	return cmdID, nil
 }
 
-func (s *Service) openUpdate(ctx context.Context, tx pgx.Tx, serverID string) (bool, error) {
+// insertResourceUpdate inserts the open update cmdID from srv to next.
+func insertResourceUpdate(ctx context.Context, tx pgx.Tx, cmdID string, srv, next Server, now time.Time) error {
+	return dbErr2("insert resource update", store.New(tx).InsertResourceUpdate(ctx, store.InsertResourceUpdateParams{
+		CommandID: cmdID, ServerID: srv.ID, NodeID: srv.NodeID, BaseGeneration: srv.Generation,
+		MemoryMib: next.Limits.MemoryMiB, CpuPercent: next.Limits.CPUPercent, DiskMib: next.Limits.DiskMiB,
+		UnlimitedDisk: next.Limits.UnlimitedDisk, UnlimitedCpu: next.Limits.UnlimitedCPU, CpuMode: next.CPU.Mode,
+		DedicatedCores: next.CPU.DedicatedCores, JvmMode: next.JVM.Mode, JvmProfile: next.JVM.Profile,
+		JvmExtraFlags: flagsJSON(next.JVM.ExtraFlags), RequestedAt: now,
+		SwapMib: &next.Limits.SwapMiB, Pids: optPids(next.Limits.Pids), ContainerSettings: next.Container.stored(),
+	}))
+}
+
+// openUpdate reports whether an update of the server is open, and whether it is
+// one that somebody asked for: a change of the server waits only for those
+// (spec_sync.go).
+func (s *Service) openUpdate(ctx context.Context, tx pgx.Tx, serverID string) (anyOpen, requested bool, err error) {
 	rows, err := store.New(tx).LatestResourceUpdates(ctx, []string{serverID})
 	if err != nil {
-		return false, dbErr("open update", err)
+		return false, false, dbErr("open update", err)
 	}
-	return len(rows) > 0 && (rows[0].State == updatePending || rows[0].State == updateUncertain), nil
+	anyOpen = len(rows) > 0 && (rows[0].State == updatePending || rows[0].State == updateUncertain)
+	return anyOpen, anyOpen && !rows[0].SpecSync, nil
 }
 
 // withOpenUpdate is srv with the values of its open resource update, if any.
@@ -411,11 +420,17 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 		if err := s.dropPendingCores(ctx, tx, srv, cmd.ID); err != nil {
 			return err
 		}
+		if err := s.retrySpecSync(ctx, tx, srv.ID, cmd.ID, *code); err != nil {
+			return err
+		}
 		return dbErr2("fail update", q.SetResourceUpdateState(ctx, store.SetResourceUpdateStateParams{CommandID: cmd.ID, State: updateFailed, ErrorCode: code, FinishedAt: &now}))
 	}
 	if srv.Generation != u.BaseGeneration {
 		// A late success for an outdated base generation: recorded only.
 		if err := s.dropPendingCores(ctx, tx, srv, cmd.ID); err != nil {
+			return err
+		}
+		if err := s.retrySpecSync(ctx, tx, srv.ID, cmd.ID, "outdated"); err != nil {
 			return err
 		}
 		return dbErr2("outdated update", q.SetResourceUpdateState(ctx, store.SetResourceUpdateStateParams{CommandID: cmd.ID, State: updateApplied, Outdated: true, FinishedAt: &now}))
@@ -477,7 +492,7 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 	if err := q.ApplyResources(ctx, store.ApplyResourcesParams{
 		ID: srv.ID, MemoryMib: u.MemoryMib, CpuPercent: u.CpuPercent, DiskMib: u.DiskMib, UnlimitedDisk: u.UnlimitedDisk,
 		UnlimitedCpu: u.UnlimitedCpu, CpuMode: u.CpuMode, DedicatedCores: u.DedicatedCores, JvmMode: u.JvmMode,
-		JvmProfile: u.JvmProfile, JvmExtraFlags: u.JvmExtraFlags, Generation: u.NewGeneration,
+		JvmProfile: u.JvmProfile, JvmExtraFlags: u.JvmExtraFlags, Generation: u.NewGeneration, SpecSync: u.SpecSync,
 		RestartRequired: restart, RestartRequiredFields: fields, RestartRequiredGeneration: restartGen,
 		SwapMib: next.Limits.SwapMiB, Pids: optPids(next.Limits.Pids), ContainerSettings: next.Container.stored(),
 	}); err != nil {
@@ -489,7 +504,7 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 	// pull the spec with the new values (the daemon fetches a spec older
 	// than the command's generation).
 	if weight != nil || containerChanged {
-		gen, err := q.BumpGeneration(ctx, srv.ID)
+		gen, err := q.BumpNodeGeneration(ctx, srv.ID)
 		if err != nil {
 			return dbErr("bump generation", err)
 		}
@@ -610,6 +625,9 @@ func (s *Service) updateFailedBy(ctx context.Context, tx pgx.Tx, cmdID, code str
 		return err
 	}
 	if err := s.dropPendingCores(ctx, tx, srv, cmdID); err != nil {
+		return err
+	}
+	if err := s.retrySpecSync(ctx, tx, srv.ID, cmdID, code); err != nil {
 		return err
 	}
 	now := s.Clock.Now()

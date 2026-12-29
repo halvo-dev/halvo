@@ -91,14 +91,16 @@
 // A transaction that reaches several servers therefore locks all of them in ID
 // order before the first one: a decommission, a new transfer batch
 // (lockServers), the deletion of a node (the servers that have left it and
-// still name one of its commands), and with LockNodeServers Hello, a resource
-// report and the sweeps of deletions and transfer cleanups. The daemon lists
-// servers in its own order and names one server in several lists (command
-// entries, observations, applied resources, migrations), so an order of the
-// lists would not be enough. Hello keeps the order of the entries for their
-// effects and applies each in a savepoint; the locks are taken before the first
-// savepoint, so a refused entry does not give one back. It locks the transfers
-// of its entries in the same way (LockCommandTransfers).
+// still name one of its commands), a node settings update (the servers that
+// follow the PID limit of the node and those that follow a crash default, two
+// sets that overlap), and with LockNodeServers Hello, a resource report and the
+// sweeps of deletions and transfer cleanups. The daemon lists servers in its
+// own order and names one server in several lists (command entries,
+// observations, applied resources, migrations), so an order of the lists would
+// not be enough. Hello keeps the order of the entries for their effects and
+// applies each in a savepoint; the locks are taken before the first savepoint,
+// so a refused entry does not give one back. It locks the transfers of its
+// entries in the same way (LockCommandTransfers).
 //
 // The suspension of every server of a user (SetOwnerSuspension) reaches servers
 // on several nodes and updates each of them twice. It locks the nodes of these

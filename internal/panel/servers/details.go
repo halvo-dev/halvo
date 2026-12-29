@@ -148,8 +148,53 @@ type DetailsInput struct {
 	ExternalIDSet bool
 	ExternalID    *string
 	OwnerID       *string
-	// CrashPolicy is SPEC-0014 D1 (TASK-0136); nil keeps it.
-	CrashPolicy *CrashPolicy
+	// CrashPolicy is SPEC-0014 D1 (TASK-0136): it sets the server's own enabled
+	// and clean_exit_is_crash. nil keeps them.
+	CrashPolicy *CrashPolicyInput
+	// CrashOverrides sets or gives back each value (SPEC-0017 D2); never with
+	// CrashPolicy.
+	CrashOverrides *CrashOverridesUpdate
+	OOMKiller      *bool
+	Timezone       Override[string]
+	Autostart      *bool
+}
+
+// CrashPolicyInput is a parsed CrashPolicy. The lock window and the excerpt
+// are read only: a request may only repeat the value in force.
+type CrashPolicyInput struct {
+	Enabled, CleanExitIsCrash bool
+	LockSeconds, ExcerptLines *int32
+}
+
+// lifecycle reports whether in names a setting of Lifecycle.
+func (in DetailsInput) lifecycle() bool {
+	return in.CrashPolicy != nil || in.CrashOverrides != nil || in.OOMKiller != nil || in.Timezone.Set || in.Autostart != nil
+}
+
+// apply returns cur with the lifecycle settings of in; force is the crash
+// policy in force before the change.
+func (in DetailsInput) apply(cur Lifecycle, force CrashPolicy) (Lifecycle, error) {
+	next := cur
+	if p := in.CrashPolicy; p != nil {
+		if p.LockSeconds != nil && *p.LockSeconds != force.LockSeconds {
+			return Lifecycle{}, problem.Validation(problem.Field("/crash_policy/lock_seconds", apierrors.ValidationFailed))
+		}
+		if p.ExcerptLines != nil && *p.ExcerptLines != force.ExcerptLines {
+			return Lifecycle{}, problem.Validation(problem.Field("/crash_policy/excerpt_lines", apierrors.ValidationFailed))
+		}
+		next.Crash.Enabled, next.Crash.CleanExitIsCrash = &p.Enabled, &p.CleanExitIsCrash
+	}
+	if o := in.CrashOverrides; o != nil {
+		next.Crash = o.Apply(cur.Crash)
+	}
+	if in.OOMKiller != nil {
+		next.OOMKiller = *in.OOMKiller
+	}
+	if in.Autostart != nil {
+		next.Autostart = *in.Autostart
+	}
+	next.Timezone = in.Timezone.apply(cur.Timezone)
+	return next, nil
 }
 
 // DetailsResult is ServerDetailsResult (D53).
@@ -159,7 +204,9 @@ type DetailsResult struct {
 	Description string
 	ExternalID  *string
 	OwnerID     string
+	// CrashPolicy is the policy in force, Lifecycle the stored settings.
 	CrashPolicy CrashPolicy
+	Lifecycle   Lifecycle
 }
 
 // UpdateDetails is the admin details change (D24): name, description,
@@ -168,17 +215,24 @@ type DetailsResult struct {
 // nothing here is daemon-relevant, so the generation stays (D7). Lock order
 // of the subuser transactions (D37): the server row FOR UPDATE, the new
 // owner's user row FOR KEY SHARE (foreign key), authz.subusers, the
-// revocation head. A crash policy change (SPEC-0014 D1) is daemon-relevant
-// and bumps the generation.
+// revocation head. A change of the crash policy, the autostart or the time
+// zone is daemon-relevant (applyLifecycle).
 func (s *Service) UpdateDetails(ctx context.Context, subj authz.Subject, serverID string, in DetailsInput) (DetailsResult, error) {
 	if err := s.adminServerCheck(ctx, subj, permissions.AdminServersDetails, serverID); err != nil {
 		return DetailsResult{}, err
 	}
-	if _, err := s.load(ctx, s.Pool, serverID); err != nil {
+	ref, err := s.load(ctx, s.Pool, serverID)
+	if err != nil {
 		return DetailsResult{}, err
 	}
 	var out DetailsResult
-	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		if in.lifecycle() {
+			// The crash defaults of the node stay as they are read here.
+			if err := s.Infra.LockNodeShare(ctx, tx, ref.NodeID); err != nil {
+				return err
+			}
+		}
 		cur, err := s.lockAndLoad(ctx, tx, serverID)
 		if err != nil {
 			return err
@@ -244,28 +298,21 @@ func (s *Service) UpdateDetails(ctx context.Context, subj authz.Subject, serverI
 				}
 			}
 		}
-		// SPEC-0014 D1 (TASK-0136): the crash policy is part of the
-		// ServerSpec, so a change bumps the generation (the daemon syncs it).
-		policy, _, _, err := runtimeOf(ctx, tx, cur.ID)
+		if in.lifecycle() && cur.NodeID != ref.NodeID {
+			return problem.New(apierrors.Conflict, "The server moved; retry.")
+		}
+		life, err := s.applyLifecycle(ctx, tx, cur, in, &next)
 		if err != nil {
-			return dbErr("crash policy", err)
+			return err
 		}
-		policyChanged := in.CrashPolicy != nil && *in.CrashPolicy != policy
-		if policyChanged {
-			policy = *in.CrashPolicy
-			if _, err := tx.Exec(ctx, `UPDATE servers.servers SET crash_policy_enabled = $2, crash_clean_exit_is_crash = $3 WHERE id = $1`,
-				cur.ID, policy.Enabled, policy.CleanExitIsCrash); err != nil {
-				return dbErr("set crash policy", err)
-			}
-			if _, err := q.BumpGeneration(ctx, cur.ID); err != nil {
-				return dbErr("bump generation", err)
-			}
-		}
-		next.CrashPolicy = policy
 		out = next
 		changed := activity.Changed(activity.Field("name", next.Name != cur.Name), activity.Field("description", next.Description != cur.Description),
 			activity.Field("external_id", !eqPtr(next.ExternalID, cur.ExternalID)), activity.Field("owner_id", ownerChanged),
-			activity.Field("crash_policy", policyChanged))
+			activity.Field("crash_policy", in.CrashPolicy != nil && !life.Crash.equal(next.Lifecycle.Crash)),
+			activity.Field("crash_overrides", in.CrashOverrides != nil && !life.Crash.equal(next.Lifecycle.Crash)),
+			activity.Field("oom_killer", life.OOMKiller != next.Lifecycle.OOMKiller),
+			activity.Field("timezone", !eqPtr(life.Timezone, next.Lifecycle.Timezone)),
+			activity.Field("autostart", life.Autostart != next.Lifecycle.Autostart))
 		if len(changed) > 0 {
 			p, err := activity.Properties(genactivity.AdminServerDetailsProperties{Changed: changed})
 			if err != nil {
@@ -281,6 +328,78 @@ func (s *Service) UpdateDetails(ctx context.Context, subj authz.Subject, serverI
 		return DetailsResult{}, errExternalIDTaken
 	}
 	return out, err
+}
+
+// applyLifecycle stores the lifecycle settings of in, fills out and returns the
+// settings before. How a change reaches the node depends on what it needs:
+//
+//   - the crash policy in force and the autostart count without a restart, and
+//     for the daemon's own start after a crash: a spec sync or the next start
+//     brings them (SPEC-0017 D2);
+//   - the time zone applies at the next start, for which the generation rises;
+//   - the OOM setting never leaves the panel (SPEC-0017 D1).
+//
+// The success of an open resource update must find the generation it started
+// from, so a change during one waits for the spec sync after it.
+func (s *Service) applyLifecycle(ctx context.Context, tx pgx.Tx, srv Server, in DetailsInput, out *DetailsResult) (Lifecycle, error) {
+	cur, err := lifecycleOf(ctx, tx, srv.ID)
+	if err != nil {
+		return Lifecycle{}, err
+	}
+	defaults, err := s.Infra.CrashDefaults(ctx, tx, srv.NodeID)
+	if err != nil {
+		return Lifecycle{}, err
+	}
+	force := cur.Crash.Resolve(defaults)
+	next, err := in.apply(cur, force)
+	if err != nil {
+		return Lifecycle{}, err
+	}
+	out.Lifecycle, out.CrashPolicy = next, next.Crash.Resolve(defaults)
+	if cur.equal(next) {
+		return cur, nil
+	}
+	node, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
+	if err != nil {
+		return Lifecycle{}, err
+	}
+	if err := requireLifecycleSupport(node, cur, next); err != nil {
+		return Lifecycle{}, err
+	}
+	if err := setLifecycle(ctx, tx, srv.ID, next); err != nil {
+		return Lifecycle{}, err
+	}
+	q := store.New(tx)
+	if err := q.BumpConfigGeneration(ctx, srv.ID); err != nil {
+		return Lifecycle{}, dbErr("bump config generation", err)
+	}
+	live := force != out.CrashPolicy || cur.Autostart != next.Autostart
+	restart := !eqPtr(cur.Timezone, next.Timezone)
+	if !live && !restart {
+		return cur, nil
+	}
+	open, _, err := s.openUpdate(ctx, tx, srv.ID)
+	if err != nil {
+		return Lifecycle{}, err
+	}
+	ready := srv.Provisioning == ProvisioningReady
+	if open || live && ready {
+		if err := requestSpecSync(ctx, tx, srv.ID); err != nil {
+			return Lifecycle{}, err
+		}
+	}
+	switch {
+	case !open && (restart || !ready):
+		// The next start or the first container brings the change.
+		if _, err := q.BumpNodeGeneration(ctx, srv.ID); err != nil {
+			return Lifecycle{}, dbErr("bump generation", err)
+		}
+	case open && restart && runningState(srv.RuntimeState):
+		if err := q.RequireRestart(ctx, srv.ID); err != nil {
+			return Lifecycle{}, dbErr("require restart", err)
+		}
+	}
+	return cur, nil
 }
 
 // SettingsResult is ServerSettingsResult (D53).
