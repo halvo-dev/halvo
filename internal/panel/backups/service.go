@@ -223,6 +223,11 @@ type JobArgs struct {
 // Kind implements river.JobArgs.
 func (JobArgs) Kind() string { return "backups.infrastructure" }
 
+// enqueue adds a job in the caller's transaction. The jobs are unique, so it
+// waits for another transaction that has just added the same one. The jobs of a
+// target come from many transactions and in different orders; each of them holds
+// the row of the target before its first one (lock order,
+// internal/panel/doc.go).
 func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, args JobArgs) error {
 	if args.Operation == "measure" {
 		// All gateway measurements visit the whole target. Canonicalize
@@ -235,10 +240,24 @@ func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, args JobArgs) error {
 			args.Operation, args.TargetID, args.RepositoryID = "measure_target", target, ""
 		}
 	}
+	if args.TargetID != "" {
+		if _, err := tx.Exec(ctx, `SELECT id FROM backups.targets WHERE id=$1 FOR NO KEY UPDATE`, args.TargetID); err != nil {
+			return err
+		}
+	}
 	if args.RunID == "" {
 		args.RunID = ids.New(ids.Command)
 	}
 	return s.Inserter.InsertTx(ctx, tx, args, &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled}}})
+}
+
+// lockTargetsTx locks the targets of these repositories in ID order, node-local
+// ones too, since the end of a backup adds a job for every kind. A transaction
+// that changes several targets or adds jobs for them calls it before the first
+// one; it holds the repositories.
+func lockTargetsTx(ctx context.Context, tx pgx.Tx, repositories []string) error {
+	_, err := tx.Exec(ctx, `SELECT id FROM backups.targets WHERE id IN (SELECT target_id FROM backups.repositories WHERE id=ANY($1)) ORDER BY id FOR NO KEY UPDATE`, repositories)
+	return err
 }
 
 func domainError(err error) error {
