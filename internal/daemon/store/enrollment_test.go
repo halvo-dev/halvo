@@ -395,6 +395,41 @@ func TestACommandBeforeTheFirstStart(t *testing.T) {
 	}
 }
 
+// The daemon writes all the time. A command that wanted to write as well when it
+// opens the store would let a transaction of the daemon fail, so with nothing to
+// add it only reads.
+//
+// Task: TASK-0715 AC-02
+func TestACommandOpensTheStoreWithoutWriting(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s := enrolled(t, dir, "a", 7)
+	for _, id := range []string{"write", "alias"} { // the second has the key of the first
+		c, _, err := s.Accept(t.Context(), &Command{ID: id, ServerID: "server", ReceivedAt: time.Now(), Console: &ConsoleWrite{Key: "key"}}, time.Now().Add(time.Hour))
+		if err != nil || (c.Console.AliasOf != "") != (id == "alias") {
+			t.Fatal(c, err)
+		}
+	}
+	tx, err := s.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(t.Context(), "UPDATE meta SET seq=seq"); err != nil { // the only one who may write now
+		t.Fatal(err)
+	}
+	beside, err := OpenBeside(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := beside.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestEnrollmentFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

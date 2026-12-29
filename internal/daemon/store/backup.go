@@ -79,8 +79,7 @@ func (s *Store) initializeBackups(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, backupSchema+backupExportsSchema); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO operation_meta SELECT 1,epoch,0,0 FROM meta")
-	return err
+	return s.add(ctx, "SELECT NOT EXISTS(SELECT 1 FROM operation_meta)", "INSERT OR IGNORE INTO operation_meta SELECT 1,epoch,0,0 FROM meta")
 }
 
 // CommitOperation atomically journals the attempt and its lease proof in the
