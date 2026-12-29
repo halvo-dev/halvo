@@ -389,6 +389,48 @@ func TestRootForbiddenRoots(t *testing.T) {
 	}
 }
 
+// After a restart of halvod its staging directory is still there. It is one of
+// the daemon's own directories (config.OwnDirs), so a root may not be it, but
+// mounts are staged there as before, and what a server still has is released.
+func TestRootStagingAfterARestart(t *testing.T) {
+	n := newRootNode(t, "", ContainerIdentity(testContainer, idmap.Mapping{}))
+	source := filepath.Join(n.root, "maps")
+	mkdir(t, source, 0o755, 0, 0)
+	server, m := ids.New(ids.Server), mount(source, "/mnt/maps", true)
+	restart := func(own ...string) {
+		t.Helper()
+		s, err := New(Config{Roots: []string{n.root}, StagingDir: n.staging, Forbidden: own, SharedFS: []string{n.shared}, Container: n.id, Logger: defaultLogger()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.s = s
+	}
+	for range 2 {
+		restart(n.shared, n.staging)
+		bind, reason := n.prepare(server, m)
+		if want := filepath.Join(n.staging, server, m.GetMountId()); bind != want {
+			t.Fatalf("staged at %q, reason %q (want %s)", bind, reason, want)
+		}
+		hasOptions(t, "/proc/self/mountinfo", bind, []string{"ro", "nosuid", "nodev"}, nil)
+	}
+	if err := n.s.Release(server); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(n.staging, server)); !os.IsNotExist(err) {
+		t.Fatalf("the staging point of the last run is left: %v", err)
+	}
+	// Another directory of the daemon under the name of the staging directory
+	// stays refused.
+	other := filepath.Join(t.TempDir(), "state")
+	mkdir(t, other, 0o700, 0, 0)
+	if err := unix.Mount(other, n.staging, "", unix.MS_BIND, ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = unix.Unmount(n.staging, unix.MNT_DETACH) })
+	restart(other, n.staging)
+	n.refused(source, true, ReasonInvalid)
+}
+
 // D38: the test process runs in PID 1's mount namespace.
 func TestRootSameMountNamespace(t *testing.T) {
 	same, err := SameMountNamespace()
