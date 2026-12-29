@@ -202,6 +202,10 @@ func (g *Guard) recreate(ctx context.Context) {
 	if err == nil {
 		err = left.verify(c)
 	}
+	// As in ensureNetwork: without the interface here the table protects nothing.
+	if err == nil && g.Interface != nil {
+		err = g.Interface(c.Bridge)
+	}
 	if err == nil {
 		err = step(ctx, g.checkTable)
 	}

@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 
@@ -30,7 +31,10 @@ func newUpdates(c config.Config, db *store.Store, logger *slog.Logger) *selfupda
 		args = append(args, os.Args[2:]...)
 	}
 	delay, interval := prestageSchedule()
-	if c.SelfUpdateDisabled {
+	switch {
+	case c.ImageMode:
+		logger.Info("daemon self-update disabled (Docker image): update the image of the container instead")
+	case c.SelfUpdateDisabled:
 		logger.Info("daemon self-update disabled (--self-update disabled): no pre-staging, update requests are refused")
 	}
 	s, err := selfupdate.New(selfupdate.Options{
@@ -54,8 +58,12 @@ func newUpdates(c config.Config, db *store.Store, logger *slog.Logger) *selfupda
 }
 
 // UpdateApply is `halvod update apply`: the transient updater unit (D16,
-// D34). It runs as a copy of the previously installed halvod.
+// D34). It runs as a copy of the previously installed halvod. The Docker image
+// refuses it (SPEC-0017 D14).
 func UpdateApply(ctx context.Context, c config.Config) error {
+	if c.ImageMode {
+		return fmt.Errorf("%w. A new version is a new image: pull it and create the container again", errImageMode)
+	}
 	dir, err := selfupdate.OpenDir(c.UpdateDir)
 	if err != nil {
 		return err

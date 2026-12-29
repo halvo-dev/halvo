@@ -68,6 +68,41 @@ func EnvKey(flagName string) string {
 	return "HALVOD_" + strings.ToUpper(strings.ReplaceAll(flagName, "-", "_"))
 }
 
+// DeploymentKey says how halvod is installed (SPEC-0017 D14). The Docker image
+// sets it to "image"; without it halvod is the service of its host. It describes
+// the process and is no setting: it has no flag, and an env file with it is
+// refused like one with any unknown key.
+const (
+	DeploymentKey   = "HALVOD_DEPLOYMENT"
+	DeploymentImage = "image"
+	// DeploymentTestHost is for Halvo's own tests and its demo, where a
+	// container stands for the host of the service. It needs --dev, so such a
+	// halvod only listens on loopback.
+	DeploymentTestHost = "test-host"
+)
+
+var errDeployment = fmt.Errorf("invalid %s: the only value is %q, which halvod's Docker image sets; leave it unset everywhere else", DeploymentKey, DeploymentImage)
+
+// readDeployment sets ImageMode or TestHost from DeploymentKey. A wrong value
+// stops halvod: taken for "not the image", it would skip the checks of the image.
+func (c *Config) readDeployment(env Env) error {
+	v, ok := env.lookup(DeploymentKey)
+	c.ImageMode, c.TestHost = v == DeploymentImage, v == DeploymentTestHost
+	if ok && !c.ImageMode && !c.TestHost {
+		return errDeployment
+	}
+	return nil
+}
+
+// checkTestHost refuses TestHost without --dev. It runs after the flags and the
+// environment are read.
+func (c *Config) checkTestHost() error {
+	if c.TestHost && !c.Dev {
+		return errDeployment
+	}
+	return nil
+}
+
 // noEnv are the flags without an environment form: the env file switch,
 // the per-invocation actions and output formats (a file must not turn every
 // uninstall into a purge) and the plain secret --token, whose file form is

@@ -127,6 +127,13 @@ type eggNode struct {
 
 func newEggNode(t *testing.T) *eggNode {
 	t.Helper()
+	return newEggNodeOf(t, 0, nil)
+}
+
+// newEggNodeOf is newEggNode for a halvod with a mount namespace of its own
+// (quota.Config.DockerPID). prepare changes the mount of the servers' disk.
+func newEggNodeOf(t *testing.T, dockerPID int, prepare func(disk string)) *eggNode {
+	t.Helper()
 	if os.Geteuid() != 0 {
 		t.Fatal("halvo_root tests must run as root")
 	}
@@ -151,7 +158,11 @@ func newEggNode(t *testing.T) *eggNode {
 	}
 	base := hostDir(t)
 	n := &eggNode{t: t, r: r, specs: map[string]*daemonv1.ServerSpec{}, host: hostIDs(t, r)}
-	serversDir := filepath.Join(testfs.Filesystem(t, testfs.XFS, 3<<30), "servers")
+	disk := testfs.Filesystem(t, testfs.XFS, 3<<30)
+	if prepare != nil {
+		prepare(disk)
+	}
+	serversDir := filepath.Join(disk, "servers")
 	if err = os.MkdirAll(serversDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +171,7 @@ func newEggNode(t *testing.T) *eggNode {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = quotaDB.Close() })
-	q, report, err := quota.Detect(ctx, quota.Config{ServersDir: serversDir, FirstID: 1000000, LastID: 1000999, Owner: n.host, UsernsRemap: true, Store: quotaDB, ProjidPath: filepath.Join(t.TempDir(), "projid")})
+	q, report, err := quota.Detect(ctx, quota.Config{ServersDir: serversDir, FirstID: 1000000, LastID: 1000999, Owner: n.host, UsernsRemap: true, Store: quotaDB, ProjidPath: filepath.Join(t.TempDir(), "projid"), DockerPID: dockerPID})
 	if err != nil || report.ProbeError != "" {
 		t.Fatal("quota", err, report)
 	}

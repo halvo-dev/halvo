@@ -61,7 +61,7 @@ func TestMountNamespaceCheck(t *testing.T) {
 // Task: TASK-0558 AC-02
 func TestDataMountTargetsReachTheStager(t *testing.T) {
 	for allowed, want := range map[bool]string{false: mounts.ReasonNotAllowed, true: mounts.ReasonInvalid} {
-		stager, err := newMounts(t.Context(), config.Config{StateDir: t.TempDir(), MountStagingDir: "/run/halvo/mounts", DataMountTargets: allowed}, &idleRuntime{}, "/var/lib/docker", idmap.Mapping{}, slog.New(slog.DiscardHandler))
+		stager, err := newMounts(t.Context(), config.Config{StateDir: t.TempDir(), MountStagingDir: "/run/halvo/mounts", DataMountTargets: allowed}, 0, &idleRuntime{}, "/var/lib/docker", idmap.Mapping{}, slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatal(err)
 		}

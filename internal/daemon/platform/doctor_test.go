@@ -23,6 +23,7 @@ type fakeDoctorRuntime struct {
 	// unsealed and unsealedErr are the answer about the running containers.
 	unsealed    int
 	unsealedErr error
+	rootless    bool
 }
 
 func (f *fakeDoctorRuntime) ImageStore(context.Context) (docker.ImageStore, error) {
@@ -30,7 +31,11 @@ func (f *fakeDoctorRuntime) ImageStore(context.Context) (docker.ImageStore, erro
 }
 
 func (f *fakeDoctorRuntime) SecurityOptions(context.Context) ([]string, error) {
-	return []string{"name=seccomp,profile=builtin", "name=cgroupns"}, nil
+	options := []string{"name=seccomp,profile=builtin", "name=cgroupns"}
+	if f.rootless {
+		options = append(options, "name=rootless")
+	}
+	return options, nil
 }
 func (f *fakeDoctorRuntime) Root() string { return "/var/lib/docker" }
 func (f *fakeDoctorRuntime) Version() string {
@@ -53,12 +58,18 @@ func doctorChecks(t *testing.T, args ...string) map[string]doctor.Check {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return runDoctor(t, c)
+}
+
+// runDoctor returns the checks of a doctor with --json.
+func runDoctor(t *testing.T, c config.Config) map[string]doctor.Check {
+	t.Helper()
 	var out bytes.Buffer
 	Doctor(t.Context(), c, &out)
 	var parsed struct {
 		Checks []doctor.Check `json:"checks"`
 	}
-	if err = json.Unmarshal(out.Bytes(), &parsed); err != nil {
+	if err := json.Unmarshal(out.Bytes(), &parsed); err != nil {
 		t.Fatalf("%v: %s", err, out.String())
 	}
 	m := map[string]doctor.Check{}

@@ -407,6 +407,18 @@ func TestSameFilesystem(t *testing.T) {
 	}
 }
 
+// Only the peer group of a mount makes it shared; what it receives from a
+// master does not.
+//
+// Task: TASK-0584 AC-03
+func TestMountPeerGroup(t *testing.T) {
+	for tags, want := range map[string]string{"": "", "shared:5 ": "5", "master:5 ": "", "shared:7 master:5 ": "7", "master:5 propagate_from:2 ": "", "unbindable ": ""} {
+		if m, ok := parseMountLine("71 29 0:71 /halvo /run/halvo rw " + tags + "- tmpfs tmpfs rw"); !ok || m.Shared != want {
+			t.Errorf("%q: %v, group %q", tags, ok, m.Shared)
+		}
+	}
+}
+
 // Review L6: Verify reports the binds the container does not see as
 // mount_invalid, resolving in /proc/<pid>/root.
 func TestVerify(t *testing.T) {
