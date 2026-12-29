@@ -294,7 +294,7 @@ func (r *Root) denyUnnamed(ctx context.Context, parent *os.File, dir, name strin
 	}
 	defer func() { _ = sub.Close() }()
 	remaining := r.cfg.Limits.WalkEntries
-	if err = r.deniedBelow(ctx, sub, []*denyCursor{cursor}, 0, &remaining); errors.Is(err, ErrLimitExceeded) {
+	if err = r.deniedBelow(ctx, sub, []*denyCursor{cursor}, nil, 0, &remaining); errors.Is(err, ErrLimitExceeded) {
 		return ErrDenied // not checked completely: keep
 	}
 	return err

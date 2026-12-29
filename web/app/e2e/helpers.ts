@@ -115,6 +115,17 @@ export async function openAllDetails(scope: Locator): Promise<void> {
   } while (opened > 0);
 }
 
+/**
+ * TASK-0754: clicks an entry of the open menu and never scrolls the page for it.
+ * A menu that is still opening makes Playwright try again, and from the second
+ * try on it scrolls the entry to the end, the middle or the start of the
+ * window. The menu follows its button a frame later, so the click landed where
+ * the entry had been and nothing was chosen. An open menu is always in view.
+ */
+export async function clickMenuItem(page: Page, name: string): Promise<void> {
+  await page.getByRole("menuitem", { name, exact: true }).click({ scroll: "none" });
+}
+
 export async function followLink(page: Page, name: string | RegExp): Promise<void> {
   const link = page.getByRole("link", { name, exact: typeof name === "string" }).first();
   await link.focus();

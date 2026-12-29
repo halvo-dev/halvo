@@ -473,6 +473,14 @@ export const ACCESS_DENIED = 1045;
 /** ERROR 2002/2003: no TCP connection (dropped or refused). */
 export const CANNOT_CONNECT = [2002, 2003];
 
+/**
+ * How long one client may take, and its exit code after that. The client has a
+ * limit for the connect only: when the firewall cuts it off right after it, it
+ * waits for an answer that never comes.
+ */
+const CLIENT_LIMIT_MS = 20_000;
+export const CLIENT_TIMED_OUT = 124;
+
 /** The error number of the client's first `ERROR <n>` line, or null. */
 export function clientError(stderr: string): number | null {
   const n = /^ERROR (\d{4})\b/m.exec(stderr)?.[1];
@@ -486,7 +494,8 @@ function openLog(name: string): number {
 
 /**
  * Runs one statement with the MariaDB client; resolves with its exit code
- * (1 = refused, e.g. a wrong password), stdout and stderr. stderr is also
+ * (1 = refused, e.g. a wrong password; CLIENT_TIMED_OUT = no answer, which says
+ * nothing about the access), stdout and stderr. stderr is also
  * written to the log (the server's error lines name the account, never the
  * password).
  */
@@ -511,7 +520,12 @@ export function mariadbClient(
       stderr += chunk;
       writeSync(fd, chunk);
     });
-    const timer = setTimeout(() => child.kill("SIGKILL"), 120_000);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      writeSync(fd, `no answer in ${CLIENT_LIMIT_MS} ms\n`);
+      child.kill("SIGKILL");
+    }, CLIENT_LIMIT_MS);
     child.on("error", (err) => {
       clearTimeout(timer);
       closeSync(fd);
@@ -521,6 +535,10 @@ export function mariadbClient(
     child.on("close", (code, signal) => {
       clearTimeout(timer);
       closeSync(fd);
+      if (timedOut) {
+        resolve({ exitCode: CLIENT_TIMED_OUT, stdout, stderr });
+        return;
+      }
       if (code === null) {
         reject(new Error(`MariaDB client ended by ${signal ?? "unknown"}`));
         return;

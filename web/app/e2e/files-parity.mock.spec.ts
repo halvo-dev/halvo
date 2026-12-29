@@ -5,7 +5,12 @@
 // refusal and the success are driven. axe in light and dark, 320 CSS px, German.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll } from "./axe";
-import { pressButton, recordCspViolations, unexpectedCspViolations } from "./helpers";
+import {
+  clickMenuItem,
+  pressButton,
+  recordCspViolations,
+  unexpectedCspViolations,
+} from "./helpers";
 
 const FILES = "/servers/srv_01jd0000000000000000000001/files";
 const SHOTS = process.env.TASK_0588_SHOTS;
@@ -275,7 +280,7 @@ test.describe("German", () => {
   test("the long texts fit at 320 CSS px", async ({ page }) => {
     await openFiles(page, "today");
     await page.getByRole("button", { name: "Aktionen für backup.zip" }).press("Enter");
-    await page.getByRole("menuitem", { name: "Entpacken" }).click();
+    await clickMenuItem(page, "Entpacken");
     await page.getByRole("radio", { name: "Einen vorhandenen Ordner" }).check();
     await page.getByRole("button", { name: "Entpacken" }).press("Enter");
     await expect(page.getByRole("alert")).toContainText("Wählen Sie einen neuen Ordner.");
