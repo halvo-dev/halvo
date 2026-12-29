@@ -402,8 +402,12 @@ func (c *Client) session(ctx context.Context) (err error) {
 			return connect.NewError(connect.CodeUnauthenticated, "node_auth_failed")
 		}
 	}
-	if err = c.Store.Ack(ctx, c.state.Epoch, hello.GetAckedEventSeq()); err != nil {
+	back, err := c.Store.Resume(ctx, c.state.Epoch, hello.GetAckedEventSeq())
+	if err != nil {
 		return ackError(err)
+	}
+	if back {
+		c.logger().Warn("the panel was restored from an older database; the events go on from its last one", "acked_event_seq", hello.GetAckedEventSeq())
 	}
 	if c.HelloSettings != nil {
 		if err = c.HelloSettings(ctx, hello.GetNodeSettings()); err != nil {
@@ -686,8 +690,19 @@ func (c *Client) session(ctx context.Context) (err error) {
 				if msg.OperationEventAck == nil {
 					return connect.NewError(connect.CodeInvalidArgument, "invalid operation ack")
 				}
-				if err = c.Store.AckOperation(ctx, msg.OperationEventAck.GetEpoch(), msg.OperationEventAck.GetSeq()); err != nil {
-					return ackError(err)
+				back, e := c.Store.ResumeOperations(ctx, msg.OperationEventAck.GetEpoch(), msg.OperationEventAck.GetSeq())
+				if e != nil {
+					return ackError(e)
+				}
+				if back {
+					c.logger().Warn("the panel was restored from an older database; the events of the operations go on from its last one", "acked_seq", msg.OperationEventAck.GetSeq())
+					lastOperation = msg.OperationEventAck.GetSeq()
+					if err = flush(); err != nil {
+						if rotated(ctx) {
+							return nil
+						}
+						return err
+					}
 				}
 			case *daemonv1.ConnectResponse_ActivityAck:
 				if err = activity.ack(ctx, msg.ActivityAck); err != nil {
