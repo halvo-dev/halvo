@@ -171,6 +171,16 @@ The unmodified UTF-8/LF data file has SHA-256
 [Source metadata](../internal/shared/recovery/wordlist.source.json) records the
 immutable download URL, hash and license; the recovery tests verify them.
 
+## Eggs bundled by TASK-0573
+
+Checked on **2026-12-28** at the exact upstream commit. The files are data that the panel embeds and imports once; no code of the Pterodactyl panel is used.
+
+| Component | Pin | License | Source checked | Use |
+|---|---|---|---|---|
+| 12 default eggs of Pterodactyl | `pterodactyl/panel` v1.15.3, commit `8fd1225e316c52b2b98a8706e3c35b5ecae01925`, `database/Seeders/eggs/` | `MIT` | [Pinned license](https://github.com/pterodactyl/panel/blob/8fd1225e316c52b2b98a8706e3c35b5ecae01925/LICENSE.md), [committed license text](../internal/panel/eggs/defaults/upstream/LICENSE.md) | eggs that every install gets (`eggs.Service.SeedBundled`) |
+
+[SOURCES.md](../internal/panel/eggs/defaults/upstream/SOURCES.md) lists every file with its path and SHA-256; the tests of the package verify them. Eleven files are unmodified. In the Forge egg one condition of the install script and the name of the image that runs it are changed; SOURCES.md says what and why. The license text is embedded together with the eggs.
+
 ## Installed by the installer, not distributed
 
 The one-command installer (SPEC-0012 D18, D22) installs these from their upstream repositories on the operator's host; Halvo does not bundle or redistribute them (decided by the coordinator on Jonas’s behalf after the M6 readiness audit, 2026-11-25).
@@ -829,7 +839,7 @@ The compatibility corpus in `internal/panel/eggs/importer/testdata/corpus` holds
 | `pelican-eggs/voice` | `b25c93abbacbfc8162a4035d2944995d47288444` | `MIT`, Copyright (c) 2018 Michael Parker and Contributors |
 | `pterodactyl/panel` (`database/seeds/eggs` only) | `faf31120647f4082b615995ea919989e25ef8701` | `MIT`, Copyright (c) 2015 - 2020 Dane Everitt |
 
-The games these eggs install have their own licenses. Halvo ships none of them; the nightly SteamCMD job downloads two of them anonymously to a disposable runner.
+The games these eggs install have their own licenses. Halvo ships none of them; the nightly SteamCMD job downloads Necesse and, for the bundled eggs, Rust and a Forge server anonymously to a disposable runner.
 
 ## Test-only fixtures (not distributed): TASK-0035 / SPEC-0004 D52
 

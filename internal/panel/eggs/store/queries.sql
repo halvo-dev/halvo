@@ -219,3 +219,19 @@ UPDATE eggs.eggs SET update_checked_at = NULL, update_available = NULL WHERE id 
 
 -- name: EggSourceDefinitionSHA256 :one
 SELECT source_definition_sha256 FROM eggs.eggs WHERE id = $1;
+
+-- TASK-0573
+-- name: SeededBundledEggs :many
+SELECT key FROM eggs.bundled_eggs;
+
+-- name: SettleBundledEgg :execrows
+-- No row: another panel process was faster. The statement waits for its commit.
+INSERT INTO eggs.bundled_eggs (key, seeded_at) VALUES (sqlc.arg(key), sqlc.arg(now)) ON CONFLICT (key) DO NOTHING;
+
+-- name: HasEggLike :one
+-- The setup wizard compares the names too.
+SELECT EXISTS (
+    SELECT 1 FROM eggs.eggs
+    WHERE definition ->> 'name' = sqlc.arg(name)::text OR source_sha256 = sqlc.arg(source_sha256)::text
+       OR source_uuid = sqlc.narg(source_uuid)::text OR export_uuid = sqlc.narg(source_uuid)::text
+);

@@ -113,6 +113,27 @@ An index is valid for at most 30 days. Halvo re-signs its catalog before then; i
 
 Your own index sources are fetched the same way. They show as **Unsigned** (**Unsigniert**) unless they are a copy of Halvo's catalog signed with the catalog key.
 
+## Eggs that come with Halvo
+
+Paper, Velocity and Vanilla are Halvo's own eggs. The setup wizard offers them, and you decide whether to import them.
+
+Twelve more are the default eggs of Pterodactyl (MIT, with the images and install scripts of that project; Halvo changed two things for Forge, so that it also installs Minecraft 26 and newer and installs on a node with default settings). The panel adds them by itself when it starts, on a new install and after the update that brings them. The activity log shows each one as created by the system.
+
+The panel adds each of them once. You can edit, rename or delete them like any other egg: later starts and updates of Halvo do not change them and do not bring a deleted one back. An egg is left out if you already have one with the same name, the same source file or the same UUID. Halvo does not update these eggs later, because their source has no update URL. If one cannot be added, the others still are, the panel log names it, and the panel tries again every hour.
+
+| Egg | Before you create a server |
+|---|---|
+| Ark: Survival Evolved, Garrys Mod, Insurgency | nothing to fill in |
+| Bungeecord, Mumble Server, Teamspeak3 Server | nothing to fill in |
+| Counter-Strike: Global Offensive | needs a Steam game server login token. This is the old game: Steam still offers its server files, but Valve no longer updates them. |
+| Custom Source Engine Game | needs the Steam app ID, the game name and a map |
+| Forge Minecraft | nothing to fill in: it installs the newest Minecraft version that Forge supports. If you set an older version, also choose the Java image that fits it. This holds for the egg that comes with Halvo. If you import the original Forge egg, for example from your old panel, its install script needs an image from Docker Hub, and the node refuses it with `image_not_allowed`. Allow it on the node with `--allowed-image-prefix docker.io/library/eclipse-temurin:`. This option replaces the default list, so repeat the prefixes that you still need ([Configuration](configuration.md#daemon-flags)). |
+| Rust | needs an RCON password |
+| Sponge (SpongeVanilla) | installs SpongeVanilla for Minecraft 1.12.2; choose the Java 8 image |
+| Team Fortress 2 | needs a Steam game server login token |
+
+The Steam games, Rust included, need a node with an x86-64 processor, because their images exist for no other. Ark: Survival Evolved, Bungeecord, Forge Minecraft, Garrys Mod and Rust also need a node with NodeLink v1.13 or newer: on an older node the panel refuses to create, start or transfer such a server with `feature_unavailable`.
+
 ## Updates of imported eggs
 
 Once a day the panel fetches the update URL of every egg that has one and marks eggs with a newer version with **Update available** (**Update verfügbar**). It never changes an egg by itself. You update an egg with **Update from source** (**Aus der Quelle aktualisieren**) on its page, or select several marked eggs in the egg list.
