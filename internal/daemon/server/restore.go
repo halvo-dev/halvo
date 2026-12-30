@@ -148,7 +148,7 @@ func (m *Manager) ResumeRestores(ctx context.Context) {
 				if j.Published || j.Phase >= int32(daemonv1.RestorePhase_RESTORE_PHASE_QUOTA_RESTORED) {
 					deadline = time.Now().Add(10 * time.Minute)
 				}
-				a.async(c, maxTime(deadline, time.Now().Add(time.Second)), func(work context.Context) (any, error) { return m.options.Backups.ResumeRestore(work, a.record.ID) })
+				a.async(c, maxTime(deadline, time.Now().Add(time.Second)), func(work context.Context) (any, error) { return m.options.Backups.ResumeRestore(work, a.id) })
 			}
 			return nil
 		})

@@ -31,6 +31,9 @@ type exitEvent struct {
 	err  error
 }
 type actor struct {
+	// id is the ID of the server. It never changes, unlike record, which a lost
+	// observation replaces: whatever runs outside the actor uses this one, and
+	// takes what it needs of record and spec along when it begins.
 	id                  string
 	manager             *Manager
 	record              *store.Server
@@ -82,9 +85,9 @@ type actor struct {
 	argv    []string
 	burst   resources.BurstState
 	running *store.RunningPlan
-	// stagedMounts are the SPEC-0011 binds of the container just created,
-	// checked once after its start (review L6).
-	stagedMounts []runtime.Mount
+	// unsettled opens the write gate that a start without an answer from Docker
+	// left closed (keepGate); nil otherwise.
+	unsettled func()
 
 	// SPEC-0005: the deletion fence (D47: every other command fails
 	// server_deleting), the container-create fence (D63) and the worker
@@ -353,6 +356,10 @@ func (a *actor) resume() error {
 	if err != nil {
 		return err
 	}
+	if observed, err = a.settleStart(observed); err != nil {
+		return err
+	}
+	defer a.settled()
 	// SPEC-0013 D7: a macvlan container is re-verified before it is
 	// reported up; a failed guard kills it (network_guard_failed). A server
 	// being deleted is no exception: it never runs unverified.
@@ -367,6 +374,9 @@ func (a *actor) resume() error {
 		} else {
 			a.dropRunning()
 		}
+	}
+	if err = a.refuseRestart(); err != nil {
+		return err
 	}
 	state := daemonv1.ServerState_SERVER_STATE_OFFLINE
 	// A process that the record does not know: it started just before the daemon
@@ -538,6 +548,7 @@ func (a *actor) resume() error {
 
 func (a *actor) run() {
 	defer a.stopMonitor()
+	defer a.settled()
 	for {
 		deadline := a.nextDeadline()
 		var timer *time.Timer
@@ -895,6 +906,11 @@ func (a *actor) start(c *store.Command, resume bool) error {
 		a.record.ContainerID = observed.ID
 		a.record.StartedAt = observed.StartedAt
 		a.record.StartAfterBoot = false // up again
+		if resume && c.Phase == "applying_start" {
+			// The start ended before it could look at the mounts.
+			a.verifyMounts(observed)
+			a.reportSkippedMounts()
+		}
 		if err = a.joinStart(c); err != nil {
 			return err
 		}
@@ -913,6 +929,9 @@ func (a *actor) start(c *store.Command, resume bool) error {
 	}
 	if resume && c.Phase == "waiting_ready" {
 		return a.finish(c, "process_exited")
+	}
+	if _, known := a.zone(); !known {
+		return a.failStart(c, codeZoneUnknown)
 	}
 	if prePhases[c.Phase] {
 		if !a.startLeader(c) {
@@ -937,9 +956,12 @@ func (a *actor) joinStart(c *store.Command) error {
 	return a.phase(c, "waiting_ready")
 }
 
-// startApply is applying_start onwards: the start deadline is written with
-// the phase (startup_timeout from applying_start, D40), then the M1 start.
-func (a *actor) startApply(c *store.Command) error {
+// startContainer is applying_start onwards: the start deadline is written with
+// the phase (startup_timeout from applying_start, D40), then the M1 start. It
+// leaves the write gate of points as soon as the container has started, and
+// on every other way out but one: a start call without an answer (keepGate).
+func (a *actor) startContainer(c *store.Command, points *mountPoints) error {
+	defer points.release()
 	if c.StartDeadline.IsZero() {
 		c.StartDeadline = time.Now().Add(time.Duration(a.spec.GetStartupTimeoutSeconds()) * time.Second)
 		if c.StartDeadline.After(c.ExecutionDeadline) {
@@ -1009,14 +1031,24 @@ func (a *actor) startApply(c *store.Command) error {
 		defer end()
 	}
 	// D62: compute the cpuset, create and start under the placement lock.
-	unlock := a.manager.options.Resources.Placement.Lock()
+	unlock, err := a.lockStart(points)
+	if err != nil {
+		a.releaseNetwork()
+		if a.ctx().Err() != nil {
+			return a.ctx().Err() // the next daemon goes on
+		}
+		if fresh {
+			a.manager.options.Admission.Release(a.record.ID)
+		}
+		return a.failMountPoints(c, err)
+	}
 	locked := true
 	defer func() {
 		if locked {
 			unlock()
 		}
 	}()
-	observed, err = a.createContainer(c.ID, true)
+	observed, err = a.createContainer(c.ID, points)
 	if err != nil {
 		a.releaseNetwork()
 		if fresh {
@@ -1055,8 +1087,12 @@ func (a *actor) startApply(c *store.Command) error {
 			// start's result; the runtime removed the container.
 			return a.startRefused(c, fresh, code)
 		}
+		if !isCrash(err) {
+			a.keepGate(points)
+		}
 		return err
 	}
+	points.release()
 	if err = a.hook("after:start", c); err != nil {
 		return err
 	}
@@ -1070,6 +1106,7 @@ func (a *actor) startApply(c *store.Command) error {
 	a.record.StartedAt = observed.StartedAt
 	c.ContainerID = observed.ID
 	a.verifyMounts(observed)
+	a.reportSkippedMounts()
 	// SPEC-0013 D22: the started process must be in the guarded netns.
 	if a.sandbox != "" {
 		if err = a.networkStarted(observed); err != nil {

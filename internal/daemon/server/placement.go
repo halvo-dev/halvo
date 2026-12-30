@@ -201,8 +201,8 @@ func (p *Placement) narrowLocked(ctx context.Context, self, pool string, all boo
 		return err
 	}
 	for _, t := range tasks {
-		if t.Status == runtime.TaskExited || t.Status == runtime.TaskDead {
-			continue
+		if t.Status == runtime.TaskExited || t.Status == runtime.TaskDead || t.Labels["halvo.role"] == runtime.RoleLook {
+			continue // never runs again, or never at all
 		}
 		if err = p.Updater.Update(ctx, t.ID, runtime.Resources{Cpuset: pool}, true); err != nil {
 			return err

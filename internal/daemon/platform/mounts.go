@@ -42,7 +42,9 @@ func newMounts(ctx context.Context, c config.Config, rt runtime.Runtime, dockerR
 		SharedFS:  []string{c.ServersDir, c.BackupsDir, c.StateDir, dockerRoot},
 		Container: mounts.ContainerIdentity(idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, mapping),
 		Owners:    c.MountOwners,
-		Logger:    logger,
+		// SPEC-0017 D6: the operator's consent, never the panel's.
+		DataTargets: c.DataMountTargets,
+		Logger:      logger,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("halvod: %w", err)

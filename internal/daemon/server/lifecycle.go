@@ -24,7 +24,8 @@ const (
 // restart runs RestartServer at acceptance under the D50 matrix: running →
 // stop then start; offline → start only; stopping → joins the open stop,
 // then starts; starting → server_busy while the start is open, afterwards like
-// running; a second restart → server_busy.
+// running; a second restart → server_busy. A server that could not start again,
+// because the node does not know its time zone, is not stopped.
 func (a *actor) restart(c *store.Command) error {
 	for _, o := range a.open("restart") {
 		if o.ID != c.ID {
@@ -42,6 +43,9 @@ func (a *actor) restart(c *store.Command) error {
 	if a.record.State == daemonv1.ServerState_SERVER_STATE_STARTING && len(a.open("start")) > 0 {
 		return a.finish(c, "server_busy")
 	}
+	if _, known := a.zone(); !known {
+		return a.finish(c, codeZoneUnknown) // it could not start again
+	}
 	switch a.record.State {
 	case daemonv1.ServerState_SERVER_STATE_STARTING, daemonv1.ServerState_SERVER_STATE_RUNNING, daemonv1.ServerState_SERVER_STATE_STOPPING:
 		return a.stop(c, false)
@@ -52,6 +56,23 @@ func (a *actor) restart(c *store.Command) error {
 		return err
 	}
 	return a.restartStart(c)
+}
+
+// refuseRestart is the same rule for a restart that was accepted and not looked
+// at when the daemon ended. It comes before the state of the server is settled:
+// an open restart counts as a stop.
+func (a *actor) refuseRestart() error {
+	if _, known := a.zone(); known {
+		return nil
+	}
+	for _, c := range a.open("restart") {
+		if c.Phase == "accepted" && a.work[c.ID] == nil {
+			if err := a.finish(c, codeZoneUnknown); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // restartResume continues a journaled restart after a crash: the stop part

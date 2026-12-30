@@ -14,7 +14,7 @@ Every server starts on the Docker bridge network `halvo` (`halvo0`, IPv4 `172.29
 
 ## Admin mounts
 
-A mount makes a host directory visible in a server at a path below `/mnt/` (SPEC-0011). Admins define mounts under **Infrastructure → Mounts** with **New mount** (**Neuer Mount**): source, target, read-only, and whether **Users may switch it on** (**Benutzer dürfen ihn einschalten**). They attach mounts to a server in the **Mounts** section of the server's admin page; users switch on user-mountable mounts that fit their server's node and egg on the server's **Mounts** tab. Changes apply at the next start.
+A mount makes a host directory visible in a server at a path of its container, usually below `/mnt/` (SPEC-0011, SPEC-0017). Admins define mounts under **Infrastructure → Mounts** with **New mount** (**Neuer Mount**): source, target, read-only, and whether **Users may switch it on** (**Benutzer dürfen ihn einschalten**). They attach mounts to a server in the **Mounts** section of the server's admin page; users switch on user-mountable mounts that fit their server's node and egg on the server's **Mounts** tab. Changes apply at the next start.
 
 ### Turning mounts on for a node
 
@@ -33,9 +33,46 @@ HALVOD_MOUNT_ROOT=/srv/halvo/mounts
 - A **writable** mount whose root is on the same filesystem as `--servers-dir`, `--backups-dir` or `--state-dir` is refused (`mount_shares_filesystem`). Put writable mounts on their own filesystem and size it yourself: what a server writes there is outside its disk quota (S-06 residual, threat T-C05).
 - Mounts are `nosuid` and `nodev`; writable mounts are also `noexec`; read-only mounts are read-only in the kernel.
 
-A mount that fails a rule is skipped, the server starts without it, and the start reports `skipped_mounts`.
+A mount that fails a rule is skipped and the server starts without it. The console names it, for example `[halvo] mount /mnt/maps skipped: mount_invalid`, the start reports it in `skipped_mounts`, and the daemon log has the reason (`mount skipped`, field `detail`).
 
 `halvod` must run in the host's mount namespace so Docker sees its staging mounts (`/run/halvo/mounts`, `--mount-staging-dir`). The packaged unit does; do not add `PrivateMounts=`, `ProtectSystem=` or `ReadWritePaths=` to it. `halvod doctor` checks this (`mount_namespace`, failed when mount roots are configured).
+
+### Where a mount may appear
+
+The target is an absolute path without empty, `.` or `..` parts, without a slash at the end and without control characters. The daemon refuses these targets itself, whatever the panel sends:
+
+- `/`, `/etc`, `/home` and `/home/container`;
+- `/proc`, `/sys`, `/dev`, `/tmp` and every path below them;
+- `/etc/passwd`, `/etc/group`, `/etc/machine-id`, `/etc/hosts`, `/etc/hostname` and `/etc/resolv.conf`;
+- a target that is the same as the target of another mount of the server, or lies above or below it.
+
+These rules hold for the place where the mount ends up. An image can have a symlink on the way to a target, for example `/data` that leads to `/home/container`; a mount at `/data/maps` then ends up in `/home/container/maps`. Before every start with mounts the daemon looks the targets up in the image, without running anything from it, and applies the rules to the resulting path:
+
+- A mount that ends up at one of the paths above, or in the same place as another mount, is skipped with `mount_invalid`. So is a target that leads nowhere usable: symlinks in a circle, more than 40 of them, or a file on the way.
+- If a symlink of the image leads one of the paths above into the directory of a mount, for example `/etc/machine-id` to `/maps/id`, the mount at `/maps` is skipped with `mount_invalid`: Halvo's own file would appear in your directory.
+- A mount that ends up below `/home/container` needs the consent of the node like any other, whatever its target looks like.
+- If the image cannot be looked at, for example because Docker does not answer within 15 seconds, the start fails, usually with `runtime_failed`, and the console says that the image could not be checked. The server does not start without its mounts in this case.
+
+The daemon log names the path when it differs from the target (`the image leads a mount target to another path`). For the lookup the daemon creates a container named `halvo-<server>-look-<command>`, which never starts, and removes it at once.
+
+A target below `/home/container` needs the consent of the node, see the next section. Every other path is possible. A mount hides what the image has at that path, so a target such as `/usr` can keep the server from starting.
+
+### Mounts among the files of a server
+
+A target below `/home/container`, for example `/home/container/maps`, puts the mount among the server's own files. A node allows that only with this line, and otherwise skips the mount with `mount_not_allowed`:
+
+```sh
+# /etc/halvo/halvod.env
+HALVOD_ALLOW_DATA_MOUNT_TARGETS=true
+```
+
+The panel knows whether a node allows it and cannot change it. Everything below `/home/container` belongs to the users of the server, so this setting gives up some of what holds for the other targets:
+
+- **The users can take the mount away.** Halvo creates the missing directory at the start, owned by the user of the server. Whoever may delete files can delete it in the file manager or over SFTP, also while the server runs: the running server then loses the mount until its next start. A renamed directory takes the mount along. The files of the mount itself stay in both cases.
+- **A mount can be kept from appearing.** If a symlink or a file among the server's files is at the target or on the way to it, the mount is skipped with `mount_invalid`. Halvo never follows such a link and never replaces the file. Only the symlinks of the image are followed, as described above.
+- **The files exist only inside the container.** The file manager, SFTP and backups see the directory below the mount, which is normally empty. If it has files, the server does not see them while the mount is there. Back up the source yourself.
+- **The disk limit of the server does not count them**, as with every writable mount.
+- **Other changes to the files wait during a start.** From the last check of the directory until the container runs, the file manager, SFTP and backups cannot write to this server, usually for less than a second. If Docker does not answer the start, this lasts until the daemon has found out what became of the container, one minute at most. A start in turn waits up to 10 seconds for a running write. If that is not enough, it fails with `file_operation_timeout`; while a restore or a transfer has locked the files, it fails at once with `server_busy`. In both cases the server does not start without its mount.
 
 ### S-15 notes for mounts
 

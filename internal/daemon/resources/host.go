@@ -6,7 +6,6 @@ import (
 	"io"
 	iofs "io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -429,41 +428,6 @@ func ParseMeminfo(b []byte) (total, available uint64, err error) {
 		return 0, 0, ErrMalformed
 	}
 	return total, available, nil
-}
-
-// --- Container cgroup path (§ 7.2, S-12).
-
-// CgroupRoot is the cgroup v2 mount every container cgroup must stay under.
-const CgroupRoot = "/sys/fs/cgroup"
-
-// ErrCgroupPath is a cgroup path outside CgroupRoot or not naming the
-// container.
-var ErrCgroupPath = errors.New("resources: container cgroup path refused")
-
-// ContainerCgroup resolves the cgroup directory of a container's init
-// process from /proc/<pid>/cgroup (the "0::<path>" line of cgroup v2). The
-// path must stay under CgroupRoot after cleaning and its last component
-// must name the full container ID; nothing panel- or tenant-controlled
-// becomes a path (S-12).
-func ContainerCgroup(procCgroup []byte, containerID string) (string, error) {
-	if len(procCgroup) > MaxFileBytes || len(containerID) != 64 || strings.Trim(containerID, "0123456789abcdef") != "" {
-		return "", ErrCgroupPath
-	}
-	for _, line := range strings.Split(string(procCgroup), "\n") {
-		rel, ok := strings.CutPrefix(line, "0::")
-		if !ok {
-			continue
-		}
-		if !strings.HasPrefix(rel, "/") || strings.Contains(rel, "\x00") {
-			return "", ErrCgroupPath
-		}
-		full := filepath.Clean(filepath.Join(CgroupRoot, rel))
-		if !strings.HasPrefix(full, CgroupRoot+"/") || !strings.Contains(filepath.Base(full), containerID) {
-			return "", ErrCgroupPath
-		}
-		return full, nil
-	}
-	return "", ErrCgroupPath
 }
 
 // --- Docker host configuration (§ 5, D11).

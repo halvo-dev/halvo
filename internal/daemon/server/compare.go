@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/halvo/halvo/internal/daemon/backup"
+	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
 )
@@ -20,7 +21,7 @@ func (a *actor) acceptComparison(req request) error {
 	if len(a.open("compare-backup")) > 0 {
 		return reject(req, runtime.Failure("rate_limited"))
 	}
-	root, err := a.root(req.ctx)
+	root, err := a.root(req.ctx, resources.DiskLimit(a.spec))
 	if err != nil {
 		return reject(req, err)
 	}

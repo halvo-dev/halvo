@@ -200,7 +200,8 @@ func newEggNode(t *testing.T) *eggNode {
 			Roots: func(ctx context.Context, id string, limit int64) (*fs.Root, error) {
 				identity := n.volumes.Identity(id, limit)
 				return fs.New(ctx, n.volumes.Mountpoint(id), fs.Config{Policy: identity.Policy, Gate: identity.Gate, Options: fs.Options{Owner: owner}})
-			}}}
+			},
+			Gate: func(id string, limit int64) *fs.RepairGate { return n.volumes.Identity(id, limit).Gate }}}
 	n.m, err = server.New(context.Background(), n.o)
 	if err != nil {
 		t.Fatal(err)

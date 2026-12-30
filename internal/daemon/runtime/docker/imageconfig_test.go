@@ -30,7 +30,7 @@ const testInstaller = "halvo/test-installer:m2"
 func createEach(t *testing.T, imageConfig string) (map[string]container.CreateRequest, map[string]error) {
 	t.Helper()
 	s := dockerSpec()
-	launch := runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, Volume: "/srv/v", HeapMiB: 32}
+	launch := runtime.Launch{Command: ids.New(ids.Command), Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, Volume: "/srv/v", HeapMiB: 32}
 	shellSpec, shellLaunch := inShellMode(s, launch)
 	requests, errs := map[string]container.CreateRequest{}, map[string]error{}
 	for kind, create := range map[string]func(*Runtime) error{
@@ -51,7 +51,9 @@ func createEach(t *testing.T, imageConfig string) (map[string]container.CreateRe
 	} {
 		r, d := recorder(t, s)
 		r.config.Policy, d.imageConfig = testPolicy(s.GetImage(), testInstaller), imageConfig
-		errs[kind] = create(r)
+		if errs[kind] = create(r); d.open != 0 {
+			t.Errorf("%s: %d containers of an image lookup are left", kind, d.open)
+		}
 		if len(d.creates) == 0 {
 			continue
 		}

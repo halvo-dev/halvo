@@ -23,7 +23,22 @@ type fakeMounter struct {
 	invisible string // a target the container does not see
 }
 
-func (f *fakeMounter) Prepare(serverID string, specs []*daemonv1.Mount) ([]runtime.Mount, []*daemonv1.SkippedMount) {
+func (f *fakeMounter) Resolve(ctx context.Context, _ string, specs []*daemonv1.Mount, open func(context.Context) (runtime.ImageView, error)) (map[string]string, error) {
+	view, err := open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	view.Close(ctx)
+	at := map[string]string{}
+	for _, m := range specs {
+		at[m.GetMountId()] = m.GetTargetPath()
+	}
+	return at, nil
+}
+
+func (f *fakeMounter) DataTargets([]*daemonv1.Mount, map[string]string) []string { return nil }
+
+func (f *fakeMounter) Prepare(serverID string, specs []*daemonv1.Mount, at map[string]string, _ func(string) bool) ([]runtime.Mount, []*daemonv1.SkippedMount) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var names []string
@@ -34,7 +49,7 @@ func (f *fakeMounter) Prepare(serverID string, specs []*daemonv1.Mount) ([]runti
 	if len(specs) == 0 {
 		return nil, nil
 	}
-	binds := []runtime.Mount{{Source: "/state/mounts/" + serverID + "/" + specs[0].GetMountId(), Target: specs[0].GetTargetPath(), ReadOnly: true}}
+	binds := []runtime.Mount{{Source: "/state/mounts/" + serverID + "/" + specs[0].GetMountId(), Target: at[specs[0].GetMountId()], ReadOnly: true}}
 	var skipped []*daemonv1.SkippedMount
 	for _, m := range specs[1:] {
 		skipped = append(skipped, &daemonv1.SkippedMount{MountId: m.GetMountId(), Reason: "mount_shares_filesystem"})
@@ -236,6 +251,29 @@ func TestStartWithoutMounter(t *testing.T) {
 		}
 		if len(rec.launches) != 2 || len(rec.launches[1].Mounts) != 0 {
 			t.Fatalf("launch mounts %+v", rec.launches)
+		}
+	})
+}
+
+// The console names a skipped mount by its target, and by its ID when the panel
+// sent a target that is no path.
+//
+// Task: TASK-0558 AC-02
+func TestAttackConsoleNamesSkippedMounts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, _ := mountsHarness(t, nil)
+		defer h.close()
+		h.spec.Mounts[1].TargetPath = "/mnt/\x1b[2Jx\nforged"
+		h.send(t, "create")
+		want(t, h.result(t, h.send(t, "start")), "done", "")
+		var got []string
+		for _, line := range tail(t, h.m, h.spec.GetServerId()) {
+			if strings.HasPrefix(line, "[halvo]") {
+				got = append(got, line)
+			}
+		}
+		if !slices.Equal(got, []string{"[halvo] mount /mnt/maps skipped: mount_invalid", "[halvo] mount " + h.spec.GetMounts()[1].GetMountId() + " skipped: mount_invalid"}) {
+			t.Fatalf("console %q", got)
 		}
 	})
 }
