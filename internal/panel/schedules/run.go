@@ -375,6 +375,20 @@ func steps(ctx context.Context, q db.DBTX, id string) ([]Step, error) {
 	return out, rows.Err()
 }
 
+// Processing returns the IDs of the schedules of a server that have a run which
+// has not ended (server.schedules.read).
+func (s *Service) Processing(ctx context.Context, sub authz.Subject, server string) ([]string, error) {
+	if err := s.CheckClient(ctx, sub, server, permissions.ServerSchedulesRead); err != nil {
+		return nil, err
+	}
+	rows, err := s.Pool.Query(ctx, `SELECT DISTINCT r.schedule_id FROM schedules.runs r JOIN schedules.schedules s ON s.id=r.schedule_id
+		WHERE s.server_id=$1 AND r.state IN ('queued','waiting','running') ORDER BY r.schedule_id`, server)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // Runs lists the latest fifty runs and their public status, in one snapshot.
 func (s *Service) Runs(ctx context.Context, sub authz.Subject, server, id string) ([]Run, error) {
 	if _, err := s.Get(ctx, sub, server, id); err != nil {

@@ -22,16 +22,23 @@ type Expr struct {
 
 var macros = map[string]string{"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *"}
 
+// Fields returns the fields of an expression, those of a macro for its name:
+// minute, hour, day of the month, month and day of the week. An expression that
+// Parse accepts has five.
+func Fields(s string) []string {
+	if macro, ok := macros[s]; ok {
+		s = macro
+	}
+	return strings.Fields(s)
+}
+
 // Parse validates an expression without third-party cron extensions.
 func Parse(s string) (Expr, error) {
 	var e Expr
 	if len(s) > 640 {
 		return e, &ParseError{0}
 	}
-	if macro, ok := macros[s]; ok {
-		s = macro
-	}
-	f := strings.Fields(s)
+	f := Fields(s)
 	if len(f) != 5 {
 		return e, &ParseError{0}
 	}

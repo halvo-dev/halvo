@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -32,6 +34,9 @@ import (
 	"github.com/halvo/halvo/internal/shared/cron"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
+
+// maxSequence is the last place that a task of a schedule can have.
+const maxSequence = 10
 
 // Task is the validated effective task, including its discriminated payload.
 type Task struct {
@@ -235,7 +240,7 @@ func parseTask(obj jsonbody.Object, old Task, create bool, prefix string, delete
 		old.Action = v
 	}
 	if _, ok := obj["sequence"]; ok || create {
-		v, _ := f.Int(prefix, obj, "sequence", 1, 10)
+		v, _ := f.Int(prefix, obj, "sequence", 1, maxSequence)
 		old.Sequence = int(v)
 	}
 	if _, ok := obj["offset_seconds"]; ok {
@@ -589,6 +594,34 @@ func (s *Service) Delete(ctx context.Context, sub authz.Subject, server, id stri
 
 // ChangeTask creates, patches or deletes a task under the parent/server locks.
 func (s *Service) ChangeTask(ctx context.Context, sub authz.Subject, server, id, taskID string, obj jsonbody.Object, remove bool) (Schedule, Task, error) {
+	return s.changeTask(ctx, sub, server, id, taskID, obj, remove, false)
+}
+
+// AppendTask is ChangeTask for a new task without a sequence: it becomes the
+// last one, as of the locked schedule, so two at the same time do not collide.
+// When the last place is taken but an earlier one is free, the tasks move up
+// (SPEC-0016 C47, TASK-0531).
+func (s *Service) AppendTask(ctx context.Context, sub authz.Subject, server, id string, obj jsonbody.Object) (Schedule, Task, error) {
+	return s.changeTask(ctx, sub, server, id, "", obj, false, true)
+}
+
+// afterLast makes room behind tasks, which are in their order and at most nine,
+// and returns the sequence of the next one.
+func afterLast(tasks []Task) int {
+	last := 0
+	if len(tasks) > 0 {
+		last = tasks[len(tasks)-1].Sequence
+	}
+	if last < maxSequence {
+		return last + 1
+	}
+	for i := range tasks {
+		tasks[i].Sequence = i + 1
+	}
+	return len(tasks) + 1
+}
+
+func (s *Service) changeTask(ctx context.Context, sub authz.Subject, server, id, taskID string, obj jsonbody.Object, remove, last bool) (Schedule, Task, error) {
 	var out Schedule
 	var changed Task
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -607,6 +640,10 @@ func (s *Service) ChangeTask(ctx context.Context, sub authz.Subject, server, id,
 		if create {
 			if err := s.checkTaskLimit(ctx, tx, len(v.Tasks)+1); err != nil {
 				return err
+			}
+			if last {
+				obj = maps.Clone(obj)
+				obj["sequence"] = json.Number(strconv.Itoa(afterLast(v.Tasks)))
 			}
 		}
 		var previous Task

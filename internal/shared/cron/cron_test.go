@@ -329,3 +329,14 @@ func BenchmarkSearch(b *testing.B) {
 		})
 	}
 }
+
+// The fields of an expression are those that Parse reads, also of a macro.
+//
+// Task: TASK-0531 AC-01
+func TestFields(t *testing.T) {
+	for in, want := range map[string]string{"30 4 * * *": "30|4|*|*|*", " 1\t2 3  4 5 ": "1|2|3|4|5", "@weekly": "0|0|*|*|0", "@never": "@never", "": ""} {
+		if got := strings.Join(Fields(in), "|"); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

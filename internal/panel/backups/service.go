@@ -115,6 +115,19 @@ func (s *Service) throttleConfig(ctx context.Context, q db.DBTX) (int, time.Dura
 	return limit, period, nil
 }
 
+// Throttle returns how many backups a user of the server may start within which
+// period (TASK-0531). It needs server.backups.create.
+func (s *Service) Throttle(ctx context.Context, sub authz.Subject, server string) (limit int, period time.Duration, err error) {
+	v, err := loadServer(ctx, s.Pool, server, false)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := s.clientCheck(ctx, s.Pool, sub, v, permissions.ServerBackupsCreate); err != nil {
+		return 0, 0, err
+	}
+	return s.throttleConfig(ctx, s.Pool)
+}
+
 // ConfigureThrottle pins the backup throttle to these values instead of the
 // settings store (the e2e schedule panel's bootstrap flags; serve reads
 // the store, SPEC-0010 D18). A zero window disables the backup throttle;
