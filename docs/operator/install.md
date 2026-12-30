@@ -196,7 +196,7 @@ The script:
 4. installs the verified daemon package, together with Docker CE in one APT transaction if Docker is absent, then runs `halvod setup-docker --fresh-install` (userland proxy off, userns-remap on; Docker restarts once). An existing Docker and its `/etc/docker/daemon.json` are never changed; `halvod doctor` shows its warnings instead. If a partial APT failure installed Docker, a retry still applies the fresh-Docker security settings;
 5. enrolls the node with the token (`halvod enroll`, the token reaches it only through a `0600` file);
 6. starts `halvod` and checks an active `ufw` or `firewalld` for the data-path and SFTP ports: it prints the exact allow commands for any that are blocked, or with `--open-firewall` runs them and verifies the result ([Firewall](security.md#ufw-and-firewalld));
-7. runs `halvod doctor` and prints the result; the node's page in the panel shows the same checks under **Checks** (**Prüfungen**).
+7. waits up to 120 seconds until `halvod` is ready, then runs `halvod doctor` and prints the result, also when `halvod` did not become ready. Some checks need the running daemon, for example whether servers can use its network. A failed check ends the script with an error; warnings do not. The node's page in the panel shows most of these checks under **Checks** (**Prüfungen**).
 
 The script never formats a device. When the data filesystem cannot enforce disk quotas it prints the commands for a dedicated volume ([Nodes](nodes.md#quota-modes)). On a host you share with other tenants, check that the limits are hard before you sell servers on it: [Shared hosts: check that disk limits are hard](security.md#shared-hosts-check-that-disk-limits-are-hard). The log is `/var/log/halvo-node-install.log`.
 
