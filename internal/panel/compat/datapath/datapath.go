@@ -1,6 +1,7 @@
 // Package datapath is the one client with which the panel itself calls the
 // data path of a node: the file routes of the compatible API answer at once,
-// where the SPA talks to the node on its own (SPEC-0016 D26).
+// where the SPA talks to the node on its own (SPEC-0016 D26), and the
+// WebSocket bridge talks to its console (D28).
 //
 // A call goes only to the public URL of an enrolled node that is connected,
 // over a connection whose certificate has the key that the node reported over
@@ -12,8 +13,8 @@ package datapath
 
 import (
 	"bytes"
+	"cmp"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +28,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/halvo/halvo/gen/daemonapi"
 	"github.com/halvo/halvo/gen/datapath"
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -37,6 +40,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/shared/logredact"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
@@ -57,6 +61,11 @@ const (
 	slotWait = connectTimeout
 	// pollInterval is the pause between two looks at a running archive.
 	pollInterval = time.Second
+
+	// DefaultAnswer is the bound of an answer for a call that names none, and
+	// MaxAnswer the largest that a call may name.
+	DefaultAnswer = safehttp.MaxResponseBytes
+	MaxAnswer     = safehttp.MaxPeerResponseBytes
 )
 
 // Tokens signs the token of a call: *servers.Service.
@@ -72,7 +81,8 @@ type Nodes interface {
 
 // peer is a connection to exactly one node: *safehttp.Peer.
 type peer interface {
-	Do(r *http.Request) (*http.Response, error)
+	DoUpTo(r *http.Request, limit int64) (*http.Response, error)
+	DialWebSocket(ctx context.Context, path string, header http.Header, limit int64) (*websocket.Conn, error)
 	BaseURL() string
 	CloseIdleConnections()
 }
@@ -86,8 +96,8 @@ type Client struct {
 	keys   *slots
 	users  *slots // by user and node
 	busy   *slots
-	// dial is safehttp.PinnedPeer; only a test of this package has another
-	// one, because that one refuses the loopback address.
+	// dial is dialNode; only a test of this package has another one, because
+	// safehttp.PinnedPeer refuses the loopback address.
 	dial func(ctx context.Context, rawURL string, spki []byte) (peer, error)
 }
 
@@ -96,7 +106,7 @@ func New(logger *slog.Logger, now clock.Clock, issue Tokens, nodes Nodes) *Clien
 	return &Client{
 		logger: logger, clock: now, tokens: issue, nodes: nodes, keys: newSlots(callsPerKey), users: newSlots(callsPerUser), busy: newSlots(callsPerNode),
 		dial: func(ctx context.Context, rawURL string, spki []byte) (peer, error) {
-			return safehttp.PinnedPeer(ctx, rawURL, spki)
+			return dialNode(ctx, rawURL, spki)
 		},
 	}
 }
@@ -114,6 +124,9 @@ type Call struct {
 	// Content or neither.
 	Content io.Reader
 	Length  int64
+	// Limit is the largest answer in bytes that the call takes, at most
+	// MaxAnswer; zero is DefaultAnswer.
+	Limit int64
 }
 
 // Answer is what the node answered to a call that it carried out. The call
@@ -137,8 +150,8 @@ func (r *Refusal) Unwrap() error { return r.Err }
 // Do sends a call for subj, the subject of the API key in ctx, and returns the
 // answer of the node, which the caller closes. The error is a native one:
 // node_offline when there is no connection to the right node, a *Refusal with
-// the code of the node, file_too_large for an answer beyond the limit of
-// safehttp, file_operation_timeout when the call takes longer than 30 seconds.
+// the code of the node, file_too_large for an answer beyond the limit of the
+// call, file_operation_timeout when the call takes longer than 30 seconds.
 func (c *Client) Do(ctx context.Context, subj authz.Subject, serverID string, call Call) (*Answer, error) {
 	release, err := c.takeKey(ctx, subj)
 	if err != nil {
@@ -151,7 +164,8 @@ func (c *Client) Do(ctx context.Context, subj authz.Subject, serverID string, ca
 	return answer, nil
 }
 
-// Fetch is Do for an answer in JSON.
+// Fetch is Do for an answer in JSON, which it holds as a whole: for an answer
+// of more than DefaultAnswer use Each.
 func Fetch[T any](ctx context.Context, c *Client, subj authz.Subject, serverID string, call Call) (T, error) {
 	var out T
 	answer, err := c.Do(ctx, subj, serverID, call)
@@ -248,76 +262,127 @@ func (c *Client) do(ctx context.Context, subj authz.Subject, serverID string, ca
 	if err != nil {
 		return nil, err
 	}
-	node, spki, err := c.node(ctx, token.NodeID)
+	nodeID := token.NodeID
+	conn, err := c.connect(ctx, subj, nodeID, call.Operation)
 	if err != nil {
 		return nil, err
+	}
+	cleanup = append(cleanup, conn.end)
+	request, err := newRequest(conn.ctx, conn.target.BaseURL(), serverID, endpoint, call)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Authorization", "Bearer "+token.Token.Reveal())
+	limit := cmp.Or(call.Limit, DefaultAnswer)
+	response, err := conn.target.DoUpTo(request, limit) //nolint:bodyclose // the end of the call closes it, see cleanup
+	if err != nil {
+		return nil, conn.failed(err)
+	}
+	cleanup = append(cleanup, func() { _ = response.Body.Close() })
+	body := &stream{from: response.Body, failed: conn.failed, end: end}
+	if response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices {
+		return &Answer{Header: response.Header, Length: response.ContentLength, ReadCloser: body}, nil
+	}
+	// The limit of the call is for what it asked for, not for a refusal.
+	fault, refusal := refusalOf(endpoint, call, io.NopCloser(io.LimitReader(body, maxRefusal)))
+	if fault != "" {
+		c.logger.LogAttrs(ctx, slog.LevelError, "a node refused a call of the panel", slog.String("node_id", nodeID), slog.String("operation", call.Operation),
+			slog.Int("status", response.StatusCode), slog.String("reason", fault))
+	}
+	return nil, refusal
+}
+
+// connection is the way to one node for one request.
+type connection struct {
+	target peer
+	// ctx ends the request at its time limits.
+	ctx context.Context //nolint:containedctx // of the one request that the connection is for
+	// failed is the native error of a request that has no whole answer.
+	failed func(error) error
+	end    func()
+}
+
+// connect finds a connected node and gives a request to it a slot of its user,
+// one of the node and its time limits. The caller calls end; without a
+// connection there is nothing to end.
+func (c *Client) connect(ctx context.Context, subj authz.Subject, nodeID, operation string) (*connection, error) {
+	node, spki, err := c.node(ctx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	var places []func()
+	leave := func() {
+		for _, f := range slices.Backward(places) {
+			f()
+		}
 	}
 	// First the place of the user: who waits for it takes none of the node.
 	for _, at := range []struct {
 		slots *slots
 		name  string
 	}{{c.users, subj.UserID + " " + node.ID}, {c.busy, node.ID}} {
-		leave, err := at.slots.take(ctx, at.name)
+		place, err := at.slots.take(ctx, at.name)
 		if err != nil {
+			leave()
 			return nil, err
 		}
-		cleanup = append(cleanup, leave)
+		places = append(places, place)
 	}
-
 	running, stop := context.WithCancelCause(ctx)
-	cleanup = append(cleanup, func() { stop(nil) })
 	whole := time.AfterFunc(requestTimeout, func() { stop(errTimeout) })
 	connecting := time.AfterFunc(connectTimeout, func() { stop(errConnect) })
-	cleanup = append(cleanup, func() { whole.Stop(); connecting.Stop() })
-	// failed is the error of a call that has no whole answer.
-	failed := func(err error) error {
+	conn := &connection{end: func() {
+		whole.Stop()
+		connecting.Stop()
+		stop(nil)
+		leave()
+	}}
+	conn.failed = func(err error) error {
 		var tooLarge *http.MaxBytesError
 		switch cause := context.Cause(running); {
 		case ctx.Err() != nil:
 			return context.Cause(ctx)
 		case errors.As(err, &tooLarge): // the body of the request
-			return err
+			return tooLarge
 		case errors.Is(err, safehttp.ErrResponseTooLarge):
 			return errTooLarge
+		case errors.Is(err, safehttp.ErrInvalidPeerLimit):
+			return err
 		case cause != nil:
 			err = cause
 		}
-		c.logger.LogAttrs(ctx, slog.LevelWarn, "a node could not be called", slog.String("node_id", node.ID), slog.String("operation", call.Operation), slog.String("error", err.Error()))
+		c.logger.LogAttrs(ctx, slog.LevelWarn, "a node could not be called", slog.String("node_id", node.ID), slog.String("operation", operation), slog.String("error", reason(err)))
 		if errors.Is(err, errTimeout) {
 			return errTimeout
 		}
 		return errOffline
 	}
-
 	target, err := c.dial(running, node.PublicURL, spki)
 	if err != nil {
-		return nil, failed(err)
-	}
-	cleanup = append(cleanup, target.CloseIdleConnections)
-	traced := httptrace.WithClientTrace(running, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connecting.Stop() }})
-	request, err := newRequest(traced, target.BaseURL(), serverID, endpoint, call)
-	if err != nil {
+		err = conn.failed(err)
+		conn.end()
 		return nil, err
 	}
-	request.Header.Set("Authorization", "Bearer "+token.Token.Reveal())
-	response, err := target.Do(request) //nolint:bodyclose // the end of the call closes it, see cleanup
-	if err != nil {
-		return nil, failed(err)
+	conn.target = target
+	conn.ctx = httptrace.WithClientTrace(running, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connecting.Stop() }})
+	end := conn.end
+	conn.end = func() { target.CloseIdleConnections(); end() }
+	return conn, nil
+}
+
+// maxReason bounds what the log says about a failed request.
+const maxReason = 200
+
+var redactor = logredact.New()
+
+// reason is the text of err for the log: without the URL of the request, which
+// names a file of the server's owner, and with little of what the node sent.
+func reason(err error) string {
+	if failed, ok := errors.AsType[*url.Error](err); ok {
+		err = failed.Err
 	}
-	cleanup = append(cleanup, func() { _ = response.Body.Close() })
-	body := &stream{from: response.Body, failed: failed, end: end}
-	if response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices {
-		if response.ContentLength > safehttp.MaxResponseBytes {
-			return nil, errTooLarge
-		}
-		return &Answer{Header: response.Header, Length: response.ContentLength, ReadCloser: body}, nil
-	}
-	fault, refusal := refusalOf(endpoint, call, body)
-	if fault != "" {
-		c.logger.LogAttrs(ctx, slog.LevelError, "a node refused a call of the panel", slog.String("node_id", node.ID), slog.String("operation", call.Operation),
-			slog.Int("status", response.StatusCode), slog.String("reason", fault))
-	}
-	return nil, refusal
+	text := redactor.String(err.Error())
+	return strings.ToValidUTF8(text[:min(len(text), maxReason)], "")
 }
 
 // stream is the body of an answer.
@@ -340,8 +405,8 @@ func (s *stream) Close() error {
 	return nil
 }
 
-// node returns the node that the token is for and the key of its certificate,
-// if the node is connected.
+// node returns a node and the key of its certificate, if the node is
+// connected. A node that reported no key has none; dialNode refuses it.
 func (c *Client) node(ctx context.Context, nodeID string) (infra.Node, []byte, error) {
 	node, err := c.nodes.GetNode(ctx, nil, nodeID)
 	if err != nil {
@@ -353,10 +418,6 @@ func (c *Client) node(ctx context.Context, nodeID string) (infra.Node, []byte, e
 	spki, err := c.nodes.DataTLSSPKI(ctx, nil, nodeID)
 	if err != nil {
 		return infra.Node{}, nil, err
-	}
-	if len(spki) != sha256.Size {
-		c.logger.LogAttrs(ctx, slog.LevelWarn, "a node reported no key of its data path", slog.String("node_id", node.ID))
-		return infra.Node{}, nil, errOffline
 	}
 	return node, spki, nil
 }

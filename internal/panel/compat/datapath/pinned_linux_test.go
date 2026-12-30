@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/coder/websocket"
+
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/compat/datapath"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -22,6 +24,7 @@ import (
 // than on Linux a firewall could ask about that.
 //
 // Task: TASK-0527 AC-05 (D26, T-A08)
+// Task: TASK-0698 AC-01, AC-02
 func TestAttackPinnedNode(t *testing.T) {
 	t.Parallel()
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", net.JoinHostPort(ownAddress(t), "0"))
@@ -33,6 +36,12 @@ func TestAttackPinnedNode(t *testing.T) {
 	size := 0
 	s := httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		requests++
+		if r.Header.Get("Upgrade") != "" {
+			if conn, err := websocket.Accept(rw, r, &websocket.AcceptOptions{InsecureSkipVerify: true}); err == nil {
+				_ = conn.CloseNow()
+			}
+			return
+		}
 		if r.URL.Query().Get("path") == "moved" {
 			http.Redirect(rw, r, "/", http.StatusFound)
 			return
@@ -76,8 +85,30 @@ func TestAttackPinnedNode(t *testing.T) {
 		t.Errorf("a byte too much without a length: %v", err)
 	}
 	_ = answer.Close()
+	size = datapath.MaxAnswer
+	answer, err = w.do(datapath.Call{Operation: "readContent", Limit: datapath.MaxAnswer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, answer); len(got) != size {
+		t.Errorf("%d of %d bytes", len(got), size)
+	}
+	console := func() error {
+		ctx, subj := w.key(t.Context(), "key_1")
+		conn, err := w.client.Console(ctx, subj, w.node.ID, w.server, "https://panel.example")
+		if err == nil {
+			_ = conn.CloseNow()
+		}
+		return err
+	}
+	if err := console(); err != nil {
+		t.Errorf("the console: %v", err)
+	}
 	requests = 0
 	pin[0]++
+	if err := console(); problem.CodeOf(err) != apierrors.NodeOffline || requests != 0 {
+		t.Errorf("the console with the key of another node: %v after %d requests", err, requests)
+	}
 	if _, err := do("a"); problem.CodeOf(err) != apierrors.NodeOffline || requests != 0 {
 		t.Errorf("the key of another node: %v after %d requests", err, requests)
 	}

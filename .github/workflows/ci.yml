@@ -190,6 +190,13 @@ jobs:
       - run: task vuln
         timeout-minutes: 15
       - run: task build
+      # TASK-0716: the tests of the code that only test builds have. They need
+      # no Docker, and this job has built the same packages without -race.
+      - name: Tests with the build tag halvo_e2e
+        timeout-minutes: 15
+        run: go run ./tools/ci/testselect go -tags halvo_e2e -run 'E2ERun|TestOrigin|TestPeer$' -- ./internal/panel/compat/datapath ./internal/shared/safehttp ./internal/panel/app ./internal/panel/platform/updates/helper ./internal/daemon/api ./internal/daemon/platform
+        env:
+          GOFLAGS: -p=2
       # TASK-0130 AC-3: the denylist against git check-ignore as an oracle
       # (build tag halvo_gitoracle; needs only git, fails without it).
       # TASK-0226: against the pinned git of tools/ci/oracle-git.sh; distro

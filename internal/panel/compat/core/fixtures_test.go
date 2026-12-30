@@ -81,7 +81,7 @@ func TestRecordedAnswersWithoutJSON(t *testing.T) {
 		case text != nil:
 			texts++
 			f.Recorded(t, f.Replay(t, func(context.Context, *core.Call) (core.Reply, error) {
-				return core.Reply{Raw: &core.Raw{MediaType: f.Response.Headers["content-type"], Body: strings.NewReader(*text)}}, nil
+				return core.Reply{Raw: &core.Raw{MediaType: f.Response.Headers["content-type"], Length: int64(len(*text)), Body: strings.NewReader(*text)}}, nil
 			}, nil))
 		case f.Response.Body == nil:
 			empty++

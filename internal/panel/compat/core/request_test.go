@@ -46,6 +46,15 @@ type ask struct {
 // answer sends the request to an API whose handler of the route is handler.
 func (a ask) answer(handler core.HandlerFunc) *httptest.ResponseRecorder {
 	a.t.Helper()
+	api, r := a.request(handler)
+	res := coretest.NewRecorder()
+	api.ServeHTTP(res, r)
+	return res.ResponseRecorder
+}
+
+// request returns the API and the request that answer sends to it.
+func (a ask) request(handler core.HandlerFunc) (http.Handler, *http.Request) {
+	a.t.Helper()
 	f, w, cfg := newWorld(a.t)
 	if handler != nil {
 		cfg.Handlers[a.route] = handler
@@ -73,9 +82,7 @@ func (a ask) answer(handler core.HandlerFunc) *httptest.ResponseRecorder {
 	if a.media != "" {
 		r.Header.Set("Content-Type", a.media)
 	}
-	res := coretest.NewRecorder()
-	f.handler.ServeHTTP(res, r)
-	return res.ResponseRecorder
+	return f.handler, r
 }
 
 // decoded sends a body to a route and returns what its handler decodes.

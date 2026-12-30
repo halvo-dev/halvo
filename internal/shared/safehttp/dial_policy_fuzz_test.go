@@ -94,7 +94,7 @@ func oracleTupleAllowed(p DialPolicy, ap netip.AddrPort) bool {
 	if a.IsPrivate() && slices.Contains(p.AllowPrivate, a) || a.IsLoopback() && slices.Contains(p.AllowLoopback, a) {
 		return true
 	}
-	if !a.IsGlobalUnicast() {
+	if !a.IsGlobalUnicast() || a.Is6() && a.As16()[0]>>5 != 1 { // 2000::/3
 		return false
 	}
 	for _, prefix := range oracleReserved {
@@ -108,7 +108,7 @@ func oracleTupleAllowed(p DialPolicy, ap netip.AddrPort) bool {
 func FuzzDialPolicy(f *testing.F) {
 	// listed address, probe address, allowed port, dialed port, mode flags,
 	// DNS answers, peer override, deny tuple. Each dimension mutates separately.
-	for _, ip := range []string{"8.8.8.8", "10.0.0.1", "127.0.0.1", "::1", "fd12::1", "169.254.169.254", "fd00:ec2::254", "fd20:ce::254", "fd00:c1::a9fe:a9fe", "fd00:a9fe:a9fe::1", "fd00:42::42", "168.63.129.16", "100.100.100.200", "::ffff:127.0.0.1", "fe80::1%lo0", "0.0.0.0", "10.0.0.1/8", "invalid"} {
+	for _, ip := range []string{"8.8.8.8", "10.0.0.1", "127.0.0.1", "::1", "fd12::1", "169.254.169.254", "fd00:ec2::254", "fd20:ce::254", "fd00:c1::a9fe:a9fe", "fd00:a9fe:a9fe::1", "fd00:42::42", "168.63.129.16", "100.100.100.200", "::ffff:127.0.0.1", "fe80::1%lo0", "0.0.0.0", "::ffff:0:10.0.0.1", "2606:4700::1111", "4000::1", "10.0.0.1/8", "invalid"} {
 		for _, flags := range []uint8{0, 1, 2, 5, 6} {
 			f.Add(ip, ip, uint16(3306), uint16(3306), flags, "", "", "")
 		}

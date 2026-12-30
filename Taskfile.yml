@@ -104,6 +104,8 @@ tasks:
       # TASK-0233: the root, restic and systemd tests and helpers are Linux
       # files behind build tags; lint them too, on any host.
       - GOOS=linux golangci-lint run --build-tags halvo_root,halvo_restic,halvo_systemd ./...
+      # TASK-0716: the code and tests that only test builds have.
+      - go vet -tags halvo_e2e ./...
       - go run ./tools/repocheck imports
       - go run ./tools/repocheck tasks
       # S-13: no credential-like log field without secret.Secret.
@@ -141,6 +143,10 @@ tasks:
       # SPEC-0015 D15 (TASK-0139): `accheck run` runs the command unchanged;
       # with AC_RESULTS_DIR set (CI) it also records each test's result.
       - go run ./tools/ci/testselect go
+      # The tests of the code that only test builds have (halvo_e2e): each of
+      # them names an E2E run, a test origin or the test peer
+      # (TestE2ETagStepRunsEveryTest).
+      - go run ./tools/ci/testselect go -tags halvo_e2e -run 'E2ERun|TestOrigin|TestPeer$' -- ./internal/panel/compat/datapath ./internal/shared/safehttp ./internal/panel/app ./internal/panel/platform/updates/helper ./internal/daemon/api ./internal/daemon/platform
       # SPEC-0012 AC-03 (TASK-0113): tools/release is its own module. Its sign
       # and reproducibility tests rebuild halvo/halvod and outlast go test's
       # default 10-minute timeout under -race (G6 walk-through, open point 3);

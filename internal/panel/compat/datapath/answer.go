@@ -19,6 +19,10 @@ import (
 // (S-07).
 const maxDepth = 32
 
+// maxRefusal bounds the problem of a node that refuses a call. A longer one is
+// cut, so it is no JSON and gives no known reason.
+const maxRefusal = 64 << 10
+
 // decode reads an answer into target and closes it.
 func decode(answer io.ReadCloser, target any) error {
 	defer func() { _ = answer.Close() }()
@@ -30,6 +34,81 @@ func decode(answer io.ReadCloser, target any) error {
 		return errAnswer
 	}
 	return nil
+}
+
+const (
+	// maxEntry bounds one entry of an answer that Each reads. The longest name
+	// of a file has 255 bytes, up to six times as many in JSON.
+	maxEntry = 64 << 10
+	// maxMembers bounds what stands beside the entries.
+	maxMembers = 16
+)
+
+// Each reads the answer to a list and closes it. It gives use every entry of
+// the array member, one at a time, and returns the other members. The panel
+// holds one entry and the other members, together at most 17 values of 64 KiB,
+// however long the list is. An error, also one after many entries, means that
+// the list is not whole. A member that the contract requires can still be
+// missing in an entry: use checks what it needs.
+func Each[T any](answer io.ReadCloser, member string, use func(T) error) (map[string]json.RawMessage, error) {
+	defer func() { _ = answer.Close() }()
+	d, err := strictjson.NewReader(answer, maxEntry, strictjson.Limits{MaxDepth: maxDepth})
+	if err != nil {
+		return nil, err
+	}
+	// failed tells a node that is gone from one that answers nonsense.
+	failed := func(err error) error {
+		if _, ok := errors.AsType[*strictjson.Error](err); ok || err == nil {
+			return errAnswer
+		}
+		return err
+	}
+	if t, err := d.Token(); err != nil || t != json.Delim('{') {
+		return nil, failed(err)
+	}
+	others, found := map[string]json.RawMessage{}, false
+	for d.More() {
+		name, err := d.Token()
+		if err != nil {
+			return nil, failed(err)
+		}
+		if name != member {
+			key, ok := name.(string)
+			v, err := d.Value()
+			if err != nil || !ok || len(others) == maxMembers {
+				return nil, failed(err)
+			}
+			others[key] = v
+			continue
+		}
+		if t, err := d.Token(); err != nil || t != json.Delim('[') {
+			return nil, failed(err)
+		}
+		found = true
+		for d.More() {
+			raw, err := d.Value()
+			if err != nil {
+				return nil, failed(err)
+			}
+			var entry T
+			if json.Unmarshal(raw, &entry) != nil {
+				return nil, errAnswer
+			}
+			if err := use(entry); err != nil {
+				return nil, err
+			}
+		}
+		if _, err := d.Token(); err != nil {
+			return nil, failed(err)
+		}
+	}
+	if _, err := d.Token(); err != nil || !found {
+		return nil, failed(err)
+	}
+	if err := d.End(); err != nil {
+		return nil, failed(err)
+	}
+	return others, nil
 }
 
 // errAnswer has no cause, which could quote a value of the server's owner.
