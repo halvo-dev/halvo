@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ButtonLabels, LABEL_DELAY_MS } from "@/components/layout/button-labels";
 import type { Account } from "@/lib/api";
+import { isNewNodeOrigin, resetNodeTrustMemory } from "@/lib/node-trust";
 import { makeAccount, makeUser } from "@/mocks/fixtures";
 import { json, onGet } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
@@ -61,6 +62,29 @@ describe("navigation layout mixed", () => {
     expect(linkNames(bar)).toEqual(["Dashboard", "Servers"]);
     expect(screen.queryByRole("complementary", { name: "Sidebar" })).toBeNull();
     expect(screen.getAllByRole("button", { name: /^User menu/ })).toHaveLength(1);
+  });
+});
+
+// Task: TASK-0704 AC-03
+describe("a node that got another address", () => {
+  afterEach(resetNodeTrustMemory);
+
+  it("is noticed on every page of the shell, and no longer after it", async () => {
+    const refused = (blockedURI: string) =>
+      document.dispatchEvent(
+        Object.assign(new Event("securitypolicyviolation"), {
+          blockedURI,
+          effectiveDirective: "connect-src",
+        }),
+      );
+    signIn();
+    const { unmount } = renderApp("/servers");
+    await waitFor(() => expect(shell()).not.toBeNull());
+    refused("https://fsn-1.example.net:8443/health/live");
+    expect(isNewNodeOrigin("https://fsn-1.example.net:8443")).toBe(true);
+    unmount();
+    refused("https://fsn-2.example.net:8443/health/live");
+    expect(isNewNodeOrigin("https://fsn-2.example.net:8443")).toBe(false);
   });
 });
 

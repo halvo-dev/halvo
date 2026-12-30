@@ -2,7 +2,15 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
-import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { PaletteTrigger } from "@/components/command-palette/palette-trigger";
 import { BrandMark } from "@/components/layout/brand-mark";
 import { ButtonLabels } from "@/components/layout/button-labels";
@@ -45,6 +53,7 @@ import { useSignOut } from "@/features/auth/use-sign-out";
 import { BannerList } from "@/features/notifications/banner-list";
 import { NotificationCenter } from "@/features/notifications/notification-center";
 import { UpdateBanner } from "@/features/updates/update-banner";
+import { installNodeOriginWatch } from "@/lib/node-trust";
 import { cn } from "@/lib/utils";
 
 /** A top-bar entry stays on one line; what does not fit moves into "More". */
@@ -295,6 +304,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   useAccountChangeSync();
   useAccountRegion();
   useStickyTop(shellRef, topRef);
+  // TASK-0704: only the pages of the shell connect to nodes; the sign-in page does not load this.
+  useEffect(() => installNodeOriginWatch(), []);
   const { sections, places } = useMainNav();
   const entries = sections.flatMap((section) => section.entries);
   const { layout, bar, side } = splitNavigation(sections, navigation);
