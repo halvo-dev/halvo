@@ -561,17 +561,16 @@ func sparse(hdr *tar.Header) bool {
 
 // zip extracts a zip archive. The central directory is bounded before
 // archive/zip reads it; overlapping entry data, encryption and size lies are
-// ErrInvalid.
-func (x *extractor) zip(f *fs.Reader, size int64) error {
+// ErrInvalid. The sizes of the entries come from the directory alone, and
+// their sum is at most the size of the archive (zipOverlaps). So the ratio
+// holds whatever a local header says when an entry is opened.
+func (x *extractor) zip(f io.ReaderAt, size int64) error {
 	ra := &countingReaderAt{r: f, n: &x.consumed}
-	dir, err := zipDirectory(ra, size)
+	src, dir, err := readZipEnd(ra, size, x.lim.MaxEntries)
 	if err != nil {
 		return err
 	}
-	if err := checkZipDirectory(ra, dir, x.lim.MaxEntries); err != nil {
-		return err
-	}
-	zr, err := zip.NewReader(ra, size)
+	zr, err := zip.NewReader(src, size)
 	if err != nil {
 		if errors.Is(err, zip.ErrInsecurePath) {
 			return errorf(ErrUnsafeEntry, "insecure name")
@@ -581,6 +580,7 @@ func (x *extractor) zip(f *fs.Reader, size int64) error {
 	if uint64(len(zr.File)) != dir.entries {
 		return errorf(ErrInvalid, "central directory does not match its end record")
 	}
+	src.opened(ra)
 	if err := zipOverlaps(zr.File, size); err != nil {
 		return err
 	}
@@ -629,22 +629,32 @@ type zipDir struct {
 	end                   int64 // offset of the record that follows the directory
 }
 
+// limits bounds what the end record declares.
+func (d zipDir) limits(maxEntries int) error {
+	if d.size > maxCentralDir {
+		return errorf(ErrLimit, "central directory larger than %d bytes", maxCentralDir)
+	}
+	if d.entries > uint64(maxEntries) { //nolint:gosec // maxEntries is positive
+		return errorf(ErrLimit, "more than %d entries", maxEntries)
+	}
+	return nil
+}
+
 // zipDirectory locates the end of central directory record exactly as
 // archive/zip does (last 1 KiB, then the last 65 KiB; the ZIP64 trigger and
 // locator rules of readDirectoryEnd), so the directory checked here is the
 // one archive/zip parses.
 func zipDirectory(ra io.ReaderAt, size int64) (zipDir, error) {
-	const eocdLen = 22
 	var buf []byte
 	var endOffset int64
 	found := false
-	for i, n := range []int64{1024, 65 * 1024} {
+	for i, n := range []int64{1024, zipEndSearch} {
 		n = min(n, size)
 		buf = make([]byte, n)
 		if _, err := ra.ReadAt(buf, size-n); err != nil && !errors.Is(err, io.EOF) {
 			return zipDir{}, errorf(ErrInvalid, "unreadable zip archive")
 		}
-		if p := zipEndSignature(buf, eocdLen); p >= 0 {
+		if p := zipEndSignature(buf); p >= 0 {
 			buf, endOffset, found = buf[p:], size-n+int64(p), true
 			break
 		}
@@ -662,17 +672,17 @@ func zipDirectory(ra io.ReaderAt, size int64) (zipDir, error) {
 		end:     endOffset,
 	}
 	if d.entries == 0xffff || d.size == 0xffffffff || d.offset == 0xffffffff {
-		if loc := endOffset - 20; loc >= 0 {
-			var l [20]byte
+		if loc := endOffset - zip64LocLen; loc >= 0 {
+			var l [zip64LocLen]byte
 			if _, err := ra.ReadAt(l[:], loc); err != nil {
 				return zipDir{}, errorf(ErrInvalid, "unreadable ZIP64 locator")
 			}
 			if binary.LittleEndian.Uint32(l[:]) == 0x07064b50 && binary.LittleEndian.Uint32(l[4:]) == 0 && binary.LittleEndian.Uint32(l[16:]) == 1 {
 				p := binary.LittleEndian.Uint64(l[8:])
-				if p > uint64(size)-56 || size < 56 { //nolint:gosec // size > 0
+				if p > uint64(size)-zip64EndLen || size < zip64EndLen { //nolint:gosec // size > 0
 					return zipDir{}, errorf(ErrInvalid, "ZIP64 record outside the archive")
 				}
-				var z [56]byte
+				var z [zip64EndLen]byte
 				if _, err := ra.ReadAt(z[:], int64(p)); err != nil || binary.LittleEndian.Uint32(z[:]) != 0x06064b50 { //nolint:gosec // bounded above
 					return zipDir{}, errorf(ErrInvalid, "corrupt ZIP64 record")
 				}
@@ -687,11 +697,11 @@ func zipDirectory(ra io.ReaderAt, size int64) (zipDir, error) {
 }
 
 // zipEndSignature mirrors archive/zip's findSignatureInBlock.
-func zipEndSignature(b []byte, eocdLen int) int {
-	for i := len(b) - eocdLen; i >= 0; i-- {
+func zipEndSignature(b []byte) int {
+	for i := len(b) - zipEndLen; i >= 0; i-- {
 		if b[i] == 'P' && b[i+1] == 'K' && b[i+2] == 0x05 && b[i+3] == 0x06 {
-			n := int(b[i+eocdLen-2]) | int(b[i+eocdLen-1])<<8
-			if n+eocdLen+i > len(b) {
+			n := int(b[i+zipEndLen-2]) | int(b[i+zipEndLen-1])<<8
+			if n+zipEndLen+i > len(b) {
 				return -1
 			}
 			return i
@@ -707,11 +717,8 @@ func zipEndSignature(b []byte, eocdLen int) int {
 // maxCentralDir bytes, consist of exactly the declared number of headers
 // (full width, not modulo 65 536), and hold at most maxEntries of them.
 func checkZipDirectory(ra io.ReaderAt, d zipDir, maxEntries int) error {
-	if d.size > maxCentralDir {
-		return errorf(ErrLimit, "central directory larger than %d bytes", maxCentralDir)
-	}
-	if d.entries > uint64(maxEntries) { //nolint:gosec // maxEntries is positive
-		return errorf(ErrLimit, "more than %d entries", maxEntries)
+	if err := d.limits(maxEntries); err != nil {
+		return err
 	}
 	if d.offset > uint64(d.end) || uint64(d.end)-d.offset != d.size { //nolint:gosec // end ≥ 0
 		return errorf(ErrInvalid, "central directory size or offset does not match its end record")

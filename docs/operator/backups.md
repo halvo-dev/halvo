@@ -50,6 +50,12 @@ The key must be readable by `halvo` (`0640 root:halvo`). Open the `listen` port 
 
 Unknown files that appear in a repository are never deleted automatically; **Backups → Suspicious data** (**Verdächtige Daten**) lists them for a decision, and the **Backups** section of a node's page links to that node's entries (**Suspicious data of this node**).
 
+### Free space for backups on the node
+
+A backup into a `node_local` target must not use up the free space that the node keeps for itself (`--disk-reserve`, default 1 GiB). `halvod` measures the server first and refuses the backup if that does not fit in front of the reserve. A running server can still grow afterwards, so `halvod` looks at the free space every 250 milliseconds while the backup runs. When less than the reserve is free, for whatever reason, the backup ends with `disk_reserve_exceeded`. What it had written is removed, and the older backups stay as they are. Free some space on the node or choose another target, then start the backup again.
+
+What is written between two looks still goes into the reserve, so keep `--disk-reserve` larger than what your disk can write in a second.
+
 ### A damaged snapshot
 
 A snapshot file in the repository can get damaged, for example by a disk fault. The other backups stay restorable, but until the damaged snapshot is gone the repository frees no space, because every cleanup (prune) fails, and new backups to it can fail too. The panel log then has a line with `"code":"snapshot_damaged"`, the IDs of the snapshots and, where the panel knows them, of their backups:

@@ -135,6 +135,23 @@ func FuzzExtractZip(f *testing.F) {
 	})
 }
 
+// FuzzZipDirectory (SPEC-0003 AC-11, S-07): what archive/zip opens after our
+// check of the directory is the directory that we have checked (compareZip).
+// AC: SPEC-0003 AC-11
+// Task: TASK-0766 AC-01, AC-02
+func FuzzZipDirectory(f *testing.F) {
+	for _, c := range zipCases(f) {
+		f.Add(c.data)
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			return
+		}
+		compareZip(t, data, fuzzLimits.MaxEntries)
+		compareZip(t, sealZip(data), fuzzLimits.MaxEntries)
+	})
+}
+
 // FuzzExtractTar (SPEC-0003 AC-11, S-07, S-12), plain, gzip and bzip2.
 // AC: SPEC-0003 AC-11
 func FuzzExtractTar(f *testing.F) {
