@@ -398,131 +398,139 @@ func (s *Service) UpdateAllocations(ctx context.Context, subj authz.Subject, ser
 		if err := s.Infra.LockNode(ctx, tx, first.NodeID); err != nil {
 			return err
 		}
-		current, err := s.Infra.ServerAllocations(ctx, tx, serverID)
-		if err != nil {
+		if out, err = s.updateAllocationsTx(ctx, tx, subj, serverID, in); err != nil {
 			return err
 		}
-		lockIDs := slices.Concat(in.AddIDs, in.RemoveIDs)
-		for _, a := range current {
-			lockIDs = append(lockIDs, a.ID)
-		}
-		locked, err := s.Infra.LockAllocations(ctx, tx, lockIDs)
-		if err != nil {
-			return err
-		}
-		srv, err := s.lockAndLoad(ctx, tx, serverID)
-		if err != nil {
-			return err
-		}
-		if err := s.recheckAdmin(ctx, tx, subj, srv, permissions.AdminServersAllocations); err != nil {
-			return err
-		}
-		// SPEC-0011 D29: 409 server_transferring before any change.
-		if err := transferstate.Conflict(ctx, tx, srv.ID); err != nil {
-			return err
-		}
-		if srv.DeletionState != nil {
-			return problem.New(apierrors.ServerDeleting, "The server is being deleted.")
-		}
-		if srv.ConfigGeneration != in.ExpectedGeneration {
-			return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
-		}
-		// SPEC-0013 D3, D31(1), D32(3), SPEC-0017 D3, D4: a server keeps its
-		// one own address, and only a bridge server has forced egress; an own
-		// address is never selectable for another server.
-		if in.Force != nil && *in.Force {
-			if err := checkForcedEgress(srv.NetworkMode); err != nil {
-				return err
-			}
-		}
-		if (srv.NetworkMode == NetworkMacvlan || ownAddress(current)) &&
-			(len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0 || (in.PrimarySet && !eqPtr(in.PrimaryID, srv.PrimaryAllocationID))) {
-			return errOwnAddress
-		}
-		for _, id := range in.AddIDs {
-			if a, ok := locked[id]; ok && a.Macvlan() {
-				return errAllocInUse
-			}
-		}
-		r, err := s.Infra.NodeResources(ctx, tx, srv.NodeID)
-		if err != nil {
-			return err
-		}
-		primary, err := planBuild(srv, current, locked, in, r)
-		if err != nil {
-			return err
-		}
-		// D68: the node's final desired-or-held union. An added allocation
-		// without a hold joins it (a held one is counted already); a
-		// removed one without a hold leaves it, a removed but held one
-		// stays counted (releasing) until absence is confirmed.
-		delta := 0
-		for _, id := range in.AddIDs {
-			if a := locked[id]; a.Hold == nil {
-				delta++
-			}
-		}
-		for _, id := range in.RemoveIDs {
-			if a := locked[id]; a.Hold == nil {
-				delta--
-			}
-		}
-		if err := s.Infra.CheckCapacity(ctx, tx, srv.NodeID, delta); err != nil {
-			return err
-		}
-		force := srv.ForceOutgoingIP
-		if in.Force != nil {
-			force = *in.Force
-		}
-		limit := srv.AllocationLimit
-		if in.LimitSet {
-			limit = in.Limit
-		}
-		if force {
-			var p []infra.Allocation
-			if primary != nil {
-				p = []infra.Allocation{locked[*primary]}
-			}
-			if !egressCapable(p) {
-				return problem.Validation(problem.Field("/force_outgoing_ip", apierrors.ValidationFailed))
-			}
-		}
-		portsChanged := len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0 || !eqPtr(primary, srv.PrimaryAllocationID)
-		if err := s.applySet(ctx, tx, srv, in.AddIDs, in.RemoveIDs, primary); err != nil {
-			return err
-		}
-		q := store.New(tx)
-		if err := q.SetServerNetwork(ctx, store.SetServerNetworkParams{ID: srv.ID, AllocationLimit: limit, ForceOutgoingIp: force}); err != nil {
-			return dbErr("set network", err)
-		}
-		if portsChanged || force != srv.ForceOutgoingIP {
-			gen, err := q.BumpGeneration(ctx, srv.ID)
-			if err != nil {
-				return dbErr("bump generation", err)
-			}
-			srv.Generation, srv.ConfigGeneration = gen.Generation, gen.ConfigGeneration
-		}
-		changed := activity.Changed(activity.Field("allocations", len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0),
-			activity.Field("primary_allocation_id", !eqPtr(primary, srv.PrimaryAllocationID)),
-			activity.Field("allocation_limit", !eqPtr32(limit, srv.AllocationLimit)), activity.Field("force_outgoing_ip", force != srv.ForceOutgoingIP))
-		if len(changed) > 0 {
-			p, err := activity.Properties(genactivity.AdminServerAllocationsProperties{Changed: changed})
-			if err != nil {
-				return err
-			}
-			if err := s.recordAdmin(ctx, tx, subj, srv.ID, genactivity.AdminServerAllocations, p, serverSubject(srv.ID)); err != nil {
-				return err
-			}
-		}
-		srv.PrimaryAllocationID, srv.AllocationLimit, srv.ForceOutgoingIP = primary, limit, force
-		now, err := s.Infra.ServerAllocations(ctx, tx, srv.ID)
-		if err != nil {
-			return err
-		}
-		out = AllocationsResult{Generation: srv.ConfigGeneration, Limit: limit, Force: force, Allocations: views(srv, now)}
 		return s.runBeforeCommit(ctx, tx)
 	})
 	return out, err
+}
+
+// updateAllocationsTx is UpdateAllocations in tx, which holds the node of the
+// server with LockNode.
+func (s *Service) updateAllocationsTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, serverID string, in BuildInput) (AllocationsResult, error) {
+	current, err := s.Infra.ServerAllocations(ctx, tx, serverID)
+	if err != nil {
+		return AllocationsResult{}, err
+	}
+	lockIDs := slices.Concat(in.AddIDs, in.RemoveIDs)
+	for _, a := range current {
+		lockIDs = append(lockIDs, a.ID)
+	}
+	locked, err := s.Infra.LockAllocations(ctx, tx, lockIDs)
+	if err != nil {
+		return AllocationsResult{}, err
+	}
+	srv, err := s.lockAndLoad(ctx, tx, serverID)
+	if err != nil {
+		return AllocationsResult{}, err
+	}
+	if err := s.recheckAdmin(ctx, tx, subj, srv, permissions.AdminServersAllocations); err != nil {
+		return AllocationsResult{}, err
+	}
+	// SPEC-0011 D29: 409 server_transferring before any change.
+	if err := transferstate.Conflict(ctx, tx, srv.ID); err != nil {
+		return AllocationsResult{}, err
+	}
+	if srv.DeletionState != nil {
+		return AllocationsResult{}, problem.New(apierrors.ServerDeleting, "The server is being deleted.")
+	}
+	if srv.ConfigGeneration != in.ExpectedGeneration {
+		return AllocationsResult{}, problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
+	}
+	// SPEC-0013 D3, D31(1), D32(3), SPEC-0017 D3, D4: a server keeps its
+	// one own address, and only a bridge server has forced egress; an own
+	// address is never selectable for another server.
+	if in.Force != nil && *in.Force {
+		if err := checkForcedEgress(srv.NetworkMode); err != nil {
+			return AllocationsResult{}, err
+		}
+	}
+	if (srv.NetworkMode == NetworkMacvlan || ownAddress(current)) &&
+		(len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0 || (in.PrimarySet && !eqPtr(in.PrimaryID, srv.PrimaryAllocationID))) {
+		return AllocationsResult{}, errOwnAddress
+	}
+	for _, id := range in.AddIDs {
+		if a, ok := locked[id]; ok && a.Macvlan() {
+			return AllocationsResult{}, errAllocInUse
+		}
+	}
+	r, err := s.Infra.NodeResources(ctx, tx, srv.NodeID)
+	if err != nil {
+		return AllocationsResult{}, err
+	}
+	primary, err := planBuild(srv, current, locked, in, r)
+	if err != nil {
+		return AllocationsResult{}, err
+	}
+	// D68: the node's final desired-or-held union. An added allocation
+	// without a hold joins it (a held one is counted already); a
+	// removed one without a hold leaves it, a removed but held one
+	// stays counted (releasing) until absence is confirmed.
+	delta := 0
+	for _, id := range in.AddIDs {
+		if a := locked[id]; a.Hold == nil {
+			delta++
+		}
+	}
+	for _, id := range in.RemoveIDs {
+		if a := locked[id]; a.Hold == nil {
+			delta--
+		}
+	}
+	if err := s.Infra.CheckCapacity(ctx, tx, srv.NodeID, delta); err != nil {
+		return AllocationsResult{}, err
+	}
+	force := srv.ForceOutgoingIP
+	if in.Force != nil {
+		force = *in.Force
+	}
+	limit := srv.AllocationLimit
+	if in.LimitSet {
+		limit = in.Limit
+	}
+	if force {
+		var p []infra.Allocation
+		if primary != nil {
+			p = []infra.Allocation{locked[*primary]}
+		}
+		if !egressCapable(p) {
+			return AllocationsResult{}, problem.Validation(problem.Field("/force_outgoing_ip", apierrors.ValidationFailed))
+		}
+	}
+	portsChanged := len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0 || !eqPtr(primary, srv.PrimaryAllocationID)
+	if err := s.applySet(ctx, tx, srv, in.AddIDs, in.RemoveIDs, primary); err != nil {
+		return AllocationsResult{}, err
+	}
+	q := store.New(tx)
+	if err := q.SetServerNetwork(ctx, store.SetServerNetworkParams{ID: srv.ID, AllocationLimit: limit, ForceOutgoingIp: force}); err != nil {
+		return AllocationsResult{}, dbErr("set network", err)
+	}
+	if portsChanged || force != srv.ForceOutgoingIP {
+		gen, err := q.BumpGeneration(ctx, srv.ID)
+		if err != nil {
+			return AllocationsResult{}, dbErr("bump generation", err)
+		}
+		srv.Generation, srv.ConfigGeneration = gen.Generation, gen.ConfigGeneration
+	}
+	changed := activity.Changed(activity.Field("allocations", len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0),
+		activity.Field("primary_allocation_id", !eqPtr(primary, srv.PrimaryAllocationID)),
+		activity.Field("allocation_limit", !eqPtr32(limit, srv.AllocationLimit)), activity.Field("force_outgoing_ip", force != srv.ForceOutgoingIP))
+	if len(changed) > 0 {
+		p, err := activity.Properties(genactivity.AdminServerAllocationsProperties{Changed: changed})
+		if err != nil {
+			return AllocationsResult{}, err
+		}
+		if err := s.recordAdmin(ctx, tx, subj, srv.ID, genactivity.AdminServerAllocations, p, serverSubject(srv.ID)); err != nil {
+			return AllocationsResult{}, err
+		}
+	}
+	srv.PrimaryAllocationID, srv.AllocationLimit, srv.ForceOutgoingIP = primary, limit, force
+	now, err := s.Infra.ServerAllocations(ctx, tx, srv.ID)
+	if err != nil {
+		return AllocationsResult{}, err
+	}
+	return AllocationsResult{Generation: srv.ConfigGeneration, Limit: limit, Force: force, Allocations: views(srv, now)}, nil
 }
 
 func views(srv Server, allocs []infra.Allocation) []AllocationView {

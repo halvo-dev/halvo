@@ -155,6 +155,8 @@ type Role struct {
 	Nodes       NodeScope
 	UserCount   int64
 	CreatedAt   time.Time
+	// UpdatedAt is set by List and Get.
+	UpdatedAt time.Time
 }
 
 // RoleRef names a role.
@@ -169,7 +171,12 @@ type RoleInput struct {
 	Name        *string
 	Description *string
 	Permissions *[]string
-	Nodes       *NodeScope
+	// PermissionsFrom, only of an update and instead of Permissions, computes
+	// them from those that the role has under its lock: for a change that keeps
+	// a part of them. Its result is checked as Permissions is. It must not use
+	// the database, and an update that starts again calls it again.
+	PermissionsFrom func(stored []string) []string
+	Nodes           *NodeScope
 }
 
 // RoleChange is the result of an assignment change.
@@ -201,7 +208,9 @@ func (r *Roles) List(ctx context.Context, actor Subject, afterID string, limit i
 	}
 	out := make([]Role, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, roleOf(row.ID, row.Name, row.Description, row.Permissions, row.NodeIds, row.CreatedAt, row.UserCount))
+		role := roleOf(row.ID, row.Name, row.Description, row.Permissions, row.NodeIds, row.CreatedAt, row.UserCount)
+		role.UpdatedAt = row.UpdatedAt
+		out = append(out, role)
 	}
 	return out, nil
 }
@@ -225,7 +234,9 @@ func (r *Roles) get(ctx context.Context, dbtx DBTX, id string) (Role, error) {
 	if err != nil {
 		return Role{}, fmt.Errorf("authz: role: %w", err)
 	}
-	return roleOf(row.ID, row.Name, row.Description, row.Permissions, row.NodeIds, row.CreatedAt, row.UserCount), nil
+	role := roleOf(row.ID, row.Name, row.Description, row.Permissions, row.NodeIds, row.CreatedAt, row.UserCount)
+	role.UpdatedAt = row.UpdatedAt
+	return role, nil
 }
 
 // UserRoles returns the roles a user holds in name order (the AdminUser
@@ -254,7 +265,7 @@ func (r *Roles) Create(ctx context.Context, actor Subject, in RoleInput) (Role, 
 	if in.Name == nil {
 		f.add("/name")
 	}
-	if in.Permissions == nil {
+	if in.Permissions == nil || in.PermissionsFrom != nil {
 		f.add("/permissions")
 	}
 	scope := AllNodes()
@@ -352,8 +363,11 @@ func (r *Roles) Update(ctx context.Context, actor Subject, id string, in RoleInp
 		return Role{}, ErrRoleNotFound
 	}
 	var f fields
-	if in.Name == nil && in.Description == nil && in.Permissions == nil && in.Nodes == nil {
+	if in.Name == nil && in.Description == nil && in.Permissions == nil && in.PermissionsFrom == nil && in.Nodes == nil {
 		f.add("")
+	}
+	if in.Permissions != nil && in.PermissionsFrom != nil {
+		f.add("/permissions")
 	}
 	if in.Name != nil {
 		validateRoleName(&f, *in.Name)
@@ -438,8 +452,15 @@ func (r *Roles) update(ctx context.Context, actor Subject, id string, in RoleInp
 			after.Description = *in.Description
 			changed = append(changed, "description")
 		}
+		if in.PermissionsFrom != nil {
+			var f fields
+			perms = validateRolePermissions(&f, in.PermissionsFrom(slices.Clone(before.Permissions)))
+			if err := f.err(); err != nil {
+				return err
+			}
+		}
 		grantsChanged := false
-		if in.Permissions != nil && !slices.Equal(perms, before.Permissions) {
+		if (in.Permissions != nil || in.PermissionsFrom != nil) && !slices.Equal(perms, before.Permissions) {
 			after.Permissions = perms
 			changed = append(changed, "permissions")
 			grantsChanged = true

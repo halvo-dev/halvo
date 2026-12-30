@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers/transferstate"
@@ -18,6 +19,9 @@ type BackupLifecycle interface {
 	ProvisionedTx(context.Context, pgx.Tx, string, string) error
 	DeleteServerBackupsTx(context.Context, pgx.Tx, string, bool) error
 	RefreshBoundsTx(context.Context, pgx.Tx, string) error
+	// UpdateFeatureLimitsTx sets the backup limit and, unless nil, the database
+	// limit, which it returns. The caller has checked admin.servers.resources.
+	UpdateFeatureLimitsTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, serverID string, backups int, databases *int) (int, error)
 }
 
 // DatabaseLifecycle is the transaction-only bridge to the databases module

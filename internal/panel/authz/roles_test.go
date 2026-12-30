@@ -1070,3 +1070,144 @@ func TestAttackRestrictedRoleConvertedChecks(t *testing.T) {
 		}
 	}
 }
+
+// Get and List tell when a role was last changed.
+//
+// Task: TASK-0528 AC-04
+func TestRoleUpdatedAt(t *testing.T) {
+	w := newRWorld(t)
+	ctx := context.Background()
+	role := w.mustRole(authz.AllNodes(), permissions.AdminRolesRead)
+	read := func() authz.Role {
+		t.Helper()
+		got, err := w.r.Get(ctx, w.rootSubj(), role.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := w.r.List(ctx, w.rootSubj(), "", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != 1 || !list[0].UpdatedAt.Equal(got.UpdatedAt) || !list[0].CreatedAt.Equal(role.CreatedAt) {
+			t.Errorf("the list has %+v, the single read %+v", list, got)
+		}
+		return got
+	}
+	if got := read(); !got.UpdatedAt.Equal(role.CreatedAt) {
+		t.Errorf("a new role: %v, created %v", got.UpdatedAt, role.CreatedAt)
+	}
+	w.p.Clock.Advance(time.Hour)
+	desc := "changed"
+	if _, err := w.r.Update(ctx, w.rootSubj(), role.ID, authz.RoleInput{Description: &desc}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); !got.UpdatedAt.Equal(role.CreatedAt.Add(time.Hour)) {
+		t.Errorf("after an update: %v, created %v", got.UpdatedAt, role.CreatedAt)
+	}
+}
+
+// An update can compute the permissions from those that the role has under its
+// lock. What another update took away in between does not come back, and the
+// result has the checks and the consequences of a list in the request.
+//
+// Task: TASK-0528 AC-04 (S-01, S-03, T-A04)
+func TestAttackRolePermissionsFromStored(t *testing.T) {
+	w := newRWorld(t)
+	ctx := context.Background()
+	scope := authz.OnNodes(w.nodeA)
+	with := func(add ...permissions.Permission) func([]string) []string {
+		return func(stored []string) []string { return append(stored, strs(add...)...) }
+	}
+	without := func(p permissions.Permission) func([]string) []string {
+		return func(stored []string) []string {
+			return slices.DeleteFunc(stored, func(key string) bool { return key == string(p) })
+		}
+	}
+	stored := func(r authz.Role) []string {
+		t.Helper()
+		got, err := w.r.Get(ctx, w.rootSubj(), r.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Permissions
+	}
+	manager := w.mustRole(authz.AllNodes(), permissions.AdminRolesManage)
+	held := w.mustRole(scope, permissions.AdminServersRead, permissions.AdminServersSuspend, permissions.AdminServersDetails)
+	actor := subj(w.holder("actor", manager, held))
+
+	// Another update between the read of the holders and the lock.
+	r := w.mustRole(scope, permissions.AdminServersRead, permissions.AdminServersSuspend)
+	holder := w.holder("holder", r)
+	less := strs(permissions.AdminServersRead)
+	var once sync.Once
+	w.r.Hooks.Set(func(ctx context.Context, point string) {
+		if point == authz.HookRoleHolders && ctx.Value(updateKey{}) != nil {
+			once.Do(func() {
+				if _, err := w.r.Update(context.WithoutCancel(t.Context()), w.rootSubj(), r.ID, authz.RoleInput{Permissions: &less}); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+	})
+	got, err := w.r.Update(context.WithValue(ctx, updateKey{}, true), actor, r.ID, authz.RoleInput{PermissionsFrom: with(permissions.AdminServersDetails)})
+	w.r.Hooks.Set(nil)
+	want := strs(permissions.AdminServersRead, permissions.AdminServersDetails)
+	slices.Sort(want)
+	for what, list := range map[string][]string{"answer": got.Permissions, "stored": stored(r)} {
+		if list = slices.Sorted(slices.Values(list)); err != nil || !slices.Equal(list, want) {
+			t.Errorf("%s after another update: %v %v, want %v", what, list, err, want)
+		}
+	}
+
+	// A holder who loses a permission is revoked; the same result revokes nobody.
+	v := w.authVersion(holder.ID)
+	cookie := w.p.Login(holder)
+	same := func(stored []string) []string { return stored }
+	if _, err := w.r.Update(ctx, actor, r.ID, authz.RoleInput{PermissionsFrom: same}); err != nil {
+		t.Fatal(err)
+	}
+	if now := w.authVersion(holder.ID); now != v {
+		t.Errorf("the same permissions revoked the holder: %d → %d", v, now)
+	}
+	if _, err := w.r.Update(ctx, actor, r.ID, authz.RoleInput{PermissionsFrom: without(permissions.AdminServersDetails)}); err != nil {
+		t.Fatal(err)
+	}
+	if now := w.authVersion(holder.ID); now != v+1 || w.userEntries(holder.ID, now) != 1 {
+		t.Errorf("a lost permission: auth_version %d → %d, %d revocations", v, now, w.userEntries(holder.ID, now))
+	}
+	if _, _, err := w.p.App.Auth.Authenticate(ctx, secret.New(cookie)); !errors.Is(err, auth.ErrUnauthorized) {
+		t.Errorf("the session of the holder survived: %v", err)
+	}
+
+	// Refusals change nothing and revoke nobody.
+	before, v := stored(r), w.authVersion(holder.ID)
+	refused := func(what string, in authz.RoleInput, check func(error)) {
+		t.Helper()
+		_, err := w.r.Update(ctx, actor, r.ID, in)
+		check(err)
+		if now := stored(r); !slices.Equal(now, before) || w.authVersion(holder.ID) != v {
+			t.Errorf("%s: %v, was %v, auth_version %d → %d", what, now, before, v, w.authVersion(holder.ID))
+		}
+	}
+	is := func(target error) func(error) {
+		return func(err error) {
+			t.Helper()
+			if !errors.Is(err, target) {
+				t.Errorf("%v, want %v", err, target)
+			}
+		}
+	}
+	at := func(pointers ...string) func(error) {
+		return func(err error) { t.Helper(); wantPointers(t, err, pointers...) }
+	}
+	refused("a permission that the actor lacks", authz.RoleInput{PermissionsFrom: with(permissions.AdminServersDelete)}, is(authz.ErrRolePermissionNotHeld))
+	refused("no permission", authz.RoleInput{PermissionsFrom: func([]string) []string { return nil }}, at("/permissions"))
+	refused("one twice", authz.RoleInput{PermissionsFrom: with(permissions.AdminServersRead)}, at("/permissions/1"))
+	refused("an unknown one", authz.RoleInput{PermissionsFrom: func([]string) []string { return []string{"admin.everything"} }}, at("/permissions/0"))
+	refused("both", authz.RoleInput{Permissions: &less, PermissionsFrom: same}, at("/permissions"))
+	w.holder("stronger", r, w.mustRole(authz.OnNodes(w.nodeB), permissions.AdminNodesManage))
+	refused("a holder with more rights", authz.RoleInput{PermissionsFrom: with(permissions.AdminServersSuspend)}, is(authz.ErrRoleHolderNotDominated))
+	name := "new"
+	_, err = w.r.Create(ctx, w.rootSubj(), authz.RoleInput{Name: &name, PermissionsFrom: with(permissions.AdminServersRead)})
+	wantPointers(t, err, "/permissions")
+}

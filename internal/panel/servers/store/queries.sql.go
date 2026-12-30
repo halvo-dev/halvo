@@ -3340,6 +3340,7 @@ const setDeletion = `-- name: SetDeletion :exec
 UPDATE servers.servers
 SET deletion_state = $1, deletion_error_code = $2,
     deletion_attempts = $3, deletion_retry_at = $4,
+    external_id = CASE WHEN $1 = 'forced' THEN NULL ELSE external_id END,
     pending_start = NULL, pending_start_at = NULL
 WHERE id = $5
 `
@@ -3353,7 +3354,9 @@ type SetDeletionParams struct {
 }
 
 // D32, D62: the deletion state, its last error code, the failed attempts and
-// when the next automatic attempt is due.
+// when the next automatic attempt is due. A tombstone (forced) is found no more,
+// so its external ID is free for a new server, although the row stays until the
+// node confirms.
 func (q *Queries) SetDeletion(ctx context.Context, arg SetDeletionParams) error {
 	_, err := q.db.Exec(ctx, setDeletion,
 		arg.DeletionState,

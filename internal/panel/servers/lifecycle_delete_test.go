@@ -210,14 +210,16 @@ func TestDeleteNormal(t *testing.T) {
 // failed deletion releases the desired holders and the subusers at once,
 // keeps the running holds, hides the tombstone from every list and
 // getAdminServer, re-queues DeleteServer once per missing open command and
-// deletes the tombstone on success.
+// deletes the tombstone on success. The external ID is free with the force, not
+// before: nobody finds the tombstone or can change it.
 // AC: SPEC-0005 AC-21
+// Task: TASK-0528
 func TestDeleteForce(t *testing.T) {
 	t.Parallel()
 	w := newLW(t)
 	w.mustAllocs("203.0.113.9", "25565-25567")
 	b1, b2, b3 := w.alloc("203.0.113.9", 25565), w.alloc("203.0.113.9", 25566), w.alloc("203.0.113.9", 25567)
-	srv := w.mustCreateWith(explicit(b1), map[string]any{"owner_id": w.owner.ID})
+	srv := w.mustCreateWith(explicit(b1), map[string]any{"owner_id": w.owner.ID, "external_id": "billing:42"})
 	// A running container binds b1.
 	start := w.start(srv)
 	w.accept(start)
@@ -228,6 +230,10 @@ func TestDeleteForce(t *testing.T) {
 	w.member(srv, mate, "server.console.read")
 
 	w.mustDelete(srv, false)
+	again := map[string]any{"owner_id": w.owner.ID, "external_id": "billing:42"}
+	res := w.createWith(explicit(b2), again)
+	wantStatus(t, "the external ID of a server that waits for its deletion", res, http.StatusConflict, "conflict")
+	wantPointer(t, res, "/external_id")
 	cmd := w.mustDelete(srv, true)
 	if st, _, _, _ := w.deletion(srv); st != "forced" {
 		t.Fatalf("force on pending: %s", st)
@@ -245,10 +251,11 @@ func TestDeleteForce(t *testing.T) {
 		t.Fatal("force kept the primary")
 	}
 	// b1 stays unavailable while the old container may bind it.
-	other := w.mustCreateWith(explicit(b2), map[string]any{"owner_id": w.owner.ID})
+	wantStatus(t, "external ID of a tombstone", w.do(w.admin, http.MethodGet, "/api/application/servers/by-external-id/billing:42/lookup", nil), http.StatusNotFound, "not_found")
+	other := w.mustCreateWith(explicit(b2), again)
 	wantStatus(t, "assign the held allocation", w.build(other, map[string]any{"add_ids": []string{b1}}), http.StatusConflict, "allocation_in_use")
 	// Hidden from every list and getAdminServer.
-	res := w.do(w.admin, http.MethodGet, "/api/application/servers?limit=100", nil)
+	res = w.do(w.admin, http.MethodGet, "/api/application/servers?limit=100", nil)
 	if res.Status != http.StatusOK || containsID(res, srv) {
 		t.Fatalf("tombstone in the admin list: %s", res.Body)
 	}
@@ -261,7 +268,7 @@ func TestDeleteForce(t *testing.T) {
 		t.Fatalf("node tombstones %v %v", tombs, err)
 	}
 	wantStatus(t, "normal delete of a tombstone", w.del(srv, false), http.StatusConflict, "conflict")
-	if again := w.mustDelete(srv, true); again != cmd {
+	if repeated := w.mustDelete(srv, true); repeated != cmd {
 		t.Fatal("a repeated force queued a second attempt")
 	}
 
@@ -287,6 +294,9 @@ func TestDeleteForce(t *testing.T) {
 	w.mustProcess(paneltest.Result(cmd, ""))
 	if w.exists(srv) {
 		t.Fatal("tombstone survived the daemon's confirmation")
+	}
+	if id := w.text("SELECT external_id FROM servers.servers WHERE id = $1", other); str(id) != "billing:42" {
+		t.Errorf("the new server has the external ID %q", str(id))
 	}
 	w.wantHold("b1 after the confirmation", b1, "", "")
 

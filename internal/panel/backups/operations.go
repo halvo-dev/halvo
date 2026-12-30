@@ -377,43 +377,50 @@ func (s *Service) UpdateFeatureLimits(ctx context.Context, sub authz.Subject, se
 	if err := s.checkServer(ctx, sub, permissions.AdminServersResources, server); err != nil {
 		return 0, err
 	}
+	var stored int
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) (err error) {
+		stored, err = s.UpdateFeatureLimitsTx(ctx, tx, sub, server, limit, database)
+		return err
+	})
+	return stored, err
+}
+
+// UpdateFeatureLimitsTx is UpdateFeatureLimits in tx. The caller has checked
+// admin.servers.resources.
+func (s *Service) UpdateFeatureLimitsTx(ctx context.Context, tx pgx.Tx, sub authz.Subject, server string, limit int, database *int) (int, error) {
 	if limit < 0 || limit > 1000 {
 		return 0, validation("/backup_limit")
 	}
 	if database != nil && (*database < 0 || *database > 100) {
 		return 0, validation("/database_limit")
 	}
-	var stored int
-	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		v, err := s.lockServer(ctx, tx, server)
+	v, err := s.lockServer(ctx, tx, server)
+	if err != nil {
+		return 0, err
+	}
+	if v.deleting {
+		return 0, missing()
+	}
+	var oldDatabase, stored int
+	if err := tx.QueryRow(ctx, `SELECT database_limit FROM servers.servers WHERE id=$1`, server).Scan(&oldDatabase); err != nil {
+		return 0, err
+	}
+	if err := tx.QueryRow(ctx, `UPDATE servers.servers SET backup_limit=$2,database_limit=coalesce($3,database_limit) WHERE id=$1 RETURNING database_limit`, server, limit, database).Scan(&stored); err != nil {
+		return 0, err
+	}
+	// SPEC-0008 D56: admin:server.feature-limits with the changed limit
+	// names (emitted_by panel/servers: the operation belongs to the
+	// server's admin page).
+	if changed := activity.Changed(activity.Field("backup_limit", int64(limit) != v.limit), activity.Field("database_limit", stored != oldDatabase)); len(changed) > 0 {
+		p, err := activity.Properties(genactivity.AdminServerFeatureLimitsProperties{Changed: changed})
 		if err != nil {
-			return err
+			return 0, err
 		}
-		if v.deleting {
-			return missing()
+		if err := s.recordAdmin(ctx, tx, sub, server, genactivity.AdminServerFeatureLimits, p, subject("server", server)); err != nil {
+			return 0, err
 		}
-		var oldDatabase int
-		if err := tx.QueryRow(ctx, `SELECT database_limit FROM servers.servers WHERE id=$1`, server).Scan(&oldDatabase); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(ctx, `UPDATE servers.servers SET backup_limit=$2,database_limit=coalesce($3,database_limit) WHERE id=$1 RETURNING database_limit`, server, limit, database).Scan(&stored); err != nil {
-			return err
-		}
-		// SPEC-0008 D56: admin:server.feature-limits with the changed limit
-		// names (emitted_by panel/servers: the operation belongs to the
-		// server's admin page).
-		if changed := activity.Changed(activity.Field("backup_limit", int64(limit) != v.limit), activity.Field("database_limit", stored != oldDatabase)); len(changed) > 0 {
-			p, err := activity.Properties(genactivity.AdminServerFeatureLimitsProperties{Changed: changed})
-			if err != nil {
-				return err
-			}
-			if err := s.recordAdmin(ctx, tx, sub, server, genactivity.AdminServerFeatureLimits, p, subject("server", server)); err != nil {
-				return err
-			}
-		}
-		return s.RefreshBoundsTx(ctx, tx, server)
-	})
-	return stored, err
+	}
+	return stored, s.RefreshBoundsTx(ctx, tx, server)
 }
 
 // createTx shares ordinary backup admission with the atomic safety restore.

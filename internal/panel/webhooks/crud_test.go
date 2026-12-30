@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/webhooks"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -307,5 +309,33 @@ func TestTemplateRefusedAtSave(t *testing.T) {
 	res := w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: w.serverPath(c.ID), Cookie: w.ownerC, Body: map[string]any{"events": []string{"server:backup.start"}}})
 	if res.Code() != "webhook_template_invalid" {
 		t.Fatalf("%s", res.Body)
+	}
+}
+
+// The service tells when a webhook was last changed. The native API does not
+// show it.
+//
+// Task: TASK-0528 AC-04
+func TestWebhookUpdatedAt(t *testing.T) {
+	w := newWorld(t)
+	c := w.globalHook("admin:server.create")
+	read := func() webhooks.Webhook {
+		t.Helper()
+		got, err := w.p.App.Webhooks.Get(t.Context(), paneltest.Subject(w.root), webhooks.Scope{}, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := read(); got.UpdatedAt.IsZero() || !got.UpdatedAt.Equal(got.CreatedAt) {
+		t.Errorf("a new webhook: %v, created %v", got.UpdatedAt, got.CreatedAt)
+	}
+	w.p.Clock.Advance(time.Hour)
+	res := w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: adminPath(c.ID), Cookie: w.rootC, Body: map[string]any{"name": "Renamed"}})
+	if res.Status != http.StatusOK || strings.Contains(string(res.Body), "updated_at") || strings.Contains(string(res.Body), "UpdatedAt") {
+		t.Fatalf("%d %s", res.Status, res.Body)
+	}
+	if got := read(); !got.UpdatedAt.Equal(got.CreatedAt.Add(time.Hour)) {
+		t.Errorf("after an update: %v, created %v", got.UpdatedAt, got.CreatedAt)
 	}
 }

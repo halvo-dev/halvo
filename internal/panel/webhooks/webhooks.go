@@ -77,6 +77,8 @@ type Webhook struct {
 	Active            bool         `json:"active"`
 	DeactivatedReason *string      `json:"deactivated_reason"`
 	CreatedAt         time.Time    `json:"created_at"`
+	// UpdatedAt is only for the compatible API (TASK-0528).
+	UpdatedAt time.Time `json:"-"`
 }
 
 // HeaderInfo is WebhookHeader: the name and whether a value is stored.
@@ -135,17 +137,18 @@ type row struct {
 	DeactivatedReason *string
 	CreatedBy         *string
 	CreatedAt         time.Time
+	UpdatedAt         time.Time
 	SecretVersion     int64
 }
 
 const rowColumns = `w.id, w.scope, w.server_id, w.name, w.description, w.type, w.endpoint, w.endpoint_display, w.events,
-	w.payload_template #>> '{}', w.headers, w.active, w.deactivated_reason, w.created_by, w.created_at,
+	w.payload_template #>> '{}', w.headers, w.active, w.deactivated_reason, w.created_by, w.created_at, w.updated_at,
 	coalesce((SELECT max(s.version) FROM webhooks.webhook_secrets s WHERE s.webhook_id = w.id), 0)::bigint`
 
 func scanRow(r pgx.Row) (row, error) {
 	var w row
 	err := r.Scan(&w.ID, &w.Scope, &w.ServerID, &w.Name, &w.Description, &w.Type, &w.Endpoint, &w.EndpointDisplay, &w.Events,
-		&w.PayloadTemplate, &w.Headers, &w.Active, &w.DeactivatedReason, &w.CreatedBy, &w.CreatedAt, &w.SecretVersion)
+		&w.PayloadTemplate, &w.Headers, &w.Active, &w.DeactivatedReason, &w.CreatedBy, &w.CreatedAt, &w.UpdatedAt, &w.SecretVersion)
 	return w, err
 }
 
@@ -165,7 +168,7 @@ func (w row) view() (Webhook, error) {
 	return Webhook{
 		ID: w.ID, Scope: w.Scope, ServerID: w.ServerID, Name: w.Name, Description: w.Description, Type: w.Type,
 		EndpointDisplay: w.EndpointDisplay, Events: events, PayloadTemplate: w.PayloadTemplate, Headers: headers,
-		SecretVersion: w.SecretVersion, Active: w.Active, DeactivatedReason: w.DeactivatedReason, CreatedAt: w.CreatedAt.UTC(),
+		SecretVersion: w.SecretVersion, Active: w.Active, DeactivatedReason: w.DeactivatedReason, CreatedAt: w.CreatedAt.UTC(), UpdatedAt: w.UpdatedAt.UTC(),
 	}, nil
 }
 

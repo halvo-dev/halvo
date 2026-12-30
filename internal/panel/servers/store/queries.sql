@@ -589,10 +589,13 @@ WHERE id = sqlc.arg(id);
 
 -- name: SetDeletion :exec
 -- D32, D62: the deletion state, its last error code, the failed attempts and
--- when the next automatic attempt is due.
+-- when the next automatic attempt is due. A tombstone (forced) is found no more,
+-- so its external ID is free for a new server, although the row stays until the
+-- node confirms.
 UPDATE servers.servers
 SET deletion_state = sqlc.narg(deletion_state), deletion_error_code = sqlc.narg(deletion_error_code),
     deletion_attempts = sqlc.arg(deletion_attempts), deletion_retry_at = sqlc.narg(deletion_retry_at),
+    external_id = CASE WHEN sqlc.narg(deletion_state) = 'forced' THEN NULL ELSE external_id END,
     pending_start = NULL, pending_start_at = NULL
 WHERE id = sqlc.arg(id);
 

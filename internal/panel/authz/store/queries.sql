@@ -238,14 +238,14 @@ ON CONFLICT (name) DO NOTHING
 RETURNING created_at;
 
 -- name: GetRole :one
-SELECT r.id, r.name, r.description, r.permissions, r.node_ids, r.created_at,
+SELECT r.id, r.name, r.description, r.permissions, r.node_ids, r.created_at, r.updated_at,
        (SELECT count(*) FROM authz.user_roles ur WHERE ur.role_id = r.id)::bigint AS user_count
 FROM authz.roles r WHERE r.id = $1;
 
 -- name: ListRoles :many
 -- One keyset page in name order (≤ 100 roles exist, D24); an empty
 -- after_id starts at the first.
-SELECT r.id, r.name, r.description, r.permissions, r.node_ids, r.created_at,
+SELECT r.id, r.name, r.description, r.permissions, r.node_ids, r.created_at, r.updated_at,
        (SELECT count(*) FROM authz.user_roles ur WHERE ur.role_id = r.id)::bigint AS user_count
 FROM authz.roles r
 WHERE sqlc.arg(after_id)::text = '' OR (r.name, r.id) > (sqlc.arg(after_name)::text, sqlc.arg(after_id)::text)
