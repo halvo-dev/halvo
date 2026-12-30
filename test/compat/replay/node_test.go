@@ -9,11 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
@@ -207,10 +209,14 @@ func (w *world) jobs(all bool) error {
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(
-			w.exec(`UPDATE databases.operations SET state = 'succeeded', phase = 'verified', finished_at = $2 WHERE database_id = $1 AND finished_at IS NULL`, id, now),
-			w.exec(`UPDATE databases.databases SET state = 'ready', password = $2, user_owned = true, schema_owned = true WHERE id = $1`, id, sealed),
-		); err != nil {
+		// In one transaction, as in the panel: the request that waits looks at both.
+		if err := db.InTx(context.Background(), w.Pool, func(tx pgx.Tx) error {
+			_, err := tx.Exec(context.Background(), `UPDATE databases.operations SET state = 'succeeded', phase = 'verified', finished_at = $2 WHERE database_id = $1 AND finished_at IS NULL`, id, now)
+			if err == nil {
+				_, err = tx.Exec(context.Background(), `UPDATE databases.databases SET state = 'ready', password = $2, user_owned = true, schema_owned = true WHERE id = $1`, id, sealed)
+			}
+			return err
+		}); err != nil {
 			return err
 		}
 	}
