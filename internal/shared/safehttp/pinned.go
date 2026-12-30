@@ -65,10 +65,10 @@ type Peer struct {
 // response is checked again as defense in depth. Host name, chain and
 // validity are not consulted; the pin is the identity. Redirects are refused, environment
 // proxies ignored, response headers and bodies bounded by
-// MaxResponseHeaderBytes and MaxResponseBytes, and the dial, handshake and
-// response header timeouts are the safehttp limits. There is no total
-// timeout, since a transfer stream can be long; the caller bounds it with the
-// request context.
+// MaxResponseHeaderBytes and MaxResponseBytes, and the dial and handshake
+// timeouts are the safehttp limits. A stream can be long, and the target
+// checks and publishes it before it answers, so nothing here limits either:
+// the caller bounds both with a deadline on the request context.
 func PinnedPeer(ctx context.Context, rawURL string, spki []byte) (*Peer, error) {
 	return newPinnedPeer(ctx, rawURL, spki, nil, nil)
 }
@@ -126,8 +126,11 @@ func newPinnedPeer(ctx context.Context, rawURL string, spki []byte, r Resolver, 
 			VerifyConnection:   peer.verifyConnection,
 			// No ClientSessionCache: sessions are never resumed.
 		},
-		TLSHandshakeTimeout:    TLSHandshakeTimeout,
-		ResponseHeaderTimeout:  ResponseHeaderTimeout,
+		TLSHandshakeTimeout: TLSHandshakeTimeout,
+		// No ResponseHeaderTimeout, unlike every other client of this
+		// package: it would run from the last byte of the stream, and the
+		// work of the target after it grows with the transfer. The deadline
+		// of the request context bounds the wait (SPEC-0011 D10, D35).
 		MaxResponseHeaderBytes: MaxResponseHeaderBytes,
 		IdleConnTimeout:        IdleConnTimeout,
 		Protocols:              protocols,
