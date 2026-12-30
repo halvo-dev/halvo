@@ -68,6 +68,7 @@ func (p *placementRuntime) InspectTask(context.Context, string) (*runtime.TaskSt
 	return nil, nil
 }
 func (p *placementRuntime) StartTask(context.Context, string) error  { return nil }
+func (p *placementRuntime) SealTask(context.Context, string) error   { return nil }
 func (p *placementRuntime) KillTask(context.Context, string) error   { return nil }
 func (p *placementRuntime) RemoveTask(context.Context, string) error { return nil }
 func (p *placementRuntime) TaskOutput(context.Context, string, bool) (io.ReadCloser, error) {

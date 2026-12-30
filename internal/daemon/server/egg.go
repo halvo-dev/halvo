@@ -326,6 +326,10 @@ func (a *actor) workCompleted(r workResult) error {
 			return a.failInstall(c, deadlineCode(r.err, "image_pull_timeout"), r.err)
 		}
 		return a.installPulled(c, a.pulled(c, r.value.(pulledImage)))
+	case "install/applying_install":
+		return a.installerStarted(c, r)
+	case "install/applying_fixup":
+		return a.fixupStarted(c, r)
 	case "install/installing":
 		return a.installerFinished(c, r)
 	case "install/fixing":
@@ -385,9 +389,9 @@ func restartBound(c *store.Command) time.Time {
 
 // beginStart lets a container on the bridge start. It can wait, so it comes before
 // the placement lock and before the time that Docker has for the start.
-func (a *actor) beginStart() (end func(), err error) {
+func (a *actor) beginStart(ctx context.Context) (end func(), err error) {
 	if n := a.manager.options.Egg.Network; n != nil {
-		return n.BeginStart(a.ctx())
+		return n.BeginStart(ctx)
 	}
 	return func() {}, nil
 }

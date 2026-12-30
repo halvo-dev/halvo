@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/halvo/halvo/internal/shared/backoff"
@@ -266,7 +267,7 @@ func (a *actor) installPulled(c *store.Command, resolved string) error {
 
 // writeScript writes the literal script (never templated) root-owned into a
 // 0700 directory under the state directory, file 0644, LF (§ Container).
-func (a *actor) writeScript(c *store.Command) (string, error) {
+func (a *actor) writeScript(c *store.Command, spec *daemonv1.ServerSpec) (string, error) {
 	dir := a.scriptDir(c.ID)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
@@ -275,7 +276,7 @@ func (a *actor) writeScript(c *store.Command) (string, error) {
 		return "", err
 	}
 	path := filepath.Join(dir, "install.sh")
-	return path, atomicfile.WriteFile(path, []byte(a.spec.GetInstall().GetScript()), atomicfile.Options{Perm: 0o644})
+	return path, atomicfile.WriteFile(path, []byte(spec.GetInstall().GetScript()), atomicfile.Options{Perm: 0o644})
 }
 
 func (a *actor) tasks() (runtime.Tasks, error) {
@@ -307,16 +308,15 @@ func (a *actor) installApply(c *store.Command) error {
 	return a.installResume(c)
 }
 
+// inspectTask observes a container that has run already (`installing`, `fixing`).
 func (a *actor) inspectTask(name string) (*runtime.TaskState, error) {
 	tasks, err := a.tasks()
 	if err != nil {
 		return nil, err
 	}
 	for i := 0; ; i++ {
-		ctx, cancel := context.WithTimeout(a.ctx(), 2*time.Second)
-		st, err := tasks.InspectTask(ctx, name)
-		cancel()
-		if err == nil && (st == nil || st.Status != runtime.TaskUnknown) {
+		st, known, err := inspectOnce(a.ctx(), tasks, name)
+		if known {
 			return st, nil
 		}
 		if i >= unknownReinspect {
@@ -341,138 +341,45 @@ func (a *actor) inspectTask(name string) (*runtime.TaskState, error) {
 			}
 			return &runtime.TaskState{ID: target, Name: name, Status: runtime.TaskDead}, nil
 		}
-		if !backoff.Wait(a.ctx(), time.Second) {
+		if !backoff.Wait(a.ctx(), inspectInterval) {
 			return nil, a.ctx().Err()
 		}
 	}
 }
 
-// installResume applies the installer rows of § Resume tables.
+// installResume observes the installer and applies its rows of § Resume tables.
 func (a *actor) installResume(c *store.Command) error {
-	name := InstallerName(a.record.ID, c.ID)
-	st, err := a.inspectTask(name)
+	if c.Phase == "applying_install" {
+		return a.startInstaller(c)
+	}
+	st, err := a.inspectTask(InstallerName(a.record.ID, c.ID))
 	if err != nil {
 		return err
 	}
-	expired := !time.Now().Before(c.InstallDeadline)
+	return a.installerFound(c, st)
+}
+
+func (a *actor) installerFound(c *store.Command, st *runtime.TaskState) error {
 	switch {
-	case st == nil && c.Phase == "installing":
-		return a.finishInstall(c, "install_failed", nil)
 	case st == nil:
-		if expired {
-			return a.finishInstall(c, "install_timeout", nil)
-		}
-		if err = a.keepHidden(c); err != nil {
-			return err
-		}
-		if err = a.hook("before:create_installer", c); err != nil {
-			return err
-		}
-		st, err := a.createInstaller(c)
-		if err != nil {
-			return a.failInstall(c, runtime.Code(err), err)
-		}
-		if err = a.hook("after:create_installer", c); err != nil {
-			return err
-		}
-		return a.startInstaller(c, st)
+		return a.finishInstall(c, "install_failed", nil)
 	case st.Status == runtime.TaskCreated:
-		if expired {
-			a.removeTask(st.ID)
-			return a.finishInstall(c, "install_timeout", nil)
-		}
-		return a.startInstaller(c, st)
-	case st.Status == runtime.TaskRunning:
+		return a.installApply(c)
+	case st.Status == runtime.TaskRunning, st.Status == runtime.TaskExited:
 		c.InstallerContainerID = st.ID
 		if c.Phase != "installing" {
-			if err = a.phase(c, "installing"); err != nil {
+			if err := a.keepHidden(c); err != nil {
+				return a.failInstall(c, runtime.Code(err), err)
+			}
+			if err := a.phase(c, "installing"); err != nil {
 				return err
 			}
 		}
-		a.follow(c, st, false)
-		return nil
-	case st.Status == runtime.TaskExited:
-		c.InstallerContainerID = st.ID
-		if c.Phase != "installing" {
-			if err = a.phase(c, "installing"); err != nil {
-				return err
-			}
-		}
-		a.follow(c, st, true)
+		a.follow(c, st, st.Status == runtime.TaskExited)
 		return nil
 	default: // dead
 		return a.finishInstall(c, "install_failed", nil)
 	}
-}
-
-// createInstaller creates the installer, with a writable layer only within a
-// budget that is reserved (D69).
-func (a *actor) createInstaller(c *store.Command) (*runtime.TaskState, error) {
-	tasks, err := a.tasks()
-	if err != nil {
-		return nil, err
-	}
-	volume, err := a.volumePath()
-	if err != nil {
-		return nil, err
-	}
-	if err = a.holdScratch(c); err != nil {
-		return nil, err
-	}
-	script, err := a.writeScript(c)
-	if err != nil {
-		return nil, err
-	}
-	image := a.installImage
-	if image == "" {
-		image = a.spec.GetInstall().GetImage()
-	}
-	memory, timezone := a.manager.options.Egg.installer()
-	req := InstallerRequest(a.spec, c.ID, image, volume, script, memory, timezone)
-	if !req.ReadonlyRootfs {
-		s, err := a.scratch()
-		if err != nil {
-			return nil, err
-		}
-		st, err := s.storage(a.ctx())
-		if err != nil {
-			return nil, err
-		}
-		if st.Kernel {
-			req.ScratchBytes = s.Limit
-		}
-	}
-	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
-	defer cancel()
-	id, err := tasks.CreateTask(ctx, req)
-	return &runtime.TaskState{ID: id, Writable: !req.ReadonlyRootfs, ScratchBytes: req.ScratchBytes}, err
-}
-
-func (a *actor) startInstaller(c *store.Command, st *runtime.TaskState) error {
-	tasks, err := a.tasks()
-	if err != nil {
-		return err
-	}
-	end, err := a.beginStart()
-	if err != nil {
-		return a.failInstall(c, runtime.Code(err), err)
-	}
-	defer end()
-	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
-	err = tasks.StartTask(ctx, st.ID)
-	cancel()
-	if err != nil {
-		return a.failInstall(c, runtime.Code(err), err)
-	}
-	if err = a.hook("after:start_installer", c); err != nil {
-		return err
-	}
-	c.InstallerContainerID = st.ID
-	if err = a.phase(c, "installing"); err != nil {
-		return err
-	}
-	a.follow(c, st, false)
-	return nil
 }
 
 // installerExit is the result of following an installer.
@@ -504,17 +411,17 @@ func newRedactor(spec *daemonv1.ServerSpec) *install.Redactor {
 	return install.NewRedactor(values)
 }
 
-// keepHidden journals the hidden variables of the spec that the installer is
-// about to be created from. The installer keeps their values for as long as it
-// runs, and a newer spec can arrive meanwhile (D41, S-13).
-func (a *actor) keepHidden(c *store.Command) error {
-	kept := &daemonv1.ServerSpec{ServerId: a.spec.GetServerId(), Generation: a.spec.GetGeneration(), RedactedVariables: a.spec.GetRedactedVariables(), Environment: map[string]string{}}
-	for _, k := range kept.RedactedVariables {
-		if v, ok := a.spec.GetEnvironment()[k]; ok {
-			kept.Environment[k] = v
-		}
+// keepSpec journals the spec that the installer is about to be created from. A
+// newer one can arrive as soon as Docker is asked, also while the daemon is down,
+// and Docker can create the container of the first request long after it: every
+// attempt asks for the same container then, and the log hides the values that the
+// container has (D41, S-13). image is the one that the pull resolved.
+func (a *actor) keepSpec(c *store.Command, spec *daemonv1.ServerSpec, image string) error {
+	spec = proto.CloneOf(spec)
+	if spec.GetInstall() != nil {
+		spec.Install.Image = image
 	}
-	b, err := proto.Marshal(kept)
+	b, err := proto.Marshal(spec)
 	if err != nil {
 		return err
 	}
@@ -522,18 +429,61 @@ func (a *actor) keepHidden(c *store.Command) error {
 	return a.commit([]*store.Command{c}, nil)
 }
 
-// installerRedactor hides the values that the installer has. The installer of
-// an older daemon has none in the journal; then those of the newest spec are
-// all that is known.
-func (a *actor) installerRedactor(c *store.Command) (*install.Redactor, error) {
+// keepHidden leaves only the hidden variables of the spec in the journal, and the
+// image for the fix-up, once the installer runs: there is no further request for
+// it. The caller commits.
+func (a *actor) keepHidden(c *store.Command) error {
+	spec, err := installerSpec(c)
+	if err != nil || spec.GetInstall() == nil {
+		return err // an older daemon kept no more
+	}
+	kept := &daemonv1.ServerSpec{ServerId: spec.GetServerId(), Generation: spec.GetGeneration(), RedactedVariables: spec.GetRedactedVariables(), Environment: map[string]string{},
+		Install: &daemonv1.InstallSpec{Image: spec.GetInstall().GetImage()}}
+	for _, k := range kept.RedactedVariables {
+		if v, ok := spec.GetEnvironment()[k]; ok {
+			kept.Environment[k] = v
+		}
+	}
+	c.InstallerSpec, err = proto.Marshal(kept)
+	return err
+}
+
+// installerSpec is what the journal has of the spec of the installer: all of it
+// until the installer runs, then what keepHidden leaves. It is nil before the
+// first request, and for the installer of an older daemon.
+func installerSpec(c *store.Command) (*daemonv1.ServerSpec, error) {
 	if len(c.InstallerSpec) == 0 {
-		return newRedactor(a.spec), nil
+		return nil, nil
 	}
-	var spec daemonv1.ServerSpec
-	if err := proto.Unmarshal(c.InstallerSpec, &spec); err != nil {
-		return nil, fmt.Errorf("install: hidden variables of the installer: %w", err)
+	spec := &daemonv1.ServerSpec{}
+	if err := proto.Unmarshal(c.InstallerSpec, spec); err != nil {
+		return nil, fmt.Errorf("install: spec of the installer: %w", err)
 	}
-	return newRedactor(&spec), nil
+	return spec, nil
+}
+
+// requestSpec is the spec for the containers of an install: that of the first
+// request for the installer, or the newest if there was none. Once the installer
+// runs, it has only the image.
+func (a *actor) requestSpec(c *store.Command) (*daemonv1.ServerSpec, error) {
+	spec, err := installerSpec(c)
+	if err != nil || spec.GetInstall() != nil {
+		return spec, err
+	}
+	return a.spec, nil
+}
+
+// installerRedactor hides the values that the installer has. If the journal has
+// none, those of the newest spec are all that is known.
+func (a *actor) installerRedactor(c *store.Command) (*install.Redactor, error) {
+	spec, err := installerSpec(c)
+	if err != nil {
+		return nil, err
+	}
+	if spec == nil {
+		spec = a.spec
+	}
+	return newRedactor(spec), nil
 }
 
 // follow reads the installer's Docker log from log_offset through the
@@ -681,59 +631,31 @@ func (a *actor) nextFixup(c *store.Command) error {
 	return a.fixupResume(c)
 }
 
-// fixupResume applies the fixup rows of § Resume tables.
+// fixupResume observes the fixup and applies its rows of § Resume tables.
 func (a *actor) fixupResume(c *store.Command) error {
-	tasks, err := a.tasks()
-	if err != nil {
-		return a.failInstall(c, runtime.Code(err), err)
+	if c.Phase == "applying_fixup" {
+		return a.startFixup(c)
 	}
-	name := FixupName(a.record.ID, c.ID, c.FixupAttempt)
-	st, err := a.inspectTask(name)
+	st, err := a.inspectTask(FixupName(a.record.ID, c.ID, c.FixupAttempt))
 	if err != nil {
 		return err
 	}
-	expired := !time.Now().Before(c.FixupDeadline)
+	return a.fixupFound(c, st)
+}
+
+func (a *actor) fixupFound(c *store.Command, st *runtime.TaskState) error {
 	switch {
-	case st == nil && c.Phase == "fixing":
-		return a.nextFixup(c)
 	case st == nil:
-		if expired {
-			c.FixupTimedOut = true
-			return a.nextFixup(c)
-		}
-		if err = a.hook("before:create_fixup", c); err != nil {
-			return err
-		}
-		volume, err := a.volumePath()
-		if err != nil {
-			return a.failInstall(c, runtime.Code(err), err)
-		}
-		image := a.installImage
-		if image == "" {
-			image = a.spec.GetInstall().GetImage()
-		}
-		ids := a.manager.options.Egg.ContainerIDs
-		ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
-		id, err := tasks.CreateTask(ctx, FixupRequest(a.spec, c.ID, c.FixupAttempt, image, volume, ids.UID, ids.GID))
-		cancel()
-		if err != nil {
-			return a.nextFixup(c)
-		}
-		if err = a.hook("after:create_fixup", c); err != nil {
-			return err
-		}
-		return a.startFixup(c, id)
+		return a.nextFixup(c)
 	case st.Status == runtime.TaskCreated:
-		if expired {
-			a.removeTask(st.ID)
-			c.FixupTimedOut = true
-			return a.nextFixup(c)
+		if err := a.phase(c, "applying_fixup"); err != nil {
+			return err
 		}
-		return a.startFixup(c, st.ID)
+		return a.fixupResume(c)
 	case st.Status == runtime.TaskRunning:
 		c.FixupContainerID = st.ID
 		if c.Phase != "fixing" {
-			if err = a.phase(c, "fixing"); err != nil {
+			if err := a.phase(c, "fixing"); err != nil {
 				return err
 			}
 		}
@@ -747,28 +669,6 @@ func (a *actor) fixupResume(c *store.Command) error {
 }
 
 func installerCode(*store.Command) *int32 { zero := int32(0); return &zero }
-
-func (a *actor) startFixup(c *store.Command, id string) error {
-	tasks, err := a.tasks()
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
-	err = tasks.StartTask(ctx, id)
-	cancel()
-	if err != nil {
-		return a.nextFixup(c)
-	}
-	if err = a.hook("after:start_fixup", c); err != nil {
-		return err
-	}
-	c.FixupContainerID = id
-	if err = a.phase(c, "fixing"); err != nil {
-		return err
-	}
-	a.waitFixup(c, id)
-	return nil
-}
 
 type fixupExit struct {
 	code     int32
@@ -812,16 +712,6 @@ func (a *actor) fixupFinished(c *store.Command, r workResult) error {
 	return a.finishInstall(c, "", installerCode(c))
 }
 
-func (a *actor) removeTask(id string) {
-	tasks, err := a.tasks()
-	if err != nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
-	defer cancel()
-	_ = tasks.RemoveTask(ctx, id)
-}
-
 // failInstall finishes an install with the code of err, logging the cause of
 // an unexpected error (runtime_failed) like fail does: the panel only sees
 // the code, the operator needs the cause.
@@ -861,64 +751,122 @@ func (a *actor) finishInstall(c *store.Command, code string, exit *int32) error 
 	return nil
 }
 
+// cleanupInstall removes what an install leaves. Its containers go outside the
+// actor: Docker can hold one for a while, mostly one that it did not start in
+// time, and starts it then (TASK-0759).
 func (a *actor) cleanupInstall(c *store.Command) {
-	removed := true
-	if tasks, err := a.tasks(); err == nil {
-		installer := InstallerName(a.record.ID, c.ID)
-		names := []string{installer}
-		for i := 1; i <= FixupAttempts; i++ {
-			names = append(names, FixupName(a.record.ID, c.ID, i))
-		}
-		for _, n := range names {
-			ctx, cancel := context.WithTimeout(a.ctx(), 15*time.Second)
-			st, err := tasks.InspectTask(ctx, n)
-			if err == nil && st != nil {
-				target := st.ID
-				if target == "" {
-					target = n // never act on an empty ID
-				}
-				err = tasks.RemoveTask(ctx, target)
-			}
-			cancel()
-			if err != nil {
-				removed = removed && n != installer
-				// Retried at the next daemon start (RemoveFinishedTasks).
-				a.manager.options.Logger.Warn("removing an installer container failed", "server_id", a.record.ID, "command_id", c.ID, "error_code", runtime.Code(err))
-			}
+	// The reservation of a writable layer ends with the installer: until then the
+	// layer takes space, and an installer that nobody could stop may write on.
+	s, commandID := a.manager.options.Egg.Scratch, c.ID
+	release := func() { s.release(commandID) }
+	if tasks := a.manager.options.Egg.Tasks; tasks == nil {
+		release()
+	} else {
+		a.removeInstallTask(tasks, InstallerName(a.id, c.ID), c.ID, release)
+		for i := 1; i <= c.FixupAttempt; i++ {
+			a.removeInstallTask(tasks, FixupName(a.id, c.ID, i), c.ID, func() {})
 		}
 	}
-	a.releaseScratch(c, removed)
 	if a.manager.options.Egg.StateDir != "" {
 		_ = os.RemoveAll(a.scriptDir(c.ID))
 	}
 }
 
+// removeInstallTask removes a container of an install that is done, and tries
+// until Docker has done it; after a restart RemoveFinishedTasks goes on. As long
+// as Docker creates a container, it says that there is none: if it may still do
+// that, the removal goes on for lateCreateLimit. A deletion of the server waits
+// for the first try and has its own ones then.
+func (a *actor) removeInstallTask(tasks runtime.Tasks, name, commandID string, removed func()) {
+	m, log := a.manager, a.manager.options.Logger.With("server_id", a.id, "command_id", commandID, "container", name)
+	first := sync.OnceFunc(a.workers.Done)
+	a.workers.Add(1)
+	m.wg.Go(func() {
+		defer first()
+		defer a.lateCreates.Delete(name)
+		end, pause, failed := time.Now().Add(lateCreateLimit), backoff.New(removeInterval, removeIntervalMax), false
+		for {
+			err := removeTask(m.ctx, tasks, name)
+			switch {
+			case err == nil:
+				removed()
+				if failed {
+					log.Info("installer container removed")
+				}
+				failed = false
+				if _, late := a.lateCreates.Load(name); !late || !time.Now().Before(end) {
+					return
+				}
+			case !failed && m.ctx.Err() == nil:
+				log.Warn("removing an installer container failed, trying again", "error_code", runtime.Code(err), "error", err.Error())
+				failed = true
+			}
+			first()
+			if !backoff.Wait(m.ctx, pause.Next()) {
+				return
+			}
+		}
+	})
+}
+
+func removeTask(ctx context.Context, tasks runtime.Tasks, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, taskRemoveTimeout)
+	defer cancel()
+	return tasks.RemoveTask(ctx, id)
+}
+
 // RemoveFinishedTasks removes installer and fixup containers, and the container
-// of an image lookup, whose command is done (daemon start, § Phases).
+// of an image lookup, whose command is done (daemon start, § Phases). One that
+// cannot be removed does not keep the others.
 func (m *Manager) RemoveFinishedTasks(ctx context.Context) error {
 	tasks := m.options.Egg.Tasks
 	if tasks == nil {
 		return nil
 	}
-	list, err := tasks.ListTasks(ctx)
+	listing, cancel := context.WithTimeout(ctx, taskRemoveTimeout)
+	list, err := tasks.ListTasks(listing)
+	cancel()
 	if err != nil {
 		return err
 	}
+	var failed []error
 	for _, t := range list {
 		c, err := m.options.Store.Command(ctx, t.Labels["halvo.command_id"])
 		if err != nil {
-			return err
+			return errors.Join(append(failed, err)...)
 		}
 		if c == nil || c.Phase == "done" {
-			if err = tasks.RemoveTask(ctx, t.ID); err != nil {
-				return fmt.Errorf("remove finished installer: %w", err)
+			if err = removeTask(ctx, tasks, t.ID); err != nil {
+				failed = append(failed, fmt.Errorf("remove finished installer: %w", err))
+				continue
 			}
 			if t.Labels["halvo.role"] == "installer" {
 				m.options.Egg.Scratch.release(t.Labels["halvo.command_id"])
 			}
 		}
 	}
-	return nil
+	return errors.Join(failed...)
+}
+
+// removeFinishedTasks is RemoveFinishedTasks at the start of the daemon. A Docker
+// that does not answer holds the start up only for a moment: what is left then
+// is removed later, because it may still run and write to a volume.
+func (m *Manager) removeFinishedTasks() {
+	first, cancel := context.WithTimeout(m.ctx, taskRemoveTimeout)
+	err := m.RemoveFinishedTasks(first)
+	cancel()
+	if err == nil {
+		return
+	}
+	m.options.Logger.Warn("removing finished installer containers failed, trying again", "error", err.Error())
+	m.wg.Go(func() {
+		for pause := backoff.New(removeInterval, removeIntervalMax); backoff.Wait(m.ctx, pause.Next()); {
+			if m.RemoveFinishedTasks(m.ctx) == nil {
+				m.options.Logger.Info("finished installer containers removed")
+				return
+			}
+		}
+	})
 }
 
 func killTask(tasks runtime.Tasks, id string) {

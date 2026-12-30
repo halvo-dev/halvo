@@ -29,6 +29,18 @@ func Code(err error) string {
 	return "runtime_failed"
 }
 
+// ErrUnanswered is a request to Docker that says nothing about its effect: it
+// ended at its time limit, or an earlier one for the container is not done.
+// Docker may have done what was asked, or may still do it.
+//
+// Only the runtime knows which request has ended, so it marks the error there.
+// Any other time limit is no such error, although it is a DeadlineExceeded as
+// well: work of the daemon itself that did not get done has failed.
+var ErrUnanswered = errors.New("docker has not answered yet")
+
+// Unanswered reports an error that ErrUnanswered describes.
+func Unanswered(err error) bool { return errors.Is(err, ErrUnanswered) }
+
 // Container is an observed immutable container identity and current process state.
 type Container struct {
 	ID                string
@@ -305,11 +317,19 @@ type TaskState struct {
 
 // Tasks runs installer and fixup containers by deterministic name.
 type Tasks interface {
-	// CreateTask creates the container or returns the existing one's ID.
+	// CreateTask creates the container or returns the existing one's ID. The
+	// error is ErrUnanswered while Docker still works on an earlier call.
 	CreateTask(context.Context, TaskRequest) (string, error)
 	// InspectTask returns nil when no container has the name.
 	InspectTask(context.Context, string) (*TaskState, error)
+	// StartTask starts the container. Only an error that is ErrUnanswered leaves
+	// open whether it runs. After any other one the container has to go, also if
+	// it is still there.
 	StartTask(context.Context, string) error
+	// SealTask does for a container that Docker started without an answer what
+	// StartTask does after a start: it takes the container's cgroup. Its error
+	// means what every other error of StartTask means.
+	SealTask(context.Context, string) error
 	KillTask(context.Context, string) error
 	RemoveTask(context.Context, string) error
 	// TaskOutput returns the container's stdout and stderr since it started,

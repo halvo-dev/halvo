@@ -157,8 +157,8 @@ func (v *imageView) open(ctx context.Context) error {
 		host.Tmpfs[volume] = imageVolumeOptions
 	}
 	res, err := r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: v.name, Config: config, HostConfig: host})
-	if err != nil {
-		if ambiguousCreate(err) || ctx.Err() != nil {
+	if err = unanswered(err); err != nil {
+		if runtime.Unanswered(err) || ctx.Err() != nil {
 			_ = r.removeLook(ctx, v.name) // Docker may have created it all the same
 		}
 		return err

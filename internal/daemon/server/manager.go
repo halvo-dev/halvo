@@ -339,9 +339,7 @@ func New(ctx context.Context, o Options) (result *Manager, err error) {
 		a.publishRuntime()
 		m.start(a)
 	}
-	if err = m.RemoveFinishedTasks(ctx); err != nil {
-		o.Logger.Warn("removing finished installer containers failed", "error", err.Error())
-	}
+	m.removeFinishedTasks()
 	return m, nil
 }
 

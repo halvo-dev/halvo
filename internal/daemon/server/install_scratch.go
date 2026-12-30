@@ -118,16 +118,20 @@ func (s *Scratch) storage(ctx context.Context) (ScratchStorage, error) {
 // well. Only the actor of its server does. A reservation that exists already is
 // kept as it is, unless Docker stores layers elsewhere by now.
 func (s *Scratch) hold(ctx context.Context, log *slog.Logger, commandID string) error {
-	held := s.disks(commandID)
 	st, err := s.storage(ctx)
 	if err != nil {
-		if len(held) != 0 {
+		if s.holds(commandID) {
 			log.Warn("Docker does not say where it stores layers, the reservation of the installer stays as it is", "command_id", commandID, "error", err.Error())
 			return nil
 		}
 		return err
 	}
-	if len(held) != 0 {
+	return s.reserve(ctx, commandID, st)
+}
+
+// reserve is hold with the answer of Docker.
+func (s *Scratch) reserve(ctx context.Context, commandID string, st ScratchStorage) error {
+	if held := s.disks(commandID); len(held) != 0 {
 		if slices.EqualFunc(held, st.Disks, func(a, b ScratchDisk) bool { return a.Admission == b.Admission }) {
 			return nil
 		}
@@ -237,48 +241,56 @@ func (a *actor) scratch() (*Scratch, error) {
 	return s, nil
 }
 
-// holdScratch reserves the budget of an install, once: at its admission, and
-// again before the installer is created, because the spec can have become one
-// with a writable installer during the pull.
+// holdScratch reserves the budget of an install at its admission.
+// reserveScratch does it again before the installer is created, because the spec
+// can have become one with a writable installer during the pull. So an install
+// goes on if Docker is too slow to say where the layers are. An installer that ran
+// before the daemon did has its reservation already (Restore).
 func (a *actor) holdScratch(c *store.Command) error {
-	if !runtime.WritableInstaller(a.spec.GetInstall()) {
-		return nil
+	spec, err := a.requestSpec(c)
+	if err != nil || !runtime.WritableInstaller(spec.GetInstall()) {
+		return err
 	}
 	s, err := a.scratch()
 	if err != nil {
 		return err
 	}
 	err = s.hold(a.ctx(), a.manager.options.Logger, c.ID)
+	if runtime.Unanswered(err) {
+		a.manager.options.Logger.Warn("Docker does not say where it stores layers, the budget of the installer is reserved later", "server_id", a.record.ID, "command_id", c.ID, "error", err.Error())
+		return nil
+	}
+	return a.scratchRefused(c, err)
+}
+
+// holdFound reserves the budget of a writable installer that Docker has created
+// only after this daemon has restored the reservations (Restore). Without one it
+// must not run (S-06).
+func (a *actor) holdFound(ctx context.Context, c *store.Command, commandID string, st *runtime.TaskState) error {
+	if !st.Writable || st.Status == runtime.TaskExited {
+		return nil
+	}
+	s, err := a.scratch()
+	if err != nil || s.holds(commandID) {
+		return err
+	}
+	storage, err := s.storage(ctx)
+	if err != nil {
+		return err
+	}
+	return a.build(ctx, func() error { return a.reserveScratch(c, s, storage) })
+}
+
+func (a *actor) reserveScratch(c *store.Command, s *Scratch, st ScratchStorage) error {
+	return a.scratchRefused(c, s.reserve(a.ctx(), c.ID, st))
+}
+
+// scratchRefused tells the operator why there is no room, and returns err.
+func (a *actor) scratchRefused(c *store.Command, err error) error {
 	if errors.Is(err, runtime.Failure("disk_reserve_exceeded")) { // failInstall logs any other error
 		a.manager.options.Logger.Warn("install refused: no room for the scratch limit", "server_id", a.record.ID, "command_id", c.ID, "reason", err.Error())
 	}
 	return err
-}
-
-// releaseScratch ends the reservation of an install once its installer is
-// gone. Until then the layer still takes space, and an installer that nobody
-// could stop may write on, so the removal is tried until it succeeds.
-func (a *actor) releaseScratch(c *store.Command, removed bool) {
-	s := a.manager.options.Egg.Scratch
-	if removed {
-		s.release(c.ID)
-		return
-	}
-	if !s.holds(c.ID) {
-		return
-	}
-	tasks, m, name, commandID := a.manager.options.Egg.Tasks, a.manager, InstallerName(a.record.ID, c.ID), c.ID
-	m.wg.Go(func() {
-		for backoff.Wait(m.ctx, ScratchInterval) {
-			ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
-			err := tasks.RemoveTask(ctx, name)
-			cancel()
-			if err == nil {
-				s.release(commandID)
-				return
-			}
-		}
-	})
 }
 
 // budget is what a writable installer may take, given the size that Docker

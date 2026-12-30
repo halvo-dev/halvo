@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"reflect"
@@ -17,6 +18,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/install"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -94,6 +96,12 @@ func (n *scratchNode) measurements() int {
 // on which the reservations of the last one are restored first.
 func (n *scratchNode) boot(t *testing.T, kernel bool) {
 	t.Helper()
+	n.restore(t, kernel)
+	n.start(t)
+}
+
+func (n *scratchNode) restore(t *testing.T, kernel bool) {
+	t.Helper()
 	n.m.Close()
 	n.admission = runtime.NewAdmission(n.freeSpace, testReserve, 0)
 	n.store(ScratchStorage{Kernel: kernel, Disks: []ScratchDisk{{Admission: n.admission, Free: n.space}}}, nil)
@@ -111,6 +119,10 @@ func (n *scratchNode) boot(t *testing.T, kernel bool) {
 		t.Fatal(err)
 	}
 	n.o.Egg.Scratch = s
+}
+
+func (n *scratchNode) start(t *testing.T) {
+	t.Helper()
 	m, err := New(context.Background(), n.o)
 	if err != nil {
 		t.Fatal(err)
@@ -312,6 +324,133 @@ func TestScratchHoldWithoutAnAnswer(t *testing.T) {
 	}
 	if err := s.hold(t.Context(), log, "cmd_y"); !errors.Is(err, down) || s.holds("cmd_y") {
 		t.Fatalf("reserved nowhere: %v", err)
+	}
+}
+
+// D69, S-06: a Docker that is too slow to say where it stores layers fails no
+// install, neither at its admission nor when the daemon resumes it. Without the
+// reservation the installer does not run, also if Docker has created it after the
+// daemon had restored the reservations.
+//
+// Task: TASK-0759 AC-01
+// AC: SPEC-0002 AC-61
+func TestScratchWaitsForDocker(t *testing.T) {
+	late := fmt.Errorf("%w: Get \"http://docker/info\": %w", runtime.ErrUnanswered, context.DeadlineExceeded)
+	for when, resumed := range map[string]bool{"accepted": false, "resumed": true, "resumed, created meanwhile": true} {
+		for room, code := range map[uint64]string{testReserve + testScratch: "", testReserve + testScratch - 1: "disk_reserve_exceeded"} {
+			t.Run(when+"/"+code, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					n := newScratchNode(t)
+					defer n.close()
+					docker := n.storage
+					if !resumed {
+						n.store(docker, late)
+					} else {
+						point := "before:create_installer"
+						if when != "resumed" {
+							point = "after:create_installer"
+						}
+						n.o.Hook = func(at string, _ *store.Command) error {
+							if at == point {
+								return ErrCrash
+							}
+							return nil
+						}
+						n.boot(t, false)
+					}
+					cmd := n.install(t, false)
+					name := InstallerName(n.spec.GetServerId(), cmd.GetCommandId())
+					if resumed {
+						if err := <-n.m.Errors; !errors.Is(err, ErrCrash) {
+							t.Fatal(err)
+						}
+						n.o.Hook = nil
+						// Docker is done with the create only when the reservations are restored.
+						created := n.tasks.tasks[name]
+						delete(n.tasks.tasks, name)
+						if (created != nil) != (when != "resumed") {
+							t.Fatalf("created: %+v", created)
+						}
+						n.restore(t, false)
+						if created != nil {
+							n.tasks.tasks[name] = created
+						}
+						docker = n.storage
+						n.store(docker, late)
+						n.start(t)
+					}
+					n.set(room, 0, nil)
+					synctest.Sleep(30 * time.Second)
+					if got := n.result(t, cmd); got.Phase != "applying_install" || slices.Contains(n.tasks.starts, name) {
+						t.Fatalf("without an answer: %+v, starts %q", got, n.tasks.starts)
+					}
+					n.store(docker, nil)
+					synctest.Sleep(inspectIntervalMax)
+					got := n.result(t, cmd)
+					if code != "" {
+						if got.Phase != "done" || got.ErrorCode != code || slices.Contains(n.tasks.starts, name) || len(n.tasks.tasks) != 0 {
+							t.Fatalf("%+v, starts %q, %d containers", got, n.tasks.starts, len(n.tasks.tasks))
+						}
+						return
+					}
+					if got.Phase != "installing" || n.room(t, 1) {
+						t.Fatalf("%+v, or it runs without its reservation", got)
+					}
+					n.tasks.finish(name, 0)
+					synctest.Wait()
+					if got = n.result(t, cmd); got.Phase != "done" || got.ErrorCode != "" || !n.room(t, testScratch) {
+						t.Fatalf("%+v, or the reservation outlived the installer", got)
+					}
+				})
+			})
+		}
+	}
+}
+
+// D69, S-06: also with a slow Docker, and however the install ends, the budget
+// is reserved until the installer is gone.
+//
+// Task: TASK-0759 AC-03
+// AC: SPEC-0002 AC-61
+func TestScratchUntilASlowInstallerIsGone(t *testing.T) {
+	const takes = 5 * time.Minute
+	for _, verb := range []string{"create", "start"} {
+		for _, end := range []string{"limit", "quarantine", "delete"} {
+			t.Run(verb+"/"+end, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					n := newScratchNode(t)
+					defer n.close()
+					docker := newSlowTasks(n.tasks, map[string][]dockerCall{verb + " installer": {{takes: takes}}})
+					defer close(docker.end)
+					n.m.Close()
+					n.o.Egg.Tasks = docker
+					n.start(t)
+					const all = 100<<30 - testReserve
+					cmd := n.install(t, false)
+					synctest.Sleep(5 * time.Second)
+					if n.room(t, all) {
+						t.Fatal("nothing is reserved")
+					}
+					switch end {
+					case "quarantine":
+						n.m.Quarantine(t.Context())
+					case "delete":
+						n.submit(t, lifecycleCommand(n.spec.GetServerId(), "delete", 0))
+					}
+					synctest.Sleep(takes - time.Minute)
+					if got := n.result(t, cmd); got.Phase != "done" {
+						t.Fatalf("%+v", got)
+					}
+					if verb == "start" && n.room(t, all) {
+						t.Fatal("released while Docker has the container")
+					}
+					synctest.Sleep(time.Minute + removeIntervalMax)
+					if left := docker.left(); len(left) != 0 || !n.room(t, all) {
+						t.Fatalf("left %q, or still reserved", left)
+					}
+				})
+			})
+		}
 	}
 }
 

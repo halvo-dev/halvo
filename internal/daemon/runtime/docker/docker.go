@@ -327,7 +327,7 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 	}
 	res, err := r.create(ctx, options)
 	if err != nil {
-		if ambiguousCreate(err) {
+		if runtime.Unanswered(err) { // whether Docker created it is open (SPEC-0014 D68)
 			return r.reobserveCreate(ctx, spec, l, err)
 		}
 		return nil, err
@@ -335,15 +335,19 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 	return r.inspect(ctx, res.ID)
 }
 
+// unanswered marks the error of one request to Docker that ended at a time limit
+// (runtime.ErrUnanswered). It is only for the request itself: an answer of Docker
+// is never such an error, and the daemon's own work has limits as well.
+func unanswered(err error) error {
+	var ne net.Error
+	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout() {
+		return fmt.Errorf("%w: %w", runtime.ErrUnanswered, err)
+	}
+	return err
+}
+
 // reobserveTimeout bounds the re-observation after an ambiguous create.
 const reobserveTimeout = 10 * time.Second
-
-// ambiguousCreate: a client-side timeout leaves open whether Docker created
-// the container (SPEC-0014 D68).
-func ambiguousCreate(err error) bool {
-	var ne net.Error
-	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout())
-}
 
 // reobserveCreate lists the containers labeled with the server's ID after
 // an ambiguous create (SPEC-0014 D68): one whose generation and command
@@ -642,6 +646,9 @@ func (r *Runtime) Start(ctx context.Context, id string) error {
 	err = r.start(ctx, id)
 	if err == nil {
 		return r.sealStarted(ctx, id)
+	}
+	if runtime.Unanswered(err) || ctx.Err() != nil {
+		r.leaveSeal() // Docker may start it all the same
 	}
 	code := bindFailure(err)
 	if code == "" {

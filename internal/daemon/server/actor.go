@@ -68,10 +68,13 @@ type actor struct {
 
 	// SPEC-0002: asynchronous phases, the resolved images of this session,
 	// the startup volume check and the quarantine signal.
-	work           map[string]context.CancelFunc
-	workDone       chan workResult
-	ops            chan syncOp
-	quarantineCh   chan struct{}
+	work         map[string]context.CancelFunc
+	workDone     chan workResult
+	ops          chan syncOp
+	quarantineCh chan struct{}
+	// lateCreates are the names of the containers that Docker may still create
+	// after the installation has ended (createOnce).
+	lateCreates    sync.Map
 	startFresh     map[string]bool
 	image          string
 	installImage   string
@@ -1038,7 +1041,7 @@ func (a *actor) startContainer(c *store.Command, points *mountPoints) error {
 			return err
 		}
 	} else {
-		end, err := a.beginStart()
+		end, err := a.beginStart(a.ctx())
 		if err != nil {
 			return a.startRefused(c, fresh, runtime.Code(err))
 		}

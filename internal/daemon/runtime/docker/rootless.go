@@ -47,7 +47,8 @@ func binds(host *container.HostConfig) []*mount.Mount {
 // create is ContainerCreate with staged bind mounts on a rootless Docker.
 func (r *Runtime) create(ctx context.Context, options client.ContainerCreateOptions) (client.ContainerCreateResult, error) {
 	if r.config.Rootless == nil {
-		return r.client.ContainerCreate(ctx, options)
+		res, err := r.client.ContainerCreate(ctx, options)
+		return res, unanswered(err)
 	}
 	mounts := binds(options.HostConfig)
 	sources := make([]string, len(mounts))
@@ -62,7 +63,8 @@ func (r *Runtime) create(ctx context.Context, options client.ContainerCreateOpti
 	for i, m := range mounts {
 		m.Source = paths[i]
 	}
-	return r.client.ContainerCreate(ctx, options)
+	res, err := r.client.ContainerCreate(ctx, options)
+	return res, unanswered(err)
 }
 
 // restage makes sure that the bind mounts of a container are there before it
@@ -73,7 +75,7 @@ func (r *Runtime) restage(ctx context.Context, id string) (done func(), err erro
 	}
 	res, err := r.client.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	if err != nil {
-		return nil, err
+		return nil, unanswered(err)
 	}
 	var paths []string
 	if res.Container.HostConfig != nil {
@@ -115,7 +117,7 @@ func (r *Runtime) start(ctx context.Context, id string) error {
 		defer func() { _ = c.Close() }()
 	}
 	_, err := c.ContainerStart(ctx, id, client.ContainerStartOptions{})
-	return err
+	return unanswered(err)
 }
 
 // Sweep removes the staged bind mounts that no container uses any more.
