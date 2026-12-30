@@ -40,7 +40,9 @@ describe("Settings > About this server > SFTP (AC-41, § 7.8, D37)", () => {
     expect(within(panel).getByText("2022")).toBeInTheDocument();
     expect(within(panel).getByText("admin.srv_01jd0000000000000000000001")).toBeInTheDocument();
     expect(within(panel).getByText(/^SHA256:/)).toBeInTheDocument();
-    expect(within(panel).getByText(/Sign in with your panel password/)).toBeInTheDocument();
+    expect(
+      within(panel).getByText(/Sign in with one of your SSH keys, or with your panel password/),
+    ).toBeInTheDocument();
     expect(
       within(panel).getByText(
         "Compare the host key fingerprint when your SFTP client connects for the first time.",

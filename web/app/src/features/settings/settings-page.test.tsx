@@ -70,7 +70,9 @@ describe("/servers/$serverId/settings (P-03)", () => {
     ]) {
       expect(within(sftp).getByRole("button", { name })).toBeInTheDocument();
     }
-    expect(within(sftp).getByText(/Sign in with your panel password/)).toBeInTheDocument();
+    expect(
+      within(sftp).getByText(/Sign in with one of your SSH keys, or with your panel password/),
+    ).toBeInTheDocument();
     expect(within(sftp).getByRole("link", { name: "Change password" })).toHaveAttribute(
       "href",
       "/account",

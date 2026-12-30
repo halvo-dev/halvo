@@ -104,7 +104,7 @@ const cases: CalloutCase[] = [
     open: (page) => page.goto(`${LOBBY}?mock=parity`).then(),
     selector: "[data-crash-loop]",
     summary: "Details",
-    hidden: /crashed twice within a minute/,
+    hidden: /crashed again shortly after the last crash/,
     beside: { selector: "[data-exit-history]", text: /out of memory .*Exit code 137/ },
     live: false,
   },
