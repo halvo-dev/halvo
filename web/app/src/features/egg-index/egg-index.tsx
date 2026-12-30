@@ -333,7 +333,7 @@ export function EggIndexSources({ canManage }: { canManage: boolean }) {
       description={
         <Trans>
           Indexes that list eggs. The Halvo index is signed; other sources are shown as unsigned
-          unless they are signed with the Halvo release keys.
+          unless they are signed with Halvo's catalog key.
         </Trans>
       }
     >
