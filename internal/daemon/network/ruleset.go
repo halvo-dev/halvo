@@ -39,7 +39,10 @@ const (
 type Config struct {
 	Bridge     string
 	IPv4, IPv6 netip.Prefix
-	MTU        uint32
+	// SettingIPv4 and SettingIPv6 are the names of the settings of halvod for
+	// these subnets, for messages.
+	SettingIPv4, SettingIPv6 string
+	MTU                      uint32
 	// PanelAddrs are the non-public addresses of the panel authority
 	// (resolved from node.json, re-resolved hourly); PanelPort is its port.
 	PanelAddrs []netip.Addr

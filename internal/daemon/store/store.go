@@ -472,6 +472,9 @@ CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY,data BLOB NOT NULL);`
 	if _, err = s.db.ExecContext(ctx, linkTokensSchema); err != nil {
 		return err
 	}
+	if _, err = s.db.ExecContext(ctx, bridgeSubnetsSchema); err != nil {
+		return err
+	}
 	return s.initializeActivity(ctx)
 }
 

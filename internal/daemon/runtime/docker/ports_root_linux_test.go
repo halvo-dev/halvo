@@ -113,7 +113,14 @@ func expectUserlandProxy(t *testing.T) resources.Userland {
 	return effective
 }
 
-func newPortNode(t *testing.T) *portNode {
+func newPortNode(t *testing.T) *portNode { t.Helper(); return newPortNodeOn(t, false) }
+
+// newChosenPortNode is a node on which another Docker network has the default
+// subnets, so halvod chooses its own (TASK-0710). bridgeV4 and bridgeV6 are these
+// until the test ends.
+func newChosenPortNode(t *testing.T) *portNode { t.Helper(); return newPortNodeOn(t, true) }
+
+func newPortNodeOn(t *testing.T, chosen bool) *portNode {
 	t.Helper()
 	if os.Geteuid() != 0 {
 		t.Fatal("halvo_root tests must run as root")
@@ -134,9 +141,20 @@ func newPortNode(t *testing.T) *portNode {
 		t.Fatal(err)
 	}
 	n := &portNode{t: t, r: r, q: &countQuarantine{}}
+	defaultV4, defaultV6 := bridgeV4, bridgeV6
+	if chosen {
+		const taken = "halvo-it-taken"
+		sh(t, "docker", "network", "create", "--ipv6", "--subnet", defaultV4.String(), "--subnet", defaultV6.String(), taken)
+		bridgeV4, bridgeV6 = netip.MustParsePrefix("172.16.208.0/20"), netip.MustParsePrefix("fd48:616c:766f:1::/64")
+		t.Cleanup(func() {
+			bridgeV4, bridgeV6 = defaultV4, defaultV6
+			_ = exec.CommandContext(context.Background(), "docker", "network", "rm", taken).Run()
+		})
+	}
 	n.up = newUpstream(t)
 	n.guard = &network.Guard{Docker: r, NFT: network.ExecNFT{}, Quarantine: n.q, PanelKnown: true,
-		Config: network.Config{Bridge: network.BridgeName, IPv4: bridgeV4, IPv6: bridgeV6, PanelAddrs: []netip.Addr{upV4, upV6}, PanelPort: upPanelPort}}
+		ChooseIPv4: chosen, ChooseIPv6: chosen,
+		Config: network.Config{Bridge: network.BridgeName, IPv4: defaultV4, IPv6: defaultV6, PanelAddrs: []netip.Addr{upV4, upV6}, PanelPort: upPanelPort}}
 	t.Cleanup(func() {
 		cleanup, stop := context.WithTimeout(context.Background(), time.Minute)
 		defer stop()
@@ -146,6 +164,9 @@ func newPortNode(t *testing.T) *portNode {
 	})
 	if _, _, err = n.guard.Start(ctx, ""); err != nil {
 		t.Fatal(err)
+	}
+	if v4, v6 := n.guard.Subnets(); v4 != bridgeV4 || v6 != bridgeV6 {
+		t.Fatalf("the halvo network has %s and %s, want %s and %s", v4, v6, bridgeV4, bridgeV6)
 	}
 	return n
 }
@@ -361,9 +382,16 @@ func dockerProxies(t *testing.T) int {
 // port held by a host process is allocation_in_use with the container
 // removed; a manipulated spec is refused before Docker; S-15 holds.
 // AC: SPEC-0005 AC-17
-func TestRootPortPublishing(t *testing.T) {
+func TestRootPortPublishing(t *testing.T) { portPublishing(t, newPortNode) }
+
+// The isolation of S-15 holds in subnets that halvod chose, too.
+//
+// Task: TASK-0710 AC-05
+func TestRootPortPublishingInChosenSubnets(t *testing.T) { portPublishing(t, newChosenPortNode) }
+
+func portPublishing(t *testing.T, newNode func(*testing.T) *portNode) {
 	proxy := expectUserlandProxy(t)
-	n := newPortNode(t)
+	n := newNode(t)
 	ctx := t.Context()
 	p1, p2, p3, p4 := freePort(t), freePort(t), freePort(t), freePort(t)
 	for p2 == p1 {
@@ -1046,9 +1074,14 @@ func restartDocker(t *testing.T, r *Runtime) {
 // runs; a manually deleted rule is a verifier deviation that quarantines;
 // the IPv6 variant; the other family keeps the default egress.
 // AC: SPEC-0005 AC-26
-func TestRootEgress(t *testing.T) {
+func TestRootEgress(t *testing.T) { forcedEgress(t, newPortNode) }
+
+// Task: TASK-0710 AC-05
+func TestRootEgressInChosenSubnets(t *testing.T) { forcedEgress(t, newChosenPortNode) }
+
+func forcedEgress(t *testing.T, newNode func(*testing.T) *portNode) {
 	expectUserlandProxy(t)
-	n := newPortNode(t)
+	n := newNode(t)
 	ctx := t.Context()
 	p := freePort(t)
 	spec := portSpec(&daemonv1.PortBinding{HostIp: egressV4.String(), HostPort: uint32(p), ContainerPort: 25565, Primary: true})

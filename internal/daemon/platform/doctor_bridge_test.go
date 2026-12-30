@@ -39,7 +39,7 @@ func TestDoctorReportsTheBridgeMTU(t *testing.T) {
 		{network.BridgeStatus{State: network.BridgeForeign, Want: 1400}, []string{"did not create this network", running}, []string{"stop all servers", "docker network rm halvo"}},
 		{network.BridgeStatus{State: network.BridgeUnusable, Want: 1400, Reason: "Docker\nsays \x1b[2Jno" + strings.Repeat("\x00", 5000)}, []string{"no server on this node starts", "missing or not as it must be: Docker; says ?[2Jno"}, []string{"remove the cause", "every 10 seconds"}},
 	} {
-		if err := persistBridgeStatus(dir, tc.status); err != nil {
+		if err := persistBridgeStatus(dir, tc.status, network.SubnetState{}); err != nil {
 			t.Fatal(err)
 		}
 		id, other, level := "bridge_mtu", "bridge_network", doctor.Warning
@@ -48,7 +48,7 @@ func TestDoctorReportsTheBridgeMTU(t *testing.T) {
 		}
 		checks := doctorChecks(t, "--state-dir", dir)
 		check, ok := checks[id]
-		if !ok || check.Status != level || !strings.HasPrefix(check.Fix, tc.fix[0]) || !strings.Contains(check.Fix, tc.fix[1]) || len(check.Detail) > 600 {
+		if !ok || check.Status != level || !strings.HasPrefix(check.Fix, tc.fix[0]) || !strings.Contains(check.Fix, tc.fix[1]) || len(check.Detail) > 1300 {
 			t.Errorf("%+v: %+v", tc.status, check)
 		}
 		if check, ok = checks[other]; ok {
@@ -63,13 +63,13 @@ func TestDoctorReportsTheBridgeMTU(t *testing.T) {
 			t.Errorf("%q", checks[id].Detail)
 		}
 	}
-	if err := persistBridgeStatus(dir, network.BridgeStatus{MTU: 1400, Want: 1400}); err != nil {
+	if err := persistBridgeStatus(dir, network.BridgeStatus{MTU: 1400, Want: 1400}, network.SubnetState{}); err != nil {
 		t.Fatal(err)
 	}
 	if check, ok := bridgeCheck(dir); ok {
 		t.Errorf("in force: %+v", check)
 	}
-	for _, damaged := range []string{"{", `{"State":"other"}`, strings.Repeat(" ", 5000)} {
+	for _, damaged := range []string{"{", `{"State":"other"}`, strings.Repeat(" ", 9000)} {
 		if err := os.WriteFile(filepath.Join(dir, bridgeStatus), []byte(damaged), 0o600); err != nil {
 			t.Fatal(err)
 		}

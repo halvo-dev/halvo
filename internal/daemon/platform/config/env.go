@@ -22,6 +22,9 @@ import (
 // reads it too, so its checks (D43) and refusals hold however halvod runs.
 const DefaultEnvFile = "/etc/halvo/halvod.env"
 
+// SettingsHint says to the operator where a HALVOD_* setting goes.
+const SettingsHint = "A node from the packages has its settings in " + DefaultEnvFile + ", one in a container in the environment of the container"
+
 // RegistryAuthCredential is the systemd credential name of the registry
 // auth file, used when --registry-auth-file is not given (SPEC-0014 D53).
 const RegistryAuthCredential = "registry-auth"

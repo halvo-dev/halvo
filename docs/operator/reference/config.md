@@ -145,8 +145,8 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_ALLOW_DATA_MOUNT_TARGETS` | `--allow-data-mount-targets` | `false` | run, doctor, uninstall | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `HALVOD_ALLOW_HOST_NETWORK` | `--allow-host-network` | `false` | run, doctor, uninstall | offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services |
 | `HALVOD_BACKUPS_DIR` | `--backups-dir` | `/var/lib/halvod/backups` | run, doctor, uninstall | node-local backup repository directory |
-| `HALVOD_BRIDGE_IPV4_SUBNET` | `--bridge-ipv4-subnet` | `172.29.0.0/16` | run, doctor, uninstall | IPv4 subnet of the halvo bridge |
-| `HALVOD_BRIDGE_IPV6_SUBNET` | `--bridge-ipv6-subnet` | `fd48:616c:766f::/64` | run, doctor, uninstall | IPv6 subnet of the halvo bridge |
+| `HALVOD_BRIDGE_IPV4_SUBNET` | `--bridge-ipv4-subnet` | `172.29.0.0/16` | run, doctor, uninstall | IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
+| `HALVOD_BRIDGE_IPV6_SUBNET` | `--bridge-ipv6-subnet` | `fd48:616c:766f::/64` | run, doctor, uninstall | IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
 | `HALVOD_CONTAINER_GID` | `--container-gid` | `988` | run, doctor, uninstall | container group ID |
 | `HALVOD_CONTAINER_UID` | `--container-uid` | `988` | run, doctor, uninstall | container user ID |
 | `HALVOD_CPU_BURST` | `--cpu-burst` | `true` | run, doctor, uninstall | write cpu.max.burst = the CPU quota |
