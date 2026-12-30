@@ -65,6 +65,7 @@ func denyList(t testing.TB, r *Root, patterns ...string) {
 
 // SPEC-0014 D77: denied descendants stay with their ancestors, everything
 // else goes; a denied directory is not entered; ancestors are not counted.
+// AC: SPEC-0014 AC-13
 func TestAttackRemoveTreeKeepsDenied(t *testing.T) {
 	r, dir := fixture(t, Config{})
 	ctx := context.Background()
@@ -148,6 +149,7 @@ func TestRemoveTreeKeptBound(t *testing.T) {
 }
 
 // A list swapped during the walk applies to the next entry.
+// AC: SPEC-0014 AC-13
 func TestRemoveTreeLiveDenylist(t *testing.T) {
 	r, dir := fixture(t, Config{QuotaBytes: 128 << 20})
 	var names []string
@@ -171,6 +173,7 @@ func TestRemoveTreeLiveDenylist(t *testing.T) {
 }
 
 // The deadline ends the walk; both counts are reported.
+// AC: SPEC-0014 AC-13
 func TestRemoveTreeKeepDeadline(t *testing.T) {
 	r, dir := fixture(t, Config{QuotaBytes: 128 << 20})
 	names := []string{"w/a.key"}
@@ -211,6 +214,7 @@ func TestAttackRemoveTreeUnnamedEntries(t *testing.T) {
 
 // No link is followed: a link is removed as a link, its target stays; a
 // path through a link is refused.
+// AC: SPEC-0014 AC-13
 func TestAttackRemoveTreeSymlinks(t *testing.T) {
 	for _, keep := range []bool{false, true} {
 		r, dir := fixture(t, Config{})

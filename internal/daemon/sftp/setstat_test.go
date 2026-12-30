@@ -98,6 +98,7 @@ func (h *harness) wantClean() {
 
 // TestSetstatTimes: a client library sets the times of a file and of a
 // directory; links, special files and paths outside the tree are refused.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-04
 func TestSetstatTimes(t *testing.T) {
 	h := newHarness(t, 0)
@@ -135,6 +136,7 @@ func TestSetstatTimes(t *testing.T) {
 
 // TestAttackSetstatDenied: no attribute of a path on the file denylist can
 // be changed, alone or together with others.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-04, AC-05
 func TestAttackSetstatDenied(t *testing.T) {
 	h := newHarness(t, 0)
@@ -166,6 +168,7 @@ func TestAttackSetstatDenied(t *testing.T) {
 
 // TestSetstatSize: equal, smaller, larger (zero bytes) and 0, through the
 // atomic copy path: a new inode with the old mode and no leftovers.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-05
 func TestSetstatSize(t *testing.T) {
 	h := newHarness(t, 0)
@@ -215,6 +218,7 @@ func TestSetstatSize(t *testing.T) {
 // TestSetstatSizeQuota: a size above the disk limit is refused with the
 // quota status before a byte is copied; one that does not fit next to the
 // used space is refused by the reservation. The file stays as it was.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-02, AC-05
 func TestSetstatSizeQuota(t *testing.T) {
 	const quota = 256 << 10
@@ -248,6 +252,7 @@ func TestSetstatSizeQuota(t *testing.T) {
 
 // TestSetstatOwner: owner 0/0 (what stat's missing owner reads as) changes
 // nothing; any other owner refuses the whole request.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-05
 func TestSetstatOwner(t *testing.T) {
 	h := newHarness(t, 0)
@@ -266,6 +271,7 @@ func TestSetstatOwner(t *testing.T) {
 
 // TestAttackSetstatRefusedAppliesNothing: one attribute that cannot be
 // applied refuses the whole request; size, mode and times stay.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-05
 func TestAttackSetstatRefusedAppliesNothing(t *testing.T) {
 	h := newHarness(t, 0)
@@ -303,6 +309,7 @@ func TestAttackSetstatRefusedAppliesNothing(t *testing.T) {
 
 // TestSetstatAllInOrder: size, mode and times of one request are all on the
 // file afterwards: the times come last, so the copy does not undo them.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-05
 func TestSetstatAllInOrder(t *testing.T) {
 	h := newHarness(t, 0)
@@ -701,6 +708,7 @@ func (s *heldSource) ReadAt(p []byte, off int64) (int, error) {
 // TestSetstatOnOpenWriteHandle: mode and times wait for the publication
 // (sftp put -p sends them before the close); the size may only repeat the
 // bytes written so far.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-04, AC-05
 func TestSetstatOnOpenWriteHandle(t *testing.T) {
 	h := newHarness(t, 0)

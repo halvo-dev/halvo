@@ -228,10 +228,12 @@ type zeros struct{}
 
 func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
-// AC: SPEC-0003 AC-55. Task: TASK-0577 AC-01
+// AC: SPEC-0003 AC-55
+// Task: TASK-0577 AC-01
 func TestSevenZipAndRar(t *testing.T) { fixtures(t, decodertest.InProcess{}) }
 
-// AC: SPEC-0003 AC-55. Task: TASK-0577 AC-01
+// AC: SPEC-0003 AC-55
+// Task: TASK-0577 AC-01
 func TestAttackSevenZipAndRar(t *testing.T) { refused(t, decodertest.InProcess{}) }
 
 // TestHelperUnavailable: a node without the cgroups of the sandbox refuses

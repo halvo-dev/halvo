@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,6 +114,46 @@ func TestStreamEntries(t *testing.T) {
 	got, _ = readStream(t, buf.Bytes())
 	if len(got) != 1 || got["a.jar"].body != "jar" {
 		t.Fatal(got)
+	}
+}
+
+// No archive and no transfer stream has the content behind a link that a client
+// made over SFTP: archives leave the link out, the stream has it as a link.
+//
+// AC: SPEC-0003 AC-50
+// Task: TASK-0755 AC-01
+func TestAttackArchivesFollowNoLink(t *testing.T) {
+	e := entriesEnv(t)
+	ctx := context.Background()
+	must(t, e.root.Symlink(ctx, "/plugins", "world/folder"))
+	must(t, e.root.Symlink(ctx, "/server.properties", "world/file"))
+	stream, _ := streamOf(t, e.root, fs.RestoreLimits{})
+	for _, f := range []Format{FormatZip, FormatTarGzip} {
+		tree, res := e.roundTrip(t, []string{"world"}, "world."+string(f), f)
+		if keys(tree) != "world\nworld/level.dat\nworld/region\nworld/region/r.0.0.mca" || res.Skipped != 2 {
+			t.Errorf("%s: %+v\n%s", f, res, keys(tree))
+		}
+	}
+	var buf bytes.Buffer
+	res, err := StreamEntries(ctx, e.root, &buf, []string{"world"}, Limits{})
+	must(t, err)
+	if got, order := readStream(t, buf.Bytes()); res.Skipped != 2 || len(got) != 5 || got[SkippedMember].body == "" {
+		t.Errorf("download: %+v %v", res, order)
+	}
+	links := map[string]string{}
+	tarData, _ := unpack(t, stream)
+	for tr := tar.NewReader(bytes.NewReader(tarData)); ; {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		must(t, err)
+		if strings.HasPrefix(h.Name, "world/f") {
+			links[h.Name] = string(h.Typeflag) + h.Linkname
+		}
+	}
+	if want := map[string]string{"world/folder": "2../plugins", "world/file": "2../server.properties"}; !maps.Equal(links, want) {
+		t.Errorf("transfer stream: %v, want %v", links, want)
 	}
 }
 

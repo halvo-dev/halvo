@@ -22,6 +22,7 @@ import (
 // SPEC-0003 AC-16: every row of the § 5 operation table through a pkg/sftp
 // client against a real root.
 // AC: SPEC-0003 AC-16
+// AC: SPEC-0014 AC-13
 func TestOperationRows(t *testing.T) {
 	h := newHarness(t, 0)
 	h.put("hello.txt", "hello")

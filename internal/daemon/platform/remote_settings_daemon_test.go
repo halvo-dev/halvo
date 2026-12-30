@@ -598,6 +598,7 @@ func TestLocallySetSettingsAreLocked(t *testing.T) {
 const otherValues = `{"listen":":9444","sftp_listen":":2223","log_level":"warn","log_max_size_mib":30,"log_max_file":6,"installer_memory_mib":512,"timezone":"UTC",
 "cpu_burst":true,"disk_check_interval_seconds":300,"search_skip":["other"],"pull_timeout_seconds":300,"pull_max_bytes":2097152}`
 
+// AC: SPEC-0014 AC-14
 // Task: TASK-0582 AC-01
 func TestNoRemoteSettingsLocksEverySetting(t *testing.T) {
 	h := newRemoteTest(t, "--no-remote-settings")

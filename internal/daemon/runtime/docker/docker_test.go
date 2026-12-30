@@ -307,6 +307,18 @@ func TestBridgeSubnets(t *testing.T) {
 	}
 }
 
+// The networks that a pull never reaches are all of them: the bridge of Docker,
+// a network of Halvo and the pool of a macvlan.
+//
+// AC: SPEC-0014 AC-14
+// Task: TASK-0755 AC-01
+func TestSubnetsOfEveryNetwork(t *testing.T) {
+	got, err := networkDocker(t).Subnets(t.Context(), "")
+	if want := "[172.17.0.0/16 172.30.0.0/16 fd30::/64 10.0.9.0/24 192.168.60.0/24 192.168.70.0/24]"; err != nil || fmt.Sprint(got) != want {
+		t.Fatalf("got %v %v, want %s", got, err, want)
+	}
+}
+
 // The port of a sandbox that is taken has the same code as that of a server.
 //
 // Task: TASK-0559 AC-01

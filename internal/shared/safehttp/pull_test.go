@@ -25,6 +25,7 @@ func target(t testing.TB, host string, ports ...uint32) PrivateTarget {
 	return out
 }
 
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-02
 func TestAttackPrivateTargetEntries(t *testing.T) {
 	good := []string{"10.0.0.5", "10.0.0.0/8", "172.16.0.0/12", "192.168.1.0/24", "192.168.1.7/32", "100.64.0.0/10", "100.64.1.2", "fd12:3456:789a::/48", "fd12::1",
@@ -129,6 +130,7 @@ func (e *pullEnv) dial(t *testing.T, d *PolicyDialer, address string) error {
 
 // What is always denied stays unreachable whatever the entries say (S-15).
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-02
 func TestAttackPullTargets(t *testing.T) {
 	e := newPullEnv(t)
@@ -176,6 +178,7 @@ func TestAttackPullTargets(t *testing.T) {
 // An entry with a name is for exactly this name, and each of its answers is
 // checked, also those of a second lookup and the connected address.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-02
 func TestAttackPullNames(t *testing.T) {
 	e := newPullEnv(t)
@@ -248,6 +251,7 @@ func pullWeb(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, "body")
 }
 
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-01
 func TestAttackPullPlainHTTPAndRedirects(t *testing.T) {
 	certs := newEnv(t) // example.com with a certificate
@@ -306,6 +310,7 @@ func TestAttackPullPlainHTTPAndRedirects(t *testing.T) {
 // Every hop opens a connection of its own, so a name that changes its address
 // between two hops is checked again.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-01
 func TestAttackPullRedirectCountAndRebinding(t *testing.T) {
 	var web http.HandlerFunc = func(w http.ResponseWriter, r *http.Request) {
@@ -611,6 +616,7 @@ func TestAttackPullOptionsReachNoOtherClient(t *testing.T) {
 
 // FuzzPullTarget checks the parser of an entry and the decision of the dialer
 // against rules of its own.
+// AC: SPEC-0014 AC-14
 func FuzzPullTarget(f *testing.F) {
 	for _, seed := range [][3]string{{"10.0.0.0/8", "10.0.0.5", ""}, {"mirror.lan", "10.0.0.5", "mirror.lan"}, {"fd12::/48", "fd12::60", ""}, {"100.64.0.0/10", "100.100.100.200", ""},
 		{"mirror.lan", "169.254.169.254", "MIRROR.lan"}, {"::ffff:10.0.0.1", "::ffff:10.0.0.1", ""}, {"10.0.0.0/8", "8.8.8.8", "a.example"}, {"0x7f.1", "127.0.0.1", "0x7f.1"}} {

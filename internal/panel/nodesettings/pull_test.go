@@ -131,6 +131,7 @@ func TestPullSettingsUpdateAndDelivery(t *testing.T) {
 // A refused entry is named with its part, and the detail says why; the entries
 // next to it are not named. Nothing of the request is stored.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0692 AC-01 (SPEC-0014 D78, AC-14)
 func TestPullSettingsRefusals(t *testing.T) {
 	p, admin, d, hello := exportNode(t)

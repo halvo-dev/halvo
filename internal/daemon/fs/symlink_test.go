@@ -60,6 +60,7 @@ func wantAbsent(t testing.TB, dir string, names ...string) {
 
 // TestSymlink: the link stores the shortest relative path to the target,
 // reaches it, and is charged and listed as a link.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-01
 func TestSymlink(t *testing.T) {
 	r, dir := linkFixture(t, Config{})
@@ -113,6 +114,7 @@ func TestSymlink(t *testing.T) {
 
 // TestAttackSymlinkTargets: no target outside the root, missing, reached
 // through a link, of another type or malformed makes a link.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-01, negative case 1
 func TestAttackSymlinkTargets(t *testing.T) {
 	r, dir := linkFixture(t, Config{})
@@ -173,6 +175,7 @@ func TestAttackSymlinkTargets(t *testing.T) {
 
 // TestAttackSymlinkPath: a link never replaces an entry and is never made
 // through a link or in the recovery area.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-01, negative case 1
 func TestAttackSymlinkPath(t *testing.T) {
 	r, dir := linkFixture(t, Config{})
@@ -197,6 +200,7 @@ func TestAttackSymlinkPath(t *testing.T) {
 
 // TestSymlinkReserves: a link is admitted like a directory: by the quota, by
 // the free reserve of the file system and by the state of the root.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-01
 func TestSymlinkReserves(t *testing.T) {
 	ctx := context.Background()
@@ -244,6 +248,7 @@ func TestSymlinkReserves(t *testing.T) {
 
 // TestReadlink: the stored text comes back as it is, whoever made the link;
 // nothing is resolved.
+// AC: SPEC-0003 AC-50
 // Task: TASK-0575 AC-01
 func TestReadlink(t *testing.T) {
 	r, dir := linkFixture(t, Config{Limits: Limits{PathBytes: 64}})
@@ -276,6 +281,7 @@ func TestReadlink(t *testing.T) {
 
 // TestAttackSymlinkIsNotFollowed: no operation reaches the target of a link
 // that Symlink made; removing the link leaves the target.
+// AC: SPEC-0003 AC-50
 // Task: TASK-0575 AC-03
 func TestAttackSymlinkIsNotFollowed(t *testing.T) {
 	r, dir := linkFixture(t, Config{})
@@ -318,6 +324,7 @@ func TestAttackSymlinkIsNotFollowed(t *testing.T) {
 
 // TestAttackSymlinkDenied: a link gives no denied path a second name and
 // places nothing at a denied one, whatever the target is now.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-02
 func TestAttackSymlinkDenied(t *testing.T) {
 	const anchored, folder = "/cfg/secret.yml", "/locked/"
@@ -386,6 +393,7 @@ func TestAttackSymlinkDenied(t *testing.T) {
 // TestAttackRenameMovesLink: a rename must not bring an allowed link to a
 // place where it names a denied path or leaves the root. Rename itself never
 // moves a single link.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-02
 func TestAttackRenameMovesLink(t *testing.T) {
 	for _, tc := range []struct {

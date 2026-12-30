@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -434,6 +435,39 @@ func changeTargets(t *testing.T, change func(name string)) {
 		return err
 	}
 	t.Cleanup(func() { mergeTarget = look })
+}
+
+// An existing file is replaced by one rename: its path has the old content until
+// then, and a reader that has it open gets the old content to its end.
+//
+// AC: SPEC-0003 AC-53
+// Task: TASK-0755 AC-01
+func TestMergeReplacesAtomically(t *testing.T) {
+	const old = "the old content"
+	e := newMergeEnv(t)
+	e.live(t, "file="+old)
+	e.stage(t, "file=new")
+	staged := statIdentity(t, recoveryPath(e.dir, e.rec.Name, "file"))
+	reader, err := os.Open(filepath.Join(e.dir, "file"))
+	must(t, err)
+	defer func() { _ = reader.Close() }()
+	looks := 0
+	changeTargets(t, func(string) {
+		looks++
+		if c := e.content(t, "file"); c != old {
+			t.Errorf("before the rename the file has %q", c)
+		}
+	})
+	got, err := e.merge(".")
+	must(t, err)
+	wantMerge(t, got, 1, 0, 0)
+	if looks != 1 || e.content(t, "file") != "new" || statIdentity(t, filepath.Join(e.dir, "file")) != staged {
+		t.Errorf("%d looks, then %q; want the staged file itself", looks, e.content(t, "file"))
+	}
+	if b, err := io.ReadAll(reader); err != nil || string(b) != old {
+		t.Errorf("the open file has %q, %v", b, err)
+	}
+	e.finish(t)
 }
 
 // The container changes the target between the look and the rename. No

@@ -22,6 +22,7 @@ import (
 // D91: the tar comes from the shipped checksum-verified binary through the
 // production runner, not a hand-written restic imitation or host tar tool.
 // AC: SPEC-0006 AC-08
+// AC: SPEC-0003 AC-50
 func TestRootPinnedResticRestoreStream(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Fatal("halvo_root requires root")

@@ -7,14 +7,16 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
+// AC: SPEC-0003 AC-51
 func FuzzPathResolution(f *testing.F) {
-	for _, seed := range []string{"file", "../outside", "/etc/passwd", "a/../../outside", "\x00", "inside", "loop", "é", "e\u0301", "．．/outside", strings.Repeat("x", 4097), "/f.txt", "../f.txt", "sub/../../f.txt", "/", "loop/x"} {
+	for _, seed := range []string{"file", "../outside", "/etc/passwd", "a/../../outside", "\x00", "inside", "loop", "é", "e\u0301", "．．/outside", strings.Repeat("x", 4097), "/f.txt", "../f.txt", "sub/../../f.txt", "/", "loop/x", "/inside", "../inside", "/loop/x"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, name string) {
@@ -50,8 +52,16 @@ func FuzzPathResolution(f *testing.F) {
 			if _, err = os.Stat(filepath.Join(dir, "\x01dir/l")); err != nil {
 				t.Fatalf("a link to %q reaches nothing: %v", name, err)
 			}
-			if text, err := r.Readlink(context.Background(), "\x01dir/l"); err != nil || text == "" {
+			text, err := r.Readlink(context.Background(), "\x01dir/l")
+			if err != nil || text == "" {
 				t.Fatal(text, err)
+			}
+			at := dir
+			for part := range strings.SplitSeq(path.Join("\x01dir", text), "/") {
+				at = filepath.Join(at, part)
+				if info, err := os.Lstat(at); err != nil || info.Mode()&os.ModeSymlink != 0 {
+					t.Fatalf("a link to %q stores %q, which goes through a link: %v", name, text, err)
+				}
 			}
 		}
 		checkLinks(t, dir, "inside", "loop")

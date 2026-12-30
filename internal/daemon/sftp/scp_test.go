@@ -97,6 +97,7 @@ func (o *openSSH) wantOK(what, out string, code int) {
 
 // TestOpenSSHUploads: scp and sftp of the installed OpenSSH upload new and
 // existing files, end with exit status 0 and leave nothing behind.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0683 AC-01, AC-02, AC-03
 func TestOpenSSHUploads(t *testing.T) {
 	h := newHarness(t, 0)
@@ -144,7 +145,7 @@ func TestOpenSSHUploads(t *testing.T) {
 	}
 
 	h.put("part.bin", big[:40_000])
-	batch := "put " + o.put("s.bin", big, 0o600) + " /s.bin\nput " + filepath.Join(o.src, "s.bin") + " /s.bin\nreput " + filepath.Join(o.src, "s.bin") + " /part.bin\n"
+	batch := "put " + o.put("s.bin", big, 0o600) + " /s.bin\nput " + filepath.Join(o.src, "s.bin") + " /s.bin\nreput " + filepath.Join(o.src, "s.bin") + " /part.bin\nput -p " + o.put("kept.bin", small, 0o600) + " /kept.bin\n"
 	out, code = o.run(batch, "sftp", "-q", "-b", "-", h.username()+"@127.0.0.1")
 	if code != 0 {
 		t.Fatalf("sftp: exit %d\n%s", code, out)
@@ -152,6 +153,7 @@ func TestOpenSSHUploads(t *testing.T) {
 	if h.read("s.bin") != big || h.read("part.bin") != big {
 		t.Fatal("sftp put or reput differs")
 	}
+	h.wantTimes("kept.bin", oldATime, oldMTime)
 	h.settled()
 }
 

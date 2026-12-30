@@ -134,13 +134,15 @@ func sandboxed(t *testing.T) (archive.Helper, func() []string) {
 }
 
 // The same archives as without the sandbox.
-// AC: SPEC-0003 AC-55. Task: TASK-0577 AC-01
+// AC: SPEC-0003 AC-55
+// Task: TASK-0577 AC-01
 func TestRootSevenZipAndRar(t *testing.T) {
 	h, _ := sandboxed(t)
 	fixtures(t, h)
 }
 
-// AC: SPEC-0003 AC-55. Task: TASK-0577 AC-01
+// AC: SPEC-0003 AC-55
+// Task: TASK-0577 AC-01
 func TestRootAttackSevenZipAndRar(t *testing.T) {
 	h, _ := sandboxed(t)
 	refused(t, h)

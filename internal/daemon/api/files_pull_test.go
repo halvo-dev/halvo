@@ -178,6 +178,7 @@ func TestPullForegroundNameEventAndProgress(t *testing.T) {
 	}
 }
 
+// AC: SPEC-0014 AC-14
 func TestPullRefusals(t *testing.T) {
 	p := newPullHarness(t, fileops.PullConfig{MaxBytes: 1000}, withDenylist("denied.jar"))
 	cases := []struct {
@@ -280,6 +281,7 @@ func TestPullLimitRace(t *testing.T) {
 // D76, T-R01: through safehttp's public client a redirect to a loopback
 // address is refused at dial time (pull_target_forbidden), and so is a
 // target the deny tuples cover.
+// AC: SPEC-0014 AC-14
 func TestPullRedirectToPrivateRefusedAtDial(t *testing.T) {
 	var source *httptest.Server
 	source = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -328,6 +330,50 @@ func TestPullRedirectToPrivateRefusedAtDial(t *testing.T) {
 	}
 	p.noTemp(t)
 }
+
+// SPEC-0014 D78: a pull gets a file over https from a private address of the
+// node's list, on the listed port and on no other.
+//
+// AC: SPEC-0014 AC-14
+// Task: TASK-0755 AC-01
+func TestPullFromAnAllowedPrivateAddress(t *testing.T) {
+	source := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("private")) }))
+	defer source.Close()
+	pool := x509.NewCertPool()
+	pool.AddCert(source.Certificate())
+	entry, err := safehttp.ParsePrivateTarget("example.com", []uint32{443})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := safehttp.NewPullClient(safehttp.PullPolicy{
+		Allow: []safehttp.PrivateTarget{entry}, RootCAs: pool, Resolver: fakeResolver{"example.com": netip.MustParseAddr("10.99.77.5")},
+		Networks: func(context.Context) ([]netip.Prefix, error) { return nil, nil },
+		Dialer: dialFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+			conn, err := (&net.Dialer{}).DialContext(ctx, network, source.Listener.Addr().String())
+			return connTo{conn, net.TCPAddrFromAddrPort(netip.MustParseAddrPort(address))}, err
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newPullHarness(t, fileops.PullConfig{Client: client})
+	res, body := p.pull(t, `{"url":"https://example.com/file.jar","directory":".","use_header_name":false,"foreground":true}`)
+	if op := decodeJSON[daemonapi.FileOperation](t, body); res.StatusCode != http.StatusAccepted || op.State != "succeeded" || p.content("file.jar") != "private" {
+		t.Errorf("listed port: %d %s", res.StatusCode, body)
+	}
+	res, body = p.pull(t, `{"url":"https://example.com:8443/other.jar","directory":".","use_header_name":false,"foreground":true}`)
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(body), "pull_target_forbidden") {
+		t.Errorf("another port: %d %s", res.StatusCode, body)
+	}
+}
+
+// connTo is a connection that ends at the address it was opened to.
+type connTo struct {
+	net.Conn
+	to net.Addr
+}
+
+func (c connTo) RemoteAddr() net.Addr { return c.to }
 
 type fakeResolver map[string]netip.Addr
 

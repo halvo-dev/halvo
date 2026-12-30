@@ -374,6 +374,37 @@ func TestErrorMappingWithoutHostPaths(t *testing.T) {
 	}
 }
 
+// The File API opens, downloads and lists nothing through a link that a client
+// made over SFTP, although its target is in the same server.
+//
+// AC: SPEC-0003 AC-50
+// Task: TASK-0755 AC-01
+func TestAttackReadsFollowNoLink(t *testing.T) {
+	h := newFilesHarness(t)
+	h.write("world/level.dat", "level")
+	h.reconcile()
+	for name, target := range map[string]string{"file": "/world/level.dat", "folder": "/world"} {
+		if err := h.root.Symlink(t.Context(), target, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused := func(what string, res response, body []byte) {
+		t.Helper()
+		if res.StatusCode != http.StatusConflict || !strings.Contains(string(body), "file_type_unsupported") {
+			t.Errorf("%s: %d %s", what, res.StatusCode, body)
+		}
+	}
+	for _, name := range []string{"file", "folder/level.dat"} {
+		res, body := h.do(http.MethodGet, "/content?path="+name, readToken(h), nil)
+		refused("open "+name, res, body)
+		form := url.Values{"token": {readToken(h)}, "path": {name}}.Encode()
+		res, body = h.do(http.MethodPost, "/download", "", strings.NewReader(form), header("Content-Type", "application/x-www-form-urlencoded"))
+		refused("download "+name, res, body)
+	}
+	res, body := h.do(http.MethodGet, "/entries?path=folder", readToken(h), nil)
+	refused("list", res, body)
+}
+
 // AC-27 (D17): CORS only for the panel origin, without credentials; a
 // foreign Origin is refused before the token check; no Origin is allowed.
 // AC: SPEC-0003 AC-27
