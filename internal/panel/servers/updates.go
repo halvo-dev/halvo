@@ -436,10 +436,10 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 		}
 		return dbErr2("fail update", q.SetResourceUpdateState(ctx, store.SetResourceUpdateStateParams{CommandID: cmd.ID, State: updateFailed, ErrorCode: code, FinishedAt: &now}))
 	}
-	// A port, a mount or a setting of the node that changed while the update was
-	// open raised the generation, too. It is no value of the update, and the
-	// changes that the values depend on wait (the startup, the egg: SPEC-0004
-	// D88), so both count (TASK-0719). A sync of the panel is sent again
+	// A port, a mount, a setting of the node or a suspension that changed while the
+	// update was open raised the generation, too. It is no value of the update, and
+	// the changes that the values depend on wait (the startup, the egg: SPEC-0004
+	// D88), so both count (TASK-0719, TASK-0724). A sync of the panel is sent again
 	// instead, and a late success may be older than another update.
 	if srv.Generation != u.BaseGeneration && (u.SpecSync || late) {
 		// A success for an outdated base generation: recorded only.
