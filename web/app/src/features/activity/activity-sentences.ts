@@ -94,6 +94,10 @@ const sentences: Partial<Record<ActivityName, Sentence>> = {
   "server:database.create": msg`${actor} created ${object}`,
   "server:database.delete": msg`${actor} deleted ${object}`,
   "server:database.rotate-password": msg`${actor} renewed the password of ${object}`,
+  "server:database.view-password": (properties) =>
+    typeof properties.count === "number" && properties.count > 1
+      ? msg`${actor} viewed the passwords of ${detail} databases`
+      : msg`${actor} viewed the password of ${object}`,
   "server:file.chmod": msg`${actor} changed the permissions of ${object}`,
   "server:file.compress": msg`${actor} archived ${object}`,
   "server:file.copy": msg`${actor} copied ${detail}`,
@@ -315,6 +319,8 @@ export function activityDetail(name: string, properties: Props): string | undefi
       return text("name");
     case "account:passkey.rename":
       return text("new_name");
+    case "server:database.view-password":
+      return typeof properties.count === "number" ? String(properties.count) : undefined;
     case "server:file.copy":
       return text("source");
     case "server:file.pull":

@@ -7980,6 +7980,7 @@ type ActivityProperties struct {
 	SamplesTruncated          *bool     `json:"samples_truncated,omitempty"`
 	Scheduled                 *bool     `json:"scheduled,omitempty"`
 	Schema                    *string   `json:"schema,omitempty"`
+	Schemas                   *[]string `json:"schemas,omitempty"`
 	SecretVersion             *int64    `json:"secret_version,omitempty"`
 	Sequence                  *int64    `json:"sequence,omitempty"`
 	ServersPurged             *int64    `json:"servers_purged,omitempty"`

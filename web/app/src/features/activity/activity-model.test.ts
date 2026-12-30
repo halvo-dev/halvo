@@ -3,7 +3,9 @@
 import { setupI18n } from "@lingui/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  activityLabel,
   actorLabel,
+  catalogEventNames,
   type ServerActivityEvent,
   withSubuserNames,
 } from "@/features/activity/activity-model";
@@ -16,6 +18,14 @@ beforeAll(() => {
 });
 
 const SUB = "sub_01jd0000000000000000000002";
+
+// Task: TASK-0740 AC-04
+it("offers the read of a database password in the filters, in both languages", () => {
+  const name = "server:database.view-password";
+  expect(catalogEventNames(["server"])).toContain(name);
+  expect(activityLabel(name, "en")).toBe("Database password viewed");
+  expect(activityLabel(name, "de")).toBe("Datenbank: Passwort angesehen");
+});
 
 describe("actorLabel (TASK-0438)", () => {
   // Task: TASK-0438 AC-01

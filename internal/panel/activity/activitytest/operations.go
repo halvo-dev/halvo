@@ -255,4 +255,5 @@ var ReadOperationEvents = map[string][]genactivity.Name{
 	"listAdminUserApiKeys":    {genactivity.AdminUserApiKeysRead},
 	"listAdminUserSshKeys":    {genactivity.AdminUserSshKeysRead},
 	"exportAccount":           {genactivity.AccountDataExport},
+	"getDatabasePassword":     {genactivity.ServerDatabaseViewPassword},
 }

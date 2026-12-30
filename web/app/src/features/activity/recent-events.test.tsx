@@ -119,6 +119,24 @@ describe("RecentEvents", () => {
     expect(moderation).toHaveTextContent(/^admin removed the profile picture of .*anna/);
   });
 
+  // Task: TASK-0740 AC-04
+  it("says who viewed the password of one database or of several", () => {
+    const key = { kind: "api_key" as const, id: "key_1", name: "WHMCS" };
+    const database = (name: string) => ({ type: "database" as const, id: `db_${name}`, name });
+    const event = (id: number, schemas: string[], count: number) => ({
+      event: makeActivityEvent({
+        id,
+        event: "server:database.view-password",
+        actor: key,
+        subjects: [lobby, ...schemas.map(database)],
+        properties: { schemas, count },
+      }),
+    });
+    const [one, many] = rows([event(2, ["s1_shop"], 1), event(1, ["s1_shop", "s1_world"], 25)]);
+    expect(one).toHaveTextContent(/^API key WHMCS viewed the password of Database s1_shop.*Lobby/);
+    expect(many).toHaveTextContent(/^API key WHMCS viewed the passwords of 25 databases.*Lobby/);
+  });
+
   it("never shows the IP address, which only the audit log's own rows show", () => {
     const [row] = rows([
       {

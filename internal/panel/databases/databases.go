@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
@@ -489,7 +491,12 @@ const MaxDatabasesPerRead = 1000
 // holds admin.servers.databases (TASK-0529). The others, and those without a
 // server, are left out.
 func (s *Service) AdminDatabases(ctx context.Context, sub authz.Subject, databaseIDs []string) (map[string]Database, error) {
-	a := s.authorizer(s.Pool)
+	return s.adminDatabases(ctx, s.Pool, sub, databaseIDs, false)
+}
+
+// adminDatabases is AdminDatabases, with the sealed password if asked for.
+func (s *Service) adminDatabases(ctx context.Context, q db.DBTX, sub authz.Subject, databaseIDs []string, password bool) (map[string]Database, error) {
+	a := s.authorizer(q)
 	if a == nil {
 		return nil, problem.New(apierrors.Forbidden, "")
 	}
@@ -504,37 +511,75 @@ func (s *Service) AdminDatabases(ctx context.Context, sub authz.Subject, databas
 	if len(databaseIDs) > MaxDatabasesPerRead {
 		return nil, problem.Validation(problem.Field("/database_ids", apierrors.ValidationFailed))
 	}
+	var d Database
+	columns, dest := databaseColumns, d.publicDestinations()
+	if password {
+		columns, dest = columns+`,d.password`, append(dest, &d.password)
+	}
 	filter, args := authz.NodeFilterSQL(scope, "srv.node_id", 2)
-	rows, err := s.Pool.Query(ctx, `SELECT `+databaseColumns+databaseFrom+`JOIN servers.servers srv ON srv.id=d.server_id
+	rows, err := q.Query(ctx, `SELECT `+columns+databaseFrom+`JOIN servers.servers srv ON srv.id=d.server_id
 		WHERE d.id=ANY($1) AND srv.deletion_state IS NULL AND `+filter, append([]any{databaseIDs}, args...)...)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]Database, len(databaseIDs))
-	var d Database
-	if _, err := pgx.ForEachRow(rows, d.publicDestinations(), func() error { out[d.ID] = d; return nil }); err != nil {
+	if _, err := pgx.ForEachRow(rows, dest, func() error { out[d.ID] = d; return nil }); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// AdminDatabasePasswords returns the committed passwords of the databases that
+// AdminDatabases returns and that are ready, by the ID of the database; any
+// other one is missing. No native operation offers them; an admin with
+// admin.servers.databases can already set a new password (TASK-0529).
+//
+// Each server whose passwords are returned gets one
+// server:database.view-password event in the same transaction, so there is no
+// password without its event (TASK-0740). A caller with several databases
+// reads them all in one call.
+func (s *Service) AdminDatabasePasswords(ctx context.Context, sub authz.Subject, databaseIDs []string) (map[string]secret.Secret, error) {
+	out := map[string]secret.Secret{}
+	databaseIDs = slices.Compact(slices.Sorted(slices.Values(databaseIDs)))
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		servers := map[string][]Database{}
+		for chunk := range slices.Chunk(databaseIDs, MaxDatabasesPerRead) {
+			list, err := s.adminDatabases(ctx, tx, sub, chunk, true)
+			if err != nil {
+				return err
+			}
+			for id, d := range list {
+				if d.State != "ready" {
+					continue
+				}
+				if out[id], err = keys.Open(s.Master, "database/"+id, d.password); err != nil {
+					return err
+				}
+				servers[*d.ServerID] = append(servers[*d.ServerID], d)
+			}
+		}
+		for _, server := range slices.Sorted(maps.Keys(servers)) {
+			list := servers[server]
+			slices.SortFunc(list, func(a, b Database) int { return strings.Compare(a.Schema, b.Schema) })
+			if err := s.recordViewed(ctx, tx, sub, server, list); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
 // DatabasePassword returns only the committed password of a ready database.
+// The read leaves a server:database.view-password event, whoever reads, in the
+// same transaction: there is no password without its event (TASK-0743).
 func (s *Service) DatabasePassword(ctx context.Context, sub authz.Subject, server, id string) (secret.Secret, error) {
-	return s.databasePassword(ctx, sub, server, id, false)
-}
-
-// AdminDatabasePassword is DatabasePassword for an admin with
-// admin.servers.databases on the node of the server (TASK-0529). No native
-// operation offers it; an admin with that permission can already set a new
-// password.
-func (s *Service) AdminDatabasePassword(ctx context.Context, sub authz.Subject, server, id string) (secret.Secret, error) {
-	return s.databasePassword(ctx, sub, server, id, true)
-}
-
-func (s *Service) databasePassword(ctx context.Context, sub authz.Subject, server, id string, admin bool) (secret.Secret, error) {
 	var result secret.Secret
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if err := s.checkDatabase(ctx, tx, sub, server, permissions.ServerDatabasesViewPassword, admin, true); err != nil {
+		if err := s.checkDatabase(ctx, tx, sub, server, permissions.ServerDatabasesViewPassword, false, true); err != nil {
 			return err
 		}
 		d, err := readDatabase(ctx, tx, id, true)
@@ -547,10 +592,15 @@ func (s *Service) databasePassword(ctx context.Context, sub authz.Subject, serve
 		if d.State != "ready" {
 			return busy()
 		}
-		result, err = keys.Open(s.Master, "database/"+d.ID, d.password)
-		return err
+		if result, err = keys.Open(s.Master, "database/"+d.ID, d.password); err != nil {
+			return err
+		}
+		return s.recordViewed(ctx, tx, sub, server, []Database{d})
 	})
-	return result, err
+	if err != nil {
+		return secret.Secret{}, err
+	}
+	return result, nil
 }
 
 // GetOperation never discloses encrypted pending data or credentials. The

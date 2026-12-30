@@ -3416,6 +3416,30 @@
       "emitted_by": "panel/databases"
     },
     {
+      "name": "server:database.view-password",
+      "scope": "server",
+      "subjects": [
+        "server",
+        "database"
+      ],
+      "properties": {
+        "schemas": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        },
+        "count": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Database password viewed.",
+      "description_de": "Datenbank: Passwort angesehen.",
+      "node_allowed": false,
+      "emitted_by": "panel/databases"
+    },
+    {
       "name": "server:file.chmod",
       "scope": "server",
       "subjects": [

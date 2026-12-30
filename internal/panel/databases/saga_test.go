@@ -29,6 +29,7 @@ type databaseWorld struct {
 	admin, owner authz.Subject
 	server, node string
 	adminUser    paneltest.User
+	ownerUser    paneltest.User
 }
 
 func databaseSetup(t *testing.T) *databaseWorld {
@@ -38,7 +39,7 @@ func databaseSetup(t *testing.T) *databaseWorld {
 	n := p.EnrollNode("database-node")
 	n.MustHello(t)
 	server, _ := p.CreateServer(p.Login(root), n.NodeID, owner.ID)
-	w := &databaseWorld{t: t, p: p, s: p.App.Databases, admin: paneltest.Subject(root), owner: paneltest.Subject(owner), server: server, node: n.NodeID, adminUser: root}
+	w := &databaseWorld{t: t, p: p, s: p.App.Databases, admin: paneltest.Subject(root), owner: paneltest.Subject(owner), server: server, node: n.NodeID, adminUser: root, ownerUser: owner}
 	w.exec(`UPDATE servers.servers SET database_limit=100,provisioning='ready',install_state='skipped' WHERE id=$1`, server)
 	return w
 }

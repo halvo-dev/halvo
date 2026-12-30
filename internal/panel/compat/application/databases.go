@@ -242,6 +242,17 @@ func (h *Handler) databaseItems(ctx context.Context, call *core.Call, next core.
 	hostItems := once(func(ctx context.Context, next core.Includes) (map[string]compat.ApplicationDatabaseHostItem, error) {
 		return h.applicationDatabaseHosts(ctx, call, next, hosts)
 	})
+	// All of them at once: that is one event in the activity log for each
+	// server, not one for each password (TASK-0740). One is missing while no
+	// password counts, before the job of its database has ended.
+	passwords := once(func(ctx context.Context, _ core.Includes) (map[string]compat.DatabasePasswordItem, error) {
+		list, err := h.Databases.AdminDatabasePasswords(ctx, call.Subject, keys(numbers))
+		out := make(map[string]compat.DatabasePasswordItem, len(list))
+		for id, password := range list {
+			out[id] = compat.DatabasePasswordItem{Attributes: compat.DatabasePassword{Password: compat.NewSecret(password.Reveal())}}
+		}
+		return out, err
+	})
 	out := make(map[string]compat.ApplicationDatabase, len(databaseIDs))
 	for _, d := range list {
 		number, ok := numbers[d.ID]
@@ -254,17 +265,11 @@ func (h *Handler) databaseItems(ctx context.Context, call *core.Call, next core.
 			CreatedAt: d.CreatedAt, UpdatedAt: d.CreatedAt,
 		}
 		var rel compat.ApplicationDatabaseRelationships
-		rel.Password, err = core.Relate(ctx, next, "password", func(ctx context.Context, _ core.Includes) (compat.DatabasePasswordItem, error) {
-			password, err := h.Databases.AdminDatabasePassword(ctx, call.Subject, *d.ServerID, d.ID)
-			if problem.CodeOf(err) == apierrors.DatabaseBusy {
-				err = core.ErrWithheld // no password counts before the job of the database has ended
-			}
-			return compat.DatabasePasswordItem{Attributes: compat.DatabasePassword{Password: compat.NewSecret(password.Reveal())}}, err
-		})
-		if err != nil {
+		if rel.Host, err = core.Relate(ctx, next, "host", one(hostItems, d.HostID)); err != nil {
 			return nil, err
 		}
-		if rel.Host, err = core.Relate(ctx, next, "host", one(hostItems, d.HostID)); err != nil {
+		// Last, so that hardly anything can refuse the answer after the event.
+		if rel.Password, err = core.Relate(ctx, next, "password", one(passwords, d.ID)); err != nil {
 			return nil, err
 		}
 		if rel != (compat.ApplicationDatabaseRelationships{}) {
