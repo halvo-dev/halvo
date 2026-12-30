@@ -62,9 +62,9 @@ export function RuntimeNotices({ server }: { server: Server }) {
           details={
             <p>
               <Trans>
-                The server crashed twice within a minute, so it was not restarted again. Find the
-                cause in the console, then start the server by hand. Scheduled starts are skipped
-                until then.
+                The server crashed again shortly after the last crash, so it was not restarted. Find
+                the cause in the console, then start the server by hand. Scheduled starts are
+                skipped until then.
               </Trans>
             </p>
           }

@@ -83,7 +83,10 @@ const hintLinkClass =
 export function SftpSignInHint({ className }: { className?: string }) {
   return (
     <p className={cn("text-xs text-muted-foreground", className)} data-sftp-hint="">
-      <Trans>Sign in with your panel password or one of your SSH keys.</Trans>{" "}
+      <Trans>
+        Sign in with one of your SSH keys, or with your panel password if the node and your account
+        allow it.
+      </Trans>{" "}
       <Link to="/account" className={hintLinkClass}>
         <Trans>Change password</Trans>
       </Link>

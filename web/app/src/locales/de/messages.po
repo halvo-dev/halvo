@@ -20707,6 +20707,10 @@ msgstr "Mit Passkey anmelden"
 msgid "Sign in with an account of another service."
 msgstr "Melden Sie sich mit einem Konto eines anderen Dienstes an."
 
+#: src/features/console/server-overview-connect.tsx
+msgid "Sign in with one of your SSH keys, or with your panel password if the node and your account allow it."
+msgstr "Melden Sie sich mit einem Ihrer SSH-Schlüssel an oder mit Ihrem Panel-Passwort, wenn der Knoten und Ihr Konto das zulassen."
+
 #: src/features/setup/setup-page.tsx
 msgid "Sign in with the admin account to manage this panel."
 msgstr "Melden Sie sich mit dem Admin-Konto an, um dieses Panel zu verwalten."
@@ -20714,10 +20718,6 @@ msgstr "Melden Sie sich mit dem Admin-Konto an, um dieses Panel zu verwalten."
 #: src/features/setup/setup-steps.tsx
 msgid "Sign in with the admin account you just created. The setup continues here afterwards."
 msgstr "Melden Sie sich mit dem gerade angelegten Admin-Konto an. Die Einrichtung geht danach hier weiter."
-
-#: src/features/console/server-overview-connect.tsx
-msgid "Sign in with your panel password or one of your SSH keys."
-msgstr "Melden Sie sich mit Ihrem Panel-Passwort oder einem Ihrer SSH-Schlüssel an."
 
 #: src/features/auth/account-setup-page.tsx
 msgid "Sign in with your username or email address and the new password."
@@ -25852,6 +25852,14 @@ msgstr "Der Server konnte nicht geladen werden. Versuchen Sie es erneut."
 msgid "The server could not create more processes or threads."
 msgstr "Der Server konnte keine weiteren Prozesse oder Threads erzeugen."
 
+#: src/lib/problem-messages.ts
+msgid "The server crashed again shortly after the last crash and stays offline until someone starts it by hand."
+msgstr "Der Server ist kurz nach dem letzten Absturz erneut abgestürzt und bleibt offline, bis ihn jemand von Hand startet."
+
+#: src/features/servers/runtime-notices.tsx
+msgid "The server crashed again shortly after the last crash, so it was not restarted. Find the cause in the console, then start the server by hand. Scheduled starts are skipped until then."
+msgstr "Der Server ist kurz nach dem letzten Absturz erneut abgestürzt und wurde daher nicht noch einmal gestartet. Suchen Sie die Ursache in der Konsole und starten Sie den Server dann von Hand. Bis dahin werden geplante Starts übersprungen."
+
 #: src/features/servers/power-controls.tsx
 msgid "The server crashed and starts again at {time}."
 msgstr "Der Server ist abgestürzt und startet am {time} wieder."
@@ -25867,14 +25875,6 @@ msgstr "Der Server ist abgestürzt und startet von selbst wieder."
 #: src/features/servers/power-controls.tsx
 msgid "The server crashed and starts again by itself. Stop cancels this start."
 msgstr "Der Server ist abgestürzt und startet von selbst wieder. „Stoppen“ bricht diesen Start ab."
-
-#: src/lib/problem-messages.ts
-msgid "The server crashed twice within a minute and stays offline until someone starts it by hand."
-msgstr "Der Server ist zweimal innerhalb einer Minute abgestürzt und bleibt offline, bis ihn jemand von Hand startet."
-
-#: src/features/servers/runtime-notices.tsx
-msgid "The server crashed twice within a minute, so it was not restarted again. Find the cause in the console, then start the server by hand. Scheduled starts are skipped until then."
-msgstr "Der Server ist innerhalb einer Minute zweimal abgestürzt und wurde daher nicht erneut gestartet. Suchen Sie die Ursache in der Konsole und starten Sie den Server dann von Hand. Bis dahin werden geplante Starts übersprungen."
 
 #: src/lib/problem-messages.ts
 msgid "The server did not start in time."
