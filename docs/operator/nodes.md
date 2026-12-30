@@ -119,7 +119,7 @@ What a server does after a crash and which network a new server gets. The crash 
 | **Exit code 0 counts as a crash** (**Exit-Code 0 gilt als Absturz**) | on | A stop through Halvo is never a crash. |
 | **Seconds between two crashes** (**Sekunden zwischen zwei Abstürzen**) | 60 | A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts it, after a pause of up to 60 seconds. |
 | **Console lines after a crash** (**Konsolenzeilen nach einem Absturz**) | 2 | How many of the last lines Halvo repeats in the console, 0 to 50. |
-| **Network mode** (**Netzwerkmodus**) | Docker network of the node | The mode of new servers. Existing servers keep theirs. |
+| **Network mode of new servers** (**Netzwerkmodus neuer Server**) | Docker network of the node | Existing servers keep theirs. The other modes are described in [Mounts and network modes](mounts-and-macvlan.md). |
 
 The seconds and the lines need a daemon with protocol version 1.13. For an older one the fields show the values in force and say that the node needs an update; the other settings can be changed.
 
@@ -173,7 +173,7 @@ Only a root admin can change the section **Daemon**. The node checks a change ag
 | **Size of a console log file**, **Console log files per server** (**Größe eines Konsolenprotokolls**, **Konsolenprotokolle pro Server**) | 10 MiB, 3 files | How much console output Docker keeps for a server. |
 | **Log level of the daemon** (**Protokollstufe des Daemons**) | `info` | `debug` writes much more. |
 | **Largest download from a URL** (**Größter Download von einer URL**) | 10 GiB | The free disk limit of the server counts as well. |
-| **Time limit of a download** (**Zeitlimit für einen Download**) | 3600 seconds | A download that takes longer is canceled. |
+| **Time limit of a download from a URL** (**Zeitlimit für einen Download von einer URL**) | 3600 seconds | A download that takes longer is canceled. |
 | **Directories the file search skips** (**Verzeichnisse, die die Dateisuche überspringt**) | `node_modules`, `.git`, `cache`, `logs` | Up to 32 names. |
 | **Disk measurement every** (**Speichermessung alle**) | 60 seconds | Without hard quotas, a shorter time finds a full server sooner and reads the disk more ([Quota modes](#quota-modes)). |
 
@@ -361,6 +361,17 @@ Cloudflare publishes the current list on its page `www.cloudflare.com/ips`, as p
 
 All customers of Cloudflare share these networks. Somebody who knows the address of the node can connect to it from a Cloudflare Worker and choose the client address. This gets nobody in without a token of the panel, and the limits per token still hold, but the limits per address and the addresses in the activity are then only as good as that. The second setup avoids it if your proxy accepts connections only from your own Cloudflare zone, for example with Authenticated Origin Pulls and a certificate of your own.
 
+## Archives
+
+In the file manager, users can unpack and create archives. The node does the work, inside the disk limit of the server.
+
+- **Unpack** `zip`, `tar`, `tar.gz`, `tar.bz2`, `tar.xz`, `tar.zst`, `7z` and `rar`, and single files that are packed as `.gz`, `.bz2`, `.xz` or `.zst`.
+- **Create** `tar.gz`, `zip`, `tar.bz2` and `tar.xz`.
+- **Limits** for one archive: 100,000 entries, 64 GiB unpacked, 250 times the size of the archive, and 60 minutes. They are fixed.
+- Archives with a password and archives in several volumes are refused.
+
+The node unpacks `7z` and `rar` in a separate process without access to the network or to files. It has at most 512 MiB of memory, and a node runs two of them at the same time. If a node cannot start this process, it refuses both formats with `host_requirement_failed` and writes the reason to its log (`journalctl -u halvod.service`). The other formats keep working.
+
 ## Pulling files from a URL
 
 Users can let the node download a file into a server from a URL.
@@ -449,6 +460,6 @@ Backups on the node itself (node-local target) are lost with the host. Backups o
 2. The repository must belong to a deleted server (an orphaned repository). A decommission makes all of them orphans; for a node you do not want to decommission, delete its servers with **Keep the backups** (**Backups behalten**, in the section **Status and deletion** (**Status und Löschen**) of the server) first. A repository that still belongs to a server moves only with the server's transfer.
 3. Move it, as a root admin in sudo mode: on the page of the decommissioned node under **Gateway backups of this node** (**Gateway-Backups dieses Knotens**), or in **Backups → All backups**, where the row of such a backup says **The node of this backup is lost.**, choose **Move to another node…** (**Auf anderen Knoten verschieben …**) and pick a node that is not decommissioned (API: `POST /api/application/backup-repositories/{repository_id}/move` with `{"node_id": "…"}`, session only).
 4. In the same step the repository gets a new gateway password for the new node; once the gateway has reloaded, the old node's password no longer works, so a daemon that comes back cannot write to it. Nothing is copied. The audit log (**Audit log**, **Auditprotokoll**) records `admin:backup-repository.move`.
-5. Choose **Create a server from it** (**Server daraus erstellen**) in the actions menu of one of its backups with the new node, or restore a backup into a server on that node. Until the gateway has confirmed the new password, the restore waits.
+5. Choose **Create a server from it** (**Server daraus anlegen**) in the actions menu of one of its backups with the new node, or restore a backup into a server on that node. Until the gateway has confirmed the new password, the restore waits.
 
 The panel refuses the move with a conflict for a node-local repository, a repository that belongs to a server, a node seen within the last 24 hours, the repository's own node or a decommissioned destination, and with "busy" while an operation on the repository has not provably ended. If you cannot reach the panel at all, the offline recovery with the recovery words still works (see [Backups and recovery](backups.md#drill-2-offline-recovery-without-the-panel)).

@@ -28,7 +28,7 @@ If you see **A custom image set by an admin**, only an admin can change it.
 ## Rename the server
 
 1. Open **Settings**.
-2. Change **Name** and **Description** under **Name and description**.
+2. Change **Name** and **Description** under **Name and description**. An admin can turn off changes to the description.
 3. Select **Save**.
 
 This changes only what the panel shows. The name that players see in their server list is set in the files of the game.

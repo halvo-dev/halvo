@@ -60,7 +60,7 @@ To require a second factor from everybody with a role, see [Security hardening](
 
 Users can sign in with an account they already have elsewhere. Only a root admin can add a provider.
 
-1. Select **Access → Sign-in providers** and add a provider. **OpenID Connect** covers most services, for example Google, GitLab, Keycloak and Microsoft. Discord, GitHub and Steam have a kind of their own. The kind cannot change later.
+1. Select **Access → Sign-in providers** and add a provider. **OpenID Connect** covers most services, for example Google, GitLab, Keycloak and Microsoft. Discord, GitHub, Bitbucket, Facebook, X and Steam have a kind of their own. The kind cannot change later.
 2. Enter a name for the button on the sign-in page. For OpenID Connect, also enter the **Issuer**, exactly as in the tokens of the provider. The client ID and the client secret come from the application you register at the provider.
 3. Leave **Show on the sign-in page** (**Auf der Anmeldeseite anzeigen**) off and save. The page now shows the redirect address of the panel.
 4. Register that address at the provider, then turn **Show on the sign-in page** on.

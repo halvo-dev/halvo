@@ -50,7 +50,7 @@ The section **Sign-in protection** (**Anmeldeschutz**) has the [captcha](account
 | Setting | Meaning |
 |---|---|
 | **Users can edit server descriptions** (**Benutzer können Serverbeschreibungen bearbeiten**)<br>`servers.description_editable` | When off, only admins change the description of a server. |
-| **Allow pulling files from a URL** (**Dateien von einer URL abrufen erlauben**)<br>`files.pull_enabled` | When off, no node downloads files from a URL into a server. What a node allows is set on its page: [Pulling files from a URL](nodes.md#pulling-files-from-a-url). |
+| **Allow pulling files from a URL** (**Herunterladen von Dateien über eine URL erlauben**)<br>`files.pull_enabled` | When off, no node downloads files from a URL into a server. What a node allows is set on its page: [Pulling files from a URL](nodes.md#pulling-files-from-a-url). |
 | **Maximum file editor size (bytes)** (**Maximale Dateigröße im Editor (Byte)**)<br>`files.editor_max_bytes` | See [The size limit of the file editor](nodes.md#the-size-limit-of-the-file-editor). |
 | **Maximum tasks per schedule** (**Maximale Aufgaben pro Zeitplan**)<br>`schedules.task_limit` | 1 to 10. A schedule that already has more keeps its tasks. |
 | **Concurrent transfers per node** (**Gleichzeitige Übertragungen pro Knoten**)<br>`transfers.concurrency` | How many [transfers](servers.md#transfers) run at the same time from or to one node, 1 to 10. The others wait. |
@@ -140,6 +140,10 @@ Save first, then send a mail with **Send test mail** (**Testmail senden**). It u
 You can turn off each of these mails for everyone: backup finished (`mail.notify.backup_finished`), install finished (`mail.notify.install_finished`), reinstall finished (`mail.notify.reinstall_finished`), restore finished (`mail.notify.restore_finished`), server transfer finished (`mail.notify.transfer_finished`), added as a subuser (`mail.notify.subuser_added`), removed as a subuser (`mail.notify.subuser_removed`) and password changed (`mail.notify.password_changed`). All are on by default. Test mails, account setup mails and password reset mails cannot be turned off.
 
 For the backup mail, each user also chooses per server whether they get it for backups by hand and by schedule.
+
+## Integrations
+
+The page **Integrations** (**Integrationen**) has the sections **Paste service** (**Paste-Dienst**) and **Telemetry** (**Telemetrie**), all root. Both are off after the installation. See [Uploads and telemetry](integrations.md).
 
 ## Banners
 

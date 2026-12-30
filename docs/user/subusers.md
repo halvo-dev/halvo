@@ -30,7 +30,7 @@ Some permissions give away more than their name suggests:
 - Console commands: on a Minecraft server, somebody who can send commands can make themselves an operator.
 - Changing files: with a changed plugin, that person can run any program inside your server.
 - Downloading backups: a backup contains all files, also passwords in plugin settings.
-- Seeing database passwords: with them, the person can read and change the data directly.
+- Seeing database passwords: with them, the person can read and change the data directly. The [activity](activity-and-webhooks.md) shows who looked at a password.
 
 You cannot grant a permission that you do not have yourself.
 
@@ -40,6 +40,8 @@ Open the menu of the person:
 
 - **Edit permissions**: change the permissions, then select **Save permissions**.
 - **Remove**: the person loses access at once.
+
+A schedule that the person saved last stops if they lose a permission that it needs. See [Schedules](schedules.md#whose-permissions-count).
 
 In both cases open consoles, file transfers and SFTP connections of the server end. Everybody who still has access can connect again.
 

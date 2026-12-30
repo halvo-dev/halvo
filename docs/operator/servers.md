@@ -8,13 +8,13 @@ Select **Create server** (**Server anlegen**). The page needs a name, an owner, 
 
 **Node.** Choose one, or enter 1 to 8 node tags and let the panel choose. It then takes an online node that carries all the tags, is [public](nodes.md#general), has room for the server and has the most free memory. A range for the host port and an address that no other server uses are optional conditions.
 
-**Ports.** The panel can take a free port of the node, you can choose one, or the server gets none. Create ports on the node first ([Ports of a node](nodes.md#ports)). **Network mode** (**Netzwerkmodus**) is the Docker network of the node or, with a pool on the node, [macvlan](mounts-and-macvlan.md#macvlan-network-mode). The form also names the host network and custom Docker networks and says why a node does not offer them; no released daemon supports them yet.
+**Ports.** The panel can take a free port of the node, you can choose one, or the server gets none. Create ports on the node first ([Ports of a node](nodes.md#ports)). **Network mode** (**Netzwerkmodus**) is the Docker network of the node, [macvlan](mounts-and-macvlan.md#macvlan-network-mode) if the node has a pool for it, or the [host network](mounts-and-macvlan.md#host-network-mode) or a [custom Docker network](mounts-and-macvlan.md#custom-networks) if the operator of the node allows them. The form also names the modes that the node does not offer, with the reason.
 
 **After the installation.** **Start the server when it is ready** (**Server starten, sobald er bereit ist**) starts it once. You can also skip the install script of the egg, for example if you upload finished files.
 
 **More settings** (**Weitere Einstellungen**) holds what most servers do not need: the description, the network mode, a startup command of its own, and [crashes, restarts and time zone](#crashes-restarts-and-time-zone).
 
-You can also create a server from a backup: open **Backups → All backups** and choose **Create a server from it** (**Server daraus erstellen**) in the actions of the backup.
+You can also create a server from a backup: open **Backups → All backups** and choose **Create a server from it** (**Server daraus anlegen**) in the actions of the backup.
 
 ## Limits
 
@@ -22,9 +22,9 @@ You set the limits when you create a server. Later, most of them are on its tab 
 
 | Limit | Meaning | A change applies |
 |---|---|---|
-| Memory | The RAM of the container. | more at once, less at the next start |
+| Memory | The RAM of the container, 128 MiB to 1 TiB. | more at once, less at the next start |
 | CPU | In percent; 100 is one core. The server shares all cores or gets 1 to 64 cores of its own. | the limit at once, the mode and the number of own cores at the next start |
-| Disk | See [Quota modes](nodes.md#quota-modes) for how strictly a node enforces it. | at once |
+| Disk | 256 MiB to 1 TiB. See [Quota modes](nodes.md#quota-modes) for how strictly a node enforces it. | at once |
 | JVM mode (**JVM-Modus**) | Halvo adds suitable Java flags automatically, from a fixed profile, or not at all. You can add flags of your own. | at the next start |
 | Backups | How many the server may keep, 0 to 1000. 0 turns them off. | at once |
 | Databases | 0 to 100. 0 turns them off. | at once |
@@ -36,7 +36,8 @@ The memory usage that Halvo shows is what the server uses without the file cache
 
 **Container limits** (**Container-Limits**) in the same section are for special cases. Empty fields follow the [container defaults of the node](nodes.md#container-defaults). A change applies at the next start.
 
-- **Swap** comes on top of the memory. 0, the default, turns it off, -1 allows unlimited swap.
+- **Swap** comes on top of the memory, up to 1 TiB. 0, the default, turns it off, -1 allows unlimited swap.
+- **More than 64 GiB** of memory or swap needs a daemon with protocol version 1.13. For an older one the panel answers 503 `feature_unavailable`.
 - **Process limit** (**Prozesslimit**) counts processes and threads. Once set for a server, it can be changed but not removed.
 - **Size of /tmp** (**Größe von /tmp**) and **Run programs from /tmp** (**Programme aus /tmp ausführen**): some plugins load native libraries from there, for example for SQLite, and fail without it.
 - **Docker labels**, up to 32, for programs that read the labels of a container, such as a reverse proxy or monitoring. Names that start with `halvo.`, `com.docker.`, `io.containerd.` or `org.opencontainers.` are reserved.

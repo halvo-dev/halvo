@@ -1,6 +1,6 @@
 # Uploads and telemetry
 
-Two integrations can send data out of the panel. Both are off after the installation, and while they are off the panel makes no request for them. Halvo ships no address for either: data goes only to the address you enter under **Admin → Settings → Integrations**. Only a root admin in a browser session can change these settings.
+Two integrations can send data out of the panel. Both are off after the installation, and while they are off the panel makes no request for them. Halvo ships no address for either: data goes only to the address you enter under **Settings → Integrations** (**Einstellungen → Integrationen**). Only a root admin in a browser session can change these settings.
 
 | Integration | Sends | When |
 |---|---|---|
@@ -11,7 +11,7 @@ Every switch, every upload and every telemetry transmission is in the activity l
 
 ## Uploads to a paste service
 
-After you have entered an address and turned the uploads on, **Admin → Panel logs** and the diagnostics bundle on the page of a node offer **Upload as a link…**. The dialog shows the whole text and the address it goes to. The panel sends exactly that text. If the text has changed in the meantime, for example because today's log has grown, the panel sends nothing and shows the new text.
+After you have entered an address and turned the uploads on, **System → Panel logs** (**Panel-Protokolle**) and the diagnostics bundle on the page of a node offer **Upload as a link…**. The dialog shows the whole text and the address it goes to. The panel sends exactly that text. If the text has changed in the meantime, for example because today's log has grown, the panel sends nothing and shows the new text.
 
 - A log upload holds the last 1,000 lines of the day, or of its errors when **Only errors (whole day)** is on. An upload is at most 1 MiB; the oldest lines go first.
 - Passwords, tokens and keys are blacked out before the preview. Not removed are email addresses, user names and other names in log lines, IP addresses, and names of images. Read the text before you confirm.
