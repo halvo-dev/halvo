@@ -180,8 +180,8 @@ func (s *Service) StartNodes(ctx context.Context, subj authz.Subject, nodeIDs []
 		for _, i := range order {
 			id := nodeIDs[i]
 			var name string
-			var version, contract *string
-			err := tx.QueryRow(ctx, `SELECT name, daemon_version, contract_version FROM infra.nodes WHERE id = $1 FOR SHARE`, id).Scan(&name, &version, &contract)
+			var version, contract, deployment *string
+			err := tx.QueryRow(ctx, `SELECT name, daemon_version, contract_version, deployment FROM infra.nodes WHERE id = $1 FOR SHARE`, id).Scan(&name, &version, &contract, &deployment)
 			if db.IsNoRows(err) {
 				return problem.New(apierrors.NotFound, "No such node.")
 			}
@@ -192,6 +192,9 @@ func (s *Service) StartNodes(ctx context.Context, subj authz.Subject, nodeIDs []
 			// later: both supported minors, SPEC-0014 D55).
 			if contract == nil || !infra.SupportedContract(*contract) {
 				return problem.New(apierrors.Conflict, "Node "+name+" runs an older contract without self-update; re-run node.sh on it.")
+			}
+			if inImage(deployment) {
+				return problem.New(apierrors.FeatureUnavailable, "Node "+name+" runs as a Docker image; update it with Docker Compose on its host.")
 			}
 			r := Run{ID: runs[i].ID, Target: "node", NodeID: ptr(id), ToVersion: Plain(m.Version), Channel: ch, State: StateRequested,
 				CreatedAt: now, UpdatedAt: now}
@@ -234,6 +237,13 @@ func (s *Service) StartNodes(ctx context.Context, subj authz.Subject, nodeIDs []
 	return out, nil
 }
 
+// inImage reports whether a node said that its daemon runs from the container
+// image. Such a daemon refuses UpdateDaemon (SPEC-0017 D14). A node that
+// reported nothing gets its request, and answers it.
+func inImage(deployment *string) bool {
+	return deployment != nil && *deployment == infra.DeploymentImage
+}
+
 // newerContract reports whether contract a is newer than b ("vMAJOR.MINOR").
 func newerContract(a, b string) bool {
 	pa, pb := contractParts(a), contractParts(b)
@@ -268,7 +278,8 @@ var channelEnum = map[string]daemonv1.ReleaseChannel{
 
 // Dispatch sends UpdateDaemon to requested node runs while fewer than
 // MaxConcurrentNodes run (D15): oldest first, only to online v1.9 nodes on
-// their current epoch; a node that is offline keeps its run requested. It
+// their current epoch; a node that is offline keeps its run requested, and a
+// run whose node runs from the container image by now fails (inImage). It
 // is idempotent (the periodic job and every start call it).
 func (s *Service) Dispatch(ctx context.Context) error {
 	if s.Send == nil {
@@ -302,9 +313,17 @@ func (s *Service) Dispatch(ctx context.Context) error {
 			}
 			var epoch int64
 			var seen *time.Time
-			var contract *string
-			if err := tx.QueryRow(ctx, `SELECT enrollment_epoch, last_seen_at, contract_version FROM infra.nodes WHERE id = $1`, *r.NodeID).Scan(&epoch, &seen, &contract); err != nil {
+			var contract, deployment *string
+			if err := tx.QueryRow(ctx, `SELECT enrollment_epoch, last_seen_at, contract_version, deployment FROM infra.nodes WHERE id = $1`, *r.NodeID).Scan(&epoch, &seen, &contract, &deployment); err != nil {
 				return err
+			}
+			if inImage(deployment) {
+				// The node changed to the image while its run waited.
+				if _, err := tx.Exec(ctx, `UPDATE updates.runs SET state = 'failed', step = 'fetch', failed_step = 'fetch', error_code = $2, detail = $3, updated_at = $4, finished_at = $4 WHERE id = $1`,
+					r.ID, string(apierrors.FeatureUnavailable), "the node runs as a Docker image; update it with Docker Compose on its host", now.UTC().Truncate(time.Microsecond)); err != nil {
+					return err
+				}
+				continue
 			}
 			n := infra.Node{Epoch: epoch, LastSeenAt: seen, ContractVersion: contract}
 			if !n.Online(now) || !n.Supported() {

@@ -1,7 +1,8 @@
 // What is wrong with a node, above the content of every tab of its page
 // (TASK-0640 Q2): each problem once, with its remedy. The most severe first:
 // no connection, servers that were stopped, a known vulnerability, the cookie
-// exposure of a shared host name, soft disk limits; the self-update note last.
+// exposure of a shared host name, soft disk limits; how the node is updated last,
+// when the panel cannot do it.
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon, HardDriveIcon, TriangleAlertIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -9,9 +10,10 @@ import { Callout } from "@/components/ui/callout";
 import { DiskQuotaWarning } from "@/features/nodes/disk-quota-warning";
 import { RuntimeAdvisoryAlert } from "@/features/nodes/node-advisories";
 import { NodeTroubleshootingSteps } from "@/features/nodes/node-card";
+import { NodeImageCallout } from "@/features/nodes/node-image-update";
 import { LocalNetworkNotice } from "@/features/nodes/node-local-network";
 import { SameHostWarning, usePanelUrls } from "@/features/nodes/same-host-warning";
-import { NodeSelfUpdateCallout } from "@/features/updates/node-self-update";
+import { NodeSelfUpdateCallout, runsAsImage } from "@/features/updates/node-self-update";
 import type { Node } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
@@ -53,7 +55,7 @@ export function NodeNotices({ node }: { node: Node }) {
       <LocalNetworkNotice nodeUrl={node.public_url} panelUrls={panelUrls} />
       <DiskQuotaWarning node={node} />
       <LegacyVolumesNotice count={node.legacy_volume_count ?? 0} />
-      <NodeSelfUpdateCallout nodeId={node.id} />
+      {runsAsImage(node) ? <NodeImageCallout /> : <NodeSelfUpdateCallout nodeId={node.id} />}
     </div>
   );
 }

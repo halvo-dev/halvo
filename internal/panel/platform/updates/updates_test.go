@@ -3,6 +3,7 @@ package updates_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/app"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/db"
@@ -863,6 +865,76 @@ func TestNodeUpdates(t *testing.T) {
 	f.check()
 	if res := start("1.3.0", daemons[0]); res.Status != http.StatusConflict || res.Code() != "update_panel_first" {
 		t.Fatalf("panel first: %d %s", res.Status, res.Body)
+	}
+}
+
+// A node that runs as a Docker image is refused before a run exists, and with
+// it the whole request, like a node that is too old. A run that already waited
+// when its node changed to the image fails with the same code and is never
+// sent. A node that reported nothing or runs as a service is updated.
+//
+// Task: TASK-0685 AC-02
+func TestNodeUpdatesOfAnImage(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+	sudo := f.p.SudoLogin(f.p.CreateUser("root", true))
+	f.publish("stable", f.clk.Now().Add(-time.Hour), "1.1.0", "1.2.0")
+	f.check()
+	deployment := func(d *paneltest.Daemon, value any) {
+		t.Helper()
+		if _, err := f.p.Pool.Exec(t.Context(), `UPDATE infra.nodes SET deployment = $2 WHERE id = $1`, d.NodeID, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	image, unknown, native := f.p.EnrollNode("image"), f.p.EnrollNode("unknown"), f.p.EnrollNode("native")
+	for _, d := range []*paneltest.Daemon{image, unknown, native} {
+		d.MustHello(t)
+	}
+	deployment(image, "image")
+	deployment(native, "native")
+	start := func(nodes ...*paneltest.Daemon) paneltest.Response {
+		var ids []string
+		for _, d := range nodes {
+			ids = append(ids, d.NodeID)
+		}
+		return f.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/updates/nodes", Cookie: sudo, Body: map[string]any{"node_ids": ids, "version": "1.2.0"}})
+	}
+	for _, nodes := range [][]*paneltest.Daemon{{image}, {unknown, image, native}} {
+		if res := start(nodes...); res.Status != http.StatusServiceUnavailable || res.Code() != "feature_unavailable" || !strings.Contains(string(res.Body), "Node image runs as a Docker image") {
+			t.Errorf("%d nodes with an image: %d %s", len(nodes), res.Status, res.Body)
+		}
+	}
+	var runs int
+	if err := f.p.Pool.QueryRow(t.Context(), `SELECT count(*) FROM updates.runs`).Scan(&runs); err != nil || runs != 0 {
+		t.Fatalf("a refused start left %d runs (%v)", runs, err)
+	}
+
+	// Both nodes are offline, so their runs wait.
+	f.clk.Advance(infra.OnlineWindow + time.Second)
+	res := start(unknown, native)
+	if res.Status != http.StatusAccepted {
+		t.Fatalf("start: %d %s", res.Status, res.Body)
+	}
+	var list openapi.UpdateRunList
+	res.JSON(t, &list)
+	deployment(native, "image")
+	if err := f.p.App.Updates.Dispatch(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range list.Data {
+		var run openapi.UpdateRun
+		f.p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/updates/runs/" + r.Id, Cookie: sudo}).JSON(t, &run)
+		got[*run.NodeId] = string(run.State) + " " + deref(run.ErrorCode)
+		if *run.NodeId == native.NodeID && (run.FinishedAt == nil || run.FailedStep == nil || *run.FailedStep != "fetch") {
+			t.Errorf("the refused run is not finished: %+v", run)
+		}
+	}
+	if want := map[string]string{unknown.NodeID: "requested <nil>", native.NodeID: "failed feature_unavailable"}; !maps.Equal(got, want) {
+		t.Errorf("waiting runs %v, want %v", got, want)
+	}
+	var commands int
+	if err := f.p.Pool.QueryRow(t.Context(), `SELECT count(*) FROM updates.runs WHERE command_id IS NOT NULL`).Scan(&commands); err != nil || commands != 0 {
+		t.Errorf("%d runs were sent (%v)", commands, err)
 	}
 }
 

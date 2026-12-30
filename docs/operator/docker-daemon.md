@@ -106,7 +106,7 @@ The image contains programs of Debian, for example `nft`. Their source packages 
 The servers keep running while the container of `halvod` is replaced. The console, the file manager and SFTP are not available for a few seconds.
 
 ```sh
-# .env: HALVOD_IMAGE=… of the new version
+# .env: HALVOD_IMAGE=ghcr.io/halvo-dev/halvod:<version>@sha256:<digest>
 docker compose pull     # not for an image from an archive
 docker compose up -d
 ```
@@ -209,7 +209,7 @@ The staging directory needs `rshared`; `rslave` or a bind without an option is n
 
 ## What is different from the service
 
-- **Updates.** The self-update is always off, also with `HALVOD_SELF_UPDATE=enabled`: a new version is a new image. If you start an update of this node in the panel, it ends without a change and with the text of a node whose self-update was turned off (`HALVOD_SELF_UPDATE=disabled … update its packages by hand`). That text does not fit here; pull the new image and create the container again.
+- **Updates.** The self-update is always off, also with `HALVOD_SELF_UPDATE=enabled`: a new version is a new image. The panel offers no update for this node and refuses a request for one (`feature_unavailable`, `Node … runs as a Docker image`). The node's page shows the commands of [Update](#update) instead.
 - **Commands.** `halvod uninstall`, `halvod update apply` and `halvod setup-docker` only know the service of a host. In the container they end with `refused: halvod runs in its Docker image …` and change nothing. See [Remove the node](#remove-the-node), and [User namespaces](nodes.md#user-namespaces-userns-remap) for the keys of Docker on the host.
 - **A restart of Docker** also stops the container of `halvod`, unless Docker's `live-restore` is on. The restart policy of the recipe (`restart: unless-stopped`) brings it back with Docker. The servers stop with Docker as well and stay off until you start them. With `live-restore` the container runs on, but it still looks at the Docker process that is gone: restart the container after each restart of Docker. Until then the node page shows no disks.
 - **The disks on the node page** are those of the host. A directory that the container does not have from the host is left out, for example its own `/tmp`.

@@ -291,3 +291,22 @@ export function heldRun(overview: UpdateOverview): UpdateRun | undefined {
 
 /** The Compose path of D14: self-update is off, the operator pulls the new image. */
 export const COMPOSE_UPDATE_COMMAND = "docker compose pull && docker compose up -d";
+
+/** The package of the daemon's container image (docs/operator/docker-daemon.md). */
+const DAEMON_IMAGE = "ghcr.io/halvo-dev/halvod";
+
+/**
+ * The line of the node's `.env` that names its image, as in the operator guide:
+ * pinned by the digest, which the panel does not know. Docker refuses the line
+ * until the placeholder is replaced.
+ */
+export function daemonImageLine(version: string | undefined): string {
+  return `HALVOD_IMAGE=${DAEMON_IMAGE}:${version ?? "<version>"}@sha256:<digest>`;
+}
+
+/** The commands of the operator guide that replace the container of a node. */
+export const DAEMON_IMAGE_COMMANDS = "docker compose pull\ndocker compose up -d";
+
+/** The operator guide's update of a node in a container (docs/operator/docker-daemon.md). */
+export const NODE_IMAGE_UPDATE_URL =
+  "https://github.com/halvo-dev/halvo/blob/main/docs/operator/docker-daemon.md#update";

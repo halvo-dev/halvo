@@ -1427,6 +1427,15 @@ func TestNoContractStubsLeft(t *testing.T) {
 			}
 			return nil
 		}
+		// TASK-0685: the update of a node that runs as a Docker image, asked for
+		// alone or in a run over all nodes, answers feature_unavailable; not a
+		// stub.
+		if filepath.ToSlash(path) == "../platform/updates/nodes.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 2 {
+				t.Errorf("%s has %d capability refusals, want exactly two", path, count)
+			}
+			return nil
+		}
 		if strings.Contains(string(data), "apierrors.FeatureUnavailable") {
 			t.Errorf("%s still uses feature_unavailable", path)
 		}

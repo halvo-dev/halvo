@@ -50,7 +50,7 @@ import {
   usagePercent,
 } from "@/features/nodes/node-usage";
 import { formatPercent } from "@/features/resources/resource-model";
-import { NodeSelfUpdateMark } from "@/features/updates/node-self-update";
+import { NodeSelfUpdateMark, runsAsImage } from "@/features/updates/node-self-update";
 import { api, isApiError, type Node, unwrap } from "@/lib/api";
 import {
   formatBytes,
@@ -626,7 +626,8 @@ export function NodeCard({
             </dl>
           </div>
           <DiskQuotaLine node={node} />
-          <NodeSelfUpdateMark nodeId={node.id} />
+          {/* A node in a container never updates itself; its page says how to (TASK-0685). */}
+          {!runsAsImage(node) && <NodeSelfUpdateMark nodeId={node.id} />}
         </div>
       </div>
     </article>

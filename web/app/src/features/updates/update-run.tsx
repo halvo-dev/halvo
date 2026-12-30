@@ -9,6 +9,7 @@ import {
   CircleDashedIcon,
   CircleIcon,
   CircleXIcon,
+  ContainerIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
   PowerOffIcon,
@@ -28,7 +29,12 @@ import {
   NoAccess,
   ToneState,
 } from "@/features/admin/admin-ui";
-import { ManualUpdateLink } from "@/features/updates/node-self-update";
+import { nodeQueryOptions } from "@/features/nodes/node-queries";
+import {
+  ImageUpdateLink,
+  ManualUpdateLink,
+  runsAsImage,
+} from "@/features/updates/node-self-update";
 import { useHideUpdateBanner } from "@/features/updates/update-banner";
 import {
   HELD_DOCS_URL,
@@ -295,6 +301,40 @@ export function HeldRunCallout({
   );
 }
 
+/** The node refused the run: by its own switch, or because it runs as a Docker image (TASK-0685). */
+function SelfUpdateOffOutcome({ nodeId }: { nodeId: string | null }) {
+  const user = useCurrentUser();
+  const node = useQuery({
+    ...nodeQueryOptions(nodeId ?? ""),
+    enabled: nodeId !== null && canPerform(user, "admin.nodes.read"),
+    refetchInterval: false,
+  });
+  if (node.data !== undefined && runsAsImage(node.data)) {
+    return (
+      <Callout
+        data-outcome="deployment-image"
+        icon={<ContainerIcon aria-hidden="true" />}
+        title={<Trans>This node runs as a Docker image</Trans>}
+        description={
+          <Trans>Nothing was changed. Update the node with Docker Compose on its host.</Trans>
+        }
+        actions={<ImageUpdateLink />}
+      />
+    );
+  }
+  return (
+    <Callout
+      data-outcome="self-update-off"
+      icon={<PowerOffIcon aria-hidden="true" />}
+      title={<Trans>Self-update turned off on this node</Trans>}
+      description={
+        <Trans>Nothing was changed. Update the node's packages on the node itself.</Trans>
+      }
+      actions={<ManualUpdateLink />}
+    />
+  );
+}
+
 /** What a finished run means for the operator (D12). */
 function RunOutcome({ run }: { run: UpdateRun }) {
   const { i18n } = useLingui();
@@ -304,19 +344,7 @@ function RunOutcome({ run }: { run: UpdateRun }) {
   if (isRunHeld(run)) return <HeldRunCallout run={run} data-outcome="held" />;
   // TASK-0327: the daemon refused the run because self-update is off on the
   // node; that is a setting, not an error, and the next step is the manual update.
-  if (isSelfUpdateOffRun(run)) {
-    return (
-      <Callout
-        data-outcome="self-update-off"
-        icon={<PowerOffIcon aria-hidden="true" />}
-        title={<Trans>Self-update turned off on this node</Trans>}
-        description={
-          <Trans>Nothing was changed. Update the node's packages on the node itself.</Trans>
-        }
-        actions={<ManualUpdateLink />}
-      />
-    );
-  }
+  if (isSelfUpdateOffRun(run)) return <SelfUpdateOffOutcome nodeId={run.node_id} />;
   switch (run.state) {
     case "succeeded":
       return (

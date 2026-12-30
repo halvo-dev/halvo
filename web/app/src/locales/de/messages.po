@@ -2657,9 +2657,17 @@ msgstr "1 Benutzer angezeigt."
 msgid "1 warning"
 msgstr "1 Warnung"
 
+#: src/features/nodes/node-image-update.tsx
+msgid "1. Name the new image"
+msgstr "1. Neues Image eintragen"
+
 #: src/features/setup/setup-page.tsx
 msgid "12 characters; spaces and hyphens are ignored."
 msgstr "12 Zeichen; Leerzeichen und Bindestriche werden ignoriert."
+
+#: src/features/nodes/node-image-update.tsx
+msgid "2. Replace the container"
+msgstr "2. Container ersetzen"
 
 #: src/features/console/server-history.tsx
 msgid "24 h"
@@ -6379,6 +6387,11 @@ msgstr "Solange die Konsolenausgabe unterbrochen ist, können keine Befehle gese
 msgid "Commands cannot reach the server until the node reattaches."
 msgstr "Befehle erreichen den Server erst wieder, wenn sich der Knoten neu verbindet."
 
+#. placeholder {0}: node.name
+#: src/features/updates/updates-page.tsx
+msgid "Commands for {0}"
+msgstr "Befehle für {0}"
+
 #: src/features/transfers/transfer-model.ts
 msgid "Commit failed"
 msgstr "Übernahme fehlgeschlagen"
@@ -6880,6 +6893,10 @@ msgstr "Befehl zum Zurückkehren zu Version {previous} kopieren"
 msgid "Copy the command to keep version {to}"
 msgstr "Befehl zum Behalten von Version {to} kopieren"
 
+#: src/features/nodes/node-image-update.tsx
+msgid "Copy the commands"
+msgstr "Befehle kopieren"
+
 #: src/features/nodes/enrollment-panel.tsx
 msgid "Copy the enroll command"
 msgstr "Registrierungsbefehl kopieren"
@@ -6901,6 +6918,7 @@ msgid "Copy the key now and store it safely. It is shown only this once; the pan
 msgstr "Kopieren Sie den Schlüssel jetzt und bewahren Sie ihn sicher auf. Er wird nur dieses eine Mal angezeigt; das Panel speichert nur einen Fingerabdruck davon."
 
 #: src/features/admin-logs/log-table.tsx
+#: src/features/nodes/node-image-update.tsx
 msgid "Copy the line"
 msgstr "Zeile kopieren"
 
@@ -8430,6 +8448,7 @@ msgid "Docker data root"
 msgstr "Docker-Datenverzeichnis"
 
 #: src/features/startup/startup-page.tsx
+#: src/features/updates/updates-page.tsx
 msgid "Docker image"
 msgstr "Docker-Image"
 
@@ -11277,6 +11296,10 @@ msgstr "So gilt der Wert früher"
 msgid "How to update a node by hand"
 msgstr "So aktualisieren Sie einen Knoten von Hand"
 
+#: src/features/updates/node-self-update.tsx
+msgid "How to update a node in a container"
+msgstr "So aktualisieren Sie einen Knoten im Container"
+
 #: src/features/account/api-keys-page.tsx
 msgid "How to use the key"
 msgstr "So verwenden Sie den Schlüssel"
@@ -11626,6 +11649,10 @@ msgstr "Vertrauen Sie in Safari einmal dem Zertifikat des Knotens im Schlüsselb
 #: src/features/api-docs/schema-fields.tsx
 msgid "in the address"
 msgstr "in der Adresse"
+
+#: src/features/nodes/node-image-update.tsx
+msgid "In the file .env next to compose.yaml, use the version of this panel. The guide shows how to find the digest of the image."
+msgstr "Tragen Sie in der Datei .env neben compose.yaml die Version dieses Panels ein. Die Anleitung zeigt, wie Sie den Digest des Images finden."
 
 #: src/features/account/since-last-visit.tsx
 msgid "In the last 31 days, since {time}, at least:"
@@ -15744,6 +15771,10 @@ msgid "Nothing was changed."
 msgstr "Es wurde nichts geändert."
 
 #: src/features/updates/update-run.tsx
+msgid "Nothing was changed. Update the node with Docker Compose on its host."
+msgstr "Es wurde nichts geändert. Aktualisieren Sie den Knoten auf seinem Host mit Docker Compose."
+
+#: src/features/updates/update-run.tsx
 msgid "Nothing was changed. Update the node's packages on the node itself."
 msgstr "Es wurde nichts geändert. Aktualisieren Sie die Pakete direkt auf dem Knoten."
 
@@ -18771,6 +18802,10 @@ msgstr "Führen Sie diesen Befehl auf dem Knoten aus. Er wird nur einmal angezei
 msgid "Run this command on the server. It prints the setup code in the terminal; then check again."
 msgstr "Führen Sie diesen Befehl auf dem Server aus. Er zeigt den Einrichtungscode im Terminal an; prüfen Sie danach erneut."
 
+#: src/features/nodes/node-image-update.tsx
+msgid "Run this in the same directory. Leave out the first line if you loaded the image from an archive. The game servers keep running."
+msgstr "Führen Sie das im selben Verzeichnis aus. Lassen Sie die erste Zeile weg, wenn Sie das Image aus einem Archiv geladen haben. Die Gameserver laufen weiter."
+
 #: src/features/backups/safety-rope.tsx
 msgid "running"
 msgstr "läuft"
@@ -20379,6 +20414,10 @@ msgstr "Befehl anzeigen"
 #: src/features/setup/setup-steps.tsx
 msgid "Show the command for {name}"
 msgstr "Befehl für {name} anzeigen"
+
+#: src/features/nodes/node-image-update.tsx
+msgid "Show the commands"
+msgstr "Befehle anzeigen"
 
 #: src/features/nodes/node-overview.tsx
 msgid "Show the containers"
@@ -24571,6 +24610,10 @@ msgstr "Die Palette sucht in Servern, Seiten und Aktionen. Versuchen Sie einen W
 msgid "The panel answered with an error. Try again in a moment."
 msgstr "Das Panel hat mit einem Fehler geantwortet. Versuchen Sie es gleich noch einmal."
 
+#: src/features/nodes/node-image-update.tsx
+msgid "The panel cannot update it. Update it with Docker Compose on its host."
+msgstr "Das Panel kann ihn nicht aktualisieren. Aktualisieren Sie ihn auf seinem Host mit Docker Compose."
+
 #: src/features/updates/node-self-update.tsx
 msgid "The panel cannot update this node. Update its packages on the node itself."
 msgstr "Das Panel kann diesen Knoten nicht aktualisieren. Aktualisieren Sie die Pakete direkt auf dem Knoten."
@@ -27281,6 +27324,15 @@ msgstr "Dieser Knoten ist zu alt, um aus dem Panel aktualisiert zu werden. Führ
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "This node manages its network settings itself, so the pool cannot be changed here."
 msgstr "Dieser Knoten verwaltet seine Netzwerkeinstellungen selbst, daher kann der Pool hier nicht geändert werden."
+
+#: src/features/nodes/node-image-update.tsx
+#: src/features/updates/update-run.tsx
+msgid "This node runs as a Docker image"
+msgstr "Dieser Knoten läuft als Docker-Image"
+
+#: src/features/updates/updates-page.tsx
+msgid "This node runs as a Docker image. Update it on its host."
+msgstr "Dieser Knoten läuft als Docker-Image. Aktualisieren Sie ihn auf seinem Host."
 
 #: src/features/nodes/node-settings-form.tsx
 msgid "This node runs with remote settings turned off (--no-remote-settings). It keeps its own values for the locked fields below; change them in the node's configuration. Security settings are still applied."

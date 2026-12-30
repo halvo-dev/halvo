@@ -70,6 +70,10 @@ func nodeJSON(n infra.Node, now, panelStartedAt time.Time) openapi.Node {
 		Description: n.Profile.Description, Public: &n.Profile.Public, SftpAlias: n.Profile.SftpAlias}
 	cpu, extra := int(n.Profile.CPUCapacityPercent), int(n.Profile.CPUOverallocationPercent)
 	out.CpuCapacityPercent, out.CpuOverallocationPercent = &cpu, &extra
+	if n.Deployment != nil {
+		deployment := openapi.NodeDeployment(*n.Deployment)
+		out.Deployment = &deployment
+	}
 	if n.SftpPort != nil {
 		port := int(*n.SftpPort)
 		out.SftpPort = &port

@@ -33,8 +33,9 @@ import {
   touchAreaClass,
 } from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
+import { useAllNodes } from "@/features/nodes/node-queries";
 import { Pill } from "@/features/resources/resource-ui";
-import { ManualUpdateLink } from "@/features/updates/node-self-update";
+import { ManualUpdateLink, runsAsImage } from "@/features/updates/node-self-update";
 import { useHideUpdateBanner } from "@/features/updates/update-banner";
 import {
   COMPATIBILITY_LABELS,
@@ -604,6 +605,7 @@ function NodeRow({
   selectable,
   blocked,
   selfUpdateOff,
+  image,
   selected,
   onSelect,
   onOfferAgain,
@@ -613,6 +615,8 @@ function NodeRow({
   /** It would be offered, but self-update is off on it: a disabled box with the reason (TASK-0327). */
   blocked: boolean;
   selfUpdateOff: boolean;
+  /** The daemon runs as a Docker image: the panel offers no update (TASK-0685). */
+  image: boolean;
   selected: boolean;
   onSelect: (selected: boolean) => void;
   /** The admin says self-update is on again: offer this node until its next run (TASK-0327). */
@@ -672,7 +676,11 @@ function NodeRow({
               {t`Offline`}
             </Pill>
           )}
-          {selfUpdateOff ? (
+          {image ? (
+            <ToneState tone="neutral" data-deployment="image">
+              {t`Docker image`}
+            </ToneState>
+          ) : selfUpdateOff ? (
             <ToneState tone="neutral" data-self-update="off">
               {t`Self-update off`}
             </ToneState>
@@ -690,6 +698,23 @@ function NodeRow({
               node again; it installs the current daemon and keeps the servers.
             </Trans>
           </p>
+        )}
+        {image && (
+          <div
+            className="flex min-w-0 flex-col items-start gap-1.5 text-sm"
+            data-hint="deployment-image"
+          >
+            <p className="break-words">
+              <Trans>This node runs as a Docker image. Update it on its host.</Trans>
+            </p>
+            <Link
+              to="/admin/nodes/$nodeId"
+              params={{ nodeId: node.node_id }}
+              className="inline-flex min-h-6 max-w-full items-center rounded-sm font-medium break-words text-primary hover:underline hover:underline-offset-4 pointer-coarse:min-h-11"
+            >
+              {t`Commands for ${node.name}`}
+            </Link>
+          </div>
         )}
         {selfUpdateOff && (
           <div
@@ -738,11 +763,18 @@ function NodesSection({ overview, canManage }: { overview: UpdateOverview; canMa
   const startedRef = useRef(false);
   const release = overview.available;
   const target = release?.version ?? overview.current.version;
+  // TASK-0685: the update overview does not say how a daemon is installed. If
+  // the nodes cannot be read, the panel still refuses such an update.
+  const { nodes } = useAllNodes(overview.nodes.length > 0);
+  const images = new Set(nodes.filter(runsAsImage).map((node) => node.id));
+  const inImage = (node: NodeUpdateState) => images.has(node.node_id);
   const selfUpdateOff = (node: NodeUpdateState) =>
-    nodeSelfUpdateOff(node) && node.run !== null && !overridden.has(node.run.id);
+    !inImage(node) && nodeSelfUpdateOff(node) && node.run !== null && !overridden.has(node.run.id);
   const offerable = (node: NodeUpdateState) =>
-    offer && nodeUpdatable(node) && node.version !== target;
-  const updatable = overview.nodes.filter((node) => nodeUpdatable(node) && !selfUpdateOff(node));
+    offer && nodeUpdatable(node) && node.version !== target && !inImage(node);
+  const updatable = overview.nodes.filter(
+    (node) => nodeUpdatable(node) && !selfUpdateOff(node) && !inImage(node),
+  );
   const chosen = updatable.filter((node) => selected.has(node.node_id));
   const count = chosen.length;
   const countText = new Intl.NumberFormat(i18n.locale).format(count);
@@ -800,6 +832,7 @@ function NodesSection({ overview, canManage }: { overview: UpdateOverview; canMa
               selectable={offerable(node) && !selfUpdateOff(node)}
               blocked={offerable(node) && selfUpdateOff(node)}
               selfUpdateOff={selfUpdateOff(node)}
+              image={inImage(node)}
               selected={selected.has(node.node_id)}
               onSelect={(on) => toggle(node.node_id, on)}
               onOfferAgain={

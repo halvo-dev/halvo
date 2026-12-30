@@ -5,18 +5,18 @@ ON CONFLICT (name) DO NOTHING
 RETURNING id;
 
 -- name: GetNode :one
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment
 FROM infra.nodes WHERE id = $1;
 
 -- name: ListNodes :many
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment
 FROM infra.nodes
 WHERE id > sqlc.arg(after)
 ORDER BY id
 LIMIT sqlc.arg(max);
 
 -- name: GetNodes :many
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment
 FROM infra.nodes WHERE id = ANY (sqlc.arg(ids)::text[]);
 
 -- name: LockNode :one
@@ -83,6 +83,7 @@ SET public_key = sqlc.arg(public_key),
     host_network_allowed = NULL,
     custom_networks = NULL,
     data_mount_targets_allowed = NULL,
+    deployment = NULL, -- TASK-0685: the next Hello reports it
     decommissioned_at = NULL
 WHERE id = sqlc.arg(id)
 RETURNING enrollment_epoch;

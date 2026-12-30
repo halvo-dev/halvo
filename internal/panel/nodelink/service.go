@@ -199,11 +199,19 @@ func (h *Handler) signingKeys() []*daemonv1.SigningKey {
 	return []*daemonv1.SigningKey{{Kid: h.Signing.KID, PublicKey: append([]byte(nil), h.Signing.Public...)}}
 }
 
+// deployments are the values of SystemInfo.deployment (SPEC-0017 D14).
+// UNSPECIFIED, and a value that this panel does not know, count as "not
+// reported": the field only informs, so it never costs a Hello.
+var deployments = map[daemonv1.DaemonDeployment]string{
+	daemonv1.DaemonDeployment_DAEMON_DEPLOYMENT_NATIVE: infra.DeploymentNative,
+	daemonv1.DaemonDeployment_DAEMON_DEPLOYMENT_IMAGE:  infra.DeploymentImage,
+}
+
 func systemInfo(s *daemonv1.SystemInfo) infra.SystemInfo {
 	return infra.SystemInfo{
 		OS: s.GetOs(), Arch: s.GetArch(), Kernel: s.GetKernel(), DockerVersion: s.GetDockerVersion(),
 		CPUCount: s.GetCpuCount(), MemoryBytes: s.GetMemoryBytes(), UsernsRemap: s.GetUsernsRemap(),
-		BridgeIPv6: s.GetBridgeIpv6(), APIPort: s.GetApiPort(),
+		BridgeIPv6: s.GetBridgeIpv6(), APIPort: s.GetApiPort(), Deployment: deployments[s.GetDeployment()],
 	}
 }
 

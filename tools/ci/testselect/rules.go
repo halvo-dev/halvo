@@ -123,6 +123,7 @@ var pathRules = []rule{
 	{globs{"web/app/e2e/**"}, jobs("web", "a11y", "release-gates"), "mocked browser tests: linted by web checks, run by a11y, helpers used by the fixtures of release-gates"},
 	{globs{"internal/panel/eggs/defaults/**"}, jobs("web"), "SPA tests read the default eggs"},
 	{globs{"internal/panel/webui/apidocs/openapi.json"}, jobs("web", "a11y"), "the document of the SPA's API page"},
+	{globs{"docs/operator/docker-daemon.md"}, jobs("web"), "an SPA test compares the commands of the update dialog with the page"},
 
 	{globs{"test/e2e/**", "!test/e2e/**/*.md", "!test/e2e/a11y/**", "!test/e2e/**/*.test.ts"}, jobs(e2eJobs, "a11y"), "end-to-end specs and their harness"},
 	{globs{"test/e2e/**/*.test.ts"}, jobs("e2e"), "harness unit tests"},
