@@ -85,7 +85,7 @@ func SplitRules(s string) (rules []string, rest string) {
 
 // rulesOf reads the rules member of a source variable: a pipe string or an
 // array of strings (each element is one rule, never split). It enforces
-// the parsing limits (≤ 64 rules of ≤ 1 KiB each).
+// the parsing limits (≤ 64 rules of ≤ 2 KiB each).
 func rulesOf(n *Node) ([]string, []ruleIssue, error) {
 	var list []string
 	var issues []ruleIssue
@@ -120,7 +120,7 @@ func rulesOf(n *Node) ([]string, []ruleIssue, error) {
 			return nil, nil, invalid("A rule is longer than " + units.Bound(MaxRuleBytes) + ".")
 		}
 		if name, args, _ := strings.Cut(r, ":"); name == "in" && strings.Count(args, ",")+1 > MaxInValues {
-			return nil, nil, invalid("An in: rule has more than 64 values.")
+			return nil, nil, invalid("An in: rule has more than " + strconv.Itoa(MaxInValues) + " values.")
 		}
 	}
 	return list, issues, nil

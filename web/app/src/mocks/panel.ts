@@ -51,7 +51,7 @@ import {
   present,
   reachable,
 } from "@/mocks/core-ops";
-import { manyEggs, unreachableSources } from "@/mocks/egg-catalog";
+import { longValueList, manyEggs, unreachableSources } from "@/mocks/egg-catalog";
 import { createMockFiles } from "@/mocks/files";
 import {
   makeAdminServer,
@@ -173,6 +173,7 @@ export type MockScenario =
   | "servers-one"
   | "servers-many"
   | "eggs-many"
+  | "eggs-long-list"
   | "eggs-index-down"
   | NodeScenario
   | UsageScenario
@@ -299,6 +300,9 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   // `servers` seed with every egg index source unreachable.
   "eggs-many",
   "eggs-index-down",
+  // TASK-0703: the `servers` seed; the build type of the Paper egg is a list of
+  // 256 values, the most a list rule holds.
+  "eggs-long-list",
   // TASK-0280: the `servers` seed with 1, 3 or 12 nodes (mocks/nodes-scenarios.ts).
   ...NODE_SCENARIOS,
   // TASK-0342: the `servers` seed with Lobby's live usage idle, busy, near the
@@ -757,6 +761,17 @@ function initialState(scenario: MockScenario): MockState {
     }
     case "eggs-many":
       return { ...initialState("servers"), scenario, eggs: manyEggs() };
+    case "eggs-long-list": {
+      const seeded = initialState("servers");
+      for (const egg of seeded.eggs) {
+        for (const variable of egg.definition.variables) {
+          if (egg.id === PAPER_EGG_ID && variable.rules.type === "enum") {
+            variable.rules.values = longValueList();
+          }
+        }
+      }
+      return { ...seeded, scenario };
+    }
     case "eggs-index-down": {
       const seeded = initialState("servers");
       seeded.updates.sources = unreachableSources(seeded.updates.sources);

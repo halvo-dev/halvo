@@ -16049,6 +16049,11 @@ msgstr "Eine Zeile, bis zu 1.024 Byte, wie in der Konsole eingegeben."
 msgid "One of"
 msgstr "Einer der Werte"
 
+#. placeholder {0}: n(values.length)
+#: src/features/eggs/egg-preview.tsx
+msgid "One of {0} values: {first}, …"
+msgstr "Einer von {0} Werten: {first}, …"
+
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "One of the chosen allocations cannot be used for this server."
 msgstr "Einer der gewählten Ports kann für diesen Server nicht verwendet werden."
@@ -16085,7 +16090,7 @@ msgstr "Einer der Server hat bereits eine Übertragung, die nicht abgeschlossen 
 msgid "One of these forms:"
 msgstr "Eine dieser Formen:"
 
-#. placeholder {0}: rules.values.map((v) => (v === "" ? '""' : v)).join(", ")
+#. placeholder {0}: values.join(", ")
 #: src/features/eggs/egg-preview.tsx
 msgid "One of: {0}"
 msgstr "Einer von: {0}"

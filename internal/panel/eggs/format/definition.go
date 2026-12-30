@@ -63,7 +63,7 @@ const (
 	MaxPatterns         = 4
 	MaxPatternBytes     = 1024
 	MaxLiteralBytes     = 16
-	MaxEnumValues       = 64
+	MaxEnumValues       = 256
 	MaxEnumValueBytes   = 256
 	MaxDenylist         = 128
 	MaxDenylistBytes    = 255

@@ -1853,7 +1853,7 @@ function VariableField({
   extra?: ReactNode;
 }) {
   const { t } = useLingui();
-  const rulesSummary = useRulesSummary();
+  const rulesSummary = useRulesSummary({ hint: true });
   const id = `${formId}-var-${index}`;
   const name = `var-${index}`;
   const hintId = `${id}-hint`;

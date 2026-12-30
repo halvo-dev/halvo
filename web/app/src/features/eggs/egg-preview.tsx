@@ -117,8 +117,15 @@ export function useAccessLabel() {
     access === "write" ? t`Owner can change` : access === "read" ? t`Owner can see` : t`Hidden`;
 }
 
-/** One line describing a variable's rules, e.g. "Whole number, 1 to 500, optional". */
-export function useRulesSummary() {
+/** A list rule holds up to 256 values; the hint of a field names this many of a longer one. */
+const HINT_VALUES = 5;
+
+/**
+ * One line describing a variable's rules, e.g. "Whole number, 1 to 500, optional".
+ * `hint` is for the text below a field, which a screen reader reads with the
+ * field: the field offers every value itself, so a long list is cut there.
+ */
+export function useRulesSummary({ hint = false }: { hint?: boolean } = {}) {
   const { t, i18n } = useLingui();
   const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
   return (rules: EggVariableRules): string => {
@@ -151,9 +158,16 @@ export function useRulesSummary() {
       case "boolean":
         parts.push(t`Switch: ${rules.true_value ?? ""} or ${rules.false_value ?? ""}`);
         break;
-      case "enum":
-        parts.push(t`One of: ${rules.values.map((v) => (v === "" ? '""' : v)).join(", ")}`);
+      case "enum": {
+        const values = rules.values.map((v) => (v === "" ? '""' : v));
+        if (hint && values.length > 2 * HINT_VALUES) {
+          const first = values.slice(0, HINT_VALUES).join(", ");
+          parts.push(t`One of ${n(values.length)} values: ${first}, …`);
+        } else {
+          parts.push(t`One of: ${values.join(", ")}`);
+        }
         break;
+      }
     }
     parts.push(rules.required ? t`required` : t`optional`);
     return parts.join(", ");

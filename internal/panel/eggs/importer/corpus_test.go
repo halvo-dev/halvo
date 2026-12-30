@@ -61,13 +61,12 @@ func collection(file string) string {
 }
 
 // maxFail is how many eggs of a collection may fail to import: with error
-// issues, or refused as a whole. The 18 are eggs with an undeclared or
-// misspelled placeholder, an image without a tag or a variable declared twice,
-// and one game (two files) with more values in an in: rule than the importer
-// takes; corpus-summary.json names them. Lower a number when fewer fail.
+// issues, or refused as a whole. The 16 are eggs with an undeclared or
+// misspelled placeholder, an image without a tag or a variable declared twice;
+// corpus-summary.json names them. Lower a number when fewer fail.
 // Rewriting the goldens does not raise it.
 var maxFail = map[string]int{
-	steamCMD:                        18,
+	steamCMD:                        16,
 	"derived":                       0,
 	"pelican-eggs-games-standalone": 0,
 	"pelican-eggs-generic":          0,

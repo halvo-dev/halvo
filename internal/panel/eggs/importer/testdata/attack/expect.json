@@ -135,10 +135,10 @@
   "reject": "nested deeper than 32"
  },
  "limit-in-10000-values.json": {
-  "reject": "longer than 1 KiB"
+  "reject": "longer than 2 KiB"
  },
- "limit-in-65-values.json": {
-  "reject": "more than 64 values"
+ "limit-in-257-values.json": {
+  "reject": "more than 256 values"
  },
  "limit-integer-2p53.json": {
   "reject": "outside ±(2^53 − 1)"
@@ -146,11 +146,11 @@
  "limit-integer-minus-2p53.json": {
   "reject": "outside ±(2^53 − 1)"
  },
- "limit-nodes-20001.json": {
-  "reject": "more than 20000 nodes"
+ "limit-nodes-25001.json": {
+  "reject": "more than 25000 nodes"
  },
- "limit-rule-1kib-plus-1.json": {
-  "reject": "longer than 1 KiB"
+ "limit-rule-2kib-plus-1.json": {
+  "reject": "longer than 2 KiB"
  },
  "limit-rules-65.json": {
   "reject": "more than 64 rules"

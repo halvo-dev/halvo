@@ -13,9 +13,10 @@ import (
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 )
 
-// costlyRules are as many rules of the largest size as a variable may have.
+// costlyRules are as many rules with a pattern of the largest size as a
+// variable may have. A longer pattern is dropped before it is compiled.
 func costlyRules() []string {
-	return slices.Repeat([]string{"regex:/" + strings.Repeat("a", MaxRuleBytes-8) + "/"}, MaxRules)
+	return slices.Repeat([]string{"regex:/" + strings.Repeat("a", MaxPatternBytes) + "/"}, MaxRules)
 }
 
 // namesOf is a startup line of the largest size that names one variable again

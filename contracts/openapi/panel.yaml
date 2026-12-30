@@ -13089,7 +13089,7 @@ components:
           maxLength: 16
         values:
           type: array
-          maxItems: 64
+          maxItems: 256
           items:
             type: string
             maxLength: 256

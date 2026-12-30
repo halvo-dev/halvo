@@ -15,6 +15,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/eggs/defaults"
 	"github.com/halvo/halvo/internal/panel/eggs/export"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
+	"github.com/halvo/halvo/internal/panel/eggs/format/formattest"
 	"github.com/halvo/halvo/internal/panel/eggs/importer"
 )
 
@@ -57,10 +58,11 @@ func variants() []variant {
 }
 
 // definitions are the eggs every property is checked with: the bundled
-// ones, the imported community corpus and random valid definitions.
+// ones, the largest one, the imported community corpus and random valid
+// definitions.
 func definitions(t *testing.T) map[string]format.Definition {
 	t.Helper()
-	out := map[string]format.Definition{"test-server": format.TestServer()}
+	out := map[string]format.Definition{"test-server": format.TestServer(), "largest": formattest.Largest()}
 	for _, name := range defaults.Names {
 		def, err := defaults.Definition(name)
 		if err != nil {

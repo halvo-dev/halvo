@@ -3,7 +3,7 @@
 collection	files	clean	warn	fail
 derived	3	3	0	0
 pelican-eggs-games-standalone	14	5	9	0
-pelican-eggs-games-steamcmd	238	9	211	18
+pelican-eggs-games-steamcmd	238	9	213	16
 pelican-eggs-generic	1	0	1	0
 pelican-eggs-minecraft	36	29	7	0
 pelican-eggs-voice	2	1	1	0

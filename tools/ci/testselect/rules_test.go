@@ -201,6 +201,7 @@ func pathLiterals(t *testing.T, file string) []string {
 // namedOnly are paths that a test names but does not read.
 var namedOnly = map[string]globs{
 	"tools/ci/testselect": {"tools/release/**", "deploy/compose/**", "docs/operator/docker-daemon.md", "docs/licenses.md", "web/app/src/**", "docs/dev/**"}, // this table and samples
+	"internal/panel/eggs": {"internal/panel/eggs/format/**"},                                                                                                // "format" is a key of the JSON it reads
 	"tools/attackcheck":   {"tools/release/**"},                                                                                                             // the module's directory
 	"tools/deps":          {"web/app/**"},                                                                                                                   // an importer in the lockfile
 	"tools/gen":           {"internal/**"},                                                                                                                  // package patterns of ci.yml
