@@ -16,6 +16,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/console"
 	"github.com/halvo/halvo/internal/daemon/image"
 	"github.com/halvo/halvo/internal/daemon/network"
+	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/moby/moby/api/types/container"
@@ -446,7 +447,7 @@ func taskHostConfig(t runtime.TaskRequest) (*container.HostConfig, error) {
 		}
 		mounts = append(mounts, mount.Mount{Type: mount.TypeBind, Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly, BindOptions: &mount.BindOptions{Propagation: mount.PropagationRPrivate}})
 	}
-	if t.MemoryBytes > 65536<<20 || t.CPUPercent > 6400 || t.Pids < 1 || t.Pids > 4096 || !validCpuset(t.Cpuset) {
+	if t.MemoryBytes > resources.MaxMemoryMiB<<20 || t.CPUPercent > 6400 || t.Pids < 1 || t.Pids > 4096 || !validCpuset(t.Cpuset) {
 		return nil, runtime.Failure("validation_failed")
 	}
 	pids := t.Pids

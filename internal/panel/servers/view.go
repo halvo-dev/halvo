@@ -183,7 +183,7 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 			}
 			defs[srv.EggID] = def
 		}
-		srv.NodeOutdated = NodeOutdated(node) || !eggSupported(node, def)
+		srv.NodeOutdated = NodeOutdated(node) || !eggSupported(node, def) || !limitsSupported(node, srv.Limits)
 		if !def.Shell() {
 			srv.StartupCommand = nil // without effect (startupArgv)
 		}

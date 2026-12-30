@@ -347,6 +347,11 @@ function ResourceForm({ admin, onDone }: { admin: AdminServer; onDone: () => Pro
             t`The server was changed in the meantime. Close the dialog, check the new values and try again.`,
           );
           break;
+        case "feature_unavailable":
+          setFormError(
+            t`The node's daemon is too old for these limits. Update the node and try again; nothing was saved.`,
+          );
+          break;
         case "server_busy":
           setFormError(t`Another resource change of this server is still open.`);
           break;

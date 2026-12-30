@@ -44,7 +44,7 @@ test.describe("keyboard and flows", () => {
     await page.keyboard.press("Enter");
     await expect(swap).toHaveAttribute("aria-invalid", "true");
     await expect(swap).toBeFocused();
-    await expect(sheet.getByText("Enter a whole number from -1 to 65,536.")).toBeVisible();
+    await expect(sheet.getByText("Enter a whole number from -1 to 1,048,576.")).toBeVisible();
     await swap.fill("-1");
     await page.keyboard.press("Tab");
     await expect(sheet.getByLabel("Process limit (with threads)")).toBeFocused();

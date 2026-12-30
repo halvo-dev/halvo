@@ -56,10 +56,10 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 		return err
 	}
 	l := s.GetLimits()
-	if l == nil || l.GetMemoryBytes() < 128<<20 || l.GetMemoryBytes() > 65536<<20 || l.GetCpuPercent() < resources.MinCPUPercent || l.GetCpuPercent() > resources.MaxCPUPercent || l.GetDiskBytes() < 256<<20 || l.GetDiskBytes() > 1048576<<20 {
+	if l == nil || l.GetMemoryBytes() < 128<<20 || l.GetMemoryBytes() > resources.MaxMemoryMiB<<20 || l.GetCpuPercent() < resources.MinCPUPercent || l.GetCpuPercent() > resources.MaxCPUPercent || l.GetDiskBytes() < 256<<20 || l.GetDiskBytes() > 1048576<<20 {
 		return Failure("validation_failed")
 	}
-	if l.GetSwapMib() < -1 || l.GetSwapMib() > 65536 || l.GetPids() > 32768 ||
+	if l.GetSwapMib() < -1 || l.GetSwapMib() > resources.MaxSwapMiB || l.GetPids() > 32768 ||
 		(s.TmpfsSizeMib != nil && (s.GetTmpfsSizeMib() < 1 || s.GetTmpfsSizeMib() > 4096)) ||
 		!validDockerLabels(s.GetDockerLabels()) {
 		return Failure("validation_failed")

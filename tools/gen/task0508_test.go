@@ -55,7 +55,7 @@ func TestTASK0508PanelShapes(t *testing.T) {
 		schema, name, key, value string
 	}{
 		{"ServerLimits", "swap_mib", "minimum", "-1"},
-		{"ServerLimits", "swap_mib", "maximum", "65536"},
+		{"ServerLimits", "swap_mib", "maximum", "1048576"},
 		{"ServerLimits", "pids", "maximum", "32768"},
 		{"ServerContainerSettings", "docker_labels", "maxItems", "32"},
 		{"ServerContainerSettings", "tmpfs_size_mib", "maximum", "4096"},

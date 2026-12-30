@@ -256,6 +256,10 @@ message ServerObservation {
 // instead, which covers only the starts that the panel ordered.
 // TASK-0691 amends the reserved v1.13 additively: NodeSettings 35. For a node
 // below v1.13 the panel strips it; such a node keeps the fixed limit of 4 MiB.
+// TASK-0745 amends the reserved v1.13 additively: ServerLimits.memory_bytes and
+// swap_mib go up to 1 TiB. A daemon below v1.13 refuses more than 64 GiB, so the
+// panel refuses a write that would need it before anything is stored (503
+// feature_unavailable, reason node_outdated).
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -1085,7 +1089,7 @@ enum StartupMode {
   STARTUP_MODE_SHELL = 2;
 }
 
-// Memory 128–65536 MiB; CPU 10–6400 percent; disk 256–1048576 MiB.
+// Memory 128–1048576 MiB (TASK-0745, 65536 below v1.13); CPU 10–6400 percent; disk 256–1048576 MiB.
 // Numeric values stay positive even when the explicit unlimited flag is set.
 message ServerLimits {
   uint64 memory_bytes = 1;
@@ -1095,7 +1099,7 @@ message ServerLimits {
   uint32 pids = 4;
   bool unlimited_disk = 5;
   bool unlimited_cpu = 6;
-  int32 swap_mib = 7; // TASK-0508 F2-ER-01: -1 unlimited, 0 off, 1–65536 extra MiB.
+  int32 swap_mib = 7; // TASK-0508 F2-ER-01: -1 unlimited, 0 off, 1–1048576 extra MiB (TASK-0745, 65536 below v1.13).
 }
 
 // The only fields the daemon receives for a server: no capabilities,

@@ -23,6 +23,7 @@ import (
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
 	"github.com/halvo/halvo/internal/shared/tokens"
+	"github.com/halvo/halvo/internal/shared/units"
 )
 
 // The transfer engine (SPEC-0011 D1–D13, D24–D27, D30, D36, D37): every
@@ -915,6 +916,11 @@ func (s *Service) completed(ctx context.Context, tx pgx.Tx, t *Transfer, now tim
 	}
 	// SPEC-0002 D72: the target can go back to an older daemon after its
 	// admission.
+	if !limitsSupported(node, srv.Limits) {
+		s.Logger.WarnContext(ctx, "Transfer start_on_completion skipped: more than "+units.Bound(legacyMaxMiB*units.MiB)+" of memory or swap needs NodeLink "+
+			infra.DeleteFilesContractVersion+" or later", "server_id", srv.ID)
+		return nil
+	}
 	def, err := s.eggOf(ctx, tx, srv.EggID)
 	if err != nil {
 		return err

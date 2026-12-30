@@ -79,7 +79,6 @@ var adapted = []struct{ request, from, to, reason string }{
 	{"PATCH nodes/", `"scheme":"http"`, `"scheme":"https"`, "TASK-0529: http only for a node on the machine of the panel, the token of the node is in every request"},
 	{"POST roles", `"permissions":["view server","view user"]`, `"permissions":["viewList server","view server","viewList user","view user"]`, "Third round, \"With\": a role that shows servers and users lists them as well"},
 	{"POST eggs/import", `"variables":[]`, `"variables":[{"name":"Greeting","description":"","env_variable":"GREETING","default_value":"hello","user_viewable":true,"user_editable":true,"rules":["required","string"]}]`, "TASK-0529: an egg whose startup names an unknown variable is refused, and the recorded one has {{GREETING}} without it"},
-	{"POST servers", `"memory":900000`, `"memory":60000`, "Where Halvo does not follow the recording: limits.memory of the contract ends at 65536 MiB; the changed request is still more than a node has"},
 }
 
 const scheduleMonth = "Where Halvo does not follow the recording: a schedule without month is a fault (500) of the other panel, so month is one more required field, in front of the last one"

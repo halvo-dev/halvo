@@ -161,6 +161,9 @@ func (s *Service) DeployableNodes(ctx context.Context, scope authz.NodeScope, f 
 			if err != nil {
 				return err
 			}
+			if !limitsSupported(node, srv.Limits) {
+				continue
+			}
 			r, err := s.Infra.NodeResources(ctx, tx, id)
 			if err != nil {
 				return err

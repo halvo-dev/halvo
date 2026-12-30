@@ -53,6 +53,25 @@ func TestGameContainerKnobOptions(t *testing.T) {
 		}
 	}
 
+	// TASK-0745: 1 TiB of memory with as much swap, and not a byte more.
+	s.Limits.MemoryBytes, s.Limits.SwapMib = 1<<40, 1<<20
+	if options, err = r.createOptions(s, launch, defaults); err != nil || options.HostConfig.Memory != 1<<40 || options.HostConfig.MemorySwap != 2<<40 {
+		t.Errorf("1 TiB: %+v, %v", options.HostConfig, err)
+	}
+	s.Limits.MemoryBytes++
+	if _, err := r.createOptions(s, launch, defaults); err == nil {
+		t.Error("more than 1 TiB of memory accepted")
+	}
+	s.Limits.MemoryBytes = 128 << 20
+	task := runtime.TaskRequest{MemoryBytes: 1 << 40, CPUPercent: 100, Pids: 64, ReadonlyRootfs: true}
+	if host, err := taskHostConfig(task); err != nil || host.Memory != 1<<40 {
+		t.Errorf("an install with 1 TiB: %+v, %v", host, err)
+	}
+	task.MemoryBytes++
+	if _, err := taskHostConfig(task); err == nil {
+		t.Error("an install with more than 1 TiB accepted")
+	}
+
 	launch.Network, launch.NetworkContainer = false, strings.Repeat("a", 64)
 	options, err = r.createOptions(s, launch, defaults)
 	if err != nil || len(options.HostConfig.DNS) != 0 {

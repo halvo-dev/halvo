@@ -6532,7 +6532,7 @@ export interface components {
         WebhookEventCatalog: {
             events: components["schemas"]["WebhookEventName"][];
         };
-        /** @description Numeric limits stay positive; explicit unlimited flags default to false. */
+        /** @description Numeric limits stay positive; explicit unlimited flags default to false. TASK-0745: memory_mib and swap_mib go up to 1 TiB. More than 65536 of either needs a node with a negotiated NodeLink v1.13: a create, an update, a start, an install or a reinstall answers 503 feature_unavailable with reason node_outdated on an older node, a transfer to one answers 503 transfer_target_unavailable, and no part of the refused request is saved. */
         ServerLimits: {
             /** @description -1 permits unlimited swap, 0 disables swap, and a positive value is extra swap in MiB above RAM. Absent on create is 0 and absent on update preserves the existing setting. */
             swap_mib?: number;
@@ -6713,7 +6713,7 @@ export interface components {
             console_detached?: boolean;
             /** @description The start that the node is going to make by itself while the server is offline; null when none waits. Stop and kill cancel it. Absent when the node does not report it (NodeLink below v1.13): a start may wait there without a sign of it. */
             pending_start?: components["schemas"]["ServerPendingStart"] | null;
-            /** @description SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. v1.10 keeps these features and uses legacy container defaults. Non-default container or node settings require v1.11. SPEC-0002 D72: true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields. */
+            /** @description SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. v1.10 keeps these features and uses legacy container defaults. Non-default container or node settings require v1.11. SPEC-0002 D72: true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, or when its memory or swap is above 65536 MiB (TASK-0745), and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields. */
             node_outdated?: boolean;
             /**
              * Format: date-time

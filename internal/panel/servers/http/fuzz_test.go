@@ -53,7 +53,7 @@ func checkBodies(t *testing.T, data []byte) {
 	}
 	in, err := servershttp.ParseServerCreate(obj)
 	if err == nil {
-		if !ids.Valid(ids.Node, in.NodeID) || in.Limits.MemoryMiB < 128 || in.Limits.MemoryMiB > 65536 ||
+		if !ids.Valid(ids.Node, in.NodeID) || in.Limits.MemoryMiB < 128 || in.Limits.MemoryMiB > 1048576 ||
 			in.Limits.CPUPercent < 10 || in.Limits.CPUPercent > 6400 || in.Limits.DiskMiB < 256 || in.Limits.DiskMiB > 1048576 ||
 			(in.OwnerID != nil && !ids.Valid(ids.User, *in.OwnerID)) {
 			t.Fatalf("invalid create input accepted: %+v", in)

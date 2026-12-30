@@ -88,6 +88,10 @@ func failureAnswer(d compat.Dialect, routeID string, err error) (status int, bod
 	if code == apierrors.NotFound && failure.Condition == "" && errors.As(err, &refusal) {
 		failure.Condition = compat.ConditionDaemonNotFound // a file, not a resource of the API
 	}
+	var native *problem.Error
+	if failure.Condition == "" && errors.As(err, &native) && native.Reason == "node_outdated" {
+		failure.Condition = compat.ConditionNodeOutdated
+	}
 	answer, fault := compat.AnswerTo(d, code, failure.Condition, routeID, failure.Values)
 	if fault != nil {
 		return 0, compat.ErrorList{}, fault

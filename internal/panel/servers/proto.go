@@ -16,7 +16,7 @@ import (
 
 func protoLimits(l Limits) *daemonv1.ServerLimits {
 	return &daemonv1.ServerLimits{
-		MemoryBytes:   uint64(l.MemoryMiB) * mib, //nolint:gosec // 128..65536 (check constraint)
+		MemoryBytes:   uint64(l.MemoryMiB) * mib, //nolint:gosec // 128..1048576 (check constraint)
 		CpuPercent:    uint32(l.CPUPercent),      //nolint:gosec // 10..6400
 		DiskBytes:     uint64(l.DiskMiB) * mib,   //nolint:gosec // 256..1048576
 		SwapMib:       l.SwapMiB,

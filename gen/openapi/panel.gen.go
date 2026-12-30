@@ -12645,7 +12645,7 @@ type Server struct {
 	LastCrash *ServerCrash `json:"last_crash,omitempty"`
 	LastExit  *ServerExit  `json:"last_exit,omitempty"`
 
-	// Limits Numeric limits stay positive; explicit unlimited flags default to false.
+	// Limits Numeric limits stay positive; explicit unlimited flags default to false. TASK-0745: memory_mib and swap_mib go up to 1 TiB. More than 65536 of either needs a node with a negotiated NodeLink v1.13: a create, an update, a start, an install or a reinstall answers 503 feature_unavailable with reason node_outdated on an older node, a transfer to one answers 503 transfer_target_unavailable, and no part of the refused request is saved.
 	Limits ServerLimits `json:"limits"`
 	Name   string       `json:"name"`
 
@@ -12658,7 +12658,7 @@ type Server struct {
 	NodeMaintenance *bool `json:"node_maintenance,omitempty"`
 	NodeOnline      bool  `json:"node_online"`
 
-	// NodeOutdated SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. v1.10 keeps these features and uses legacy container defaults. Non-default container or node settings require v1.11. SPEC-0002 D72: true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields.
+	// NodeOutdated SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. v1.10 keeps these features and uses legacy container defaults. Non-default container or node settings require v1.11. SPEC-0002 D72: true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, or when its memory or swap is above 65536 MiB (TASK-0745), and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields.
 	NodeOutdated *bool `json:"node_outdated,omitempty"`
 
 	// OomKiller SPEC-0017 D1: stored and returned unchanged, true by default, and without any effect. Every node runs cgroup v2, where the OOM killer cannot be switched off for a container, so the value is never sent to the node. A server that exceeds its memory limit is killed, which counts as a crash.
@@ -12946,7 +12946,7 @@ type ServerCreateRequest struct {
 	// Jvm Defaults to auto. Profile mode requires a profile; extra flags cannot set planner-owned heap (including MaxHeapSize, InitialHeapSize and MaxRAM aliases), GC, processor count or THP flags except in off mode (D59). OnError and OnOutOfMemoryError hooks are forbidden in every mode (D23). Byte limits are enforced by the panel and daemon.
 	Jvm *ServerJvmSettings `json:"jvm,omitempty"`
 
-	// Limits Numeric limits stay positive; explicit unlimited flags default to false.
+	// Limits Numeric limits stay positive; explicit unlimited flags default to false. TASK-0745: memory_mib and swap_mib go up to 1 TiB. More than 65536 of either needs a node with a negotiated NodeLink v1.13: a create, an update, a start, an install or a reinstall answers 503 feature_unavailable with reason node_outdated on an older node, a transfer to one answers 503 transfer_target_unavailable, and no part of the refused request is saved.
 	Limits ServerLimits `json:"limits"`
 	Name   string       `json:"name"`
 
@@ -13095,7 +13095,7 @@ type ServerJvmSettings struct {
 // ServerJvmSettingsMode defines model for ServerJvmSettings.Mode.
 type ServerJvmSettingsMode string
 
-// ServerLimits Numeric limits stay positive; explicit unlimited flags default to false.
+// ServerLimits Numeric limits stay positive; explicit unlimited flags default to false. TASK-0745: memory_mib and swap_mib go up to 1 TiB. More than 65536 of either needs a node with a negotiated NodeLink v1.13: a create, an update, a start, an install or a reinstall answers 503 feature_unavailable with reason node_outdated on an older node, a transfer to one answers 503 transfer_target_unavailable, and no part of the refused request is saved.
 type ServerLimits struct {
 	// CpuPercent 100 = one core; unlimited.cpu removes the ceiling, retaining weight.
 	CpuPercent int `json:"cpu_percent"`

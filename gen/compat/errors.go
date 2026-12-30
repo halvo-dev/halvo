@@ -35,6 +35,7 @@ const (
 	ConditionSubuserIsOwner          Condition = "subuser_is_owner"
 	ConditionBackupThrottled         Condition = "backup_throttled"
 	ConditionDaemonNotFound          Condition = "daemon_not_found"
+	ConditionNodeOutdated            Condition = "node_outdated"
 )
 
 // Answer is an error as one dialect reports it.
@@ -508,6 +509,13 @@ var errorRows = []ErrorRow{
 		Native:      []apierrors.Code{apierrors.EventBufferFull, apierrors.FeatureUnavailable, apierrors.NetworkUnavailable, apierrors.HostRequirementFailed, apierrors.DiskUsageUnknown, apierrors.AuthorizationUnavailable, apierrors.BackupTargetUnavailable, apierrors.DatabaseHostUnavailable, apierrors.TransferTargetUnavailable, apierrors.ReleaseKeysMissing, apierrors.UpdateIndexExpired, apierrors.SchemaTooNew, apierrors.UpdateStateFailed, apierrors.NetworkGuardFailed},
 		Pterodactyl: Answer{Status: 503, Code: "HttpException"},
 		Pelican:     Answer{Status: 503, Code: "HttpException"},
+	},
+	{
+		ID:          "node-outdated",
+		Native:      []apierrors.Code{apierrors.FeatureUnavailable},
+		Condition:   ConditionNodeOutdated,
+		Pterodactyl: Answer{Status: 503, Code: "HttpException", Detail: "The daemon of the node is too old for this request. Update the node and try again."},
+		Pelican:     Answer{Status: 503, Code: "HttpException", Detail: "The daemon of the node is too old for this request. Update the node and try again."},
 	},
 	{
 		ID:          "gateway-error",

@@ -35,7 +35,7 @@ const (
 	MaxCPU       = 6400
 	MinCPU       = 10
 	MinMemoryMiB = 128
-	MaxMemoryMiB = 65536
+	MaxMemoryMiB = 1048576
 	MinDiskMiB   = 256
 	MaxDiskMiB   = 1048576
 )

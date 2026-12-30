@@ -36,6 +36,9 @@ const (
 	MaxDedicatedCores = 64
 	MaxCpuset         = 512
 	MaxJVMExtraFlags  = 32
+	// MaxMemoryMiB and MaxSwapMiB are 1 TiB (TASK-0745).
+	MaxMemoryMiB = 1 << 20
+	MaxSwapMiB   = 1 << 20
 )
 
 // JVMEnvironment are the environment names that make a JVM read flags past
@@ -84,7 +87,7 @@ func jvmMode(m daemonv1.JvmMode) (jvm.Mode, bool) {
 func input(s *daemonv1.ServerSpec, f Facts) (jvm.Input, error) {
 	l := s.GetLimits()
 	mib := l.GetMemoryBytes() >> 20
-	if mib == 0 || mib > 1<<20 {
+	if mib == 0 || mib > MaxMemoryMiB {
 		return jvm.Input{}, ErrValidation
 	}
 	in := jvm.Input{LimitMiB: uint32(mib), CPUPercent: l.GetCpuPercent(), UnlimitedCPU: l.GetUnlimitedCpu(), THPMadvise: f.THPMadvise}

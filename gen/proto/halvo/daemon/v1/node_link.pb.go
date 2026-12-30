@@ -4034,6 +4034,10 @@ func (x *ServerObservation) GetState() ServerState {
 // instead, which covers only the starts that the panel ordered.
 // TASK-0691 amends the reserved v1.13 additively: NodeSettings 35. For a node
 // below v1.13 the panel strips it; such a node keeps the fixed limit of 4 MiB.
+// TASK-0745 amends the reserved v1.13 additively: ServerLimits.memory_bytes and
+// swap_mib go up to 1 TiB. A daemon below v1.13 refuses more than 64 GiB, so the
+// panel refuses a write that would need it before anything is stored (503
+// feature_unavailable, reason node_outdated).
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -9001,7 +9005,7 @@ func (x *InstallSpec) GetRootfs() InstallRootfs {
 	return InstallRootfs_INSTALL_ROOTFS_UNSPECIFIED
 }
 
-// Memory 128–65536 MiB; CPU 10–6400 percent; disk 256–1048576 MiB.
+// Memory 128–1048576 MiB (TASK-0745, 65536 below v1.13); CPU 10–6400 percent; disk 256–1048576 MiB.
 // Numeric values stay positive even when the explicit unlimited flag is set.
 type ServerLimits struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
@@ -9012,7 +9016,7 @@ type ServerLimits struct {
 	Pids          uint32 `protobuf:"varint,4,opt,name=pids,proto3" json:"pids,omitempty"`
 	UnlimitedDisk bool   `protobuf:"varint,5,opt,name=unlimited_disk,json=unlimitedDisk,proto3" json:"unlimited_disk,omitempty"`
 	UnlimitedCpu  bool   `protobuf:"varint,6,opt,name=unlimited_cpu,json=unlimitedCpu,proto3" json:"unlimited_cpu,omitempty"`
-	SwapMib       int32  `protobuf:"varint,7,opt,name=swap_mib,json=swapMib,proto3" json:"swap_mib,omitempty"` // TASK-0508 F2-ER-01: -1 unlimited, 0 off, 1–65536 extra MiB.
+	SwapMib       int32  `protobuf:"varint,7,opt,name=swap_mib,json=swapMib,proto3" json:"swap_mib,omitempty"` // TASK-0508 F2-ER-01: -1 unlimited, 0 off, 1–1048576 extra MiB (TASK-0745, 65536 below v1.13).
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

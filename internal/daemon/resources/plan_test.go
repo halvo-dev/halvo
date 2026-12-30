@@ -2,6 +2,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -40,6 +41,41 @@ func TestHeapWithoutRuntime(t *testing.T) {
 	s.Limits.MemoryBytes = 4096 << 20
 	if HeapMiB(s) != 3328 {
 		t.Fatalf("heap %d", HeapMiB(s))
+	}
+}
+
+// A server with 128 GiB: Java 21 with four CPUs gets ZGC with a quarter of the
+// memory in reserve, anything else G1 with 15 percent in reserve.
+// The planner takes up to 1 TiB.
+//
+// Task: TASK-0745 AC-03
+func TestPlanOf128GiB(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		java, cpu     uint32
+		profile, flag string
+		heap          uint32
+	}{
+		{"Java 21", 21, 400, "zgc", "-XX:+UseZGC", 98304},
+		{"Java 17", 17, 400, "g1-aikar-large", "-XX:+UseG1GC", 111411},
+		{"two CPUs", 21, 200, "g1-aikar-large", "-XX:+UseG1GC", 111411},
+	} {
+		s := jvmSpec(131072, c.cpu)
+		s.Jvm.JavaMajor = c.java
+		p, err := Compute(s, Facts{PoolCPUs: 8})
+		if err != nil || p.JVM == nil {
+			t.Fatalf("%s: %+v, %v", c.name, p, err)
+		}
+		xmx := fmt.Sprintf("-Xmx%dM", c.heap)
+		if p.HeapMiB != c.heap || p.JVM.Profile != c.profile || !slices.Contains(p.JVM.Flags, c.flag) || !slices.Contains(p.JVM.Flags, xmx) {
+			t.Errorf("%s: %s with %d MiB, want %s with %d MiB (%q)", c.name, p.JVM.Profile, p.HeapMiB, c.profile, c.heap, p.JVM.Flags)
+		}
+	}
+	if _, err := Compute(jvmSpec(MaxMemoryMiB, 400), Facts{PoolCPUs: 8}); err != nil {
+		t.Errorf("1 TiB: %v", err)
+	}
+	if _, err := Compute(jvmSpec(MaxMemoryMiB+1, 400), Facts{PoolCPUs: 8}); !errors.Is(err, ErrValidation) {
+		t.Errorf("more than 1 TiB: %v", err)
 	}
 }
 

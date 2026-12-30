@@ -15226,6 +15226,10 @@ msgstr "Noch keine SSH-Schlüssel"
 msgid "No suitable node can apply the container limits: the nodes that fit run an older version. Update a node, or clear the container limits."
 msgstr "Kein passender Knoten kann die Container-Limits anwenden: Die passenden Knoten laufen mit einer älteren Version. Aktualisieren Sie einen Knoten oder leeren Sie die Container-Limits."
 
+#: src/features/servers/create-server-page.tsx
+msgid "No suitable node takes more than {legacyMax} of memory: the nodes that fit run an older version. Update a node, or enter less memory."
+msgstr "Kein passender Knoten nimmt mehr als {legacyMax} Arbeitsspeicher an: Die passenden Knoten laufen mit einer älteren Version. Aktualisieren Sie einen Knoten oder geben Sie weniger Arbeitsspeicher ein."
+
 #: src/features/admin-health/health-model.ts
 msgid "No suspicious backups."
 msgstr "Keine verdächtigen Backups."
@@ -22841,6 +22845,10 @@ msgid "The daemon moves them to the new storage layout automatically. Run <0>{DO
 msgstr "Der Daemon verschiebt sie automatisch in die neue Speicherstruktur. Führen Sie <0>{DOCTOR_HINT}</0> auf dem Knoten aus, wenn eine Migration nicht fertig wird."
 
 #: src/features/servers/create-server-page.tsx
+msgid "The daemon of this node is too old for more than {legacyMax} of memory. Update the node, select another one, or enter less memory."
+msgstr "Der Daemon dieses Knotens ist für mehr als {legacyMax} Arbeitsspeicher zu alt. Aktualisieren Sie den Knoten, wählen Sie einen anderen oder geben Sie weniger Arbeitsspeicher ein."
+
+#: src/features/servers/create-server-page.tsx
 msgid "The daemon of this node is too old for some of the settings under “More settings”. Update the node, select another one, or leave them at the node's default."
 msgstr "Der Daemon dieses Knotens ist für einige Einstellungen unter „Weitere Einstellungen“ zu alt. Aktualisieren Sie den Knoten, wählen Sie einen anderen oder lassen Sie sie auf dem Standard des Knotens."
 
@@ -24724,6 +24732,7 @@ msgid "The node's daemon does not support this yet. Update the node to use it."
 msgstr "Der Daemon des Knotens unterstützt das noch nicht. Aktualisieren Sie den Knoten, um es zu verwenden."
 
 #: src/features/admin-servers/container-settings.tsx
+#: src/features/resources/resource-edit-dialog.tsx
 msgid "The node's daemon is too old for these limits. Update the node and try again; nothing was saved."
 msgstr "Der Daemon des Knotens ist für diese Limits zu alt. Aktualisieren Sie den Knoten und versuchen Sie es erneut; es wurde nichts gespeichert."
 

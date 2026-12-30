@@ -1257,7 +1257,7 @@ func TestManipulatedCreateBodies(t *testing.T) {
 		{"malformed owner", with(func(m map[string]any) { m["owner_id"] = "root" }), 422, "/owner_id"},
 		{"malformed node", with(func(m map[string]any) { m["node_id"] = "../etc" }), 422, "/node_id"},
 		{"memory too low", lim("memory_mib", 127), 422, "/limits/memory_mib"},
-		{"memory too high", lim("memory_mib", 65537), 422, "/limits/memory_mib"},
+		{"memory too high", lim("memory_mib", 1048577), 422, "/limits/memory_mib"},
 		{"memory zero (no unlimited)", lim("memory_mib", 0), 422, "/limits/memory_mib"},
 		{"memory null", lim("memory_mib", nil), 422, "/limits/memory_mib"},
 		{"memory fraction", lim("memory_mib", 128.5), 422, "/limits/memory_mib"},

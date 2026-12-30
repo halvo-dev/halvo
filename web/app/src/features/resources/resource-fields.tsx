@@ -54,10 +54,12 @@ export function resourceFieldForPointer(pointer: string): ResourceField | undefi
 
 /** SPEC-0001 § Limits with the SPEC-0004 CPU cap of 6400 % (D53). */
 export const RESOURCE_LIMITS = {
-  memory_mib: { min: 128, max: 65_536 },
+  memory_mib: { min: 128, max: 1_048_576 },
   cpu_percent: { min: 10, max: 6400 },
   disk_mib: { min: 256, max: 1_048_576 },
 } as const;
+/** The most memory and swap that a daemon below NodeLink v1.13 takes (TASK-0745). */
+export const LEGACY_MEMORY_MAX_MIB = 65_536;
 export const DEDICATED_CORES_MAX = 64;
 
 export type FieldErrors = Partial<Record<string, string>>;

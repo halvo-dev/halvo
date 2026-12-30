@@ -533,7 +533,7 @@ describe("/admin/servers/new (SPEC-0001 AC-46, SPEC-0002 AC-37)", () => {
     );
     await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
     expect(screen.getByLabelText("RAM (container, MiB)")).toHaveAccessibleDescription(
-      "Enter a whole number from 128 to 65,536.",
+      "Enter a whole number from 128 to 1,048,576.",
     );
     expect(screen.getByLabelText("CPU (%)")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Disk (MiB)")).not.toHaveAttribute("aria-invalid", "true");
@@ -546,6 +546,27 @@ describe("/admin/servers/new (SPEC-0001 AC-46, SPEC-0002 AC-37)", () => {
     await waitFor(() => expect(keys).toHaveLength(3));
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  // Task: TASK-0745 AC-02
+  it("says at the memory field that the node is too old for more than 64 GiB", async () => {
+    signIn();
+    serveNodes();
+    serveEggs([testEgg]);
+    server.use(onPost("/api/application/servers", () => problem("feature_unavailable")));
+    const { user } = renderApp("/admin/servers/new");
+    await fill(user, "Lobby");
+    await screen.findByLabelText("Container port");
+    const ram = screen.getByLabelText("RAM (container, MiB)");
+    await user.clear(ram);
+    await user.type(ram, "65537");
+    await user.click(screen.getByRole("button", { name: "Create server" }));
+    await waitFor(() =>
+      expect(ram).toHaveAccessibleDescription(
+        "The daemon of this node is too old for more than 64 GiB of memory. Update the node, select another one, or enter less memory.",
+      ),
+    );
+    await waitFor(() => expect(ram).toHaveFocus());
   });
 
   // AC: SPEC-0002 AC-37

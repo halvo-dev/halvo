@@ -59,7 +59,7 @@ The table comes from the public documentation of the tools and from tests that s
 
 In a product or package of a billing module:
 
-- **Memory** must be between 128 MiB and 64 GiB (65,536 MiB). Halvo has no servers without a memory limit.
+- **Memory** must be between 128 MiB and 1 TiB (1,048,576 MiB). More than 64 GiB needs a node with a current daemon; an older one answers 503 and nothing is changed. Halvo has no servers without a memory limit.
 - **CPU and disk must have a limit.** `0` stands for "unlimited" in the other panels. No key may set it here, and a key cannot change the limits of a server that an administrator made unlimited.
 - **Swap** is accepted and has no effect. It reads as `0`.
 - **Location** is a tag of a node, see below. With several locations, a node with any of them will do.
