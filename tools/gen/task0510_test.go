@@ -101,7 +101,7 @@ func TestTASK0510Operations(t *testing.T) {
 	}
 	for _, key := range task0510PermissionKeys {
 		d, ok := permissions.Describe(key)
-		if !ok || d.DescriptionEN == "" || !strings.Contains(d.DescriptionDE, "Sie") || d.Scope != permissions.ServerScope ||
+		if !ok || d.DescriptionEN == "" || d.DescriptionDE == "" || strings.Contains(d.DescriptionDE, "Sie") || d.Scope != permissions.ServerScope ||
 			!slices.Equal(d.GrantableTo, []permissions.GrantTarget{"admin_role", "api_key", "subuser"}) {
 			t.Errorf("permission %s: %+v", key, d)
 		}

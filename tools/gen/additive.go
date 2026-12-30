@@ -682,7 +682,15 @@ func byFieldExtends(base, now *permissionByField) bool {
 // except for the SPEC-0010 fields (D3, D30, D4): an entry of a catalog that
 // predates them (no implies, not node-scoped) may gain both; once set, they
 // stay exactly as they are.
+//
+// The German description may change its words, but not go away (TASK-0608): it
+// is text for a reader, like a string of the web catalog. The English one
+// stays fixed like every other field.
 func permissionExtends(base, now permissionEntry) bool {
+	if strings.TrimSpace(now.DescriptionDE) == "" {
+		return false
+	}
+	now.DescriptionDE = base.DescriptionDE
 	if len(base.Implies) > 0 || base.NodeScoped {
 		return reflect.DeepEqual(base, now)
 	}

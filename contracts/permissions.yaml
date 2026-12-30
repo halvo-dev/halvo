@@ -170,35 +170,35 @@ permissions:
     action: read
     scope: server
     description_en: See all allocations of the server.
-    description_de: Alle Allocations des Servers ansehen.
+    description_de: Alle Ports des Servers ansehen.
     grantable_to: [subuser, admin_role, api_key]
   - key: server.allocations.create
     group: allocations
     action: create
     scope: server
     description_en: "Add allocations from the node's automatic range."
-    description_de: Allocations aus dem automatischen Bereich des Knotens hinzufügen.
+    description_de: Ports aus dem automatischen Bereich des Knotens hinzufügen.
     grantable_to: [subuser, admin_role, api_key]
   - key: server.allocations.update
     group: allocations
     action: update
     scope: server
     description_en: Change allocation notes and the primary allocation.
-    description_de: Notizen und primäre Allocation ändern.
+    description_de: Notizen und primären Port ändern.
     grantable_to: [subuser, admin_role, api_key]
   - key: server.allocations.delete
     group: allocations
     action: delete
     scope: server
     description_en: Remove allocations from the server.
-    description_de: Allocations vom Server entfernen.
+    description_de: Ports vom Server entfernen.
     grantable_to: [subuser, admin_role, api_key]
   - key: server.subusers.read
     group: subusers
     action: read
     scope: server
     description_en: "See the server's subusers and their permissions."
-    description_de: Unterbenutzer des Servers und ihre Rechte ansehen.
+    description_de: Unterbenutzer des Servers und ihre Berechtigungen ansehen.
     grantable_to: [subuser, admin_role, api_key]
   - key: server.subusers.create
     group: subusers
@@ -212,7 +212,7 @@ permissions:
     action: update
     scope: server
     description_en: Change subuser permissions.
-    description_de: Rechte von Unterbenutzern ändern.
+    description_de: Berechtigungen von Unterbenutzern ändern.
     grantable_to: [subuser, admin_role, api_key]
   - key: server.subusers.delete
     group: subusers
@@ -261,7 +261,7 @@ permissions:
     action: description
     scope: server
     description_en: Change the server description.
-    description_de: Ändern Sie die Serverbeschreibung.
+    description_de: Serverbeschreibung ändern.
     grantable_to: [subuser, admin_role, api_key]
   - key: admin.servers.details
     group: servers
@@ -277,7 +277,7 @@ permissions:
     action: allocations
     scope: admin
     description_en: Change allocations and network settings of any server.
-    description_de: Allocations und Netzwerkeinstellungen beliebiger Server ändern.
+    description_de: Ports und Netzwerkeinstellungen beliebiger Server ändern.
     grantable_to: [admin_role, api_key]
     implies: [admin.servers.read]
     node_scoped: true
@@ -361,7 +361,7 @@ permissions:
     action: "read"
     scope: "admin"
     description_en: "See every backup, suspicious snapshots and the recovery status."
-    description_de: "Alle Backups, verdächtige Snapshots und den Recovery-Status ansehen."
+    description_de: "Alle Backups, verdächtige Snapshots und den Wiederherstellungsstatus ansehen."
     grantable_to: ["admin_role", "api_key"]
     node_scoped: true
 
@@ -399,7 +399,7 @@ permissions:
     action: "create"
     scope: "server"
     description_en: "Create schedules."
-    description_de: "Zeitpläne erstellen."
+    description_de: "Zeitpläne anlegen."
     grantable_to: ["subuser", "admin_role", "api_key"]
   -
     key: "server.schedules.update"
@@ -431,7 +431,7 @@ permissions:
     action: "create"
     scope: "server"
     description_en: "Create databases."
-    description_de: "Datenbanken erstellen."
+    description_de: "Datenbanken anlegen."
     grantable_to: ["subuser", "admin_role", "api_key"]
   -
     key: "server.databases.update"
@@ -439,7 +439,7 @@ permissions:
     action: "update"
     scope: "server"
     description_en: "Rotate database passwords."
-    description_de: "Datenbankpasswörter rotieren."
+    description_de: "Datenbankpasswörter ändern."
     grantable_to: ["subuser", "admin_role", "api_key"]
   -
     key: "server.databases.delete"
@@ -585,7 +585,7 @@ permissions:
     action: read
     scope: admin
     description_en: See daemon nodes and their allocations.
-    description_de: Daemon-Knoten und ihre Zuweisungen ansehen.
+    description_de: Daemon-Knoten und ihre Ports ansehen.
     grantable_to: [admin_role, api_key]
     node_scoped: true
   - key: admin.backup_targets.read
@@ -662,7 +662,7 @@ permissions:
     action: manage
     scope: admin
     description_en: Create, change and delete mounts and assign them to servers.
-    description_de: Mounts erstellen, ändern, löschen und Servern zuweisen.
+    description_de: Mounts anlegen, ändern, löschen und Servern zuweisen.
     grantable_to: [admin_role, api_key]
     implies: [admin.mounts.read]
   - key: server.mounts.update
@@ -710,7 +710,7 @@ permissions:
     action: files
     scope: admin
     description_en: Read and change files of any server that the egg's file denylist blocks, in the web file manager only (not over SFTP).
-    description_de: Dateien beliebiger Server lesen und ändern, die die Sperrliste des Eggs blockiert, nur im Web-Dateimanager (nicht über SFTP).
+    description_de: Dateien beliebiger Server lesen und ändern, die die Sperrliste des Eggs blockiert, nur in der Dateiverwaltung im Browser (nicht über SFTP).
     grantable_to: [admin_role, api_key]
     implies: [admin.servers.read]
     node_scoped: true
@@ -720,7 +720,7 @@ permissions:
     action: power
     scope: admin
     description_en: Queue a power action for the servers on a node.
-    description_de: Lösen Sie eine Energieaktion für die Server eines Nodes aus.
+    description_de: Eine Power-Aktion für die Server eines Knotens auslösen.
     grantable_to: [admin_role, api_key]
     node_scoped: true
     implies: [admin.nodes.read]
@@ -729,7 +729,7 @@ permissions:
     action: preferences
     scope: admin
     description_en: Edit the timezone and language of a user.
-    description_de: Bearbeiten Sie Zeitzone und Sprache eines Benutzers.
+    description_de: Zeitzone und Sprache eines Benutzers bearbeiten.
     grantable_to: [admin_role, api_key]
     implies: [admin.users.read]
   - key: admin.users.api_keys_read
@@ -737,7 +737,7 @@ permissions:
     action: api_keys_read
     scope: admin
     description_en: List the API keys of a user.
-    description_de: Zeigen Sie die API-Schlüssel eines Benutzers an.
+    description_de: API-Schlüssel eines Benutzers auflisten.
     grantable_to: [admin_role]
     implies: [admin.users.read]
   - key: admin.users.api_keys_delete
@@ -745,7 +745,7 @@ permissions:
     action: api_keys_delete
     scope: admin
     description_en: Revoke the API keys of a user.
-    description_de: Widerrufen Sie API-Schlüssel eines Benutzers.
+    description_de: API-Schlüssel eines Benutzers widerrufen.
     grantable_to: [admin_role]
     implies: [admin.users.read]
   - key: admin.users.ssh_keys_read
@@ -753,7 +753,7 @@ permissions:
     action: ssh_keys_read
     scope: admin
     description_en: List the SSH keys of a user.
-    description_de: Zeigen Sie die SSH-Schlüssel eines Benutzers an.
+    description_de: SSH-Schlüssel eines Benutzers auflisten.
     grantable_to: [admin_role]
     implies: [admin.users.read]
   - key: admin.users.ssh_keys_delete
@@ -761,7 +761,7 @@ permissions:
     action: ssh_keys_delete
     scope: admin
     description_en: Delete the SSH keys of a user.
-    description_de: Löschen Sie SSH-Schlüssel eines Benutzers.
+    description_de: SSH-Schlüssel eines Benutzers löschen.
     grantable_to: [admin_role]
     implies: [admin.users.read]
   - key: admin.users.identity_unlink
@@ -769,7 +769,7 @@ permissions:
     action: identity_unlink
     scope: admin
     description_en: Unlink the external identity of a user.
-    description_de: Trennen Sie die externe Identität eines Benutzers.
+    description_de: Externes Konto eines Benutzers trennen.
     grantable_to: [admin_role]
     implies: [admin.users.read]
   - key: admin.users.password_reset
@@ -777,7 +777,7 @@ permissions:
     action: password_reset
     scope: admin
     description_en: Send a password reset email to a user.
-    description_de: Senden Sie einem Benutzer eine E-Mail zum Zurücksetzen des Passworts.
+    description_de: Einem Benutzer eine Mail zum Zurücksetzen des Passworts senden.
     grantable_to: [admin_role]
     implies: [admin.users.read]
   - key: admin.users.servers_suspension
@@ -785,7 +785,7 @@ permissions:
     action: servers_suspension
     scope: admin
     description_en: Suspend or unsuspend all servers owned by a user.
-    description_de: Sperren oder entsperren Sie alle Server eines Benutzers.
+    description_de: Alle Server eines Benutzers sperren oder entsperren.
     grantable_to: [admin_role]
     implies: [admin.users.read]
   # TASK-0510 server icon (F2-UI-01; Pelican 1.0 server icon, settings.change-icon).
@@ -794,5 +794,5 @@ permissions:
     action: change_icon
     scope: server
     description_en: Upload, fetch or remove the server icon.
-    description_de: Laden Sie das Server-Icon hoch, rufen Sie es per URL ab oder entfernen Sie es.
+    description_de: Server-Symbol hochladen, von einer URL abrufen oder entfernen.
     grantable_to: [subuser, admin_role, api_key]

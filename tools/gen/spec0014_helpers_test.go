@@ -214,5 +214,16 @@ func withoutLaterEventChanges(e activityEntry) activityEntry {
 	return e
 }
 
+// withGermanDescription gives a later event the German description of its
+// baseline: like the one of a permission it is text for a reader and may change
+// its words, but not go away (TASK-0608). Everything else of the event stays
+// pinned by the comparison.
+func withGermanDescription(now, base activityEntry) activityEntry {
+	if strings.TrimSpace(now.DescriptionDE) != "" {
+		now.DescriptionDE = base.DescriptionDE
+	}
+	return now
+}
+
 // spec0014EventNames are the events SPEC-0014 adds (D64).
 var spec0014EventNames = []string{"admin:maintenance.cleanup", "node:maintenance.cleanup", "node:maintenance.image-prune", "server:file.copy", "server:file.pull"}

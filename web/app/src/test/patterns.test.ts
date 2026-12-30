@@ -5,6 +5,7 @@
 // allowlist of its rule with the reason, and into patterns.md.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { activityLabels } from "@halvo/api-client/activity";
 import { describe, expect, it } from "vitest";
 
 const SRC = join(import.meta.dirname, "..");
@@ -306,6 +307,13 @@ describe('one glossary (TASK-0314, patterns.md "Words")', () => {
         : []),
     ]);
     expect(found).toEqual([]);
+  });
+
+  it("names the events of the activity filters in the same words (TASK-0608)", () => {
+    const retired =
+      /Sicherung|Mitbenutzer|[Zz]uweisung|\bNodes?\b|Energie|Icon|Secret|rotier|Administrator/;
+    const found = Object.values(activityLabels).filter(({ de }) => retired.test(de));
+    expect(found, "Correct description_de in contracts/activity.yaml.").toEqual([]);
   });
 
   it("uses the German words of the glossary", () => {
