@@ -78,7 +78,40 @@ func (s *Sandbox) Command(ctx context.Context, binary string, args ...string) *e
 	if err != nil || bin < 4 || bin > 5 || s.group == nil {
 		return fail()
 	}
-	dir, err := os.MkdirTemp("", "halvo-restic-")
+	extra, nonce, err := s.prepare(bin, resticRoot)
+	if err != nil {
+		return fail()
+	}
+	cmd := exec.CommandContext(ctx, "/proc/self/exe")
+	// The executable is fixed. Runner-validated arguments remain separate
+	// argv entries behind the helper's literal separator, never shell input.
+	cmd.Args = append(cmd.Args, "restic-sandbox", strconv.Itoa(bin+1), nonce, "--")
+	cmd.Args = append(cmd.Args, args...)
+	cmd.ExtraFiles = extra
+	s.last = cmd
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if arg == "backup" {
+			s.backup = cmd
+			break
+		}
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: unix.CLONE_NEWPID | unix.CLONE_NEWIPC, UseCgroupFD: true, CgroupFD: int(s.group.Fd()), Pdeathsig: syscall.SIGKILL}
+	return cmd
+}
+
+// resticRoot is the name prefix of the empty host mountpoint of a restic
+// sandbox.
+const resticRoot = "halvo-restic-"
+
+// prepare makes the empty mountpoint, the handshake and the acknowledgment of
+// one start, for both modes of the sandbox. It returns the descriptors that
+// follow the binary, which is descriptor bin of the child, and the nonce.
+func (s *Sandbox) prepare(bin int, prefix string) ([]*os.File, string, error) {
+	fail := func() ([]*os.File, string, error) { return nil, "", errors.New("backup: sandbox not prepared") }
+	dir, err := os.MkdirTemp("", prefix)
 	if err != nil {
 		return fail()
 	}
@@ -140,59 +173,50 @@ func (s *Sandbox) Command(ctx context.Context, binary string, args ...string) *e
 		}
 	}()
 	go func() { defer func() { _ = w.Close() }(); _ = json.NewEncoder(w).Encode(m) }()
-	cmd := exec.CommandContext(ctx, "/proc/self/exe")
-	// The executable is fixed. Runner-validated arguments remain separate
-	// argv entries behind the helper's literal separator, never shell input.
-	cmd.Args = append(cmd.Args, "restic-sandbox", strconv.Itoa(bin+1), m.Nonce, "--")
-	cmd.Args = append(cmd.Args, args...)
-	cmd.ExtraFiles = extra
-	s.last = cmd
-	for _, arg := range args {
-		if arg == "--" {
-			break
-		}
-		if arg == "backup" {
-			s.backup = cmd
-			break
-		}
-	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: unix.CLONE_NEWPID | unix.CLONE_NEWIPC, UseCgroupFD: true, CgroupFD: int(s.group.Fd()), Pdeathsig: syscall.SIGKILL}
-	return cmd
+	return extra, m.Nonce, nil
 }
 
 // RunSandbox is an internal re-exec entry point; all errors are deliberately
 // generic because the inherited environment contains repository credentials.
 func RunSandbox(args []string) error {
-	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil { //nolint:forbidigo // RLIMIT_CORE (no core dumps with credentials), not the RLIMIT_NOFILE that GA-03 routes through connlimit
+	m, err := receiveHandshake(args, resticRoot)
+	if err != nil {
 		return err
 	}
-	if len(args) < 4 || args[2] != "--" || os.Geteuid() != 0 || os.Getpid() != 1 {
-		return errors.New("backup: sandbox handshake refused")
-	}
-	fd, err := strconv.Atoi(args[0])
-	if err != nil || fd < 5 || fd > 6 {
-		return errors.New("backup: sandbox handshake refused")
-	}
-	f := os.NewFile(uintptr(fd), "handshake")
-	if f == nil {
-		return errors.New("backup: sandbox handshake refused")
-	}
-	st, err := f.Stat()
-	if err != nil || st.Mode()&os.ModeNamedPipe == 0 {
-		return errors.New("backup: sandbox handshake refused")
-	}
-	var m sandboxMessage
-	d := json.NewDecoder(io.LimitReader(f, 4097))
-	d.DisallowUnknownFields()
-	if d.Decode(&m) != nil || m.Nonce != args[1] || len(m.Nonce) != 26 || m.Binary != fd-1 || m.Ack < fd+1 || m.Ack > fd+4 || m.Parent != m.Ack+1 || m.UID < 1 || m.GID < 1 || uint64(m.UID) >= 1<<32-1 || uint64(m.GID) >= 1<<32-1 || !filepath.IsAbs(m.Root) || !strings.HasPrefix(filepath.Base(m.Root), "halvo-restic-") {
-		return errors.New("backup: sandbox handshake refused")
-	}
-	_ = f.Close()
-
 	if err = enterSandbox(m, args[3:]); err != nil {
 		return fmt.Errorf("backup: sandbox setup failed: %w", err)
 	}
 	return nil
+}
+
+// receiveHandshake is the first step of both modes in the child: it proves
+// that prepare started this process.
+func receiveHandshake(args []string, prefix string) (m sandboxMessage, err error) {
+	if err := unix.Setrlimit(unix.RLIMIT_CORE, &unix.Rlimit{}); err != nil { //nolint:forbidigo // RLIMIT_CORE (no core dumps with credentials), not the RLIMIT_NOFILE that GA-03 routes through connlimit
+		return m, err
+	}
+	if len(args) < 4 || args[2] != "--" || os.Geteuid() != 0 || os.Getpid() != 1 {
+		return m, errors.New("backup: sandbox handshake refused")
+	}
+	fd, err := strconv.Atoi(args[0])
+	if err != nil || fd < 5 || fd > 6 {
+		return m, errors.New("backup: sandbox handshake refused")
+	}
+	f := os.NewFile(uintptr(fd), "handshake")
+	if f == nil {
+		return m, errors.New("backup: sandbox handshake refused")
+	}
+	st, err := f.Stat()
+	if err != nil || st.Mode()&os.ModeNamedPipe == 0 {
+		return m, errors.New("backup: sandbox handshake refused")
+	}
+	d := json.NewDecoder(io.LimitReader(f, 4097))
+	d.DisallowUnknownFields()
+	if d.Decode(&m) != nil || m.Nonce != args[1] || len(m.Nonce) != 26 || m.Binary != fd-1 || m.Ack < fd+1 || m.Ack > fd+4 || m.Parent != m.Ack+1 || m.UID < 1 || m.GID < 1 || uint64(m.UID) >= 1<<32-1 || uint64(m.GID) >= 1<<32-1 || !filepath.IsAbs(m.Root) || !strings.HasPrefix(filepath.Base(m.Root), prefix) {
+		return m, errors.New("backup: sandbox handshake refused")
+	}
+	_ = f.Close()
+	return m, nil
 }
 
 func enterSandbox(m sandboxMessage, args []string) error {
@@ -248,16 +272,7 @@ func enterSandbox(m sandboxMessage, args []string) error {
 		}
 		trees[i] = tree
 	}
-	if err = unix.Unshare(unix.CLONE_NEWNS); err != nil {
-		return err
-	}
-	if err = unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
-		return err
-	}
-	if err = unix.Mount("tmpfs", m.Root, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "mode=0755,size=128m"); err != nil {
-		return err
-	}
-	anchor, err := os.OpenRoot(m.Root)
+	anchor, err := privateRoot(m)
 	if err != nil {
 		return err
 	}
@@ -273,32 +288,7 @@ func enterSandbox(m sandboxMessage, args []string) error {
 	if err = os.Chown(filepath.Join(m.Root, "tmp"), m.UID, m.GID); err != nil {
 		return err
 	}
-	// Verified installations may use owner-only execute permissions. Copy
-	// from the already-verified FD into private bounded tmpfs, then mount the
-	// root-owned executable read-only; never chmod the host installation.
-	binary := os.NewFile(uintptr(m.Binary), "verified-restic")
-	if _, err = binary.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	executable := filepath.Join(m.Root, "restic")
-	copy, err := anchor.OpenFile("restic", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0555)
-	if err != nil {
-		return err
-	}
-	if err = copy.Chmod(0555); err != nil {
-		_ = copy.Close()
-		return err
-	}
-	n, copyErr := io.Copy(copy, io.LimitReader(binary, (64<<20)+1))
-	binaryErr := binary.Close()
-	closeErr := copy.Close()
-	if copyErr != nil || binaryErr != nil || closeErr != nil || n > 64<<20 {
-		return errors.New("backup: executable copy failed")
-	}
-	if err = unix.Mount(executable, executable, "", unix.MS_BIND, ""); err != nil {
-		return err
-	}
-	if err = unix.Mount("", executable, "", unix.MS_BIND|unix.MS_REMOUNT|unix.MS_RDONLY|unix.MS_NOSUID|unix.MS_NODEV, ""); err != nil {
+	if err = installExecutable(anchor, m, "restic"); err != nil {
 		return err
 	}
 	for i, b := range sources {
@@ -370,16 +360,7 @@ func enterSandbox(m sandboxMessage, args []string) error {
 			}
 		}
 	}
-	if err = unix.PivotRoot(m.Root, filepath.Join(m.Root, "oldroot")); err != nil {
-		return err
-	}
-	if err = unix.Chdir("/"); err != nil {
-		return err
-	}
-	if err = unix.Unmount("/oldroot", unix.MNT_DETACH); err != nil {
-		return err
-	}
-	if err = os.Remove("/oldroot"); err != nil {
+	if err = leaveHost(m); err != nil {
 		return err
 	}
 	procFlags := uintptr(unix.MS_RDONLY | unix.MS_NOSUID | unix.MS_NODEV | unix.MS_NOEXEC)
@@ -390,6 +371,83 @@ func enterSandbox(m sandboxMessage, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err = confine(m); err != nil {
+		return err
+	}
+	return unix.Exec("/restic", append([]string{"restic"}, args...), env)
+}
+
+// The steps below serve both modes of the sandbox: restic (enterSandbox) and
+// the archive helper (enterArchiveSandbox).
+
+// privateRoot makes the empty root of the sandbox at m.Root in a mount
+// namespace of its own.
+func privateRoot(m sandboxMessage) (*os.Root, error) {
+	if err := unix.Unshare(unix.CLONE_NEWNS); err != nil {
+		return nil, err
+	}
+	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
+		return nil, err
+	}
+	if err := unix.Mount("tmpfs", m.Root, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "mode=0755,size=128m"); err != nil {
+		return nil, err
+	}
+	return os.OpenRoot(m.Root)
+}
+
+// installExecutable puts the program m.Binary refers to into the root as name.
+func installExecutable(anchor *os.Root, m sandboxMessage, name string) error {
+	// Verified installations may use owner-only execute permissions. Copy
+	// from the already-verified FD into private bounded tmpfs, then mount the
+	// root-owned executable read-only; never chmod the host installation.
+	binary := os.NewFile(uintptr(m.Binary), "verified-executable")
+	if _, err := binary.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	executable := filepath.Join(m.Root, name)
+	copy, err := anchor.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0555)
+	if err != nil {
+		return err
+	}
+	if err = copy.Chmod(0555); err != nil {
+		_ = copy.Close()
+		return err
+	}
+	n, copyErr := io.Copy(copy, io.LimitReader(binary, (64<<20)+1))
+	binaryErr := binary.Close()
+	closeErr := copy.Close()
+	if copyErr != nil || binaryErr != nil || closeErr != nil || n > 64<<20 {
+		return errors.New("backup: executable copy failed")
+	}
+	if err = unix.Mount(executable, executable, "", unix.MS_BIND, ""); err != nil {
+		return err
+	}
+	if err = unix.Mount("", executable, "", unix.MS_BIND|unix.MS_REMOUNT|unix.MS_RDONLY|unix.MS_NOSUID|unix.MS_NODEV, ""); err != nil {
+		return err
+	}
+	return nil
+}
+
+// leaveHost makes the private root the only file system of the process.
+func leaveHost(m sandboxMessage) error {
+	if err := unix.PivotRoot(m.Root, filepath.Join(m.Root, "oldroot")); err != nil {
+		return err
+	}
+	if err := unix.Chdir("/"); err != nil {
+		return err
+	}
+	if err := unix.Unmount("/oldroot", unix.MNT_DETACH); err != nil {
+		return err
+	}
+	if err := os.Remove("/oldroot"); err != nil {
+		return err
+	}
+	return nil
+}
+
+// confine gives up every privilege. The next step starts the program.
+func confine(m sandboxMessage) error {
+	var err error
 	ack := os.NewFile(uintptr(m.Ack), "handshake-ack")
 	if ack == nil {
 		return errors.New("sandbox acknowledgment unavailable")
@@ -438,10 +496,7 @@ func enterSandbox(m sandboxMessage, args []string) error {
 	if err = unix.CloseRange(4, ^uint(0), unix.CLOSE_RANGE_UNSHARE); err != nil {
 		return err
 	}
-	if err = installSandboxFilter(); err != nil {
-		return err
-	}
-	return unix.Exec("/restic", append([]string{"restic"}, args...), env)
+	return installSandboxFilter()
 }
 
 func commandStatus(cmd *exec.Cmd) (int, uint32, bool) {

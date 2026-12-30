@@ -157,6 +157,8 @@ func (x *extractor) unpack(src string) error {
 		err = x.zip(f, info.Size)
 	case FormatTar:
 		err = x.tar(&tarWork{x: x, r: stream})
+	case Format7z, FormatRar:
+		err = x.helped(f, info.Size)
 	default:
 		err = x.compressed(format, src, stream)
 	}
@@ -451,6 +453,9 @@ func (w *tarWork) Read(p []byte) (int, error) {
 	}
 	n, err := w.r.Read(p)
 	x.decoded += int64(n)
+	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrLimit) || errors.Is(err, ErrUnavailable) {
+		x.workErr = err // tar.Reader and exactReader would call it a corrupt archive
+	}
 	return n, err
 }
 

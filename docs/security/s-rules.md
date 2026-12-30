@@ -19,6 +19,14 @@ supporting evidence, not a claim that its tests passed.
 | S-06 | go | ./internal/daemon/fs | TestAttackQuota | Reserve before all server-file writes. |
 | S-06 | go | ./internal/daemon/fs | TestFreeReserveAndMkdirReservation | Host reserve and directory reservations. |
 | S-07 | fuzz | ./internal/daemon/archive | FuzzExtractTar | Bounded archive parser. |
+| S-07 | fuzz | ./internal/daemon/archive | FuzzExtractXz | Bounded xz decoder. |
+| S-07 | fuzz | ./internal/daemon/archive | FuzzExtractZstd | Bounded zstd decoder. |
+| S-07 | fuzz | ./internal/daemon/archive | FuzzHelperStream | The answer of the archive helper is untrusted. |
+| S-07 | fuzz | ./internal/daemon/archive/helper | FuzzHelperOutput | An archive helper that dies never leaves a stream that looks whole. |
+| S-07 | fuzz | ./internal/daemon/archive/decoder | FuzzHelperArchive | Bounded 7z and rar readers of the archive helper. |
+| S-07 | fuzz | ./internal/daemon/archive/decoder | FuzzHelperHeader | Bounded 7z header reader of the archive helper. |
+| S-07 | go | ./internal/daemon/archive | TestAttackSevenZipAndRar | Hostile 7z and rar archives are refused and leave nothing behind. |
+| S-07 | file | internal/daemon/archive/helper_root_linux_test.go | – | The real sandboxed archive helper runs in the daemon-root CI matrix. |
 | S-07 | fuzz | ./internal/daemon/egg/configfile | FuzzIniEdit | Bounded INI editor. |
 | S-07 | fuzz | ./internal/daemon/egg/configfile | FuzzXmlEdit | Bounded XML editor. |
 | S-07 | fuzz | ./internal/daemon/egg/configfile | FuzzTomlEdit | Bounded TOML editor. |

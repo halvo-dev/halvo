@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/halvo/halvo/internal/daemon/archive/decoder"
 	"github.com/halvo/halvo/internal/daemon/backup"
 	"github.com/halvo/halvo/internal/daemon/enroll"
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
@@ -39,6 +40,14 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	// SPEC-0003 D60: the archive helper and the sandbox that starts it. Both
+	// say why they ended only by their exit code.
+	if len(os.Args) > 1 && os.Args[1] == backup.ArchiveSandboxCommand {
+		os.Exit(int(backup.RunArchiveSandbox(os.Args[2:]))) // returns only when it failed
+	}
+	if len(os.Args) == 2 && os.Args[1] == backup.ArchiveHelperCommand {
+		os.Exit(decoder.Main())
 	}
 	if len(os.Args) == 2 && (os.Args[1] == "-version" || os.Args[1] == "--version") {
 		fmt.Println(version.String("halvod"))

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/datadir"
@@ -21,6 +22,31 @@ import (
 	"github.com/halvo/halvo/internal/shared/restic"
 	"golang.org/x/sys/unix"
 )
+
+// waitForSpace returns when the file system at mount has that many blocks free.
+// XFS frees the blocks of a removed file in the background, some milliseconds
+// after the removal.
+func waitForSpace(t *testing.T, mount string, blocks uint64) {
+	t.Helper()
+	late := time.NewTimer(30 * time.Second)
+	defer late.Stop()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		var stat unix.Statfs_t
+		if err := unix.Statfs(mount, &stat); err != nil {
+			t.Fatal(err)
+		}
+		if stat.Bavail >= blocks {
+			return
+		}
+		select {
+		case <-tick.C:
+		case <-late.C:
+			t.Fatalf("only %d blocks are free 30 s after the file that filled the disk was removed, want %d", stat.Bavail, blocks)
+		}
+	}
+}
 
 // AC: SPEC-0006 AC-12
 // AC: SPEC-0006 AC-51
@@ -100,6 +126,7 @@ func TestRootRestoreAdmissionRealQuotaAndRestic(t *testing.T) {
 			if err = os.Remove(filepath.Join(mount, "owned-fill")); err != nil {
 				t.Fatal(err)
 			}
+			waitForSpace(t, mount, blocks-blocks/10)
 			// Crash between the software-policy and kernel-limit effects.
 			c, b = f.attempt(t, b.Mode)
 			c.ServerID = serverID

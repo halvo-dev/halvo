@@ -293,6 +293,18 @@ describe("F4: focus after a confirmed action", () => {
     );
   });
 
+  // Task: TASK-0577
+  it("says nothing about a password when the data of a transfer is damaged", async () => {
+    signIn();
+    servePage(makeTransfer({ state: "commit_failed", error_code: "archive_invalid" }));
+    renderApp(PATH);
+    const section = await screen.findByRole("region", { name: "Transfer" });
+    expect(
+      await within(section).findByText(/^The archive is damaged or not supported\./),
+    ).toBeVisible();
+    expect(section).not.toHaveTextContent("password");
+  });
+
   it("moves focus to the heading after a revert", async () => {
     signIn();
     servePage(makeTransfer({ state: "commit_failed", error_code: "node_offline" }));

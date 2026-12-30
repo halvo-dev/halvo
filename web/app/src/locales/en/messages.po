@@ -22055,6 +22055,10 @@ msgstr "The archive is created in this folder. The file extension is added for y
 msgid "The archive is damaged or not supported."
 msgstr "The archive is damaged or not supported."
 
+#: src/features/files/file-messages.ts
+msgid "The archive is damaged, protected with a password, or of a type that this node does not support."
+msgstr "The archive is damaged, protected with a password, or of a type that this node does not support."
+
 #: src/lib/problem-messages.ts
 msgid "The archive is too large or contains too many files."
 msgstr "The archive is too large or contains too many files."
@@ -27202,10 +27206,6 @@ msgstr "This node is too old to be updated from the panel. Run the node install 
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "This node manages its network settings itself, so the pool cannot be changed here."
 msgstr "This node manages its network settings itself, so the pool cannot be changed here."
-
-#: src/features/files/operations-panel.tsx
-msgid "This node may not support {newer} files yet."
-msgstr "This node may not support {newer} files yet."
 
 #: src/features/nodes/node-settings-form.tsx
 msgid "This node runs with remote settings turned off (--no-remote-settings). It keeps its own values for the locked fields below; change them in the node's configuration. Security settings are still applied."

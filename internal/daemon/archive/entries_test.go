@@ -53,7 +53,7 @@ func readStream(t *testing.T, b []byte) (map[string]streamMember, []string) {
 	return out, order
 }
 
-func deny(t *testing.T, e *env, patterns ...string) {
+func deny(t testing.TB, e *env, patterns ...string) {
 	t.Helper()
 	d, err := fs.CompileDenylist(patterns)
 	must(t, err)

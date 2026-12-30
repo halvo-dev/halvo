@@ -22055,6 +22055,10 @@ msgstr "Das Archiv wird in diesem Ordner angelegt. Die Dateiendung wird automati
 msgid "The archive is damaged or not supported."
 msgstr "Das Archiv ist beschädigt oder wird nicht unterstützt."
 
+#: src/features/files/file-messages.ts
+msgid "The archive is damaged, protected with a password, or of a type that this node does not support."
+msgstr "Das Archiv ist beschädigt, mit einem Passwort geschützt oder von einem Typ, den dieser Knoten nicht unterstützt."
+
 #: src/lib/problem-messages.ts
 msgid "The archive is too large or contains too many files."
 msgstr "Das Archiv ist zu groß oder enthält zu viele Dateien."
@@ -27202,10 +27206,6 @@ msgstr "Dieser Knoten ist zu alt, um aus dem Panel aktualisiert zu werden. Führ
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "This node manages its network settings itself, so the pool cannot be changed here."
 msgstr "Dieser Knoten verwaltet seine Netzwerkeinstellungen selbst, daher kann der Pool hier nicht geändert werden."
-
-#: src/features/files/operations-panel.tsx
-msgid "This node may not support {newer} files yet."
-msgstr "Dieser Knoten unterstützt {newer}-Dateien möglicherweise noch nicht."
 
 #: src/features/nodes/node-settings-form.tsx
 msgid "This node runs with remote settings turned off (--no-remote-settings). It keeps its own values for the locked fields below; change them in the node's configuration. Security settings are still applied."

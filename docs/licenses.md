@@ -431,6 +431,41 @@ library. Its unpruned `go.mod` adds the `go.mod` hashes (no source, never
 compiled) of `github.com/dsnet/golib`, `github.com/klauspost/cpuid` v1.2.0
 and of old versions of the other two modules to `go.sum`.
 
+## Versions pinned by TASK-0577 (SPEC-0003)
+
+The decoders for 7z and rar (SPEC-0003 D60) and what they need, approved by
+Jonas on 2026-12-16 (SPEC-0003 Q12). Checked on **2026-12-28**: the release
+times come from the Go module proxy's `.info`, all are outside the 14-day
+cooldown of ADR-0039, and the Go vulnerability database has no entry for any
+of these versions. The license files were read in the Go module cache. Only
+`internal/daemon/archive/decoder` imports the two decoders, and it runs only in
+the sandboxed process `halvod archive-helper`.
+
+| Module | Version | Released (UTC) | Module hash | License | Evidence | Use |
+|---|---|---|---|---|---|---|
+| `github.com/bodgit/sevenzip` | `v1.6.5` | 2026-07-10 | `h1:7H7BxgmeX0j6UX42lH+KXQ92WgMQJ49DoocFdfHbCng=` | `BSD-3-Clause` | `LICENSE` in the module | 7z reader; direct |
+| `github.com/nwaples/rardecode/v2` | `v2.4.6` | 2026-11-04 | `h1:ddDMXtry2leooYMOXn0F8RzCvt+9tfq6SpleiRRvS1o=` | `BSD-2-Clause` | `LICENSE` in the module | rar reader (rar 1.5 to 5); direct |
+| `github.com/andybalholm/brotli` | `v1.3.0` | 2026-11-09 | `h1:IdkhjSe/+34U+fP7FSR2Q6Poj1hnHUa2GoWmzXJd6qY=` | `MIT` | `LICENSE` in the module | brotli inside 7z; was v1.2.7, direct since TASK-0012 |
+| `github.com/bodgit/plumbing` | `v1.3.0` | 2022-11-18 | `h1:pf9Itz1JOQgn7vEOE7v7nlEfBykYqvUYioC61TwWCFU=` | `BSD-3-Clause` | `LICENSE` in the module | readers of sevenzip |
+| `github.com/bodgit/windows` | `v1.0.1` | 2022-09-14 | `h1:tF7K6KOluPYygXa3Z2594zxlkbKPAOvqr97etrGNIz4=` | `BSD-3-Clause` | `LICENSE` in the module | file times of sevenzip |
+| `github.com/hashicorp/golang-lru/v2` | `v2.0.7` | 2023-09-21 | `h1:a+bsQ5rvGLjzHuww6tVxozPZFVghXaHOwFs4luLUK2k=` | `MPL-2.0` | `LICENSE` in the module, no secondary-license exclusion | reader pool of sevenzip |
+| `github.com/pierrec/lz4/v4` | `v4.1.33` | 2026-10-02 | `h1:GjG1TJ1V4IzKP8L96muuuDNpTwd7D+l2ccXrjAbe014=` | `BSD-3-Clause` | `LICENSE` in the module | lz4 inside 7z |
+| `github.com/spf13/afero` | `v1.15.0` | 2025-09-08 | `h1:b/YBCLWAJdFWJTN9cLhiXXcD7mzKn9Dm86dNnfyQw1I=` | `Apache-2.0` | `LICENSE.txt` in the module | file interface of sevenzip |
+| `github.com/stangelandcl/ppmd` | `v0.1.1` | 2026-05-23 | `h1:c25QazhlWUn5nmR1QOzafKhQxBicAr7GGCKER2aJ8H8=` | `MIT` | `LICENSE` in the module | PPMd inside 7z |
+| `go4.org` | `v0.0.0-20260112195520-a5071408f32f` | 2026-01-12 | `h1:ziUVAjmTPwQMBmYR1tbdRFJPtTcQUI12fH9QQjfb0Sw=` | `Apache-2.0` | `LICENSE` in the module | package `readerutil` of sevenzip |
+
+`github.com/pierrec/lz4/v4` is v4.1.33 and not the approved v4.1.27:
+`github.com/pressly/goose/v3` v3.29.0 already requires v4.1.33 in the module
+graph, and Go takes the higher version. `golang.org/x/sync` and
+`golang.org/x/text`, which sevenzip needs as well, stay as they were pinned
+before. `github.com/bodgit/sevenzip` v1.6.6 and v1.6.7 (2026-12-26) are under
+the cooldown until 2027-01-09 and need modules that nobody approved yet.
+
+No free tool writes rar, so the tests read archives from the test suite of
+libarchive v3.8.12 (`BSD-2-Clause`), which are part of the repository and of no
+build. Their origin, checksums and license text are in the
+[README of the fixtures](../internal/daemon/archive/testdata/README.md).
+
 ## Versions pinned by TASK-0113 (SPEC-0012)
 
 Release tooling only: nothing below is linked into `halvo` or `halvod`. Checked

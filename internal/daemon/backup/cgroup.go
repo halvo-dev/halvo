@@ -39,16 +39,21 @@ func (g Cgroups) Open(ctx context.Context, id string) (*os.File, error) {
 	if err := os.MkdirAll(g.root(), 0700); err != nil {
 		return nil, err
 	}
-	p := filepath.Join(g.root(), "restic-"+id)
+	return openGroup(g.root(), "restic-"+id)
+}
+
+// openGroup makes the group name below root, if there is none, and opens it.
+func openGroup(root, name string) (*os.File, error) {
+	p := filepath.Join(root, name)
 	if err := os.Mkdir(p, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
-	r, err := os.OpenRoot(g.root())
+	r, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = r.Close() }()
-	return r.Open("restic-" + id)
+	return r.Open(name)
 }
 func (g Cgroups) Leftovers(ctx context.Context) ([]string, error) {
 	entries, err := os.ReadDir(g.root())
@@ -74,7 +79,12 @@ func (g Cgroups) Fence(ctx context.Context, id string) error {
 	if !validAttempt(id) {
 		return errors.New("backup: invalid attempt")
 	}
-	p := filepath.Join(g.root(), "restic-"+id)
+	return fenceGroup(ctx, filepath.Join(g.root(), "restic-"+id))
+}
+
+// fenceGroup kills every process of the group p, waits until it is empty and
+// removes it.
+func fenceGroup(ctx context.Context, p string) error {
 	if err := os.WriteFile(filepath.Join(p, "cgroup.kill"), []byte("1"), 0600); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			if _, e := os.Stat(p); errors.Is(e, os.ErrNotExist) {

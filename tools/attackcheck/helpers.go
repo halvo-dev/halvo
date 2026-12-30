@@ -19,6 +19,10 @@ var helperPackages = []string{
 	// TASK-0326 test fake for the safehttp public and release clients;
 	// safehttp's own TestSafehttptestOnlyImportedByTests guards it too.
 	"internal/shared/safehttp/safehttptest",
+	// TASK-0577: hostile 7z and rar archives for tests, and the archive decoder
+	// inside a test process. Production code must never import them.
+	"internal/daemon/archive/archivetest",
+	"internal/daemon/archive/decoder/decodertest",
 	// These two non-S-16 fixture packages consume the helpers above. They
 	// participate in the same import check; a production caller of either
 	// revokes the exemptions of their helper dependencies as well.

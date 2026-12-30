@@ -607,7 +607,8 @@ jobs:
         run: bash tools/ci/apt-install.sh nftables e2fsprogs xfsprogs dmsetup
       - run: go run ./tools/binaries fetch
         timeout-minutes: 10
-      - run: sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" go run ./tools/ci/testselect go -tags halvo_root,halvo_restic -- ./internal/daemon/archive ./internal/daemon/backup ./internal/daemon/transfer
+      # CGO_ENABLED=0: see test:restic:daemon-root in Taskfile.yml.
+      - run: sudo --preserve-env=AC_RESULTS_DIR,GITHUB_EVENT_NAME,GITHUB_EVENT_PATH,HALVO_CI_FULL env "PATH=$PATH" "CGO_ENABLED=0" "GOCACHE=${HALVO_CI_ROOT_GOCACHE:-/root/.cache/go-build}" "GOMODCACHE=${HALVO_CI_ROOT_GOMODCACHE:-/root/go/pkg/mod}" go run ./tools/ci/testselect go -tags halvo_root,halvo_restic -- ./internal/daemon/archive ./internal/daemon/backup ./internal/daemon/transfer
       # SPEC-0015 D15 (TASK-0139): the results `accheck run` recorded, for
       # the ac-coverage job (results.tsv only; raw reports never leave the job).
       - name: Upload AC results

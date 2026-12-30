@@ -113,8 +113,10 @@ func TestRunInTheImage(t *testing.T) {
 
 func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeployment) {
 	t.Helper()
-	savedContract, savedBackups, savedInterface := contractVersion, newBackups, interfaceHere
-	t.Cleanup(func() { contractVersion, newBackups, interfaceHere = savedContract, savedBackups, savedInterface })
+	savedContract, savedBackups, savedGroups, savedInterface := contractVersion, newBackups, archiveGroups, interfaceHere
+	t.Cleanup(func() {
+		contractVersion, newBackups, archiveGroups, interfaceHere = savedContract, savedBackups, savedGroups, savedInterface
+	})
 	contractVersion = "v1.13"
 	interfaceHere = func(name string) error {
 		if name != network.BridgeName {
@@ -122,6 +124,7 @@ func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeploym
 		}
 		return nil // else there is no network that servers can use, and no MTU to report
 	}
+	archiveGroups = backup.ArchiveGroups{Root: t.TempDir()}
 	newBackups = func(ctx context.Context, o backup.Options) (*backup.Service, error) {
 		o.Factory = func(backup.Mounts, *os.File) (backup.Runner, func(), error) {
 			return nil, nil, errors.New("no backups here")

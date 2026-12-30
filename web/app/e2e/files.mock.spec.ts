@@ -119,7 +119,11 @@ test("extract and compress show progress, cleaning and the result (§ 7.7)", asy
   await page.getByRole("button", { name: "Extract" }).click();
   await expect(operations.getByText("Extract: Cleaning up")).toBeVisible({ timeout: 10_000 });
   await expect(operations.getByText("Extract: Failed")).toBeVisible({ timeout: 10_000 });
-  await expect(operations.getByText("The archive is damaged or not supported.")).toBeVisible();
+  await expect(
+    operations.getByText(
+      "The archive is damaged, protected with a password, or of a type that this node does not support.",
+    ),
+  ).toBeVisible();
   await operations.getByRole("button", { name: "Dismiss" }).click();
 
   await action(page, "backup.zip", "Extract");

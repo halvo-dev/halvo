@@ -27,6 +27,7 @@ web/app/src/lib/format.ts
 # Daemon-owned operator text and input syntax (internal/daemon is outside
 # TASK-0124; CLI flags take sizes such as 4GiB). Owner: the daemon tasks.
 # /proc/meminfo reports kB; the daemon parses it, nothing is shown.
+internal/daemon/backup/archive_sandbox_linux.go: GOMEMLIMIT=384MiB
 internal/daemon/resources/host.go: kB
 internal/daemon/resources/nodehost.go: kB
 internal/daemon/doctor/doctor.go: node RAM below 2048 MiB (or unknown)

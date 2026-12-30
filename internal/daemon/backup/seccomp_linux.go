@@ -13,26 +13,9 @@ import (
 // zero capabilities and private read-only mounts. Validate the audit ABI first
 // so another ABI cannot reinterpret syscall numbers (including x32 on amd64).
 func installSandboxFilter() error {
-	var arch uint32
-	switch runtime.GOARCH {
-	case "amd64":
-		arch = unix.AUDIT_ARCH_X86_64
-	case "arm64":
-		arch = unix.AUDIT_ARCH_AARCH64
-	default:
-		return errors.New("backup: unsupported seccomp architecture")
-	}
-	filter := []unix.SockFilter{
-		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 4},
-		{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: arch, Jt: 1},
-		{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_KILL_PROCESS},
-		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 0},
-	}
-	if runtime.GOARCH == "amd64" {
-		filter = append(filter,
-			unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JSET | unix.BPF_K, K: 0x40000000, Jf: 1},
-			unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ERRNO | uint32(unix.EPERM)},
-		)
+	filter, err := filterStart()
+	if err != nil {
+		return err
 	}
 	for _, nr := range []uint32{
 		unix.SYS_OPEN_BY_HANDLE_AT, unix.SYS_NAME_TO_HANDLE_AT,
@@ -60,13 +43,47 @@ func installSandboxFilter() error {
 		unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ERRNO | uint32(unix.EPERM)},
 	)
 	filter = append(filter, unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ALLOW})
-	count := len(filter)
-	if count < 0 || count > 65535 {
-		return errors.New("backup: oversized seccomp program")
+	program, err := filterProgram(filter)
+	if err != nil {
+		return err
 	}
-	program := unix.SockFprog{Len: uint16(count), Filter: &filter[0]}
-	if errno := setSandboxFilter(&program); errno != 0 {
+	if errno := setSandboxFilter(program); errno != 0 {
 		return errno
 	}
 	return nil
+}
+
+// filterStart is the beginning of every filter: it ends a process that calls
+// with another audit ABI, and leaves the number of the system call loaded.
+func filterStart() ([]unix.SockFilter, error) {
+	var arch uint32
+	switch runtime.GOARCH {
+	case "amd64":
+		arch = unix.AUDIT_ARCH_X86_64
+	case "arm64":
+		arch = unix.AUDIT_ARCH_AARCH64
+	default:
+		return nil, errors.New("backup: unsupported seccomp architecture")
+	}
+	filter := []unix.SockFilter{
+		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 4},
+		{Code: unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K, K: arch, Jt: 1},
+		{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_KILL_PROCESS},
+		{Code: unix.BPF_LD | unix.BPF_W | unix.BPF_ABS, K: 0},
+	}
+	if runtime.GOARCH == "amd64" {
+		filter = append(filter,
+			unix.SockFilter{Code: unix.BPF_JMP | unix.BPF_JSET | unix.BPF_K, K: 0x40000000, Jf: 1},
+			unix.SockFilter{Code: unix.BPF_RET | unix.BPF_K, K: unix.SECCOMP_RET_ERRNO | uint32(unix.EPERM)},
+		)
+	}
+	return filter, nil
+}
+
+func filterProgram(filter []unix.SockFilter) (*unix.SockFprog, error) {
+	count := len(filter)
+	if count < 0 || count > 65535 {
+		return nil, errors.New("backup: oversized seccomp program")
+	}
+	return &unix.SockFprog{Len: uint16(count), Filter: &filter[0]}, nil
 }

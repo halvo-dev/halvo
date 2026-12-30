@@ -931,7 +931,10 @@ func (f *Files) extractArchive(req *request) {
 	} else if !f.destinationFree(req, root, body.Destination) {
 		return
 	}
-	f.submit(req, &store.FileOperation{Kind: "extract", Inputs: []string{body.Path}, Destination: body.Destination, Mode: string(mode)})
+	// 7z and rar wait for one of the node's helpers (SPEC-0003 D60). Whatever
+	// else is wrong with the file, the operation says so when it reads it.
+	format, _ := archive.Detect(req.ctx, root, body.Path)
+	f.submit(req, &store.FileOperation{Kind: "extract", Inputs: []string{body.Path}, Destination: body.Destination, Mode: string(mode), Slow: archive.NeedsHelper(format)})
 }
 
 func (f *Files) destinationFree(req *request, root *fs.Root, dest string) bool {
