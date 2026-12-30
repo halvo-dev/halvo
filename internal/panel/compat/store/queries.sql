@@ -52,6 +52,13 @@ INSERT INTO compat.locations (tag, long, created_at) VALUES ($1, $2, $3) ON CONF
 -- The long name of a location that the panel has already stays.
 INSERT INTO compat.locations (tag, long, created_at) VALUES ($1, $2, $3) ON CONFLICT (tag) DO NOTHING;
 
+-- name: LocationCreated :one
+SELECT EXISTS (SELECT 1 FROM compat.locations WHERE tag = $1);
+
+-- name: LocationHasNumber :one
+SELECT EXISTS (SELECT 1 FROM compat.legacy_ids
+               WHERE kind = 'location' AND native_id = sqlc.arg(tag)::text AND legacy_id = sqlc.arg(number)::bigint AND retired_at IS NULL);
+
 -- name: DeleteLocation :exec
 DELETE FROM compat.locations WHERE tag = $1;
 

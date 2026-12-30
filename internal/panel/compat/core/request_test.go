@@ -40,6 +40,7 @@ type ask struct {
 	media  string
 	body   io.Reader
 	kind   compat.Dialect
+	limit  int // of the answer
 	change func(*front, *world)
 }
 
@@ -59,6 +60,7 @@ func (a ask) request(handler core.HandlerFunc) (http.Handler, *http.Request) {
 	if handler != nil {
 		cfg.Handlers[a.route] = handler
 	}
+	cfg.MaxAnswerBytes = a.limit
 	api, err := core.New(*cfg)
 	if err != nil {
 		a.t.Fatal(err)

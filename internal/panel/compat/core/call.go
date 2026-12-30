@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"io"
+	"net/http"
 	"net/url"
 
 	"github.com/halvo/halvo/gen/compat"
@@ -37,6 +38,11 @@ type Call struct {
 	path      string // of the request, escaped
 	publicURL func(ctx context.Context) (*url.URL, error)
 	authz     *authz.Authorizer
+	// loaded is what Count added up, and maxAnswer the limit of the answer.
+	loaded, maxAnswer int
+	// optional says that a relationship is loading which the answer to a write
+	// can do without, and bare that there was no room for one: see Relate.
+	optional, bare bool
 }
 
 // Reply is the answer of a handler. Body has the type that the contract names
@@ -73,6 +79,9 @@ type List struct {
 
 // HandlerFunc answers one route.
 type HandlerFunc func(ctx context.Context, call *Call) (Reply, error)
+
+// writes reports whether the request changes something.
+func (c *Call) writes() bool { return c.Route.Method != http.MethodGet }
 
 // template is the route of the call as the log names it.
 func (c *Call) template() string {

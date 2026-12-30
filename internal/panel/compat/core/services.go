@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"net/url"
+	"sync"
+	"time"
 
 	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/admin"
@@ -12,6 +14,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/backups"
 	"github.com/halvo/halvo/internal/panel/compat/datapath"
 	"github.com/halvo/halvo/internal/panel/compat/identity"
+	"github.com/halvo/halvo/internal/panel/compat/slots"
 	"github.com/halvo/halvo/internal/panel/databases"
 	"github.com/halvo/halvo/internal/panel/eggs"
 	"github.com/halvo/halvo/internal/panel/infra"
@@ -50,4 +53,24 @@ type Services struct {
 	Schedules  *schedules.Service
 	Webhooks   *webhooks.Service
 	Activity   *activity.Reader
+
+	waitsOnce sync.Once
+	waits     *slots.Slots
+}
+
+const (
+	// waitsPerUser is how many requests of one user wait for a job at the same
+	// time, as many as talk to one node for the user (D26).
+	waitsPerUser = 16
+	// placeWait is how long a request waits for such a place.
+	placeWait = 5 * time.Second
+)
+
+// Wait takes the place of a request that is going to wait for a job (D30):
+// each of them asks the database again and again until the job has ended, and
+// what a user can start does not bound how many there are. A handler calls it
+// before it changes anything, and done when it has its answer.
+func (s *Services) Wait(ctx context.Context, call *Call) (done func(), err error) {
+	s.waitsOnce.Do(func() { s.waits = slots.New(waitsPerUser, placeWait) })
+	return s.waits.Take(ctx, call.Subject.UserID)
 }

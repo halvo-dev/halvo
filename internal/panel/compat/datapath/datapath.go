@@ -35,6 +35,7 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/compat/slots"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/db"
@@ -93,9 +94,9 @@ type Client struct {
 	clock  clock.Clock
 	tokens Tokens
 	nodes  Nodes
-	keys   *slots
-	users  *slots // by user and node
-	busy   *slots
+	keys   *slots.Slots
+	users  *slots.Slots // by user and node
+	busy   *slots.Slots
 	// dial is dialNode; only a test of this package has another one, because
 	// safehttp.PinnedPeer refuses the loopback address.
 	dial func(ctx context.Context, rawURL string, spki []byte) (peer, error)
@@ -104,7 +105,7 @@ type Client struct {
 // New returns the client.
 func New(logger *slog.Logger, now clock.Clock, issue Tokens, nodes Nodes) *Client {
 	return &Client{
-		logger: logger, clock: now, tokens: issue, nodes: nodes, keys: newSlots(callsPerKey), users: newSlots(callsPerUser), busy: newSlots(callsPerNode),
+		logger: logger, clock: now, tokens: issue, nodes: nodes, keys: slots.New(callsPerKey, slotWait), users: slots.New(callsPerUser, slotWait), busy: slots.New(callsPerNode, slotWait),
 		dial: func(ctx context.Context, rawURL string, spki []byte) (peer, error) {
 			return dialNode(ctx, rawURL, spki)
 		},
@@ -230,7 +231,7 @@ func (c *Client) takeKey(ctx context.Context, subj authz.Subject) (release func(
 	if !ok || key.User.ID != subj.UserID {
 		return nil, errors.New("datapath: a call needs the API key of its user")
 	}
-	return c.keys.take(ctx, key.ID)
+	return c.keys.Take(ctx, key.ID)
 }
 
 var (
@@ -318,10 +319,10 @@ func (c *Client) connect(ctx context.Context, subj authz.Subject, nodeID, operat
 	}
 	// First the place of the user: who waits for it takes none of the node.
 	for _, at := range []struct {
-		slots *slots
-		name  string
+		places *slots.Slots
+		name   string
 	}{{c.users, subj.UserID + " " + node.ID}, {c.busy, node.ID}} {
-		place, err := at.slots.take(ctx, at.name)
+		place, err := at.places.Take(ctx, at.name)
 		if err != nil {
 			leave()
 			return nil, err

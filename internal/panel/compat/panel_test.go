@@ -116,6 +116,14 @@ func failureOf(res paneltest.Response) (failure, bool) {
 	return body.Errors[0], true
 }
 
+// answered reports whether the compatible API has answered: with its form of a
+// failure, or with an object that names its kind.
+func answered(res paneltest.Response) bool {
+	var body struct{ Object string }
+	_, failed := failureOf(res)
+	return failed || res.Status == http.StatusOK && json.Unmarshal(res.Body, &body) == nil && body.Object != ""
+}
+
 var pathParam = regexp.MustCompile(`\{([a-z_]+)\}`)
 
 // Every native operation, called with a compatible key in the header, is
@@ -175,7 +183,8 @@ func TestAttackCompatKeyOpensNoNativeOperation(t *testing.T) {
 				for _, cookie := range []string{"", p.cookie} {
 					request.Headers, request.Cookie = bearer(k), cookie
 					res := p.Do(request)
-					f, compatible := failureOf(res)
+					f, _ := failureOf(res)
+					compatible := answered(res)
 					switch {
 					case !core.Covers(rule.Path):
 						if compatible || rule.Authenticated && res.Status != http.StatusUnauthorized && res.Status != http.StatusForbidden && res.Status != http.StatusBadRequest {
@@ -243,7 +252,7 @@ func TestNativeOperationsAnswerNatively(t *testing.T) {
 				request.Path += "?token=ptlc_" + strings.Repeat("a", 43)
 			}
 			res := p.Do(request)
-			if _, compatible := failureOf(res); compatible {
+			if answered(res) {
 				t.Errorf("%s with %s was answered by the compatible API: %d %s", rule.OperationID, name, res.Status, res.Body)
 			}
 			if rule.Authenticated && (res.Header.Get("Content-Type") != "application/problem+json" || res.Status != http.StatusUnauthorized && res.Status != http.StatusForbidden) {

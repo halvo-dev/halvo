@@ -205,6 +205,34 @@ func (q *Queries) ListLocations(ctx context.Context) ([]CompatLocation, error) {
 	return items, nil
 }
 
+const locationCreated = `-- name: LocationCreated :one
+SELECT EXISTS (SELECT 1 FROM compat.locations WHERE tag = $1)
+`
+
+func (q *Queries) LocationCreated(ctx context.Context, tag string) (bool, error) {
+	row := q.db.QueryRow(ctx, locationCreated, tag)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const locationHasNumber = `-- name: LocationHasNumber :one
+SELECT EXISTS (SELECT 1 FROM compat.legacy_ids
+               WHERE kind = 'location' AND native_id = $1::text AND legacy_id = $2::bigint AND retired_at IS NULL)
+`
+
+type LocationHasNumberParams struct {
+	Tag    string
+	Number int64
+}
+
+func (q *Queries) LocationHasNumber(ctx context.Context, arg LocationHasNumberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, locationHasNumber, arg.Tag, arg.Number)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const lockLegacyIDs = `-- name: LockLegacyIDs :exec
 LOCK TABLE compat.legacy_ids, compat.locations IN SHARE ROW EXCLUSIVE MODE
 `

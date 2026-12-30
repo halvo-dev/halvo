@@ -45,6 +45,8 @@ type Config struct {
 	Maintenance func() bool
 	// PublicURL is the configured address of the panel.
 	PublicURL func(ctx context.Context) (*url.URL, error)
+	// MaxAnswerBytes bounds one answer in JSON; 0 is 32 MiB. A test sets it.
+	MaxAnswerBytes int
 }
 
 // Settings are the settings of the compatible API (D37) and the request
@@ -92,6 +94,7 @@ func New(cfg Config) (*API, error) {
 			return nil, fmt.Errorf("compat: handler for %s, which is not a mapped route", id)
 		}
 	}
+	cfg.MaxAnswerBytes = cmp.Or(cfg.MaxAnswerBytes, maxAnswerBytes)
 	return &API{cfg: cfg, router: router}, nil
 }
 
@@ -121,7 +124,7 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request, presented Presented)
 	httpserver.REST(limitsOf(match.Route))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := a.cfg.Clock.Now()
 		ctx := authz.WithGrantCache(r.Context())
-		call := &Call{Dialect: presented.Dialect, path: "/" + strings.Trim(r.URL.EscapedPath(), "/"), publicURL: a.cfg.PublicURL, authz: a.cfg.Authz}
+		call := &Call{Dialect: presented.Dialect, path: "/" + strings.Trim(r.URL.EscapedPath(), "/"), publicURL: a.cfg.PublicURL, authz: a.cfg.Authz, maxAnswer: a.cfg.MaxAnswerBytes}
 		status, cut := 0, true
 		defer func() { // also when stream breaks off with a panic
 			if cut {
@@ -252,6 +255,12 @@ func (a *API) reply(w http.ResponseWriter, call *Call, reply Reply) error {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(route.Status)
 		return nil
+	}
+	if call.bare || !answerFits(call.Dialect, reply.Body, call.maxAnswer) {
+		if !call.writes() {
+			return errListTooLarge
+		}
+		reply.Body = withoutIncludes(route.Resource, reply.Body)
 	}
 	raw, err := compat.Encode(call.Dialect, reply.Body)
 	if err != nil {

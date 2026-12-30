@@ -91,7 +91,7 @@ func TestAttackKeyKinds(t *testing.T) {
 			}
 			continue
 		}
-		if status, detail := p.get(k, application); status != http.StatusNotImplemented {
+		if status, detail := p.get(k, application); status != http.StatusOK {
 			t.Errorf("%s on %s: %d %s", name, application, status, detail)
 		}
 		if status, detail := p.get(k, "/api/application/users"); status != http.StatusForbidden || detail != denied {
@@ -248,7 +248,7 @@ func TestAttackRequestLimits(t *testing.T) {
 	if res := do(other, "/api/client"); res.Status != http.StatusNotImplemented {
 		t.Errorf("another key of the same user: %d %s", res.Status, res.Body)
 	}
-	for _, want := range []int{501, 501, 429} {
+	for _, want := range []int{200, 200, 429} {
 		if res := do(application, "/api/application/nodes"); res.Status != want || res.Header.Get("X-RateLimit-Limit") != "2" {
 			t.Errorf("application key: %d %v, want %d", res.Status, res.Header, want)
 		}
