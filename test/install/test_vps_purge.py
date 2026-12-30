@@ -105,9 +105,22 @@ class PurgeDiffTest(unittest.TestCase):
         self.assertFalse(record["passed"])
         self.assertTrue(record["panel_diff"]["unexpected"])
 
+    def test_docker_markers_stay_with_the_node_and_go_with_it(self):
+        for path in ("/var/lib/halvod/.docker-installed-by-halvo", "/var/lib/halvod/.docker-configured-by-halvo"):
+            with self.subTest(path=path):
+                record = valid_record()
+                record["panel_snapshot"]["paths"].pop(path)
+                PURGE.validate_record(record)
+                self.assertFalse(record["passed"])
+                self.assertEqual([row["value"] for row in record["panel_diff"]["unexpected"]], [path])
+                record = valid_record()
+                record["after"]["paths"][path] = record["rerun_snapshot"]["paths"][path] = [1]
+                PURGE.validate_record(record)
+                self.assertFalse(record["passed"])
+                self.assertEqual(record["remaining_owned_paths"], [path])
+
     def test_documented_survivors_cannot_be_removed_or_changed(self):
-        for path in (PURGE.REGISTRY_AUTH, PURGE.OPERATOR_FILE,
-                     "/var/lib/halvod/.docker-installed-by-halvo", "/var/lib/halvod/.docker-configured-by-halvo"):
+        for path in (PURGE.REGISTRY_AUTH, PURGE.OPERATOR_FILE):
             for change in ("removed", "changed"):
                 with self.subTest(path=path, change=change):
                     record = valid_record()
