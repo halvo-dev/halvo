@@ -67,6 +67,27 @@ func newSharedHost(t *testing.T) sharedHost {
 	return h
 }
 
+// mountsBelow lists the mounts of the host at and below dir. The rest of the
+// host is not compared: the tests of other packages mount disks at the same
+// time.
+func mountsBelow(t *testing.T, dir string) string {
+	t.Helper()
+	all, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var below strings.Builder
+	for line := range strings.Lines(string(all)) {
+		if point := strings.Fields(line)[4]; point == dir || strings.HasPrefix(point, dir+"/") {
+			below.WriteString(line)
+		}
+	}
+	if below.Len() == 0 {
+		t.Fatalf("no mount at %s", dir)
+	}
+	return below.String()
+}
+
 // inContainer runs a step of TestInAContainer in a mount namespace of its own,
 // as halvod in its Docker image. A step that says it is ready waits until onHost
 // has returned.
@@ -294,27 +315,25 @@ func TestRootSharedStaging(t *testing.T) {
 // SPEC-0017 D14
 func TestRootSharedStagingRefused(t *testing.T) {
 	h := newSharedHost(t)
-	before, err := os.ReadFile("/proc/self/mountinfo")
-	if err != nil {
-		t.Fatal(err)
-	}
+	before := mountsBelow(t, h.dir)
 	for _, step := range []string{"nothing-bound", "staging-private", "staging-rslave", "staging-of-another-directory", "staging-shared-with-itself", "root-private", "root-of-another-directory"} {
 		t.Run(step, func(t *testing.T) { inContainer(t, h, step, nil) })
 	}
-	if after, err := os.ReadFile("/proc/self/mountinfo"); err != nil || string(after) != string(before) {
-		t.Fatalf("mounts of the host changed: %v\n%s", err, after)
+	if after := mountsBelow(t, h.dir); after != before {
+		t.Fatalf("mounts of the host changed:\n%s\nbefore:\n%s", after, before)
 	}
-	if err = unix.Mount(filepath.Join(h.state, "sub"), h.root, "", unix.MS_BIND, ""); err != nil {
+	if err := unix.Mount(filepath.Join(h.state, "sub"), h.root, "", unix.MS_BIND, ""); err != nil {
 		t.Fatal(err)
 	}
 	inContainer(t, h, "root-of-the-state-disk", nil)
-	if err = unix.Unmount(h.root, unix.MNT_DETACH); err != nil {
+	if err := unix.Unmount(h.root, unix.MNT_DETACH); err != nil {
 		t.Fatal(err)
 	}
 
 	// The checks themselves, with a process of the same mount namespace.
 	none := filepath.Join(h.dir, "none")
-	if err = errors.Join(Shared(h.root, os.Getpid()), Receives(h.root, os.Getpid())); err != nil {
+	err := errors.Join(Shared(h.root, os.Getpid()), Receives(h.root, os.Getpid()))
+	if err != nil {
 		t.Fatalf("a shared directory: %v", err)
 	}
 	if err = Shared(none, os.Getpid()); !errors.Is(err, ErrNotShared) {
