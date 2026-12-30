@@ -131,15 +131,20 @@ func (s *Service) startupLimiter() *ratelimit.Limiter {
 // server.startup.update and, when the body names image_label,
 // server.startup.image (403), then the rate of 10 per minute per server.
 func (s *Service) AdmitClientStartup(ctx context.Context, subj authz.Subject, serverID string, image bool) error {
+	need := []permissions.Permission{permissions.ServerStartupUpdate}
+	if image {
+		need = append(need, permissions.ServerStartupImage)
+	}
+	return s.admitClientStartup(ctx, subj, serverID, need)
+}
+
+func (s *Service) admitClientStartup(ctx context.Context, subj authz.Subject, serverID string, need []permissions.Permission) error {
 	srv, err := s.operable(ctx, subj, serverID)
 	if err != nil {
 		return err
 	}
-	if err := s.require(ctx, subj, srv, permissions.ServerStartupUpdate); err != nil {
-		return err
-	}
-	if image {
-		if err := s.require(ctx, subj, srv, permissions.ServerStartupImage); err != nil {
+	for _, p := range need {
+		if err := s.require(ctx, subj, srv, p); err != nil {
 			return err
 		}
 	}
@@ -165,15 +170,23 @@ func varPointer(env string) string { return "/variables/" + env }
 // rendered argv breaks D59/D57 is 422 at the variable; nothing of the
 // request is stored then. Allowed while running; applies at the next start.
 func (s *Service) UpdateClientStartup(ctx context.Context, subj authz.Subject, serverID string, in ClientStartupInput) (ClientStartupResult, error) {
+	need := []permissions.Permission{permissions.ServerStartupUpdate}
+	if in.ImageLabel != nil {
+		need = append(need, permissions.ServerStartupImage)
+	}
+	return s.updateClientStartup(ctx, subj, serverID, need, func(format.Definition) (ClientStartupInput, error) { return in, nil })
+}
+
+// updateClientStartup stores what choose makes of the egg of the server. The
+// subject holds every permission of need, before the transaction and on the
+// locked row.
+func (s *Service) updateClientStartup(ctx context.Context, subj authz.Subject, serverID string, need []permissions.Permission, choose func(format.Definition) (ClientStartupInput, error)) (ClientStartupResult, error) {
 	srv, err := s.operable(ctx, subj, serverID)
 	if err != nil {
 		return ClientStartupResult{}, err
 	}
-	if err := s.require(ctx, subj, srv, permissions.ServerStartupUpdate); err != nil {
-		return ClientStartupResult{}, err
-	}
-	if in.ImageLabel != nil {
-		if err := s.require(ctx, subj, srv, permissions.ServerStartupImage); err != nil {
+	for _, p := range need {
+		if err := s.require(ctx, subj, srv, p); err != nil {
 			return ClientStartupResult{}, err
 		}
 	}
@@ -188,15 +201,15 @@ func (s *Service) UpdateClientStartup(ctx context.Context, subj authz.Subject, s
 			return err
 		}
 		// S-01, D15, D30: decide again on the locked row with fresh grants.
-		need := []permissions.Permission{permissions.ServerStartupUpdate}
-		if in.ImageLabel != nil {
-			need = append(need, permissions.ServerStartupImage)
-		}
 		if err := s.recheckClient(ctx, tx, subj, cur, need...); err != nil {
 			return err
 		}
 		if cur.EggID != srv.EggID {
 			return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
+		}
+		in, err := choose(def)
+		if err != nil {
+			return err
 		}
 		var forbidden []problem.FieldError
 		for _, env := range sortedKeys(in.Variables) {

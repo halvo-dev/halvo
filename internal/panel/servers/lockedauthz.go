@@ -107,7 +107,7 @@ func (s *Service) recheckClient(ctx context.Context, tx pgx.Tx, subj authz.Subje
 		}
 	}
 	for _, p := range perms {
-		if p == permissions.ServerStartupUpdate || p == permissions.ServerSettingsReinstall {
+		if p == permissions.ServerStartupUpdate || p == permissions.ServerStartupImage || p == permissions.ServerSettingsReinstall {
 			return restoreConflict(ctx, tx, cur.ID, false)
 		}
 	}

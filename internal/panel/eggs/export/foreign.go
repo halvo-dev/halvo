@@ -637,3 +637,17 @@ func (x *exporter) install(in *format.Install, sameRootfs bool) installation {
 	}
 	return installation{Script: in.Script, Container: in.Image, Entrypoint: in.Shell}
 }
+
+// StartupText returns the start command of a server as one line with the
+// placeholders of the Pterodactyl export, as the compatible API shows it
+// (TASK-0531). A placeholder without a counterpart there is left out. It is a
+// text to read: nothing is quoted, and nothing runs it.
+func StartupText(argv []string) string {
+	words := make([]string, 0, len(argv))
+	for _, element := range argv {
+		if line, _ := shellLine(element); line != "" {
+			words = append(words, line)
+		}
+	}
+	return strings.Join(words, " ")
+}

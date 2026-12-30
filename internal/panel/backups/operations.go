@@ -301,6 +301,17 @@ func backupDuration(bytes int64) time.Duration {
 
 // Update uses delete permission for rename and for both lock transitions.
 func (s *Service) Update(ctx context.Context, sub authz.Subject, server, id string, name *string, locked *bool, admin bool) (openapi.Backup, error) {
+	return s.update(ctx, sub, server, id, name, locked, false, admin)
+}
+
+// ToggleLock locks an unlocked backup and unlocks a locked one (TASK-0531). It
+// decides on the locked row, so that no toggle is lost, and needs
+// server.backups.delete as Update does.
+func (s *Service) ToggleLock(ctx context.Context, sub authz.Subject, server, id string) (openapi.Backup, error) {
+	return s.update(ctx, sub, server, id, nil, nil, true, false)
+}
+
+func (s *Service) update(ctx context.Context, sub authz.Subject, server, id string, name *string, locked *bool, toggle, admin bool) (openapi.Backup, error) {
 	if admin {
 		if err := s.checkBackup(ctx, sub, permissions.AdminBackupsManage, id); err != nil {
 			return openapi.Backup{}, err
@@ -311,7 +322,7 @@ func (s *Service) Update(ctx context.Context, sub authz.Subject, server, id stri
 	if name != nil && (*name == "" || !utf8.ValidString(*name) || utf8.RuneCountInString(*name) > 191 || strings.ContainsRune(*name, 0)) {
 		return openapi.Backup{}, validation("/name")
 	}
-	if name == nil && locked == nil {
+	if name == nil && locked == nil && !toggle {
 		return openapi.Backup{}, validation("/")
 	}
 	var out openapi.Backup
@@ -331,6 +342,9 @@ func (s *Service) Update(ctx context.Context, sub authz.Subject, server, id stri
 		var oldLocked, deleting bool
 		if err := tx.QueryRow(ctx, `SELECT name,locked,coalesce(server_id,''),deletion_state IS NOT NULL FROM backups.backups WHERE id=$1 AND ($3 OR server_id=$2) AND deleted_at IS NULL FOR UPDATE`, id, server, admin).Scan(&oldName, &oldLocked, &owningServer, &deleting); err != nil {
 			return domainError(err)
+		}
+		if toggle {
+			locked = new(!oldLocked)
 		}
 		// SPEC-0011 D29: the admin route too (the client route checked in
 		// lockServer).

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -198,6 +199,31 @@ func (s *Service) CreateSubuser(ctx context.Context, subj authz.Subject, srv Ser
 // D16 on the difference, D19 revocation inside authz.Subusers in this
 // transaction).
 func (s *Service) UpdateSubuser(ctx context.Context, subj authz.Subject, serverID, subuserID string, perms []string) (authz.Subuser, error) {
+	return s.changeSubuser(ctx, subj, serverID, subuserID, func(pgx.Tx, Server) ([]string, error) { return perms, nil })
+}
+
+// ChangeSubuser is UpdateSubuser with a set that depends on the present one:
+// next gets the permissions of the membership while its server is locked, so
+// a change at the same time is never lost (TASK-0531). next runs only for a
+// subject with server.subusers.update.
+func (s *Service) ChangeSubuser(ctx context.Context, subj authz.Subject, serverID, subuserID string, next func(present []permissions.Permission) []string) (authz.Subuser, error) {
+	return s.changeSubuser(ctx, subj, serverID, subuserID, func(tx pgx.Tx, cur Server) ([]string, error) {
+		if err := s.recheckClient(ctx, tx, subj, cur, permissions.ServerSubusersUpdate); err != nil {
+			return nil, err
+		}
+		list, err := s.Subusers.List(ctx, tx, serverID)
+		if err != nil {
+			return nil, err
+		}
+		i := slices.IndexFunc(list, func(m authz.Subuser) bool { return m.ID == subuserID })
+		if i < 0 {
+			return nil, errNotFound
+		}
+		return next(list[i].Permissions), nil
+	})
+}
+
+func (s *Service) changeSubuser(ctx context.Context, subj authz.Subject, serverID, subuserID string, set func(pgx.Tx, Server) ([]string, error)) (authz.Subuser, error) {
 	srv, err := s.subuserServer(ctx, subj, serverID, permissions.ServerSubusersUpdate)
 	if err != nil {
 		return authz.Subuser{}, err
@@ -205,6 +231,10 @@ func (s *Service) UpdateSubuser(ctx context.Context, subj authz.Subject, serverI
 	var out authz.Subuser
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		cur, err := s.lockSubuserServer(ctx, tx, srv.ID)
+		if err != nil {
+			return err
+		}
+		perms, err := set(tx, cur)
 		if err != nil {
 			return err
 		}
