@@ -183,11 +183,13 @@
     "format": "PLCN_v3",
     "encoding": "json",
     "outcome": "clean",
+    "startup_mode": "shell",
     "codes": [
       "info:field_ignored",
       "info:placeholder_rewritten",
       "info:script_normalized",
-      "warning:rule_conflict"
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
     ]
   },
   {
@@ -406,12 +408,12 @@
     "file": "pelican-eggs-minecraft--java--paper--egg-paper.yaml",
     "format": "PLCN_v3",
     "encoding": "yaml",
-    "outcome": "errors",
+    "outcome": "clean",
     "codes": [
-      "error:default_invalid",
       "info:field_ignored",
       "info:placeholder_rewritten",
-      "info:runtime_suggested"
+      "info:runtime_suggested",
+      "warning:default_invalid"
     ]
   },
   {
@@ -573,8 +575,7 @@
     "codes": [
       "info:field_ignored",
       "info:placeholder_rewritten",
-      "info:runtime_suggested",
-      "warning:edit_unsupported"
+      "info:runtime_suggested"
     ]
   },
   {
@@ -585,8 +586,7 @@
     "codes": [
       "info:field_ignored",
       "info:placeholder_rewritten",
-      "info:runtime_suggested",
-      "warning:edit_unsupported"
+      "info:runtime_suggested"
     ]
   },
   {
@@ -605,13 +605,13 @@
     "file": "pelican-eggs-minecraft--proxy--java--velocity--egg-velocity.json",
     "format": "PLCN_v3",
     "encoding": "json",
-    "outcome": "errors",
+    "outcome": "clean",
     "codes": [
-      "error:default_invalid",
       "info:field_ignored",
       "info:placeholder_rewritten",
       "info:runtime_suggested",
-      "info:script_normalized"
+      "info:script_normalized",
+      "warning:default_invalid"
     ]
   },
   {
@@ -623,8 +623,7 @@
       "info:field_ignored",
       "info:placeholder_rewritten",
       "info:runtime_suggested",
-      "info:script_normalized",
-      "warning:edit_unsupported"
+      "info:script_normalized"
     ]
   },
   {
@@ -635,8 +634,7 @@
     "codes": [
       "info:field_ignored",
       "info:placeholder_rewritten",
-      "info:runtime_suggested",
-      "warning:edit_unsupported"
+      "info:runtime_suggested"
     ]
   },
   {
@@ -669,8 +667,7 @@
     "codes": [
       "info:field_ignored",
       "info:placeholder_rewritten",
-      "info:runtime_suggested",
-      "warning:edit_unsupported"
+      "info:runtime_suggested"
     ]
   },
   {
@@ -714,11 +711,13 @@
     "format": "PTDL_v1",
     "encoding": "json",
     "outcome": "clean",
+    "startup_mode": "shell",
     "codes": [
       "info:field_ignored",
       "info:placeholder_rewritten",
       "info:script_normalized",
       "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
       "warning:variable_renamed"
     ]
   },

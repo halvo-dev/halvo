@@ -136,6 +136,8 @@ type Warning struct {
 	Path string
 	Key  string
 	Code string
+	// Denied: the interpolated name is on the file denylist (RefuseDenied).
+	Denied bool
 }
 
 // PlanWarn is Plan with the D46/D75 rule for the ini, xml and toml
@@ -159,7 +161,7 @@ func PlanWarn(ctx context.Context, root *fs.Root, stagingDir string, files []Tar
 			if warn == nil {
 				return nil, fileError(f.Path, f.template, refused[i])
 			}
-			warn(Warning{Path: f.template, Code: CodeFailed})
+			warn(Warning{Path: f.template, Code: CodeFailed, Denied: errors.Is(refused[i], errDenied)})
 			continue
 		}
 		entry, changed, err := planOne(ctx, root, stagingDir, i, f)

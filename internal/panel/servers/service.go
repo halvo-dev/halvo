@@ -622,6 +622,15 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 			return err
 		}
 		srv.NetworkMode, srv.NetworkName = network.Mode, network.stored()
+		// SPEC-0002 D72: before the server or anything that belongs to it is
+		// written. The node row is locked, so the answer holds until commit.
+		node, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
+		if err != nil {
+			return err
+		}
+		if err := cmp.Or(requireContainerSupport(node, srv), requireEggSupport(node, def), requireLifecycleSupport(node, DefaultLifecycle(), srv.Lifecycle)); err != nil {
+			return err
+		}
 		if err := validateCPU(resourceInput{Limits: srv.Limits, CPU: srv.CPU, JVM: srv.JVM}); err != nil {
 			return err
 		}
@@ -725,13 +734,6 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		}
 		if err := s.recordAdmin(ctx, tx, subj, srv.ID, genactivity.AdminServerCreate, p,
 			serverSubject(srv.ID), subject("node", srv.NodeID), subject("egg", srv.EggID)); err != nil {
-			return err
-		}
-		node, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
-		if err != nil {
-			return err
-		}
-		if err := cmp.Or(requireContainerSupport(node, srv), requireEggSupport(node, def), requireLifecycleSupport(node, DefaultLifecycle(), srv.Lifecycle)); err != nil {
 			return err
 		}
 		srv.NodeOnline, srv.NodeLastSeenAt = node.Online(now), node.LastSeenAt

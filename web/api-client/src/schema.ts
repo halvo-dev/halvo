@@ -7131,7 +7131,7 @@ export interface components {
             content: string | null;
             /** @description An https URL, fetched through safehttp (SPEC-0002 D27). */
             url: string | null;
-            /** @description A stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent. */
+            /** @description A stored egg whose definition the importer copies into the parts the source inherits (config_from or config.extends: stop, started detection, config files and the startup command only where the source has none; copy_script_from: the install script, image and shell). With config_from or config.extends the file denylist of the egg becomes the union of both lists, so that everything stays denied that the parent denies. The copy is self-contained (D48): later changes of the parent never reach it. Without parent_egg_id, or when the parent lacks an inherited part, inheritance_unresolved stays an error; an unknown parent is 422 validation_failed. Absent or null: no parent. */
             parent_egg_id?: components["schemas"]["EggID"] | null;
         };
         /** @description The existing egg with the same source UUID, or the refreshed egg. */

@@ -172,8 +172,52 @@ func TestNativeSource(t *testing.T) {
 	expectIssue(t, res, "error", "startup_shell_interpreter", "/startup/0/argv/0", "/startup/0/argv/0")
 }
 
+// AC-01: a native source reports defaults the same way as a translated one,
+// and imports.
+// Task: TASK-0565 AC-01
+func TestNativeSourceDefaults(t *testing.T) {
+	d := format.TestServer()
+	d.Variables[0].Rules.Required, d.Variables[0].Default = true, ""
+	native, err := format.Canonical(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := run(t, native)
+	expectIssue(t, res, "warning", "default_invalid", "/variables/0/default", "/variables/0/default")
+	if res.ErrorCount != 0 || res.WarningCount != 1 {
+		t.Errorf("issues:\n%s", dump(res))
+	}
+	d.Variables[0].Default = "a\nb"
+	if native, err = format.Canonical(d); err != nil {
+		t.Fatal(err)
+	}
+	res = run(t, native)
+	expectIssue(t, res, "error", "default_invalid", "/variables/0/default", "/variables/0/default")
+	if res.ErrorCount != 1 {
+		t.Errorf("one error expected:\n%s", dump(res))
+	}
+	// The default is not checked against more or longer patterns than an egg
+	// may have (S-07): only the rules are reported.
+	for name, patterns := range map[string][]string{
+		"too many": slices.Repeat([]string{"^x$"}, format.MaxPatterns+1),
+		"too long": {"^x{1}" + strings.Repeat("y", format.MaxPatternBytes) + "$"},
+	} {
+		d := format.TestServer()
+		d.Variables[0].Rules = format.Rules{Type: "string", Patterns: patterns, Values: []string{}}
+		d.Variables[0].Default = "not x"
+		if native, err = json.Marshal(d); err != nil {
+			t.Fatal(err)
+		}
+		res := run(t, native)
+		if res.ErrorCount != 1 || res.WarningCount != 0 || !strings.HasPrefix(deref(res.Issues[0].TargetPointer), "/variables/0/rules/patterns") {
+			t.Errorf("%s patterns: only an error on the rules expected:\n%s", name, dump(res))
+		}
+	}
+}
+
 // AC-08: every row of § Import translation.
 // AC: SPEC-0002 AC-08
+// Task: TASK-0565 AC-01
 func TestTranslationRows(t *testing.T) {
 	type check func(t *testing.T, res importer.Result, d format.Definition)
 	issue := func(sev, code, src, tgt string) check {
@@ -208,10 +252,35 @@ func TestTranslationRows(t *testing.T) {
 			}
 		}
 	}
+	detail := func(code, text string) check {
+		return func(t *testing.T, res importer.Result, _ format.Definition) {
+			t.Helper()
+			if !slices.ContainsFunc(res.Issues, func(i importer.Issue) bool { return i.Code == code && strings.Contains(i.Detail, text) }) {
+				t.Errorf("no %s issue says %q:\n%s", code, text, dump(res))
+			}
+		}
+	}
 	setStartup := func(s string) func(m map[string]any) { return func(m map[string]any) { m["startup"] = s } }
 	setStop := func(s any) func(m map[string]any) { return func(m map[string]any) { obj(m, "config")["stop"] = s } }
 	setFiles := func(s string) func(m map[string]any) { return func(m map[string]any) { obj(m, "config")["files"] = s } }
+	setDone := func(done ...string) func(m map[string]any) {
+		return func(m map[string]any) {
+			b, _ := json.Marshal(map[string]any{"done": done})
+			obj(m, "config")["startup"] = string(b)
+		}
+	}
 	argv := func(d format.Definition) []string { return d.Startup[0].Argv }
+	signal := func(name string) check {
+		return that(name, func(d format.Definition) bool {
+			return d.Stop.Kind == "signal" && deref(d.Stop.Signal) == name && d.Stop.Command == nil
+		})
+	}
+	nativeStop := that("native", func(d format.Definition) bool { return d.Stop == format.Stop{Kind: "native"} })
+	regexes := func(substrings []string, patterns ...string) check {
+		return that("substrings and regexes", func(d format.Definition) bool {
+			return slices.Equal(d.Started.Substrings, substrings) && slices.Equal(d.Started.Regexes, patterns)
+		})
+	}
 	cases := []struct {
 		name string
 		mut  func(m map[string]any)
@@ -277,6 +346,10 @@ func TestTranslationRows(t *testing.T) {
 			that("server.container_port", func(d format.Definition) bool {
 				return slices.Equal(argv(d)[1:], slices.Repeat([]string{"{{server.container_port}}"}, 5))
 			})},
+		{"panel variables in every form", setStartup("java {{server.environment.SERVER_PORT}} {{server.build.environment.SERVER_MEMORY}} {{server.environment.SERVER_IP}}"),
+			all(noIssue("placeholder_unknown"), that("rewritten", func(d format.Definition) bool {
+				return slices.Equal(argv(d)[1:], []string{"{{server.container_port}}", "{{server.heap_mib}}", "{{server.ip}}"})
+			}))},
 		{"SERVER_IP forms", setStartup("java {{SERVER_IP}} {{server.build.default.ip}} {{server.allocations.default.ip}} {{env.SERVER_IP}}"),
 			that("server.ip", func(d format.Definition) bool {
 				return slices.Equal(argv(d)[1:], slices.Repeat([]string{"{{server.ip}}"}, 4))
@@ -295,13 +368,23 @@ func TestTranslationRows(t *testing.T) {
 			})},
 		{"unknown placeholder", setStartup("java {{server.secret}}"), issue("error", "placeholder_unknown", "/startup", "/startup/0/argv/1")},
 		{"undeclared variable placeholder", setStartup("java {{NOPE}}"), issue("error", "placeholder_unknown", "/startup", "/startup/0/argv/1")},
+		{"undeclared variable in other forms", setStartup("java {{server.environment.NOPE}} {{server.environment.SERVER_KEY}}"),
+			all(issue("error", "placeholder_unknown", "/startup", "/startup/0/argv/1"), issue("error", "placeholder_unknown", "/startup", "/startup/0/argv/2"))},
 		{"stop ^C", setStop("^C"), that("SIGINT", func(d format.Definition) bool { return d.Stop.Kind == "signal" && *d.Stop.Signal == "SIGINT" })},
 		{"stop ^SIGINT", setStop("^SIGINT"), that("SIGINT", func(d format.Definition) bool { return *d.Stop.Signal == "SIGINT" })},
 		{"stop ^SIGTERM", setStop("^SIGTERM"), that("SIGTERM", func(d format.Definition) bool { return *d.Stop.Signal == "SIGTERM" })},
-		{"stop ^SIGKILL", setStop("^SIGKILL"), issue("error", "stop_unsupported", "/config/stop", "/stop")},
-		{"stop ^SIGABRT", setStop("^SIGABRT"), issue("error", "stop_unsupported", "/config/stop", "/stop")},
-		{"stop empty", setStop(""), issue("error", "stop_unsupported", "/config/stop", "/stop")},
-		{"stop missing", func(m map[string]any) { delete(obj(m, "config"), "stop") }, issue("error", "stop_unsupported", "/config/stop", "/stop")},
+		{"stop ^SIGKILL", setStop("^SIGKILL"), all(signal("SIGKILL"), noIssue("stop_unsupported"))},
+		{"stop ^SIGABRT", setStop("^SIGABRT"), all(signal("SIGABRT"), noIssue("stop_unsupported"))},
+		{"stop in lower case", setStop("^sigterm"), all(signal("SIGTERM"), noIssue("stop_unsupported"))},
+		{"stop ^c", setStop("^c"), all(signal("SIGINT"), noIssue("stop_unsupported"))},
+		{"stop ^^C", setStop("^^C"), all(signal("SIGINT"), issue("warning", "stop_unsupported", "/config/stop", "/stop"))},
+		{"stop ^X", setStop("^X"), all(signal("SIGKILL"), issue("warning", "stop_unsupported", "/config/stop", "/stop"))},
+		{"stop ^", setStop("^"), all(signal("SIGKILL"), issue("warning", "stop_unsupported", "/config/stop", "/stop"))},
+		{"stop empty", setStop(""), all(nativeStop, issue("warning", "stop_unsupported", "/config/stop", "/stop"))},
+		{"stop missing", func(m map[string]any) { delete(obj(m, "config"), "stop") },
+			all(nativeStop, issue("warning", "stop_unsupported", "/config/stop", "/stop"))},
+		{"stop null", setStop(nil), all(nativeStop, detail("stop_unsupported", "has no stop command"))},
+		{"stop not a string", setStop(5), all(nativeStop, issue("warning", "stop_unsupported", "/config/stop", "/stop"), detail("stop_unsupported", "is not a string"))},
 		{"stop text", setStop("end"), that("command", func(d format.Definition) bool { return d.Stop.Kind == "command" && *d.Stop.Command == "end" })},
 		{"stop text invalid", setStop("stop\nnow"), issue("error", "field_invalid", "/config/stop", "/stop/command")},
 		{"done array", func(m map[string]any) { obj(m, "config")["startup"] = `{"done":["A","B"],"strip_ansi":true}` },
@@ -310,6 +393,28 @@ func TestTranslationRows(t *testing.T) {
 			})},
 		{"done empty", func(m map[string]any) { obj(m, "config")["startup"] = `{"done":""}` },
 			issue("error", "field_missing", "/config/startup/done", "/started")},
+		{"done regex", setDone("Done", `regex:^Done \(\d+s\)`), all(regexes([]string{"Done"}, `^Done \(\d+s\)`), noIssue("field_invalid"))},
+		{"done regex only", setDone("regex:ready$"), regexes(nil, "ready$")},
+		{"done regex invalid", setDone("Done", "regex:a(?=b)", "regex:"),
+			all(regexes([]string{"Done"}), issue("warning", "field_invalid", "/config/startup/done", "/started/regexes"))},
+		{"done regex too long", setDone("Done", "regex:"+strings.Repeat("a", 1025), "regex:"+strings.Repeat("b", 1024)),
+			all(regexes([]string{"Done"}, strings.Repeat("b", 1024)), issue("warning", "limit_exceeded", "/config/startup/done", "/started/regexes"))},
+		{"done over 8 regexes", setDone(slices.Repeat([]string{"regex:a"}, 9)...),
+			all(regexes(nil, slices.Repeat([]string{"a"}, 8)...), issue("warning", "limit_exceeded", "/config/startup/done", "/started/regexes"))},
+		{"done over 8 of each kind", setDone(slices.Concat(slices.Repeat([]string{"regex:a"}, 11), slices.Repeat([]string{"A"}, 11), []string{"regex:b"})...),
+			all(regexes(slices.Repeat([]string{"A"}, 8), slices.Repeat([]string{"a"}, 8)...),
+				func(t *testing.T, res importer.Result, _ format.Definition) {
+					var targets []string
+					for _, i := range res.Issues {
+						if i.Code == "limit_exceeded" {
+							targets = append(targets, deref(i.TargetPointer))
+						}
+					}
+					if !slices.Equal(targets, []string{"/started/regexes", "/started/substrings"}) {
+						t.Errorf("limit warnings for %v, want one of each kind", targets)
+					}
+				})},
+		{"done without a usable entry", setDone("regex:("), issue("error", "field_missing", "/config/startup/done", "/started")},
 		{"userInteraction ignored", func(m map[string]any) { obj(m, "config")["startup"] = `{"done":"x","userInteraction":[]}` },
 			issue("info", "field_ignored", "/config/startup/userInteraction", "")},
 		{"logs ignored", func(m map[string]any) { obj(m, "config")["logs"] = `{"custom":true}` }, issue("info", "field_ignored", "/config/logs", "")},
@@ -358,10 +463,15 @@ func TestTranslationRows(t *testing.T) {
 					}
 					return slices.Equal(parsers, []string{"ini", "xml", "toml"})
 				}))},
-		{"invalid paths", setFiles(`{"{{SERVER_JARFILE}}.yml":{"parser":"yaml","find":{"a":"v"}},"${HOME}/x":{"parser":"file","find":{"a":"v"}},"../x":{"parser":"file","find":{"a":"v"}},"/etc/x":{"parser":"file","find":{"a":"v"}},"a\\b":{"parser":"file","find":{"a":"v"}}}`),
-			all(issue("warning", "path_invalid", "/config/files/{{SERVER_JARFILE}}.yml", ""), issue("warning", "path_invalid", "/config/files/${HOME}~1x", ""),
+		{"invalid paths", setFiles(`{"{{NOT_DECLARED}}.yml":{"parser":"yaml","find":{"a":"v"}},"${HOME}/x":{"parser":"file","find":{"a":"v"}},"../x":{"parser":"file","find":{"a":"v"}},"/etc/x":{"parser":"file","find":{"a":"v"}},"a\\b":{"parser":"file","find":{"a":"v"}}}`),
+			all(issue("warning", "path_invalid", "/config/files/{{NOT_DECLARED}}.yml", ""), issue("warning", "path_invalid", "/config/files/${HOME}~1x", ""),
 				issue("warning", "path_invalid", "/config/files/..~1x", ""), issue("warning", "path_invalid", "/config/files/~1etc~1x", ""),
 				that("all dropped", func(d format.Definition) bool { return len(d.ConfigFiles) == 0 }))},
+		{"create_file", setFiles(`{"a":{"parser":"file","find":{"k":"v"},"create_file":false},"b":{"parser":"file","find":{"k":"v"},"create_file":true},
+			"c":{"parser":"file","find":{"k":"v"},"create_file":"false"},"d":{"parser":"file","find":{"k":"v"}}}`),
+			that("only false keeps the file from being created", func(d format.Definition) bool {
+				return len(d.ConfigFiles) == 4 && !d.ConfigFiles[0].Create && d.ConfigFiles[1].Create && d.ConfigFiles[2].Create && d.ConfigFiles[3].Create
+			})},
 		{"find value types", setFiles(`{"a.json":{"parser":"json","find":{"s":"text","i":25565,"f":1.5,"b":true}}}`),
 			that("auto, integer, auto, boolean", func(d format.Definition) bool {
 				e := d.ConfigFiles[0].Edits
@@ -373,10 +483,10 @@ func TestTranslationRows(t *testing.T) {
 				e := d.ConfigFiles[0].Edits
 				return len(e) == 2 && *e[0].WhenCurrentEquals == "a" && e[0].Value == "b" && *e[1].WhenCurrentEquals == "b" && e[1].Value == "c"
 			})},
-		{"find unsupported", setFiles(`{"a.yml":{"parser":"yaml","find":{"regex:^a":"x","b":"regex:^c","c":["x"],"d..e":"x","f[0].g":"x","ok":"v","n":null}}}`),
+		{"find unsupported", setFiles(`{"a.yml":{"parser":"yaml","find":{"regex:^a":"x","b":"regex:^c","c":["x"],"d..e":"x","f[10000].g":"x","ok":"v","n":null}}}`),
 			all(issue("warning", "edit_unsupported", "/config/files/a.yml/find/regex:^a", ""), issue("warning", "edit_unsupported", "/config/files/a.yml/find/b", ""),
 				issue("warning", "edit_unsupported", "/config/files/a.yml/find/c", ""), issue("warning", "edit_unsupported", "/config/files/a.yml/find/d..e", ""),
-				issue("warning", "edit_unsupported", "/config/files/a.yml/find/f[0].g", ""), issue("warning", "edit_unsupported", "/config/files/a.yml/find/n", ""),
+				issue("warning", "edit_unsupported", "/config/files/a.yml/find/f[10000].g", ""), issue("warning", "edit_unsupported", "/config/files/a.yml/find/n", ""),
 				that("only ok kept", func(d format.Definition) bool {
 					return len(d.ConfigFiles[0].Edits) == 1 && d.ConfigFiles[0].Edits[0].Key == "ok"
 				}))},
@@ -434,8 +544,17 @@ func TestTranslationRows(t *testing.T) {
 			all(issue("warning", "variable_access_adjusted", "/variables/0", "/variables/0/user_access"),
 				that("hidden", func(d format.Definition) bool { return d.Variables[0].UserAccess == "hidden" }))},
 		{"default invalid kept", func(m map[string]any) { variable(m, 0)["default_value"] = strings.Repeat("x", 65) },
-			all(issue("error", "default_invalid", "/variables/0/default_value", "/variables/0/default"),
+			all(issue("warning", "default_invalid", "/variables/0/default_value", "/variables/0/default"),
 				that("kept", func(d format.Definition) bool { return d.Variables[0].Default == strings.Repeat("x", 65) }))},
+		{"default missing kept", func(m map[string]any) { variable(m, 0)["default_value"] = "" },
+			all(issue("warning", "default_invalid", "/variables/0/default_value", "/variables/0/default"),
+				that("kept", func(d format.Definition) bool { return d.Variables[0].Default == "" && d.Variables[0].Rules.Required }))},
+		{"default with a control character", func(m map[string]any) { variable(m, 0)["default_value"] = "a\nb" },
+			issue("error", "default_invalid", "/variables/0/default_value", "/variables/0/default")},
+		{"default too long", func(m map[string]any) { variable(m, 0)["default_value"] = strings.Repeat("x", 4097) },
+			issue("error", "default_invalid", "/variables/0/default_value", "/variables/0/default")},
+		{"default not a scalar", func(m map[string]any) { variable(m, 0)["default_value"] = []any{"x"} },
+			issue("error", "default_invalid", "/variables/0/default_value", "/variables/0/default")},
 		{"default valid", nil, noIssue("default_invalid")},
 		{"sort", func(m map[string]any) {
 			a := map[string]any{"name": "A", "env_variable": "A", "default_value": "", "user_viewable": true, "user_editable": true, "rules": "nullable", "sort": 2}
