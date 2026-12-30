@@ -184,8 +184,9 @@ type ServerHooks interface {
 	// update transaction (the egg row is locked; new variables exist in
 	// eggs.egg_variables): it returns egg_update_incompatible if a server
 	// would become invalid, else falls back labels, stores defaults of new
-	// variables and increments the servers' generation.
-	ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, def format.Definition) error
+	// variables and increments the servers' generation. old is the definition
+	// that the servers have so far.
+	ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, old, def format.Definition) error
 	// LockServersOfEgg locks every server of the egg like ApplyEggUpdate, for
 	// a transaction that locks another row in between (the egg row is locked).
 	LockServersOfEgg(ctx context.Context, tx pgx.Tx, eggID string) error
@@ -724,7 +725,7 @@ func (s *Service) replace(ctx context.Context, tx pgx.Tx, e Egg, def format.Defi
 	if s.servers == nil {
 		return Egg{}, errors.New("eggs: servers module not wired")
 	}
-	if err := s.servers.ApplyEggUpdate(ctx, tx, e.ID, def); err != nil {
+	if err := s.servers.ApplyEggUpdate(ctx, tx, e.ID, e.Definition, def); err != nil {
 		return Egg{}, err
 	}
 	if err := q.DeleteEggVariablesExcept(ctx, store.DeleteEggVariablesExceptParams{EggID: e.ID, Keep: keep}); err != nil {

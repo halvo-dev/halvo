@@ -31,15 +31,8 @@ func ValidValueText(s string) bool {
 	return true
 }
 
-// CheckValue checks a variable value per § Variable semantics. Patterns are
-// RE2 and matched unanchored (they compiled at validation). The work of one
-// pattern is at most MaxPatternProgram times the length of the value, which is
-// at most MaxValueBytes.
-func CheckValue(r Rules, value string) error {
-	return checkValue(r, value, func(pattern string) (bool, error) { return regexp.MatchString(pattern, value) })
-}
-
-func checkValue(r Rules, value string, matches func(pattern string) (bool, error)) error {
+// checkValue checks everything but the patterns, which it leaves to match.
+func checkValue(r Rules, value string, match func(patterns []string) error) error {
 	if !ValidValueText(value) {
 		return ErrValueInvalid
 	}
@@ -55,11 +48,7 @@ func checkValue(r Rules, value string, matches func(pattern string) (bool, error
 		if (r.MinLength != nil && n < *r.MinLength) || (r.MaxLength != nil && n > *r.MaxLength) {
 			return ErrValueRule
 		}
-		for _, p := range r.Patterns {
-			if ok, err := matches(p); err != nil || !ok {
-				return ErrValueRule
-			}
-		}
+		return match(r.Patterns)
 	case "integer":
 		if !canonicalInteger.MatchString(value) {
 			return ErrValueRule
