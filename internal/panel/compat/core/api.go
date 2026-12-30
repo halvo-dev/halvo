@@ -195,9 +195,7 @@ func (a *API) answer(ctx context.Context, w http.ResponseWriter, r *http.Request
 		return 0, err
 	}
 	if a.cfg.Maintenance() {
-		p := problem.New(apierrors.Maintenance, "")
-		p.RetryAfter = maintenanceRetryAfter
-		return 0, p
+		return 0, Updating()
 	}
 	if match.Route.Mapping == compat.NotApplicable {
 		return 0, problem.New(match.Route.Refusal, "")

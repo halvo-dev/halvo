@@ -1166,3 +1166,13 @@ SELECT k.id, k.kind, k.format, k.user_id, k.key_sha256, k.scopes, k.allowed_ips,
        u.username, u.email, u.root_admin, u.auth_version, (u.suspended_at IS NOT NULL)::boolean AS suspended
 FROM auth.api_keys k JOIN auth.users u ON u.id = k.user_id
 WHERE k.identifier = sqlc.arg(identifier)::text;
+
+-- name: CompatApiKeyByID :one
+-- The key of another panel's format that a ticket stands for (SPEC-0016 D29),
+-- with the columns of ApiKeyByPrefix.
+SELECT k.id, k.kind, k.format, k.user_id, k.key_sha256, k.scopes, k.allowed_ips, k.expires_at, k.last_used_at,
+       (k.password_sha256 IS NOT DISTINCT FROM
+        CASE WHEN u.password_hash IS NULL THEN NULL ELSE sha256(convert_to(u.password_hash, 'UTF8')) END)::boolean AS password_current,
+       u.username, u.email, u.root_admin, u.auth_version, (u.suspended_at IS NOT NULL)::boolean AS suspended
+FROM auth.api_keys k JOIN auth.users u ON u.id = k.user_id
+WHERE k.id = sqlc.arg(id) AND k.user_id = sqlc.arg(user_id) AND k.format <> 'halvo';

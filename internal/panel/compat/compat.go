@@ -15,7 +15,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	gensettings "github.com/halvo/halvo/gen/settings"
 	"github.com/halvo/halvo/internal/panel/compat/application"
+	"github.com/halvo/halvo/internal/panel/compat/bridge"
 	"github.com/halvo/halvo/internal/panel/compat/client"
 	"github.com/halvo/halvo/internal/panel/compat/core"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
@@ -45,11 +47,20 @@ func New(cfg Config) (*Module, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Module{client: client.New(s)}
+	values := core.PanelSettings{Service: s.Settings}
+	console, err := bridge.New(bridge.Config{
+		Logger: s.Logger, Clock: s.Clock, Tickets: bridge.Store{Pool: cfg.Pool}, Keys: s.Auth, Servers: s.Servers, Nodes: s.Files, Authz: s.Authz,
+		CheckKey: core.KeyCheck(cfg.Pool, s.Auth, s.Settings, gensettings.CompatWebsocketEnabled),
+		Settings: bridge.PanelSettings{PanelSettings: values}, PublicURL: s.PublicURL, Maintenance: cfg.Maintenance,
+	})
+	if err != nil {
+		return nil, err
+	}
+	m := &Module{client: client.New(s, console, cfg.Maintenance)}
 	handlers := m.client.Routes()
 	maps.Copy(handlers, application.New(s).Routes())
 	m.API, err = core.New(core.Config{
-		Logger: s.Logger, Clock: s.Clock, Settings: core.PanelSettings{Service: s.Settings}, Handlers: handlers,
+		Logger: s.Logger, Clock: s.Clock, Settings: values, Handlers: handlers,
 		Keys: s.Auth, Failures: failures, Authz: s.Authz, Identities: s.Identity, Servers: s.Servers, Maintenance: cfg.Maintenance, PublicURL: s.PublicURL,
 	})
 	return m, err

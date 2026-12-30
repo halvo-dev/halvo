@@ -227,6 +227,7 @@ var outsideReads = []outsideRead{
 	{Package: "test/compat/redact", Reads: globs{"test/compat/testdata/**"}, Why: "searches the recorded answers for private values", NoFuzz: true},
 	{Package: "internal/panel/compat/core", Reads: globs{"test/compat/testdata/**"}, Why: "compares the answers of the compatible API with the recorded ones", NoFuzz: true},
 	{Package: "internal/panel/compat/application", Reads: globs{"test/compat/testdata/**"}, Why: "compares the answers of the compatible API with the recorded ones", NoFuzz: true},
+	{Package: "internal/panel/compat/client", Reads: globs{"test/compat/testdata/**"}, Why: "compares the answers of the compatible API with the recorded ones", NoFuzz: true},
 	{Package: "internal/panel/auth/http", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/profile", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/backups", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports the egg corpus"},

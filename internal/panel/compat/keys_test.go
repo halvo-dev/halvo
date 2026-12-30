@@ -82,7 +82,7 @@ func TestAttackKeyKinds(t *testing.T) {
 		client, application := "/api/client", "/api/application/nodes"
 		if strings.HasSuffix(name, "lc") || name == "pacc" {
 			for _, path := range []string{client, client + "/account", details, details + "/resources"} {
-				if status, detail := p.get(k, path); status != http.StatusNotImplemented {
+				if status, detail := p.get(k, path); status != http.StatusOK {
 					t.Errorf("%s on %s: %d %s", name, path, status, detail)
 				}
 			}
@@ -129,7 +129,7 @@ func TestAttackKeyFollowsItsOwner(t *testing.T) {
 			t.Errorf("%s: %d %s, want %d %s", path, got, detail, status, text)
 		}
 	}
-	expect(path, http.StatusNotImplemented, "")
+	expect(path, http.StatusOK, "")
 	expect(path+"/files/list", http.StatusNotImplemented, "")
 	expect(path+"/backups", http.StatusForbidden, denied)
 	expect("/api/client/servers/"+uuidOf(t, foreign), http.StatusNotFound, noServer)
@@ -139,7 +139,7 @@ func TestAttackKeyFollowsItsOwner(t *testing.T) {
 	expect(path+"/files/list", http.StatusForbidden, denied)
 	expect(path+"/backups", http.StatusNotImplemented, "")
 	p.exec("UPDATE servers.servers SET suspended_at = now() WHERE id = $1", server)
-	expect(path, http.StatusNotImplemented, "")
+	expect(path, http.StatusOK, "")
 	expect(path+"/backups", http.StatusConflict, "")
 	p.exec("DELETE FROM authz.subusers")
 	expect(path, http.StatusNotFound, noServer)
@@ -192,23 +192,23 @@ func TestAttackKeyRules(t *testing.T) {
 			t.Errorf("%s: %d %s, want %d %s", what, got, detail, status, text)
 		}
 	}
-	expect("a key", open, http.StatusNotImplemented, "")
+	expect("a key", open, http.StatusOK, "")
 	expect("another address", listed, http.StatusForbidden, "This IP address (127.0.0.1) does not have permission to access the API using these credentials.")
-	expect("a key with an expiry", expires, http.StatusNotImplemented, "")
+	expect("a key with an expiry", expires, http.StatusOK, "")
 	p.Clock.Advance(time.Hour)
 	expect("an expired key", expires, http.StatusUnauthorized, "Unauthenticated.")
 	p.cookie = p.SudoLogin(p.root)
 	p.set(map[string]any{"auth.mfa_required": "all"})
 	expect("without the second factor", open, http.StatusBadRequest, "Two-factor authentication is required on this account in order to access this endpoint.")
 	p.exec("DELETE FROM platform.settings WHERE key = 'auth.mfa_required'")
-	expect("without the policy", open, http.StatusNotImplemented, "")
+	expect("without the policy", open, http.StatusOK, "")
 	p.exec("UPDATE auth.users SET suspended_at = now(), suspended_by = 'system' WHERE id = $1", user.ID)
 	expect("a suspended owner", open, http.StatusForbidden, denied)
 	p.exec("UPDATE auth.users SET suspended_at = NULL, suspended_by = NULL WHERE id = $1", user.ID)
 	p.exec("INSERT INTO platform.settings (key, value, updated_at) VALUES ('compat.enabled', 'false', now())")
 	expect("switched off", open, http.StatusUnauthorized, "Unauthenticated.")
 	p.exec("DELETE FROM platform.settings WHERE key = 'compat.enabled'")
-	expect("switched on", open, http.StatusNotImplemented, "")
+	expect("switched on", open, http.StatusOK, "")
 	p.exec("UPDATE auth.users SET password_hash = password_hash || 'x' WHERE id = $1", user.ID)
 	expect("after a new password", open, http.StatusUnauthorized, "Unauthenticated.")
 }
@@ -236,7 +236,7 @@ func TestAttackRequestLimits(t *testing.T) {
 		return p.Do(paneltest.Request{Method: http.MethodGet, Path: path, Headers: bearer(k)})
 	}
 	for i := range 3 {
-		if res := do(limited, "/api/client"); res.Status != http.StatusNotImplemented || res.Header.Get("X-RateLimit-Limit") != "3" {
+		if res := do(limited, "/api/client"); res.Status != http.StatusOK || res.Header.Get("X-RateLimit-Limit") != "3" {
 			t.Fatalf("request %d: %d %v", i, res.Status, res.Header)
 		}
 	}
@@ -245,7 +245,7 @@ func TestAttackRequestLimits(t *testing.T) {
 		res.Header.Get("X-RateLimit-Limit") != "3" || res.Header.Get("X-RateLimit-Remaining") != "0" {
 		t.Errorf("beyond the limit: %d %v %s", res.Status, res.Header, res.Body)
 	}
-	if res := do(other, "/api/client"); res.Status != http.StatusNotImplemented {
+	if res := do(other, "/api/client"); res.Status != http.StatusOK {
 		t.Errorf("another key of the same user: %d %s", res.Status, res.Body)
 	}
 	for _, want := range []int{200, 200, 429} {
@@ -266,7 +266,7 @@ func TestAttackRequestLimits(t *testing.T) {
 	if res := do(wrong, "/api/client"); res.Status != http.StatusTooManyRequests || res.Header.Get("Retry-After") == "" {
 		t.Errorf("a failed key beyond the limit: %d %v", res.Status, res.Header)
 	}
-	if res := do(limited, "/api/client"); res.Status != http.StatusNotImplemented {
+	if res := do(limited, "/api/client"); res.Status != http.StatusOK {
 		t.Errorf("a working key at the same address: %d %s", res.Status, res.Body)
 	}
 }

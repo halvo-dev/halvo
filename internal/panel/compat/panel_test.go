@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -265,20 +266,34 @@ func TestNativeOperationsAnswerNatively(t *testing.T) {
 	}
 }
 
-// The links of integrations into the web interface are pages of Halvo's own
-// interface until they can be resolved (D36), and the bridge is closed.
+// The links of integrations into the web interface lead a visitor without a
+// session to the login (D36), as long as the API is switched on. Halvo's own
+// pages stay as they are, and the bridge is closed.
 //
-// Task: TASK-0527 AC-01
+// Task: TASK-0527 AC-01, TASK-0530 AC-04
 func TestPathsOutsideOfTheAPI(t *testing.T) {
 	p := newPanel(t, paneltest.Options{})
+	p.HTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	home := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/"})
-	for _, path := range []string{"/server/1a2b3c4d", "/server/1a2b3c4d/files", "/admin/servers/view/1", "/admin/servers/1/edit", "/admin/users/view/1",
-		"/admin/servers/" + ids.New(ids.Server)} {
-		res := p.Do(paneltest.Request{Method: http.MethodGet, Path: path})
-		if res.Status != home.Status || string(res.Body) != string(home.Body) {
-			t.Errorf("%s: %d, want the page of the web interface", path, res.Status)
+	page := func(when, path string) {
+		t.Helper()
+		if res := p.Do(paneltest.Request{Method: http.MethodGet, Path: path}); res.Status != home.Status || string(res.Body) != string(home.Body) {
+			t.Errorf("%s %s: %d, want the page of the web interface", when, path, res.Status)
 		}
 	}
+	links := []string{"/server/1a2b3c4d", "/server/1a2b3c4d/files", "/admin/servers/view/1", "/admin/servers/1/edit", "/admin/users/view/1"}
+	for _, path := range links {
+		res := p.Do(paneltest.Request{Method: http.MethodGet, Path: path})
+		if to := res.Header.Get("Location"); res.Status != http.StatusFound || to != "/login?next="+url.QueryEscape(path) {
+			t.Errorf("%s: %d to %q, want the login", path, res.Status, to)
+		}
+	}
+	page("the own path", "/admin/servers/"+ids.New(ids.Server))
+	p.exec("INSERT INTO platform.settings (key, value, updated_at) VALUES ('compat.enabled', 'false', now())")
+	for _, path := range links {
+		page("switched off", path)
+	}
+	p.exec("DELETE FROM platform.settings WHERE key = 'compat.enabled'")
 	if res := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/compat/ws/x"}); res.Status != http.StatusNotFound {
 		t.Errorf("bridge: %d %s", res.Status, res.Body)
 	}

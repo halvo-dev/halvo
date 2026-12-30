@@ -311,19 +311,23 @@ func TestTheConsoleSeesTheClient(t *testing.T) {
 				if _, ok := read(t, conn).(ws.ServerOutput); !ok {
 					t.Fatal("the command was not run")
 				}
+				waiting, status := dial("198.51.100.7") // counts by address without a token
+				if status != http.StatusSwitchingProtocols {
+					t.Fatal(status)
+				}
 				h.handler.mu.Lock()
-				counted := h.handler.ips[tc.want]
-				h.handler.ips[tc.want] = 32
+				counted := h.handler.pre[tc.want]
 				h.handler.mu.Unlock()
 				if counted != 1 {
 					t.Errorf("%s has %d connections, want 1", tc.want, counted)
 				}
-				if _, status := dial("198.51.100.7"); status != http.StatusTooManyRequests {
-					t.Errorf("over the limit of %s: %d", tc.want, status)
+				for range consolesPerAddress {
+					more, _ := dial("198.51.100.7")
+					defer func() { _ = more.CloseNow() }()
 				}
-				h.handler.mu.Lock()
-				h.handler.ips[tc.want] = counted
-				h.handler.mu.Unlock()
+				if _, _, err := waiting.Read(t.Context()); websocket.CloseStatus(err) != 4408 {
+					t.Errorf("over the limit of %s: %v", tc.want, err)
+				}
 				_ = conn.CloseNow()
 			})
 			events := drainActivity(t, db)

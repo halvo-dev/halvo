@@ -7,6 +7,7 @@ package client
 import (
 	"net/http"
 
+	"github.com/halvo/halvo/internal/panel/compat/bridge"
 	"github.com/halvo/halvo/internal/panel/compat/core"
 )
 
@@ -15,13 +16,15 @@ import (
 type Handler struct {
 	Unimplemented
 	*core.Services
+	bridge   *bridge.Bridge
+	updating func() bool
 }
 
-// New returns the handler over the native services.
-func New(services *core.Services) *Handler { return &Handler{Services: services} }
-
-// ServeBridge answers /compat/ws/ (D28).
-func (Unimplemented) ServeBridge(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
+// New returns the handler over the native services and the WebSocket bridge.
+// updating reports whether the panel updates itself.
+func New(services *core.Services, console *bridge.Bridge, updating func() bool) *Handler {
+	return &Handler{Services: services, bridge: console, updating: updating}
+}
 
 // ServeLink answers a link of another panel into its web interface (D36) and
 // reports whether it did; the web interface answers the others.

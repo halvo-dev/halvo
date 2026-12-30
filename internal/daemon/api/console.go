@@ -49,18 +49,36 @@ type Console struct {
 	// Logger is the default logger if nil.
 	Logger *slog.Logger
 	// InstallLogDir and Installs serve the install stream (SPEC-0014 D60).
-	InstallLogDir     string
-	Installs          *install.Stream
-	Now               func() time.Time
-	mu                sync.Mutex
-	pre, ips, servers map[string]int
-	blocks            map[string]int
-	oldest            list.List
-	preTotal          int
+	InstallLogDir  string
+	Installs       *install.Stream
+	Now            func() time.Time
+	mu             sync.Mutex
+	pre, blocks    map[string]int // without a token, by address and by its network
+	users, servers map[string]int // with one
+	oldest         list.List
+	preTotal       int
 }
 
+// The limits of the consoles of a node (S-08). An address counts only until
+// the token is there, then the user of the token does: the panel opens the
+// consoles of all its users from one address (SPEC-0016 D28), and none of them
+// may take the places of the others (S-09).
+//
+// One more connection without a token than an address, its network or the node
+// has places for ends the oldest one there, and is not refused itself: a game
+// server on the host of the panel has the same address, and would otherwise
+// keep the panel out with connections that it leaves open. To do that it now
+// has to open them faster than a client shows its token.
+const (
+	consolesPerAddress = 8 // without a token
+	consolesPerBlock   = 32
+	consolesWaiting    = 256
+	consolesPerUser    = 32 // with one
+	consolesPerServer  = 16
+)
+
 func NewConsole(verifier *tokens.DataPathVerifier, backend ConsoleBackend, origin string) *Console {
-	return &Console{Verifier: verifier, Backend: backend, Origin: origin, Now: time.Now, blocks: map[string]int{}, pre: map[string]int{}, ips: map[string]int{}, servers: map[string]int{}}
+	return &Console{Verifier: verifier, Backend: backend, Origin: origin, Now: time.Now, pre: map[string]int{}, blocks: map[string]int{}, users: map[string]int{}, servers: map[string]int{}}
 }
 
 func (c *Console) logger() *slog.Logger {
@@ -78,6 +96,7 @@ func (c *Console) Handler() http.Handler {
 
 type consoleSlot struct {
 	ip, block, server       string
+	user                    string // of the token
 	authenticated, released bool
 	element                 *list.Element
 	evict                   func()
@@ -112,27 +131,41 @@ func (c *Console) releaseSlot(slot *consoleSlot) {
 		return
 	}
 	slot.released = true
-	decrement(c.ips, slot.ip)
 	if slot.authenticated {
+		decrement(c.users, slot.user)
 		decrement(c.servers, slot.server)
 	} else {
 		c.removePre(slot)
 	}
 }
 
-func (c *Console) acquire(ip, server string, evict ...func()) (func() bool, func(), bool) {
+// makeRoom ends the oldest connection without a token that matches.
+func (c *Console) makeRoom(matches func(*consoleSlot) bool) {
+	for e := c.oldest.Front(); e != nil; e = e.Next() {
+		if victim := e.Value.(*consoleSlot); matches(victim) {
+			c.releaseSlot(victim)
+			if victim.evict != nil {
+				victim.evict()
+			}
+			return
+		}
+	}
+}
+
+// acquire takes a place for a connection without a token, if need be the one of
+// an older connection. authed moves it to the user of a token that was checked;
+// it is false when the user or the server has no place left.
+func (c *Console) acquire(ip, server string, evict ...func()) (authed func(user string) bool, release func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	block := addressBlock(ip)
-	if c.pre[ip] >= 8 || c.ips[ip] >= 32 || c.blocks[block] >= 32 {
-		return nil, nil, false
-	}
-	if c.preTotal >= 256 {
-		victim := c.oldest.Front().Value.(*consoleSlot)
-		c.releaseSlot(victim)
-		if victim.evict != nil {
-			victim.evict()
-		}
+	switch { // one connection less of an address is also one less of its network
+	case c.pre[ip] >= consolesPerAddress:
+		c.makeRoom(func(s *consoleSlot) bool { return s.ip == ip })
+	case c.blocks[block] >= consolesPerBlock:
+		c.makeRoom(func(s *consoleSlot) bool { return s.block == block })
+	case c.preTotal >= consolesWaiting:
+		c.makeRoom(func(*consoleSlot) bool { return true })
 	}
 	slot := &consoleSlot{ip: ip, block: block, server: server}
 	if len(evict) > 0 {
@@ -140,28 +173,33 @@ func (c *Console) acquire(ip, server string, evict ...func()) (func() bool, func
 	}
 	slot.element = c.oldest.PushBack(slot)
 	c.pre[ip]++
-	c.ips[ip]++
 	c.blocks[block]++
 	c.preTotal++
-	authed := func() bool {
+	authed = func(user string) bool {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if slot.released {
 			return false
 		}
-		if slot.authenticated {
+		if slot.authenticated && slot.user == user {
 			return true
 		}
-		if c.servers[server] >= 16 {
+		if c.users[user] >= consolesPerUser || (!slot.authenticated && c.servers[server] >= consolesPerServer) {
 			return false
 		}
-		c.removePre(slot)
-		slot.authenticated = true
-		c.servers[server]++
+		if slot.authenticated {
+			decrement(c.users, slot.user)
+		} else {
+			c.removePre(slot)
+			slot.authenticated = true
+			c.servers[server]++
+		}
+		slot.user = user
+		c.users[user]++
 		return true
 	}
-	release := func() { c.mu.Lock(); defer c.mu.Unlock(); c.releaseSlot(slot) }
-	return authed, release, true
+	release = func() { c.mu.Lock(); defer c.mu.Unlock(); c.releaseSlot(slot) }
+	return authed, release
 }
 func decrement(m map[string]int, key string) {
 	m[key]--
@@ -196,11 +234,7 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 		return
 	}
 	evicted := make(chan struct{})
-	authed, release, ok := c.acquire(ip, id, func() { close(evicted) })
-	if !ok {
-		http.Error(w, "rate_limited", http.StatusTooManyRequests)
-		return
-	}
+	authed, release := c.acquire(ip, id, func() { close(evicted) })
 	defer release()
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{originPattern.Replace(r.Header.Get("Origin"))}, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
@@ -366,9 +400,9 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 				}
 				claims = verified
 				authTimer.Stop()
-				if !authed() {
+				if !authed(verified.UserID) {
 					_ = write(ctx, conn, ws.ServerError{Code: ws.ServerErrorCodeRateLimited, Message: "Console connection limit reached."})
-					_ = conn.Close(4429, "server connection limit")
+					_ = conn.Close(4429, "connection limit")
 					return
 				}
 				if expiration != nil {

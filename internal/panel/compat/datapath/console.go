@@ -23,8 +23,8 @@ import (
 //
 // The handshake counts as a call of the key, of its user and of the node, the
 // open connection does not: the bridge has limits of its own (D29). The caller
-// closes the connection. The errors are those of Do, and rate_limited when the
-// node has too many consoles open.
+// closes the connection. The errors are those of Do; a node that has too many
+// consoles open is a *Refusal with rate_limited.
 func (c *Client) Console(ctx context.Context, subj authz.Subject, nodeID, serverID, origin string) (*websocket.Conn, error) {
 	release, err := c.takeKey(ctx, subj)
 	if err != nil {
