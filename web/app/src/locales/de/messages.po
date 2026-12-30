@@ -195,6 +195,7 @@ msgstr "(von den letzten {sample} Zustellungen)"
 #: src/features/nodes/disk-quota-warning.tsx
 #: src/features/nodes/node-advisories.tsx
 #: src/features/nodes/node-card.tsx
+#: src/features/nodes/node-rootless.tsx
 #: src/features/nodes/nodes-rail.tsx
 #: src/features/nodes/same-host-warning.tsx
 #: src/features/servers/servers-rail.tsx
@@ -8510,6 +8511,7 @@ msgid "DNS servers"
 msgstr "DNS-Server"
 
 #: src/features/nodes/node-host-usage.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Docker"
 msgstr "Docker"
 
@@ -8526,6 +8528,10 @@ msgstr "Docker-Image"
 #: src/features/admin-servers/container-settings.tsx
 msgid "Docker labels"
 msgstr "Docker-Labels"
+
+#: src/features/nodes/node-rootless.tsx
+msgid "Docker runs without root rights on this node (rootless)"
+msgstr "Docker läuft auf diesem Knoten ohne Root-Rechte (rootless)"
 
 #: src/features/admin-servers/network-mode.tsx
 msgid "Docker runs without root rights on this node."
@@ -13397,6 +13403,10 @@ msgstr "Macvlan"
 #: src/features/startup/startup-page.tsx
 msgid "Macvlan and custom networks with the driver macvlan or ipvlan give the server an address of its own and replace its allocations. The other modes keep them."
 msgstr "Macvlan und eigene Netzwerke mit dem Treiber macvlan oder ipvlan geben dem Server eine eigene Adresse und ersetzen seine Ports. Die anderen Modi behalten sie."
+
+#: src/features/nodes/macvlan-pool-form.tsx
+msgid "Macvlan is not available on this node, because its Docker runs without root rights."
+msgstr "Macvlan ist auf diesem Knoten nicht verfügbar, weil sein Docker ohne Root-Rechte läuft."
 
 #: src/features/nodes/macvlan-pool-form.tsx
 #: src/features/nodes/node-redactions.ts
@@ -18961,6 +18971,10 @@ msgstr "laufend, wird freigegeben"
 msgid "Running…"
 msgstr "Läuft …"
 
+#: src/features/nodes/node-overview.tsx
+msgid "Runs as root"
+msgstr "Läuft als Root"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Runs as root in the installer container with the server directory at /mnt/server. The script is never templated; variables are available as environment variables."
 msgstr "Läuft als root im Installer-Container, das Serververzeichnis liegt unter /mnt/server. Im Skript werden keine Platzhalter ersetzt; Variablen stehen als Umgebungsvariablen bereit."
@@ -18976,6 +18990,10 @@ msgstr "Führt das Installationsskript des Eggs erneut aus. Ein laufender Server
 #: src/features/startup/startup-page.tsx
 msgid "Runs the install script of the egg again; a running server is stopped first."
 msgstr "Führt das Installationsskript des Eggs erneut aus; ein laufender Server wird zuerst gestoppt."
+
+#: src/features/nodes/node-overview.tsx
+msgid "Runs without root rights (rootless)"
+msgstr "Läuft ohne Root-Rechte (rootless)"
 
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/eggs/egg-export.tsx
@@ -20031,6 +20049,10 @@ msgstr "Server auf diesem Knoten"
 #: src/features/backups/node-backups.tsx
 msgid "Servers on this node cannot create backups: no target applies."
 msgstr "Server auf diesem Knoten können keine Backups erstellen: Es gilt kein Ziel."
+
+#: src/features/nodes/node-rootless.tsx
+msgid "Servers on this node cannot use macvlan, the host network, custom networks or a forced outgoing IP."
+msgstr "Server auf diesem Knoten können weder Macvlan noch das Host-Netzwerk, eigene Docker-Netzwerke oder eine erzwungene ausgehende IP nutzen."
 
 #: src/features/allocations/ports-table.tsx
 msgid "Servers on this node need ports so players can connect. Create them with \"Create ports\" above, for example 25565-25600 on the node's address."
@@ -29603,6 +29625,10 @@ msgstr "Was auf diesem Server passiert ist und wer es getan hat, neueste zuerst:
 #: src/features/account/since-last-visit.tsx
 msgid "What happened since your last visit could not be loaded."
 msgstr "Was seit Ihrem letzten Besuch geschah, konnte nicht geladen werden."
+
+#: src/features/nodes/node-rootless.tsx
+msgid "What is different with rootless Docker"
+msgstr "Was mit rootless Docker anders ist"
 
 #: src/features/updates/updates-page.tsx
 msgid "What is new"

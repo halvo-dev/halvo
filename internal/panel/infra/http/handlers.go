@@ -74,6 +74,10 @@ func nodeJSON(n infra.Node, now, panelStartedAt time.Time) openapi.Node {
 		deployment := openapi.NodeDeployment(*n.Deployment)
 		out.Deployment = &deployment
 	}
+	if n.DockerMode != nil {
+		mode := openapi.NodeDockerMode(*n.DockerMode)
+		out.DockerMode = &mode
+	}
 	if n.SftpPort != nil {
 		port := int(*n.SftpPort)
 		out.SftpPort = &port

@@ -85,7 +85,7 @@ A macvlan server gets its own address on a physical network instead of a bridge 
 
 ### Turning macvlan on
 
-It needs both sides:
+A node with a [rootless Docker](rootless.md#differences) has no macvlan, and its page says so instead of offering a pool. On every other node it needs both sides:
 
 1. **Node:** start `halvod` with the parent interface: `HALVOD_MACVLAN_PARENT=eth1` in `/etc/halvo/halvod.env`, then restart `halvod`. Without it the node never creates a macvlan network, whatever the panel sends.
 2. **Panel:** on the node's page, in the section **Macvlan network** (**Macvlan-Netzwerk**), configure the pool: subnet, gateway, address range (IPv4, optional IPv6), then **Set up the pool** (**Pool einrichten**). Then set a server's **Network mode** (**Netzwerkmodus**) to macvlan in the **Startup** section of the server's admin page (admins only).

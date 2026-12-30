@@ -195,6 +195,7 @@ msgstr "(of the last {sample} deliveries)"
 #: src/features/nodes/disk-quota-warning.tsx
 #: src/features/nodes/node-advisories.tsx
 #: src/features/nodes/node-card.tsx
+#: src/features/nodes/node-rootless.tsx
 #: src/features/nodes/nodes-rail.tsx
 #: src/features/nodes/same-host-warning.tsx
 #: src/features/servers/servers-rail.tsx
@@ -8510,6 +8511,7 @@ msgid "DNS servers"
 msgstr "DNS servers"
 
 #: src/features/nodes/node-host-usage.tsx
+#: src/features/nodes/node-overview.tsx
 msgid "Docker"
 msgstr "Docker"
 
@@ -8526,6 +8528,10 @@ msgstr "Docker image"
 #: src/features/admin-servers/container-settings.tsx
 msgid "Docker labels"
 msgstr "Docker labels"
+
+#: src/features/nodes/node-rootless.tsx
+msgid "Docker runs without root rights on this node (rootless)"
+msgstr "Docker runs without root rights on this node (rootless)"
 
 #: src/features/admin-servers/network-mode.tsx
 msgid "Docker runs without root rights on this node."
@@ -13397,6 +13403,10 @@ msgstr "Macvlan"
 #: src/features/startup/startup-page.tsx
 msgid "Macvlan and custom networks with the driver macvlan or ipvlan give the server an address of its own and replace its allocations. The other modes keep them."
 msgstr "Macvlan and custom networks with the driver macvlan or ipvlan give the server an address of its own and replace its allocations. The other modes keep them."
+
+#: src/features/nodes/macvlan-pool-form.tsx
+msgid "Macvlan is not available on this node, because its Docker runs without root rights."
+msgstr "Macvlan is not available on this node, because its Docker runs without root rights."
 
 #: src/features/nodes/macvlan-pool-form.tsx
 #: src/features/nodes/node-redactions.ts
@@ -18961,6 +18971,10 @@ msgstr "running, being released"
 msgid "Running…"
 msgstr "Running…"
 
+#: src/features/nodes/node-overview.tsx
+msgid "Runs as root"
+msgstr "Runs as root"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Runs as root in the installer container with the server directory at /mnt/server. The script is never templated; variables are available as environment variables."
 msgstr "Runs as root in the installer container with the server directory at /mnt/server. The script is never templated; variables are available as environment variables."
@@ -18976,6 +18990,10 @@ msgstr "Runs the egg's install script again. A running server is stopped first. 
 #: src/features/startup/startup-page.tsx
 msgid "Runs the install script of the egg again; a running server is stopped first."
 msgstr "Runs the install script of the egg again; a running server is stopped first."
+
+#: src/features/nodes/node-overview.tsx
+msgid "Runs without root rights (rootless)"
+msgstr "Runs without root rights (rootless)"
 
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/eggs/egg-export.tsx
@@ -20031,6 +20049,10 @@ msgstr "Servers on this node"
 #: src/features/backups/node-backups.tsx
 msgid "Servers on this node cannot create backups: no target applies."
 msgstr "Servers on this node cannot create backups: no target applies."
+
+#: src/features/nodes/node-rootless.tsx
+msgid "Servers on this node cannot use macvlan, the host network, custom networks or a forced outgoing IP."
+msgstr "Servers on this node cannot use macvlan, the host network, custom networks or a forced outgoing IP."
 
 #: src/features/allocations/ports-table.tsx
 msgid "Servers on this node need ports so players can connect. Create them with \"Create ports\" above, for example 25565-25600 on the node's address."
@@ -29603,6 +29625,10 @@ msgstr "What happened on this server and who did it, newest first: power actions
 #: src/features/account/since-last-visit.tsx
 msgid "What happened since your last visit could not be loaded."
 msgstr "What happened since your last visit could not be loaded."
+
+#: src/features/nodes/node-rootless.tsx
+msgid "What is different with rootless Docker"
+msgstr "What is different with rootless Docker"
 
 #: src/features/updates/updates-page.tsx
 msgid "What is new"
