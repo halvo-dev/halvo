@@ -20,6 +20,8 @@ Halvo Panel and Halvo Daemon are licensed under AGPL-3.0 with a CLA ([ADR-0015](
 | `Unlicense` | allowed; public-domain-equivalent permissive, OSI-approved, AGPL-compatible (like `0BSD`); first use `isbot@5.2.3` in the SPA (decided by the coordinator on Jonas's behalf under the license delegation, 2026-11-27, TASK-0165) |
 | anything else | only after review by Jonas, then added here |
 
+The table holds for everything that Halvo links or ships in general; `task license:audit` reads it. The Debian packages of the [daemon image](#daemon-image-spec-0017-d14-task-0684) have further licenses, among them GPL-2.0. They are approved for that image only and are not in the table, so that the audit keeps refusing them everywhere else.
+
 ## Enforcement
 
 `task license:audit` (`tools/licaudit`, TASK-0165) checks this policy on every pull request and push to `main` (`.github/workflows/release-gates.yml`): the Go module graphs of the root, release and generator modules (licenses read from each downloaded module's license files, SPDX expressions parsed, unknown grants fail closed), the production npm closure of the workspace, the benchmark bot closure and the pinned backup binaries. A transitive module that arrives with an update is therefore checked like a direct one. `task release:sbom` writes the source SPDX inventory with these concluded licenses; the per-tarball SBOMs of `tools/release` describe the binaries' embedded build information and leave Go module licenses as `NOASSERTION` on purpose, so that a second, diverging license normalizer does not exist (GA-06, TASK-0245).
@@ -658,10 +660,9 @@ list re-checked (the build refuses any difference).
 
 ### Daemon image (SPEC-0017 D14, TASK-0684)
 
-> **Needs the approval of Jonas.** The licenses `GPL-2.0-only` and
-> `GPL-2.0-or-later`, and the further uses of the licenses that
-> ["Allowed licenses"](#allowed-licenses) limits to the panel image, are not
-> approved yet. No image with these packages may be published before that.
+Jonas approved the licenses of these packages for the daemon image on
+2026-12-30. The approval covers the packages of the list below, unmodified and
+only in this image. Their source packages are part of every release.
 
 The image (`packaging/image-halvod/Dockerfile`) is **distroless static plus the
 programs that `halvod` runs**: `nft`, `nsenter`, `losetup` and restic. Both

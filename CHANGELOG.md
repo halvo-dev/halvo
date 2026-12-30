@@ -6,6 +6,22 @@ version, which are also the body of its GitHub release, are in
 [Semantic Versioning](https://semver.org/); a version with a `-` is a
 pre-release on the `beta` channel.
 
+## 1.0.0-beta.3
+
+The third public beta: an API for tools that were made for Pterodactyl or
+Pelican, the default eggs of Pterodactyl, settings of a node in the panel,
+rootless Docker, a Docker image of the daemon, more archive formats, and many
+fixes for transfers, installations and backups. Two features of Pelican 1.0
+and Pterodactyl 1.x are still missing.
+
+This version fixes security problems in the panel and the daemon. Update both soon; details follow in security advisories.
+
+Update from beta.1 or beta.2 on the Updates page, the panel first, then the
+nodes.
+
+Release notes, upgrade steps and the known gaps:
+[docs/release/notes/1.0.0-beta.3.md](docs/release/notes/1.0.0-beta.3.md).
+
 ## 1.0.0-beta.2
 
 The second public beta: a new design, pictures for servers and eggs, live
