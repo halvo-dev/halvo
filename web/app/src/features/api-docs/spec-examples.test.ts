@@ -79,6 +79,8 @@ const RULES: Record<string, (value: Value) => boolean> = {
   NodeDaemonSettingsUpdate: (v) =>
     // A key is refused: these need a root session.
     atLeastOne(v) && without("trusted_proxies", "edge", "extra_origins")(v),
+  // A key is refused for the address: it needs a root session.
+  NodeIdentityUpdate: (v) => atLeastOne(v) && without("public_url")(v),
   NodeSettingsUpdate: (v) => Object.values(v).some(set),
   RoleUpdate: atLeastOne,
   ServerCpuRequest: (v) => set(v.dedicated_cores) === (v.mode === "dedicated"),

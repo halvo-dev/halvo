@@ -285,17 +285,22 @@ export interface ConsoleSocketOptions {
 }
 
 const OPEN = 1;
+/** What a browser reports for a connection that failed without a close frame. */
+const ABNORMAL_CLOSE_CODE = 1006;
 
 /**
  * Keeps one console connection alive: authenticates, refreshes the token on the
- * same connection 2 min before expiry, and reconnects with exponential backoff
- * after a network close. Final close codes end it.
+ * same connection 2 min before expiry (or changes to the address the new token
+ * names), and reconnects with exponential backoff after a network close. Final
+ * close codes end it.
  */
 export class ConsoleSocket {
   readonly #options: ConsoleSocketOptions;
   readonly #createSocket: (url: string) => SocketLike;
   readonly #now: () => number;
   #socket: SocketLike | undefined;
+  /** The address of `#socket`: only tokens issued for it are sent there. */
+  #socketUrl = "";
   #refreshTimer: ReturnType<typeof setTimeout> | undefined;
   #reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   #attempt = 0;
@@ -334,15 +339,19 @@ export class ConsoleSocket {
   dispose(): void {
     this.#disposed = true;
     this.#clearTimers();
+    this.#dropSocket();
+  }
+
+  /** Closes the connection without hearing from it again. */
+  #dropSocket(): void {
     const socket = this.#socket;
     this.#socket = undefined;
-    if (socket !== undefined) {
-      socket.onopen = null;
-      socket.onmessage = null;
-      socket.onclose = null;
-      socket.onerror = null;
-      socket.close(1000);
-    }
+    if (socket === undefined) return;
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onclose = null;
+    socket.onerror = null;
+    socket.close(1000);
   }
 
   #clearTimers(): void {
@@ -361,9 +370,7 @@ export class ConsoleSocket {
   }
 
   async #connect(): Promise<void> {
-    this.#clearTimers();
-    this.#canCommand = false;
-    this.#setState({ kind: "connecting" });
+    this.#connecting();
     let token: SocketToken;
     try {
       token = await this.#options.fetchToken();
@@ -376,10 +383,27 @@ export class ConsoleSocket {
       }
       return;
     }
-    if (this.#disposed) return;
+    if (!this.#disposed) this.#open(token);
+  }
 
-    const socket = this.#createSocket(token.socket_url);
+  #connecting(): void {
+    this.#clearTimers();
+    this.#canCommand = false;
+    this.#setState({ kind: "connecting" });
+  }
+
+  #open(token: SocketToken): void {
+    let socket: SocketLike;
+    try {
+      socket = this.#createSocket(token.socket_url);
+    } catch {
+      // WebKit and Firefox throw when the page's policy does not name the node,
+      // which has moved since the page was loaded (TASK-0704).
+      this.#failedToOpen(token.socket_url);
+      return;
+    }
     this.#socket = socket;
+    this.#socketUrl = token.socket_url;
     let authToken: string | undefined = token.token;
     let opened = false;
     socket.onopen = () => {
@@ -403,28 +427,31 @@ export class ConsoleSocket {
       }
       this.#options.onMessage(message);
     };
-    socket.onerror = () => {
-      // A close event always follows; it decides what happens next.
-    };
-    socket.onclose = (event) => {
+    const onClosed = (code: number) => {
       if (this.#socket !== socket) return;
       this.#socket = undefined;
       this.#clearTimers();
       this.#canCommand = false;
       if (this.#disposed) return;
-      if (FINAL_CLOSE_CODES.has(event.code)) {
-        this.#setState({ kind: "closed", closeCode: event.code });
+      if (FINAL_CLOSE_CODES.has(code)) {
+        this.#setState({ kind: "closed", closeCode: code });
         return;
       }
-      if (!opened) {
-        this.#failedBeforeOpen += 1;
-        if (this.#shouldProbe()) {
-          void this.#probeThenRetry(token.socket_url);
-          return;
-        }
-      }
-      this.#scheduleReconnect();
+      if (opened) this.#scheduleReconnect();
+      else this.#failedToOpen(token.socket_url);
     };
+    socket.onclose = (event) => onClosed(event.code);
+    socket.onerror = () => {
+      // The close event that follows decides, but Chromium sends none for an
+      // address the page's policy refuses. Before the open there is no other code.
+      if (!opened) onClosed(ABNORMAL_CLOSE_CODE);
+    };
+  }
+
+  #failedToOpen(socketUrl: string): void {
+    this.#failedBeforeOpen += 1;
+    if (this.#shouldProbe()) void this.#probeThenRetry(socketUrl);
+    else this.#scheduleReconnect();
   }
 
   #shouldProbe(): boolean {
@@ -488,9 +515,15 @@ export class ConsoleSocket {
     try {
       const token = await this.#options.fetchToken();
       // Only the same, still open connection is re-authenticated.
-      if (this.#socket === socket && socket.readyState === OPEN) {
+      if (this.#socket !== socket || socket.readyState !== OPEN) return;
+      if (token.socket_url === this.#socketUrl) {
         this.#send(socket, { type: "auth", token: token.token });
+        return;
       }
+      // The node has moved (TASK-0704): the old address gets nothing any more.
+      this.#dropSocket();
+      this.#connecting();
+      this.#open(token);
     } catch (error) {
       if (this.#disposed || this.#socket !== socket) return;
       if (this.#options.isFinalTokenError?.(error) === true) return;

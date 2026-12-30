@@ -7,7 +7,7 @@ import {
   itemErrorCode,
 } from "@/features/files/daemon";
 import { ApiError } from "@/lib/api";
-import { isNodeCertificateError } from "@/lib/node-trust";
+import { isNewNodeOrigin, isNodeCertificateError } from "@/lib/node-trust";
 import { problemMessage } from "@/lib/problem-messages";
 
 // Codes whose general text (problem-messages.ts) speaks about servers or the
@@ -60,6 +60,9 @@ export function fileErrorMessage(i18n: I18n, error: unknown): string {
   }
   if (isNodeCertificateError(error)) {
     const host = new URL(error.origin).host;
+    if (isNewNodeOrigin(error.origin)) {
+      return i18n._(msg`The node has a new address, ${host}. Reload the page.`);
+    }
     if (error.socketReached) {
       return i18n._(
         msg`The console reaches the node ${host}, but file requests to it fail. In Safari, trust the node's certificate in the keychain, then try again.`,

@@ -6,10 +6,12 @@
 // and 320 px, in German-length English and in the en-XA pseudo locale.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoHorizontalScroll } from "./axe";
+import { allowNodeAddress } from "./helpers";
 
 const NODE = "/admin/nodes/node_01jd0000000000000000000001";
 
 async function openCallout(page: Page): Promise<Locator> {
+  await allowNodeAddress(page, "https://node-1.example.com:8443");
   await page.goto(`${NODE}?mock=parity`);
   await page.locator("[data-node-details] summary").click();
   await page.locator("[data-node-reachability-check]").click();

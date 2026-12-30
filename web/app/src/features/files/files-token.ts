@@ -85,6 +85,15 @@ export class FilesTokenSource {
     return this.#token;
   }
 
+  /**
+   * The current token with the address it was issued for. A token goes to no other
+   * address: the node may have moved since the token before it (TASK-0704).
+   */
+  credentials(): { token: string; baseUrl: string } {
+    if (this.#info === undefined) throw new Error("FilesTokenSource: no token");
+    return { token: this.token(), baseUrl: this.#info.baseUrl };
+  }
+
   /** Requests a new token; concurrent callers share one request. */
   renew(): Promise<FilesTokenInfo> {
     if (this.#inflight !== undefined) return this.#inflight;

@@ -10,6 +10,7 @@ import { installAdminGrantsRefresh } from "@/lib/admin-grants";
 import { installUnauthorizedRedirect } from "@/lib/auth-redirect";
 import { activateLocale, i18n, type Locale, preloadSignedInTexts } from "@/lib/i18n";
 import { installMaintenanceRetry } from "@/lib/maintenance";
+import { installNodeOriginWatch } from "@/lib/node-trust";
 import { createQueryClient } from "@/lib/query-client";
 import { routeTree } from "@/routeTree.gen";
 
@@ -34,6 +35,7 @@ installUnauthorizedRedirect(router, queryClient);
 installServerAccessRefresh(queryClient);
 installAdminGrantsRefresh(queryClient);
 installMaintenanceRetry(queryClient);
+installNodeOriginWatch();
 
 declare module "@tanstack/react-router" {
   interface Register {

@@ -237,7 +237,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Update node settings
-      description: "Body limit 64 KiB. SPEC-0010 D46: sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28: macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59: tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true; every other field works as before. SPEC-0014 D70: maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default container settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. SPEC-0014 D78, SPEC-0006 D124, D125: a panel without the implementation refuses pull_private_allowlist, pull_plain_http and pull_max_redirects with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings. advertised_ips is panel-only and needs no node contact. SPEC-0017 D2, D5: crash_defaults and default_network are panel data that every server without a value of its own follows; neither is ever sent as a node setting. crash_defaults with lock_seconds other than 60 or excerpt_lines other than 2 needs a node with a negotiated v1.13 or newer contract (503 feature_unavailable with reason node_outdated). Changing default_network to host or custom, or its network_name, needs admin.servers.allocations on this node in addition to admin.nodes.manage, checked before anything is saved (S-01, 403 forbidden), and the consent of the node's operator, see NetworkMode (422 network_mode_unavailable); macvlan needs the node's macvlan pool (409 macvlan_unavailable). A panel without the implementation refuses both with 422 validation_failed."
+      description: "Body limit 64 KiB. SPEC-0010 D46: sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28: macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59: tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true; every other field works as before. SPEC-0014 D70: maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default container settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. SPEC-0014 D78: pull_private_allowlist, pull_plain_http and pull_max_redirects with a value other than the default need a node with a negotiated v1.13 or newer contract (503 feature_unavailable with reason node_outdated). The three pull settings are locked fields under --no-remote-settings. advertised_ips is panel-only and needs no node contact. SPEC-0017 D2, D5: crash_defaults and default_network are panel data that every server without a value of its own follows; neither is ever sent as a node setting. crash_defaults with lock_seconds other than 60 or excerpt_lines other than 2 needs a node with a negotiated v1.13 or newer contract (503 feature_unavailable with reason node_outdated). Changing default_network to host or custom, or its network_name, needs admin.servers.allocations on this node in addition to admin.nodes.manage, checked before anything is saved (S-01, 403 forbidden), and the consent of the node's operator, see NetworkMode (422 network_mode_unavailable); macvlan needs the node's macvlan pool (409 macvlan_unavailable). A panel without the implementation refuses both with 422 validation_failed."
       x-halvo-permission: admin.nodes.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -386,6 +386,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NodeDaemonSettings'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/identity:
+    patch:
+      operationId: updateNodeIdentity
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Change the name or the public address of a node
+      description: "Body limit 64 KiB; nothing of a refused update is saved. admin.nodes.manage on the node changes name, also with an application key. public_url needs a human root admin session in sudo mode as well, whatever its value (403 root_session_required or sudo_required; application keys are refused for it): browsers send their data-path tokens to this address. A value outside its bounds is 422 validation_failed with the field. The name of another node, or the address of another node that is not decommissioned, is 409 conflict with the field in errors. The change goes to the panel only: the node keeps its certificate and its listeners. New data-path tokens carry the new address; open sessions stay on the old one until they end, and a page loaded before the change has to be loaded again to reach the new one. Records admin:node.update with the changed field names only."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, forbidden, internal, mfa_required, not_found, rate_limited, root_session_required, sudo_required, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeIdentityUpdate'
+      responses:
+        '200':
+          description: The node after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Node'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/identity/check:
+    post:
+      operationId: checkNodeAddress
+      tags: [application]
+      security:
+        - session: []
+      summary: Check whether the node answers at another address
+      description: "Needs a human root admin session in sudo mode (auth_trust; 403 root_session_required, sudo_required; API keys 403 api_key_not_allowed). The panel opens one TLS connection to public_url and compares the public key of the certificate with the one the node reported last. It follows no redirect, uses no proxy, and refuses loopback, link-local and metadata addresses; private addresses are allowed. It saves nothing, and updateNodeIdentity does not depend on the result: a browser can reach an address the panel does not. At most 10 checks per minute and account (429 rate_limited). Not recorded (the activity catalog not_recorded). Body limit 64 KiB."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: auth_trust
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, rate_limited, root_session_required, sudo_required, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeAddressCheckRequest'
+      responses:
+        '200':
+          description: What answers at the address.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeAddressCheck'
         default:
           $ref: '#/components/responses/Problem'
   /api/application/nodes/{node_id}/docker/disk-usage:
@@ -10888,7 +10947,7 @@ components:
             path: github.com/halvo/halvo/gen/errors
             name: apierrors
         errors:
-          description: Field errors; present only with validation_failed (422), and with remote_settings_disabled (409, one entry per locked field) and daemon_port_in_use (409, the listener) of updateNodeDaemonSettings.
+          description: Field errors; present only with validation_failed (422), and with remote_settings_disabled (409, one entry per locked field) and daemon_port_in_use (409, the listener) of updateNodeDaemonSettings and conflict (409) of updateNodeIdentity.
           type: array
           maxItems: 100
           items:
@@ -12125,6 +12184,62 @@ components:
         node_local_repositories_lost:
           type: integer
           minimum: 0
+    NodeIdentityUpdate:
+      description: Submit at least one field. An absent field stays unchanged.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        public_url:
+          description: The node's data-path base URL; https (http only in dev mode on loopback).
+          type: string
+          format: uri
+          maxLength: 255
+    NodeAddressCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [public_url]
+      properties:
+        public_url:
+          description: The data-path base URL to check, as in NodeIdentityUpdate.
+          type: string
+          format: uri
+          maxLength: 255
+    NodeAddressCheck:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result:
+          description: "node: the node answers there, known by the key of its certificate; an error it answers does not matter. other_certificate: something else answers, or a proxy with a certificate of its own. unreachable: nothing answers with TLS. blocked: the panel does not connect to this address, for example a loopback address or plain http. unknown_key: the node has not reported a certificate yet, so nothing was asked."
+          type: string
+          enum: [node, other_certificate, unreachable, blocked, unknown_key]
+        certificate:
+          $ref: '#/components/schemas/NodeAddressCertificate'
+    NodeAddressCertificate:
+      description: The certificate of the node at the address; present only with result node.
+      type: object
+      additionalProperties: false
+      required: [names_host, self_signed, trusted, valid_from, expires_at]
+      properties:
+        names_host:
+          description: Whether the certificate is valid for the host of the address. A browser refuses the node while it is not.
+          type: boolean
+        self_signed:
+          type: boolean
+        trusted:
+          description: Whether an authority the panel's system knows has signed the certificate. False for a self-signed one; most browsers know the same authorities.
+          type: boolean
+        valid_from:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
     NodeCreateRequest:
       type: object
       additionalProperties: false
@@ -14199,7 +14314,7 @@ components:
           description: "SPEC-0017 D5; the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable). A createServer request that gets host or custom from here needs admin.servers.allocations as if it had named the mode (S-01)."
           $ref: '#/components/schemas/NodeDefaultNetwork'
         pull_private_allowlist:
-          description: "SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15)."
+          description: "SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the addresses on the node's interfaces, those the panel's name resolves to on the node, protected tuples and Docker subnets stay denied before any entry (S-15)."
           type: "array"
           maxItems: 32
           items:
@@ -14393,7 +14508,7 @@ components:
           items:
             $ref: "#/components/schemas/IPAddress"
         pull_private_allowlist:
-          description: "SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15). Absent or null preserves the configured value. An empty list removes every entry."
+          description: "SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the addresses on the node's interfaces, those the panel's name resolves to on the node, protected tuples and Docker subnets stay denied before any entry (S-15). Absent or null preserves the configured value. An empty list removes every entry."
           type: ["array", "null"]
           maxItems: 32
           items:

@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -59,4 +60,22 @@ func (w *world) nodeOperationRequests() map[string]func(string, paneltest.User) 
 		}
 	}
 	return requests
+}
+
+// nodeIdentityRequests rename the node and check an address for it (TASK-0704).
+// The address itself needs a root admin's session in sudo mode, which
+// TestAttackNodeAddressNeedsARootAdmin covers; the matrix node has reported no
+// certificate, so the check connects to nothing.
+func (w *world) nodeIdentityRequests() map[string]func(string, paneltest.User) paneltest.Request {
+	path := "/api/application/nodes/" + w.powerNodeID + "/identity"
+	return map[string]func(string, paneltest.User) paneltest.Request{
+		"updateNodeIdentity": func(c string, _ paneltest.User) paneltest.Request {
+			w.n++
+			return paneltest.Request{Method: http.MethodPatch, Path: path, Cookie: c, Body: map[string]any{"name": fmt.Sprintf("renamed-%d", w.n)}}
+		},
+		"checkNodeAddress": func(_ string, u paneltest.User) paneltest.Request {
+			w.resetRates()
+			return paneltest.Request{Method: http.MethodPost, Path: path + "/check", Cookie: w.mfaSudo(u), Body: map[string]any{"public_url": "https://127.0.0.1:1"}}
+		},
+	}
 }

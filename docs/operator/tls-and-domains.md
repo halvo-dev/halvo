@@ -105,7 +105,7 @@ A failed order is retried after 20 minutes, doubling up to 6 hours, at most 3 or
 
 The self-signed certificate names `--public-host` (the install command from the panel passes the host of the node's public URL), else the first address of `hostname -I`; the script warns which address it used. A re-run keeps an existing TLS setting and the certificate files and warns if the kept certificate does not name a new `--public-host`.
 
-To switch a node from self-signed to ACME or your own files: remove the `HALVOD_TLS_*` lines from `/etc/halvo/halvod.env` (a re-run keeps them), re-run `node.sh` with the new option, and update the node's public URL in the panel with `sudo halvo node update --public-url URL NODE_ID` (the node page has no field for it).
+To switch a node from self-signed to ACME or your own files: remove the `HALVOD_TLS_*` lines from `/etc/halvo/halvod.env` (a re-run keeps them), re-run `node.sh` with the new option, and update the [node's address in the panel](nodes.md#changing-the-name-or-the-address).
 
 ### Let's Encrypt on another port than 443
 
@@ -150,7 +150,7 @@ In production, give the panel and every node their own host name, for example `p
 
 The panel warns about it: the node's page, the "Add a node" dialog and the setup wizard's node step show a notice while a node's public URL uses the panel's host name (compared without the port, case-insensitive, IDNA names in their `xn--` form, IPv6 without brackets). It does not block anything; in the setup wizard, which sets up the node on the panel's own server, it says that this is expected there.
 
-To move a node to its own host name: point a DNS record such as `node1.example.com` at the node, switch its certificate to that name as described above (remove the `HALVOD_TLS_*` lines, then re-run `node.sh` with `--public-host node1.example.com` for a self-signed certificate, or with your own files), and change the node's public URL in the panel to `https://node1.example.com:8443` (`sudo halvo node update --public-url https://node1.example.com:8443 NODE_ID`). On a single server the panel already holds port 443, so the node keeps port `8443` and cannot use `--tls-acme-domain`; a different host name on the same address is enough, because cookies follow the name, not the address. Users then accept a self-signed certificate once more for the new name ([One-time browser trust](#one-time-browser-trust)).
+To move a node to its own host name: point a DNS record such as `node1.example.com` at the node, switch its certificate to that name as described above (remove the `HALVOD_TLS_*` lines, then re-run `node.sh` with `--public-host node1.example.com` for a self-signed certificate, or with your own files), and change the [node's address in the panel](nodes.md#changing-the-name-or-the-address) to `https://node1.example.com:8443`. On a single server the panel already holds port 443, so the node keeps port `8443` and cannot use `--tls-acme-domain`; a different host name on the same address is enough, because cookies follow the name, not the address. Users then accept a self-signed certificate once more for the new name ([One-time browser trust](#one-time-browser-trust)).
 
 ### One-time browser trust
 

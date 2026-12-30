@@ -56,6 +56,7 @@ const RULES: Rule[] = [
     allow: {
       "features/databases/database-list.tsx": "create a database: up to four fields (rule 7 md)",
       "features/nodes/node-enroll-dialog.tsx": "enrollment command: one command and its expiry",
+      "features/nodes/node-identity-dialog.tsx": "a node's name and address: two fields",
       "features/auth/sudo.tsx": "sudo: one password or passkey step",
       "features/activity/activity-event-list.tsx": "one entry's details on phones (inline above)",
       "features/egg-features/feature-dialogs.tsx": "egg feature prompts: one or two fields",

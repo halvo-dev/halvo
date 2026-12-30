@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isNodeName, isNodeUrl } from "@/features/nodes/node-identity-model";
 import { type PanelUrls, SameHostWarning } from "@/features/nodes/same-host-warning";
 import { ApiError, api, type Enrollment, isApiError, type Node, unwrap } from "@/lib/api";
 import { problemMessage } from "@/lib/problem-messages";
@@ -80,8 +81,8 @@ export function CreateNodeForm({
     const name = String(data.get("name") ?? "").trim();
     const publicUrl = String(data.get("public_url") ?? "").trim();
     const next: { name?: string; public_url?: string } = {};
-    if (name === "" || [...name].length > 64) next.name = t`Enter a name with 1 to 64 characters.`;
-    if (!/^https?:\/\/[^\s]+$/.test(publicUrl)) {
+    if (!isNodeName(name)) next.name = t`Enter a name with 1 to 64 characters.`;
+    if (!isNodeUrl(publicUrl)) {
       next.public_url = t`Enter the node's address, for example https://node-1.example.com:8443.`;
     }
     setErrors(next);

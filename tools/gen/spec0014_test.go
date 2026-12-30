@@ -593,6 +593,7 @@ func TestSPEC0014ActivityDelta(t *testing.T) {
 	wantNotRecorded = append(wantNotRecorded, task0508NotRecorded...)
 	wantNotRecorded = append(wantNotRecorded, "cancelBackupDownload")     // TASK-0511
 	wantNotRecorded = append(wantNotRecorded, "startNodeDockerDiskUsage") // TASK-0512
+	wantNotRecorded = append(wantNotRecorded, "checkNodeAddress")         // TASK-0704
 	slices.Sort(wantNotRecorded)
 	if !slices.Equal(current.NotRecorded, wantNotRecorded) {
 		t.Errorf("not_recorded %v, want the frozen list plus %v", current.NotRecorded, spec0014NotRecorded)

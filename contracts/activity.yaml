@@ -4484,6 +4484,7 @@
     "cancelBackupDownload",
     "cancelOperation",
     "checkForUpdates",
+    "checkNodeAddress",
     "createBackupComparison",
     "createConsoleLogToken",
     "createConsoleToken",

@@ -30,12 +30,12 @@ import {
 } from "@/features/auth/captcha/captcha-session";
 import { solvePow } from "@/features/auth/captcha/pow-solver";
 import { loadRecaptcha } from "@/features/auth/captcha/recaptcha";
-import { reloadPage } from "@/features/auth/captcha/reload-page";
 import { loadTurnstile } from "@/features/auth/captcha/turnstile";
 import { Progress } from "@/features/resources/resource-ui";
 import { api, unwrap } from "@/lib/api";
 import { formatWait } from "@/lib/format";
 import { i18n, isLocale } from "@/lib/i18n";
+import { reloadPage } from "@/lib/reload-page";
 import { cn } from "@/lib/utils";
 
 const defaultDeps: CaptchaDeps = {

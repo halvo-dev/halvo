@@ -3062,6 +3062,33 @@ func (e NodeStatus) Valid() bool {
 	}
 }
 
+// Defines values for NodeAddressCheckResult.
+const (
+	NodeAddressCheckResultBlocked          NodeAddressCheckResult = "blocked"
+	NodeAddressCheckResultNode             NodeAddressCheckResult = "node"
+	NodeAddressCheckResultOtherCertificate NodeAddressCheckResult = "other_certificate"
+	NodeAddressCheckResultUnknownKey       NodeAddressCheckResult = "unknown_key"
+	NodeAddressCheckResultUnreachable      NodeAddressCheckResult = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the NodeAddressCheckResult enum.
+func (e NodeAddressCheckResult) Valid() bool {
+	switch e {
+	case NodeAddressCheckResultBlocked:
+		return true
+	case NodeAddressCheckResultNode:
+		return true
+	case NodeAddressCheckResultOtherCertificate:
+		return true
+	case NodeAddressCheckResultUnknownKey:
+		return true
+	case NodeAddressCheckResultUnreachable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NodeCheckFirewallManager.
 const (
 	NodeCheckFirewallManagerFirewalld NodeCheckFirewallManager = "firewalld"
@@ -11008,6 +11035,37 @@ type NodeSftpReadOnlyState string
 // NodeStatus defines model for Node.Status.
 type NodeStatus string
 
+// NodeAddressCertificate The certificate of the node at the address; present only with result node.
+type NodeAddressCertificate struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// NamesHost Whether the certificate is valid for the host of the address. A browser refuses the node while it is not.
+	NamesHost  bool `json:"names_host"`
+	SelfSigned bool `json:"self_signed"`
+
+	// Trusted Whether an authority the panel's system knows has signed the certificate. False for a self-signed one; most browsers know the same authorities.
+	Trusted   bool      `json:"trusted"`
+	ValidFrom time.Time `json:"valid_from"`
+}
+
+// NodeAddressCheck defines model for NodeAddressCheck.
+type NodeAddressCheck struct {
+	// Certificate The certificate of the node at the address; present only with result node.
+	Certificate *NodeAddressCertificate `json:"certificate,omitempty"`
+
+	// Result node: the node answers there, known by the key of its certificate; an error it answers does not matter. other_certificate: something else answers, or a proxy with a certificate of its own. unreachable: nothing answers with TLS. blocked: the panel does not connect to this address, for example a loopback address or plain http. unknown_key: the node has not reported a certificate yet, so nothing was asked.
+	Result NodeAddressCheckResult `json:"result"`
+}
+
+// NodeAddressCheckResult node: the node answers there, known by the key of its certificate; an error it answers does not matter. other_certificate: something else answers, or a proxy with a certificate of its own. unreachable: nothing answers with TLS. blocked: the panel does not connect to this address, for example a loopback address or plain http. unknown_key: the node has not reported a certificate yet, so nothing was asked.
+type NodeAddressCheckResult string
+
+// NodeAddressCheckRequest defines model for NodeAddressCheckRequest.
+type NodeAddressCheckRequest struct {
+	// PublicUrl The data-path base URL to check, as in NodeIdentityUpdate.
+	PublicUrl string `json:"public_url"`
+}
+
 // NodeAllocation Admission counts the maximum of desired, running and pending resources per server and dimension (D54).
 type NodeAllocation struct {
 	DiskAllocatedBytes   int  `json:"disk_allocated_bytes"`
@@ -11433,6 +11491,14 @@ type NodeDockerMode string
 // NodeID defines model for NodeID.
 type NodeID = string
 
+// NodeIdentityUpdate Submit at least one field. An absent field stays unchanged.
+type NodeIdentityUpdate struct {
+	Name *string `json:"name,omitempty"`
+
+	// PublicUrl The node's data-path base URL; https (http only in dev mode on loopback).
+	PublicUrl *string `json:"public_url,omitempty"`
+}
+
 // NodeImagePrune With dry_run the counts and names are what a prune would remove.
 type NodeImagePrune struct {
 	DryRun bool `json:"dry_run"`
@@ -11542,7 +11608,7 @@ type NodeSettings struct {
 	// PullPlainHttp SPEC-0014 D78; whether a remote pull may use http://. Defaults to off.
 	PullPlainHttp *PullPlainHttpMode `json:"pull_plain_http,omitempty"`
 
-	// PullPrivateAllowlist SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15).
+	// PullPrivateAllowlist SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the addresses on the node's interfaces, those the panel's name resolves to on the node, protected tuples and Docker subnets stay denied before any entry (S-15).
 	PullPrivateAllowlist *[]PullAllowEntry `json:"pull_private_allowlist,omitempty"`
 
 	// ReservedSharedCores Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1.
@@ -11658,7 +11724,7 @@ type NodeSettingsUpdate struct {
 	// PullPlainHttp SPEC-0014 D78; whether a remote pull may use http://. Defaults to off. Absent or null preserves the configured value.
 	PullPlainHttp *PullPlainHttpMode `json:"pull_plain_http,omitempty"`
 
-	// PullPrivateAllowlist SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15). Absent or null preserves the configured value. An empty list removes every entry.
+	// PullPrivateAllowlist SPEC-0014 D78; private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the addresses on the node's interfaces, those the panel's name resolves to on the node, protected tuples and Docker subnets stay denied before any entry (S-15). Absent or null preserves the configured value. An empty list removes every entry.
 	PullPrivateAllowlist *[]PullAllowEntry `json:"pull_private_allowlist,omitempty"`
 
 	// ReservedSharedCores Panel-only; daemon independently keeps its shared pool non-empty (D60). Upper bound is physical cores; unknown topology permits only 1.
@@ -12066,7 +12132,7 @@ type Problem struct {
 	// Detail A safe explanation specific to this occurrence.
 	Detail *string `json:"detail,omitempty"`
 
-	// Errors Field errors; present only with validation_failed (422), and with remote_settings_disabled (409, one entry per locked field) and daemon_port_in_use (409, the listener) of updateNodeDaemonSettings.
+	// Errors Field errors; present only with validation_failed (422), and with remote_settings_disabled (409, one entry per locked field) and daemon_port_in_use (409, the listener) of updateNodeDaemonSettings and conflict (409) of updateNodeIdentity.
 	Errors   *[]FieldError `json:"errors,omitempty"`
 	Instance *string       `json:"instance,omitempty"`
 	Status   ProblemStatus `json:"status"`
@@ -15383,6 +15449,12 @@ type UploadNodeDiagnosticsJSONRequestBody = UploadRequest
 // StartNodeImagePruneJSONRequestBody defines body for StartNodeImagePrune for application/json ContentType.
 type StartNodeImagePruneJSONRequestBody = NodeImagePruneRequest
 
+// UpdateNodeIdentityJSONRequestBody defines body for UpdateNodeIdentity for application/json ContentType.
+type UpdateNodeIdentityJSONRequestBody = NodeIdentityUpdate
+
+// CheckNodeAddressJSONRequestBody defines body for CheckNodeAddress for application/json ContentType.
+type CheckNodeAddressJSONRequestBody = NodeAddressCheckRequest
+
 // SendNodePowerActionJSONRequestBody defines body for SendNodePowerAction for application/json ContentType.
 type SendNodePowerActionJSONRequestBody = PowerRequest
 
@@ -16849,6 +16921,12 @@ type ServerInterface interface {
 	// CreateEnrollmentToken Invalidate unused enrollment tokens and issue a new one
 	// (POST /api/application/nodes/{node_id}/enrollment-token)
 	CreateEnrollmentToken(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// UpdateNodeIdentity Change the name or the public address of a node
+	// (PATCH /api/application/nodes/{node_id}/identity)
+	UpdateNodeIdentity(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// CheckNodeAddress Check whether the node answers at another address
+	// (POST /api/application/nodes/{node_id}/identity/check)
+	CheckNodeAddress(w http.ResponseWriter, r *http.Request, nodeId NodeID)
 	// SendNodePowerAction Queue a power action for servers on a node
 	// (POST /api/application/nodes/{node_id}/power)
 	SendNodePowerAction(w http.ResponseWriter, r *http.Request, nodeId NodeID)
@@ -20777,6 +20855,58 @@ func (siw *ServerInterfaceWrapper) CreateEnrollmentToken(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateEnrollmentToken(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateNodeIdentity operation middleware
+func (siw *ServerInterfaceWrapper) UpdateNodeIdentity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateNodeIdentity(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckNodeAddress operation middleware
+func (siw *ServerInterfaceWrapper) CheckNodeAddress(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckNodeAddress(w, r, nodeId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -28038,6 +28168,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/stats", wrapper.GetNodeStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/daemon-settings", wrapper.GetNodeDaemonSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/application/nodes/{node_id}/daemon-settings", wrapper.UpdateNodeDaemonSettings)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/application/nodes/{node_id}/identity", wrapper.UpdateNodeIdentity)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/identity/check", wrapper.CheckNodeAddress)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/docker/disk-usage", wrapper.GetNodeDockerDiskUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/docker/disk-usage", wrapper.StartNodeDockerDiskUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/docker/image-prune", wrapper.GetNodeImagePrune)
@@ -32633,6 +32765,94 @@ type CreateEnrollmentTokendefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateEnrollmentTokendefaultApplicationProblemPlusJSONResponse) VisitCreateEnrollmentTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateNodeIdentityRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+	Body   *UpdateNodeIdentityJSONRequestBody
+}
+
+type UpdateNodeIdentityResponseObject interface {
+	VisitUpdateNodeIdentityResponse(w http.ResponseWriter) error
+}
+
+type UpdateNodeIdentity200JSONResponse Node
+
+func (response UpdateNodeIdentity200JSONResponse) VisitUpdateNodeIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateNodeIdentitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UpdateNodeIdentitydefaultApplicationProblemPlusJSONResponse) VisitUpdateNodeIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckNodeAddressRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+	Body   *CheckNodeAddressJSONRequestBody
+}
+
+type CheckNodeAddressResponseObject interface {
+	VisitCheckNodeAddressResponse(w http.ResponseWriter) error
+}
+
+type CheckNodeAddress200JSONResponse NodeAddressCheck
+
+func (response CheckNodeAddress200JSONResponse) VisitCheckNodeAddressResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckNodeAddressdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response CheckNodeAddressdefaultApplicationProblemPlusJSONResponse) VisitCheckNodeAddressResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -43744,6 +43964,12 @@ type StrictServerInterface interface {
 	// CreateEnrollmentToken Invalidate unused enrollment tokens and issue a new one
 	// (POST /api/application/nodes/{node_id}/enrollment-token)
 	CreateEnrollmentToken(ctx context.Context, request CreateEnrollmentTokenRequestObject) (CreateEnrollmentTokenResponseObject, error)
+	// UpdateNodeIdentity Change the name or the public address of a node
+	// (PATCH /api/application/nodes/{node_id}/identity)
+	UpdateNodeIdentity(ctx context.Context, request UpdateNodeIdentityRequestObject) (UpdateNodeIdentityResponseObject, error)
+	// CheckNodeAddress Check whether the node answers at another address
+	// (POST /api/application/nodes/{node_id}/identity/check)
+	CheckNodeAddress(ctx context.Context, request CheckNodeAddressRequestObject) (CheckNodeAddressResponseObject, error)
 	// SendNodePowerAction Queue a power action for servers on a node
 	// (POST /api/application/nodes/{node_id}/power)
 	SendNodePowerAction(ctx context.Context, request SendNodePowerActionRequestObject) (SendNodePowerActionResponseObject, error)
@@ -47308,6 +47534,72 @@ func (sh *strictHandler) CreateEnrollmentToken(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateEnrollmentTokenResponseObject); ok {
 		if err := validResponse.VisitCreateEnrollmentTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateNodeIdentity operation middleware
+func (sh *strictHandler) UpdateNodeIdentity(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request UpdateNodeIdentityRequestObject
+
+	request.NodeId = nodeId
+
+	var body UpdateNodeIdentityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateNodeIdentity(ctx, request.(UpdateNodeIdentityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateNodeIdentity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateNodeIdentityResponseObject); ok {
+		if err := validResponse.VisitUpdateNodeIdentityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckNodeAddress operation middleware
+func (sh *strictHandler) CheckNodeAddress(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request CheckNodeAddressRequestObject
+
+	request.NodeId = nodeId
+
+	var body CheckNodeAddressJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckNodeAddress(ctx, request.(CheckNodeAddressRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckNodeAddress")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckNodeAddressResponseObject); ok {
+		if err := validResponse.VisitCheckNodeAddressResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

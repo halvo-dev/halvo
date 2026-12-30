@@ -1,16 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   guardNodeRequest,
+  hasIpv6Literal,
+  installNodeOriginWatch,
+  isNewNodeOrigin,
   isNodeCertificateError,
   type NodeCertificateError,
   nodeTrustBrowser,
   nodeTrustOrigin,
   nodeTrustSplit,
   nodeTrustStepsOpen,
+  noteNewNodeOrigin,
   noteNodeSocketOpened,
   probeNodeTrust,
   rememberNodeTrustSteps,
   resetNodeTrustMemory,
+  subscribeNewNodeOrigins,
 } from "@/lib/node-trust";
 
 afterEach(() => {
@@ -193,5 +198,50 @@ describe("the hint's steps disclosure (TASK-0308)", () => {
     expect(nodeTrustStepsOpen(true)).toBe(false);
     resetNodeTrustMemory();
     expect(nodeTrustStepsOpen(false)).toBe(false);
+  });
+});
+
+describe("a node that got another address (TASK-0704)", () => {
+  const NEW = "https://fsn-1.example.net:8443";
+  const refused = (blockedURI: string, effectiveDirective = "connect-src") =>
+    document.dispatchEvent(
+      Object.assign(new Event("securitypolicyviolation"), { blockedURI, effectiveDirective }),
+    );
+
+  // Task: TASK-0704 AC-03
+  it("is known once the page's policy refuses a connection to it", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeNewNodeOrigins(listener);
+    const stop = installNodeOriginWatch();
+    refused(`${NEW}/health/live`, "img-src");
+    refused("wss");
+    expect(isNewNodeOrigin(NEW)).toBe(false);
+    refused(`${NEW}/health/live`);
+    refused(`${NEW}/api/servers/srv_1/fs/entries`);
+    expect(isNewNodeOrigin(NEW)).toBe(true);
+    expect(isNewNodeOrigin("https://node-1.example.com:8443")).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    stop();
+    refused("https://fsn-2.example.net:8443/health/live");
+    expect(isNewNodeOrigin("https://fsn-2.example.net:8443")).toBe(false);
+    noteNewNodeOrigin("https://fsn-3.example.net");
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  // Task: TASK-0704 AC-03
+  it("is not known for an IPv6 address, which no policy names, so that a reload would not help", () => {
+    const literal = "https://[2001:db8::5]:8443";
+    const stop = installNodeOriginWatch();
+    refused(`${literal}/health/live`);
+    noteNewNodeOrigin(literal);
+    expect(isNewNodeOrigin(literal)).toBe(false);
+    stop();
+    expect([hasIpv6Literal(literal), hasIpv6Literal("wss://[::1]/x")]).toEqual([true, true]);
+    expect([NEW, "https://192.0.2.1:8443", "[2001:db8::5]"].map(hasIpv6Literal)).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 });

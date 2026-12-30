@@ -6,7 +6,7 @@
 // action or a lost connection are live regions.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll } from "./axe";
-import { pressButton } from "./helpers";
+import { allowNodeAddress, pressButton } from "./helpers";
 
 const LOBBY = "/servers/srv_01jd0000000000000000000001";
 const SURVIVAL = "/servers/srv_01jd0000000000000000000002";
@@ -29,6 +29,7 @@ const cases: CalloutCase[] = [
   {
     name: "node reachability failure",
     open: async (page) => {
+      await allowNodeAddress(page, "https://node-1.example.com:8443");
       await page.goto(`${NODE}?mock=parity`);
       await page.locator("[data-node-details] summary").click();
       await page.locator("[data-node-reachability-check]").click();

@@ -36,7 +36,30 @@ Select a node's name on its card to open its page. At the top, **Live usage** (*
 | **Ports and allocations** (**Adressen und Ports**), a link to the node's ports page | |
 | **Backups** | |
 
-The node's public URL cannot be changed on this page. Change it with `sudo halvo node update --public-url URL NODE_ID` (see [Configuration](configuration.md#running-halvo-commands-from-a-shell)), for example after moving the node to its own host name ([TLS and domains](tls-and-domains.md#panel-and-nodes-on-different-host-names)).
+### Changing the name or the address
+
+Under **General** (**Allgemein**), **Change name and address…** (**Name und Adresse ändern …**) changes the node's name and its public URL. The name needs `admin.nodes.manage` on this node. The address needs a root admin in sudo mode, and an API key cannot change it: browsers send the access of the users to their servers to this address.
+
+Before you change the address, set it up on the node: the DNS record, the port and a certificate that is valid for the new host name ([TLS and domains](tls-and-domains.md#panel-and-nodes-on-different-host-names)). The panel does not change the node's certificate.
+
+**Check and save** (**Prüfen und speichern**) asks the new address first. If this node answers there with a valid certificate, the address is saved. Otherwise the dialog says what it found, and **Save anyway** (**Trotzdem speichern**) saves the address all the same:
+
+| What the dialog says | What it means |
+|---|---|
+| **The certificate is not valid for this address** (**Das Zertifikat gilt nicht für diese Adresse**) | This node answers, but its certificate names another host. Browsers refuse the console and the files. |
+| **The certificate has expired** (**Das Zertifikat ist abgelaufen**) | This node answers, but browsers refuse its certificate. |
+| **The certificate is not valid yet** (**Das Zertifikat ist noch nicht gültig**) | This node answers, but its certificate starts later. Check the date and time on the node. |
+| **Another certificate answers at this address** (**Unter dieser Adresse antwortet ein anderes Zertifikat**) | Normal behind a proxy or a CDN with its own certificate. Otherwise another machine answers there: do not save. |
+| **The panel gets no answer at this address** (**Das Panel erhält unter dieser Adresse keine Antwort**) | Wrong address, DNS or firewall, or the panel is in another network than the browsers. |
+| **The panel cannot check this address** (**Das Panel kann diese Adresse nicht prüfen**) | The panel never connects to its own machine, to reserved addresses or without encryption. |
+| **The panel does not know the node's certificate yet** (**Das Panel kennt das Zertifikat des Knotens noch nicht**) | The node has not connected since it was added. |
+| **Browsers do not connect to an IPv6 address** (**Browser verbinden sich nicht mit einer IPv6-Adresse**) | The address is an IPv6 address such as `https://[2001:db8::5]:8443`. Create an AAAA record and use the host name. |
+
+The panel refuses an address with an empty port (`https://node1.example.com:`) and a host that ends in a number but is not a plain IPv4 address (`3221225985`, `0xc0.0.2.1`), because browsers read them in another way. A node that already has such an address keeps it, but consoles and files do not open until you change it.
+
+The panel refuses the address of another node, unless that node is decommissioned. It does not check this when you add a node, so a replacement can be added at the address of a dead machine. After a change, new consoles, uploads and downloads go to the new address, and transfers that are running end at the old one. A console that is open changes to the new address with its next access token, within 10 minutes. Pages that were open before ask for a reload.
+
+The same from a shell is `sudo halvo node update --name NAME --public-url URL NODE_ID` (see [Configuration](configuration.md#running-halvo-commands-from-a-shell)). It refuses a name or an address of another node too, but does not check who answers at the address.
 
 ## Server usage history
 
