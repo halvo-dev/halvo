@@ -217,13 +217,14 @@ func TestPullRefusals(t *testing.T) {
 // D39: the byte cap and the idle timeout abort mid-stream and leave no
 // partial file; cancel leaves none either.
 func TestPullByteCapIdleTimeoutCancelLeaveNoFile(t *testing.T) {
-	p := newPullHarness(t, fileops.PullConfig{MaxBytes: 4096, Idle: 300 * time.Millisecond})
+	p := newPullHarness(t, fileops.PullConfig{MaxBytes: 4096, Idle: time.Minute})
 	res, body := p.pull(t, fmt.Sprintf(`{"url":"%s/chunked","directory":".","use_header_name":false,"foreground":true}`, p.source.URL))
 	op := decodeJSON[daemonapi.FileOperation](t, body)
 	if res.StatusCode != http.StatusAccepted || op.State != "failed" || op.ErrorType == nil || *op.ErrorType != "pull_too_large" {
 		t.Fatal("byte cap", res.StatusCode, string(body))
 	}
 	p.noTemp(t)
+	p.ops.Pull.Idle = 300 * time.Millisecond
 	res, body = p.pull(t, fmt.Sprintf(`{"url":"%s/stall","directory":".","use_header_name":false,"foreground":true}`, p.source.URL))
 	op = decodeJSON[daemonapi.FileOperation](t, body)
 	if res.StatusCode != http.StatusAccepted || op.State != "failed" || op.ErrorType == nil || *op.ErrorType != "pull_timeout" {
