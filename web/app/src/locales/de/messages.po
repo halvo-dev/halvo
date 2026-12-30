@@ -11796,8 +11796,8 @@ msgid "Index address"
 msgstr "Index-Adresse"
 
 #: src/features/egg-index/egg-index.tsx
-msgid "Indexes that list eggs. The Halvo index is signed; other sources are shown as unsigned unless they are signed with the Halvo release keys."
-msgstr "Indizes, die Eggs auflisten. Der Halvo-Index ist signiert; andere Quellen werden als unsigniert angezeigt, sofern sie nicht mit den Halvo-Release-Schlüsseln signiert sind."
+msgid "Indexes that list eggs. The Halvo index is signed; other sources are shown as unsigned unless they are signed with Halvo's catalog key."
+msgstr "Indizes, die Eggs auflisten. Der Halvo-Index ist signiert; andere Quellen werden als unsigniert angezeigt, sofern sie nicht mit dem Katalogschlüssel von Halvo signiert sind."
 
 #: src/features/admin-logs/log-table.tsx
 msgid "Info"
