@@ -52,8 +52,9 @@ RUN set -e; export DEBIAN_FRONTEND=noninteractive; \
 	systemctl enable ssh.service; rm -f /etc/ssh/ssh_host_*
 # The mounts of a server are shared, and its first ports privileged; Docker
 # starts a container with neither. Without the modules of the machine (see up)
-# they are part of the kernel, which /lib/modules does not say.
-CMD ["sh", "-c", "mount --make-rshared / && sysctl -qw net.ipv4.ip_unprivileged_port_start=1024 && if [ ! -e /lib/modules/$(uname -r) ]; then mkdir -p /lib/modules/$(uname -r) && printf 'kernel/net/%s.ko\\n' netfilter/nf_tables bridge/br_netfilter >/lib/modules/$(uname -r)/modules.builtin; fi && ssh-keygen -A >/dev/null && exec /sbin/init"]
+# they are part of the kernel, which /lib/modules does not say. halvod refuses
+# to run as the service of a host where Docker left its mark of a container.
+CMD ["sh", "-c", "rm -f /.dockerenv && mount --make-rshared / && sysctl -qw net.ipv4.ip_unprivileged_port_start=1024 && if [ ! -e /lib/modules/$(uname -r) ]; then mkdir -p /lib/modules/$(uname -r) && printf 'kernel/net/%s.ko\\n' netfilter/nf_tables bridge/br_netfilter >/lib/modules/$(uname -r)/modules.builtin; fi && ssh-keygen -A >/dev/null && exec /sbin/init"]
 EOF2
 	printf '%s' "$ref"
 }
