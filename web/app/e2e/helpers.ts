@@ -150,3 +150,22 @@ export function unexpectedCspViolations(violations: CspViolation[]): CspViolatio
       ),
   );
 }
+
+/**
+ * Names the node in the page's policy, as the panel does for an enrolled node.
+ * The policy of the preview has no node, and an address that is not in it counts
+ * as one that changed after the page was loaded (TASK-0704).
+ */
+export async function allowNodeAddress(page: Page, origin: string): Promise<void> {
+  await page.route(
+    (url) => url.pathname.startsWith("/admin/nodes/"),
+    async (route) => {
+      const response = await route.fetch();
+      const headers = response.headers();
+      const policy = headers["content-security-policy"];
+      if (policy === undefined) throw new Error("the preview sends no policy");
+      headers["content-security-policy"] = policy.replace("connect-src", `connect-src ${origin}`);
+      await route.fulfill({ response, headers });
+    },
+  );
+}

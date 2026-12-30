@@ -44,7 +44,7 @@ vi.mock("@/features/auth/captcha/pow-solver", () => ({
 
 const reloadPage = vi.hoisted(() => vi.fn());
 
-vi.mock("@/features/auth/captcha/reload-page", () => ({ reloadPage }));
+vi.mock("@/lib/reload-page", () => ({ reloadPage }));
 
 const PASSWORD = "correct horse battery staple";
 

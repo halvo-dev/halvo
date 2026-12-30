@@ -45,8 +45,11 @@ func TestNodeUpdate(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	run := cliRunner(t, p)
 	nodeID, _ := p.CreateNode("before")
-	other, _ := p.CreateNode("taken")
-	_ = other
+	taken, _ := p.CreateNode("taken")
+	other, err := p.App.Infra.GetNode(context.Background(), nil, taken)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	before := activitytest.LastID(t, p.Pool)
 	code, out, errOut := run(true, "node", "update", "--name", "after", nodeID)
@@ -76,6 +79,7 @@ func TestNodeUpdate(t *testing.T) {
 		"no field":     {"node", "update", nodeID},
 		"unknown node": {"node", "update", "--name", "x", "nod_00000000000000000000000000"},
 		"name taken":   {"node", "update", "--name", "taken", nodeID},
+		"address used": {"node", "update", "--public-url", other.PublicURL, nodeID},
 		"no node ID":   {"node", "update", "--name", "x", "--dev"},
 	} {
 		if code, _, _ := run(name != "no node ID", args...); code == 0 {
@@ -110,6 +114,11 @@ func TestNodeInputValidationShared(t *testing.T) {
 			t.Errorf("%s: HTTP %d %s, CLI %d %s", name, res.Status, res.Code(), code, errOut)
 		}
 	}
+	// The CLI first: createNode takes the address of another node, an update
+	// does not (TASK-0704).
+	if code, _, errOut := run(true, "node", "update", "--public-url", "https://Mixed.Example.test/", nodeID); code != 0 {
+		t.Fatalf("CLI: %d %s", code, errOut)
+	}
 	res := p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/nodes", Cookie: cookie,
 		Body: map[string]any{"name": "via-http", "public_url": "https://Mixed.Example.test/"}})
 	var created struct {
@@ -119,9 +128,6 @@ func TestNodeInputValidationShared(t *testing.T) {
 	}
 	res.JSON(t, &created)
 	httpURL := created.Node.PublicURL
-	if code, _, errOut := run(true, "node", "update", "--public-url", "https://Mixed.Example.test/", nodeID); code != 0 {
-		t.Fatalf("CLI: %d %s", code, errOut)
-	}
 	n, err := p.App.Infra.GetNode(context.Background(), nil, nodeID)
 	if err != nil || httpURL != "https://mixed.example.test" || n.PublicURL != httpURL {
 		t.Fatalf("normalized: HTTP %q, CLI %q (%v)", httpURL, n.PublicURL, err)

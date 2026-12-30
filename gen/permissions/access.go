@@ -416,6 +416,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAccountMutation, true
 	case "checkForUpdates":
 		return ClassApplication, true
+	case "checkNodeAddress":
+		return ClassAuthTrust, true
 	case "cleanupOrphanedDatabase":
 		return ClassApplication, true
 	case "completeSetup":
@@ -1027,6 +1029,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 	case "updateNodeAllocation":
 		return ClassApplication, true
 	case "updateNodeDaemonSettings":
+		return ClassApplication, true
+	case "updateNodeIdentity":
 		return ClassApplication, true
 	case "updateNodeSettings":
 		return ClassApplication, true

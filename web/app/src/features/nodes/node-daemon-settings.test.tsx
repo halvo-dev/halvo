@@ -205,7 +205,8 @@ describe("the state of a change", () => {
     );
     const { queryClient } = renderApp(PAGE);
     await section();
-    expect(await screen.findByText(/node\.example\.com:9443/)).toBeInTheDocument();
+    // In the header of the page and in the settings.
+    expect(await screen.findAllByText(/node\.example\.com:9443/)).toHaveLength(2);
     state.settings = {
       ...state.settings,
       status: "rolled_back",
@@ -217,7 +218,7 @@ describe("the state of a change", () => {
     );
     await waitFor(() => expect(stateOf()).toHaveTextContent("The change was taken back"));
     expect(stateOf()).toHaveTextContent("could not reach the panel for five minutes");
-    expect(await screen.findByText(/node\.example\.com:8443/)).toBeInTheDocument();
+    expect(await screen.findAllByText(/node\.example\.com:8443/)).toHaveLength(2);
     // Every save sends all values: the ones not in force have to be corrected first.
     expect(stateOf()).toHaveTextContent("First correct the values that were not applied.");
     expect(

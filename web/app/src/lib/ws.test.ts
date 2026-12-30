@@ -95,6 +95,71 @@ describe("ConsoleSocket (AC-46 console, 05 §3)", () => {
     socket.dispose();
   });
 
+  /** A console whose first token is for node-1; the refreshed one is for `next`. */
+  async function openUntilRefresh(next: string, createSocket?: (url: string) => FakeWebSocket) {
+    let issued = 0;
+    const fetchToken = vi.fn(async () => {
+      issued += 1;
+      return makeConsoleToken({
+        token: `EXAMPLE.token.${issued}`,
+        ...(issued > 1 ? { socket_url: next } : {}),
+      });
+    });
+    const states: ConnectionState[] = [];
+    const socket = new ConsoleSocket({
+      fetchToken,
+      onMessage: () => {},
+      onStateChange: (state) => states.push(state),
+      createSocket: createSocket ?? ((url) => new FakeWebSocket(url)),
+      probeNode: () => Promise.resolve(false),
+    });
+    socket.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const first = FakeWebSocket.latest();
+    first.open();
+    first.receive({ type: "auth_ok", expires_at: "2026-11-23T10:10:00Z", perms: [] });
+    states.length = 0;
+    await vi.advanceTimersByTimeAsync(10 * 60_000 - TOKEN_REFRESH_LEAD_MS);
+    return { socket, states, first, fetchToken };
+  }
+  const MOVED = "wss://fsn-1.example.net:8443/api/servers/srv_01jd0000000000000000000001/console";
+
+  // Task: TASK-0704 AC-03
+  it("changes to the new address when the node has moved, and the old one gets no new token", async () => {
+    const { socket, states, first, fetchToken } = await openUntilRefresh(MOVED);
+    expect(first.sentMessages).toEqual([{ type: "auth", token: "EXAMPLE.token.1" }]);
+    expect(first.closedByClient).toBe(1000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const second = FakeWebSocket.latest();
+    expect(second.url).toBe(MOVED);
+    second.open();
+    expect(second.sentMessages).toEqual([{ type: "auth", token: "EXAMPLE.token.2" }]);
+    second.receive({ type: "auth_ok", expires_at: "2026-11-23T10:18:00Z", perms: [] });
+    expect(states).toEqual([{ kind: "connecting" }, { kind: "open" }]);
+    // The end of the old connection is not one of the new.
+    first.serverClose(1006);
+    expect(states).toHaveLength(2);
+    expect(fetchToken).toHaveBeenCalledTimes(2);
+    socket.dispose();
+  });
+
+  // Task: TASK-0704 AC-03
+  it("names the new address when the page's policy refuses it", async () => {
+    let created = 0;
+    const { socket, states, first } = await openUntilRefresh(MOVED, (url) => {
+      created += 1;
+      if (created > 1) throw new DOMException("The operation is insecure.", "SecurityError");
+      return new FakeWebSocket(url);
+    });
+    await vi.advanceTimersByTimeAsync(RECONNECT_MAX_MS);
+    expect(states.at(-1)).toEqual({
+      kind: "closed",
+      untrustedNode: { origin: "https://fsn-1.example.net:8443" },
+    });
+    expect(first.sentMessages).toEqual([{ type: "auth", token: "EXAMPLE.token.1" }]);
+    socket.dispose();
+  });
+
   // AC: SPEC-0001 AC-46
   it("reconnects with exponential backoff after a network close and a new token each time", async () => {
     const fetchToken = vi.fn(() => Promise.resolve(makeConsoleToken()));
@@ -287,6 +352,55 @@ describe("ConsoleSocket: self-signed node certificate (audit J-03, SPEC-0012 D52
     await vi.advanceTimersByTimeAsync(0);
     expect(probeNode).not.toHaveBeenCalled();
     expect(states.at(-1)?.kind).toBe("reconnecting");
+    socket.dispose();
+  });
+
+  // Task: TASK-0704 AC-03
+  it("ends the same way when the browser refuses the address with an exception", async () => {
+    // WebKit and Firefox throw when the page's policy does not name the node.
+    const states: ConnectionState[] = [];
+    const createSocket = vi.fn(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+    const socket = new ConsoleSocket({
+      fetchToken: () => Promise.resolve(makeConsoleToken()),
+      onMessage: () => {},
+      onStateChange: (state) => states.push(state),
+      createSocket,
+      probeNode: () => Promise.resolve(false),
+    });
+    socket.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(states.at(-1)?.kind).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(RECONNECT_MAX_MS);
+    expect(createSocket).toHaveBeenCalledTimes(PROBE_AFTER_FAILURES);
+    expect(states.at(-1)).toEqual({
+      kind: "closed",
+      untrustedNode: { origin: "https://node-1.example.com:8443" },
+    });
+    socket.dispose();
+  });
+
+  // Task: TASK-0704 AC-03
+  it("counts an error before the connection opened, which Chromium sends without a close", async () => {
+    const { socket, states } = setupProbe(() => Promise.resolve(false));
+    socket.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const error = () => FakeWebSocket.latest().onerror?.(new Event("error"));
+    // An error and its close are one failure.
+    error();
+    FakeWebSocket.latest().serverClose(1006);
+    await vi.advanceTimersByTimeAsync(RECONNECT_INITIAL_MS);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    error();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(states.map((state) => state.kind)).toEqual([
+      "connecting",
+      "reconnecting",
+      "connecting",
+      "connecting",
+      "closed",
+    ]);
     socket.dispose();
   });
 

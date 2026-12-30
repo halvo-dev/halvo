@@ -16,6 +16,7 @@ import {
 import { createAdminMock } from "@/mocks/admin";
 import { createBuildKnobHandlers } from "@/mocks/admin-build-knobs";
 import { createEggParityHandlers } from "@/mocks/admin-eggs-parity";
+import { createNodeIdentityHandlers } from "@/mocks/admin-node-identity";
 import { createNodeOpsHandlers } from "@/mocks/admin-node-ops";
 import { createNodePullHandlers } from "@/mocks/admin-node-pulls";
 import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
@@ -1754,6 +1755,11 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
     ),
     ...createServerLifecycleHandlers(core, () => handlers),
     ...createNodeOpsHandlers(
+      core,
+      () => handlers,
+      () => Date.parse(state.auth.sudoUntil ?? "") > Date.now(),
+    ),
+    ...createNodeIdentityHandlers(
       core,
       () => handlers,
       () => Date.parse(state.auth.sudoUntil ?? "") > Date.now(),

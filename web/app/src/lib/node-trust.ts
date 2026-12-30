@@ -24,6 +24,18 @@ export function nodeTrustOrigin(url: string): string | undefined {
 }
 
 /**
+ * Whether the host of `url` is an IPv6 address. A Content Security Policy has no
+ * way to name one, so no page of the panel connects to such a node.
+ */
+export function hasIpv6Literal(url: string): boolean {
+  try {
+    return new URL(url).hostname.startsWith("[");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Whether the browser completes a TLS handshake with the node's origin. Any HTTP
  * answer counts (even 404): only a network or certificate failure rejects a
  * `no-cors` fetch. Nothing is sent but a plain GET without cookies, tokens or
@@ -81,6 +93,45 @@ export function nodeTrustSplit(origin: string): boolean {
   return splitOrigins.has(origin);
 }
 
+// TASK-0704: the page may only connect to the node addresses its Content Security
+// Policy names, and that list is as old as the page. A node that got another
+// address since then fails like one with an untrusted certificate, but only a
+// reload helps. The browser reports every connection the policy refuses.
+const newOrigins = new Set<string>();
+const newOriginListeners = new Set<() => void>();
+
+/**
+ * Remembers that this page cannot connect to `origin` before it is loaded again.
+ * An IPv6 address is refused after a reload too, so it is not one of them.
+ */
+export function noteNewNodeOrigin(origin: string): void {
+  if (newOrigins.has(origin) || hasIpv6Literal(origin)) return;
+  newOrigins.add(origin);
+  for (const listener of newOriginListeners) listener();
+}
+
+/** Whether the node at `origin` got this address after the page was loaded. */
+export function isNewNodeOrigin(origin: string): boolean {
+  return newOrigins.has(origin);
+}
+
+/** For `useSyncExternalStore`: the report can arrive after the failed request. */
+export function subscribeNewNodeOrigins(listener: () => void): () => void {
+  newOriginListeners.add(listener);
+  return () => newOriginListeners.delete(listener);
+}
+
+/** Listens for connections the page's policy refuses; returns the way to stop. */
+export function installNodeOriginWatch(target: Document = document): () => void {
+  const onViolation = (event: SecurityPolicyViolationEvent) => {
+    if (event.effectiveDirective !== "connect-src") return;
+    const origin = nodeTrustOrigin(event.blockedURI);
+    if (origin !== undefined) noteNewNodeOrigin(origin);
+  };
+  target.addEventListener("securitypolicyviolation", onViolation);
+  return () => target.removeEventListener("securitypolicyviolation", onViolation);
+}
+
 // TASK-0308: the hint's steps sit behind a disclosure. It opens by itself
 // only in the split case (the user already accepted the certificate and files
 // still fail); once the user opens or closes it, this tab keeps that choice for
@@ -97,10 +148,11 @@ export function rememberNodeTrustSteps(open: boolean): void {
   stepsChoice = open;
 }
 
-/** Test helper: forgets what this tab learned about node sockets. */
+/** Test helper: forgets what this tab learned about the nodes. */
 export function resetNodeTrustMemory(): void {
   socketOrigins.clear();
   splitOrigins.clear();
+  newOrigins.clear();
   stepsChoice = undefined;
 }
 

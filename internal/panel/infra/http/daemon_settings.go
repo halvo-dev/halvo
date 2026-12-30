@@ -66,6 +66,12 @@ func (h *Handlers) checkRootOnly(r *http.Request, obj jsonbody.Object) error {
 	if !rootOnly {
 		return nil
 	}
+	return h.checkRootSession(r)
+}
+
+// checkRootSession admits only a root admin's session in sudo mode, for a field
+// of an operation that is open to other admins and to application keys.
+func (h *Handlers) checkRootSession(r *http.Request) error {
 	if _, key := auth.APIKeyFrom(r.Context()); key {
 		return auth.ErrRootSessionRequired
 	}

@@ -21,6 +21,7 @@ var OperationEvents = map[string][]genactivity.Name{
 	"enableTelemetry":                {genactivity.AdminSettingsUpdate, genactivity.AdminIntegrationEnable},
 	"startNodeImagePrune":            {genactivity.AdminNodeImagePrune},
 	"updateNodeDaemonSettings":       {genactivity.AdminNodeDaemonSettingsUpdate},
+	"updateNodeIdentity":             {genactivity.AdminNodeUpdate},
 	"uploadNodeDiagnostics":          {genactivity.AdminNodeDiagnosticsUpload},
 	"uploadPanelLog":                 {genactivity.AdminLogsUpload},
 	"deleteEggIcon":                  {genactivity.AdminEggIconDelete},

@@ -3020,6 +3020,7 @@ msgid "A node with an older daemon cannot start these servers. If one of them is
 msgstr "Ein Knoten mit älterem Daemon kann diese Server nicht starten. Liegt einer davon auf einem solchen Knoten, speichert das Panel nichts und nennt den Server."
 
 #: src/features/nodes/create-node-form.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 msgid "A node with this name already exists."
 msgstr "Es gibt bereits einen Knoten mit diesem Namen."
 
@@ -3817,6 +3818,8 @@ msgstr "Weitere Ports erreichen dieselbe Portnummer im Container. Änderungen ge
 #: src/features/allocations/ports-table.tsx
 #: src/features/databases/database-list.tsx
 #: src/features/databases/database-ui.tsx
+#: src/features/nodes/node-identity-dialog.tsx
+#: src/features/nodes/node-identity.tsx
 #: src/features/nodes/node-servers.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Address"
@@ -4431,6 +4434,10 @@ msgstr "Ein Admin arbeitet am Knoten. Bis die Wartung abgeschlossen ist, können
 msgid "An admin set a custom image for this server, so the egg's images cannot be chosen here. Ask an admin to change the image."
 msgstr "Ein Admin hat für diesen Server ein eigenes Image festgelegt, daher können die Images des Eggs hier nicht gewählt werden. Bitten Sie einen Admin, das Image zu ändern."
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "An authority the panel does not know signed the certificate. Every browser without this authority has to accept the certificate once more for the new address."
+msgstr "Das Zertifikat stammt von einer Zertifizierungsstelle, die das Panel nicht kennt. Jeder Browser, der sie ebenfalls nicht kennt, muss das Zertifikat für die neue Adresse noch einmal akzeptieren."
+
 #: src/features/resources/server-resources.tsx
 msgid "an automatic restart was scheduled"
 msgstr "ein automatischer Neustart war vorgesehen"
@@ -4595,6 +4602,10 @@ msgstr "und mehr"
 msgid "Announcements"
 msgstr "Hinweise"
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Another certificate answers at this address"
+msgstr "Unter dieser Adresse antwortet ein anderes Zertifikat"
+
 #: src/features/admin-servers/container-fields.tsx
 msgid "Another label already has this name."
 msgstr "Ein anderes Label hat bereits diesen Namen."
@@ -4602,6 +4613,10 @@ msgstr "Ein anderes Label hat bereits diesen Namen."
 #: src/features/mounts/mount-editor.tsx
 msgid "Another mount already has this name."
 msgstr "Ein anderer Mount hat bereits diesen Namen."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Another node already has this address."
+msgstr "Ein anderer Knoten hat diese Adresse bereits."
 
 #: src/features/admin-servers/container-settings.tsx
 #: src/features/resources/resource-edit-dialog.tsx
@@ -5443,9 +5458,29 @@ msgstr "Bridge: Ports auf der Adresse des Knotens (Standard)"
 msgid "Browser addresses of the panel"
 msgstr "Browseradressen des Panels"
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Browsers do not connect to {host}. The console and the files stay closed until the node has an address with a host name."
+msgstr "Browser verbinden sich nicht mit {host}. Die Konsole und die Dateien bleiben geschlossen, bis der Knoten eine Adresse mit einem Hostnamen hat."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Browsers do not connect to an IPv6 address"
+msgstr "Browser verbinden sich nicht mit einer IPv6-Adresse"
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Browsers let the panel connect only to nodes with a host name or an IPv4 address, so the console and the files would not open at {host}. Create an AAAA record for the node and enter its host name."
+msgstr "Browser lassen das Panel nur Verbindungen zu Knoten mit einem Hostnamen oder einer IPv4-Adresse aufbauen. Unter {host} würden sich die Konsole und die Dateien deshalb nicht öffnen. Legen Sie für den Knoten einen AAAA-Eintrag an und geben Sie seinen Hostnamen ein."
+
 #: src/features/nodes/node-local-network.tsx
 msgid "Browsers may ask for access to the local network"
 msgstr "Browser fragen eventuell nach Zugriff auf das lokale Netzwerk"
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Browsers now go to {host}. Pages that are open now, including this one, have to be reloaded before they can connect to it."
+msgstr "Browser verbinden sich ab jetzt mit {host}. Seiten, die gerade geöffnet sind, auch diese hier, müssen vorher neu geladen werden."
+
+#: src/features/nodes/node-identity.tsx
+msgid "Browsers open the console and the files of this node's servers at its address."
+msgstr "Über diese Adresse öffnen Browser die Konsole und die Dateien der Server dieses Knotens."
 
 #: src/features/nodes/same-host-warning.tsx
 msgid "Browsers send cookies to every port of a host name. A node on {code} therefore receives the panel's session cookie. A compromised node could use it to act as you in the panel until the session ends."
@@ -5527,6 +5562,7 @@ msgstr "Kann sehen"
 #: src/features/mounts/mount-editor.tsx
 #: src/features/network/network-page.tsx
 #: src/features/nodes/node-enroll-dialog.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 #: src/features/resources/resource-edit-dialog.tsx
 #: src/features/schedules/schedule-dialog.tsx
 #: src/features/schedules/schedule-import-sheet.tsx
@@ -5660,6 +5696,18 @@ msgstr "Startmodus dieses Eggs ändern?"
 msgid "Change in the settings"
 msgstr "In den Einstellungen ändern"
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Change name and address"
+msgstr "Name und Adresse ändern"
+
+#: src/features/nodes/node-identity.tsx
+msgid "Change name and address…"
+msgstr "Name und Adresse ändern …"
+
+#: src/features/nodes/node-identity.tsx
+msgid "Change name…"
+msgstr "Name ändern …"
+
 #: src/features/activity/admin-activity-page.tsx
 msgid "Change or clear the filters to see more of the log."
 msgstr "Ändern oder entfernen Sie Filter, um mehr vom Protokoll zu sehen."
@@ -5693,6 +5741,10 @@ msgstr "Installer dieses Eggs ändern?"
 #: src/features/nodes/node-settings-form.tsx
 msgid "Change the locked fields in the node's configuration."
 msgstr "Ändern Sie die gesperrten Felder in der Konfiguration des Knotens."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Change the name"
+msgstr "Name ändern"
 
 #: src/features/nodes/repoint-node.tsx
 msgid "Change the panel address or certificate pin"
@@ -5819,6 +5871,10 @@ msgstr "Prüfung"
 msgid "Check again"
 msgstr "Erneut prüfen"
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Check and save"
+msgstr "Prüfen und speichern"
+
 #: src/features/updates/updates-page.tsx
 msgid "Check for updates now"
 msgstr "Jetzt nach Updates suchen"
@@ -5909,6 +5965,10 @@ msgstr "Geprüft"
 msgid "Checked {checkedAt}"
 msgstr "Geprüft {checkedAt}"
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Checking the address…"
+msgstr "Adresse wird geprüft …"
+
 #: src/features/setup/setup-steps.tsx
 msgid "Checking the sign-in…"
 msgstr "Anmeldung wird geprüft …"
@@ -5939,6 +5999,7 @@ msgstr "Ihre Berechtigungen werden geprüft …"
 #: src/features/auth/mfa-page.tsx
 #: src/features/auth/sudo.tsx
 #: src/features/nodes/node-bulk-power.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 #: src/features/nodes/node-reachability.tsx
 #: src/features/setup/setup-page.tsx
 #: src/features/setup/setup-steps.tsx
@@ -6285,6 +6346,7 @@ msgstr "schließen"
 #: src/features/eggs/egg-export.tsx
 #: src/features/nodes/enrollment-panel.tsx
 #: src/features/nodes/node-enroll-dialog.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 msgid "Close"
 msgstr "Schließen"
 
@@ -6709,6 +6771,10 @@ msgstr "Konsolenausgabe"
 #: src/features/console/console-panel.tsx
 msgid "Console view"
 msgstr "Konsolenansicht"
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Consoles, uploads and downloads go to this address. Transfers that are running now still use the old one. Pages that are open now ask for a reload."
+msgstr "Konsolen, Uploads und Downloads laufen über diese Adresse. Laufende Übertragungen nutzen noch die alte. Seiten, die jetzt offen sind, müssen neu geladen werden."
 
 #: src/features/allocations/ports-table.tsx
 #: src/features/nodes/node-overview.tsx
@@ -9125,6 +9191,7 @@ msgid "Enter a name with 1 to 191 characters."
 msgstr "Geben Sie einen Namen mit 1 bis 191 Zeichen ein."
 
 #: src/features/nodes/create-node-form.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 #: src/features/servers/create-server-page.tsx
 #: src/features/settings/details-rules.ts
 msgid "Enter a name with 1 to 64 characters."
@@ -9338,6 +9405,7 @@ msgid "Enter an expression to see when it runs."
 msgstr "Geben Sie einen Ausdruck ein, um zu sehen, wann er läuft."
 
 #: src/features/nodes/create-node-form.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 msgid "Enter an https address of at most 255 bytes (http only in development on this machine)."
 msgstr "Geben Sie eine https-Adresse mit höchstens 255 Bytes ein (http nur in der Entwicklung auf diesem Rechner)."
 
@@ -9603,6 +9671,7 @@ msgid "Enter the new email address."
 msgstr "Geben Sie die neue E-Mail-Adresse ein."
 
 #: src/features/nodes/create-node-form.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 msgid "Enter the node's address, for example https://node-1.example.com:8443."
 msgstr "Geben Sie die Adresse des Knotens ein, zum Beispiel https://node-1.example.com:8443."
 
@@ -11946,6 +12015,10 @@ msgstr "Wird ausgestellt …"
 msgid "It answers when it is back. If the change itself cut the connection, the node returns to its previous values after five minutes."
 msgstr "Er antwortet, sobald er wieder da ist. Hat die Änderung selbst die Verbindung getrennt, kehrt der Knoten nach fünf Minuten zu seinen vorherigen Werten zurück."
 
+#: src/components/node-moved-hint.tsx
+msgid "It changed after this page was opened. Your browser can connect to the node again once you reload the page."
+msgstr "Sie wurde geändert, nachdem diese Seite geöffnet wurde. Ihr Browser kann sich erst wieder mit dem Knoten verbinden, wenn Sie die Seite neu laden."
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "It contains tasks you do not have permission for (marked below). Only someone who may run every task can change the schedule."
 msgstr "Er enthält Aufgaben, für die Sie keine Berechtigung haben (unten markiert). Nur wer jede Aufgabe ausführen darf, kann den Zeitplan ändern."
@@ -14017,6 +14090,8 @@ msgstr "MySQL- oder MariaDB-Datenbanken für Plugins und Mods dieses Servers. Je
 #: src/features/files/file-browser.tsx
 #: src/features/mounts/mount-editor.tsx
 #: src/features/nodes/create-node-form.tsx
+#: src/features/nodes/node-identity-dialog.tsx
+#: src/features/nodes/node-identity.tsx
 #: src/features/nodes/node-overview.tsx
 #: src/features/schedules/schedule-dialog.tsx
 #: src/features/schedules/schedule-import-sheet.tsx
@@ -14031,6 +14106,7 @@ msgstr "Name"
 msgid "Name (optional)"
 msgstr "Name (optional)"
 
+#: src/features/nodes/node-identity.tsx
 #: src/features/setup/setup-model.ts
 msgid "Name and address"
 msgstr "Name und Adresse"
@@ -15704,6 +15780,10 @@ msgstr "Notizen zu {address}"
 msgid "Notes saved."
 msgstr "Notizen gespeichert."
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Nothing answered at {host} over an encrypted connection. Check the address, the DNS entry and the firewall. If the panel is in another network, browsers may still reach the node."
+msgstr "Unter {host} hat über eine verschlüsselte Verbindung nichts geantwortet. Prüfen Sie die Adresse, den DNS-Eintrag und die Firewall. Steht das Panel in einem anderen Netz, erreichen Browser den Knoten vielleicht trotzdem."
+
 #: src/features/nodes/node-diagnostics.tsx
 msgid "Nothing had to be blacked out."
 msgstr "Es musste nichts geschwärzt werden."
@@ -16172,6 +16252,10 @@ msgstr "Nur 1, solange die Kerntopologie unbekannt ist. Kerne, die dedizierte Se
 #: src/lib/problem-messages.ts
 msgid "Only a finished backup can be restored or downloaded."
 msgstr "Nur ein fertiges Backup kann wiederhergestellt oder heruntergeladen werden."
+
+#: src/features/nodes/node-identity.tsx
+msgid "Only a root admin can change the address, because browsers send it the access of the users to their servers."
+msgstr "Die Adresse kann nur ein Root-Admin ändern, weil Browser dorthin die Zugänge der Benutzer zu ihren Servern senden."
 
 #: src/features/nodes/node-daemon-settings.tsx
 msgid "Only a root admin can change these settings."
@@ -17906,7 +17990,9 @@ msgstr "Neu laden"
 msgid "Reload egg"
 msgstr "Egg neu laden"
 
+#: src/components/node-moved-hint.tsx
 #: src/features/auth/captcha/captcha.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 msgid "Reload the page"
 msgstr "Seite neu laden"
 
@@ -18924,6 +19010,7 @@ msgstr "S3-Endpunkt"
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/backups/server-backups-page.tsx
 #: src/features/files/editor-page.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Save"
 msgstr "Speichern"
@@ -18940,6 +19027,10 @@ msgstr "Adressen speichern"
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "Save allocations"
 msgstr "Ports speichern"
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "Save anyway"
+msgstr "Trotzdem speichern"
 
 #: src/features/notifications/admin-banners-page.tsx
 msgid "Save banners"
@@ -19186,6 +19277,7 @@ msgstr "Beim Speichern wird die Verbindung getestet und geprüft, ob der Admin-B
 #: src/features/mounts/server-mounts.tsx
 #: src/features/network/network-page.tsx
 #: src/features/nodes/macvlan-pool-form.tsx
+#: src/features/nodes/node-identity-dialog.tsx
 #: src/features/nodes/node-settings-ui.tsx
 #: src/features/schedules/schedule-dialog.tsx
 #: src/features/settings/settings-page.tsx
@@ -21987,6 +22079,10 @@ msgstr "Text zum Hochladen: {0} Zeilen, {1}"
 msgid "Text to upload: 1 line, {0}"
 msgstr "Text zum Hochladen: 1 Zeile, {0}"
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "That is normal when a proxy or a CDN with its own certificate stands in front of the node. Otherwise another machine answers at {host}, and browsers would send it the access of the users to their servers."
+msgstr "Das ist normal, wenn ein Proxy oder ein CDN mit eigenem Zertifikat vor dem Knoten steht. Sonst antwortet unter {host} ein anderer Rechner, und Browser würden ihm die Zugänge der Benutzer zu ihren Servern senden."
+
 #: src/lib/problem-messages.ts
 msgid "The .halvoignore file of the server contains an invalid pattern."
 msgstr "Die .halvoignore-Datei des Servers enthält ein ungültiges Muster."
@@ -22072,6 +22168,14 @@ msgstr "Der Adressbereich enthält die Adresse eines Ports, eine Host-Adresse de
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "The address range must lie inside the subnet."
 msgstr "Der Adressbereich muss innerhalb des Subnetzes liegen."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The address was changed"
+msgstr "Die Adresse wurde geändert"
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The address was changed."
+msgstr "Die Adresse wurde geändert."
 
 #: src/features/nodes/node-addresses-form.tsx
 msgid "The addresses could not be saved. Try again."
@@ -22361,6 +22465,22 @@ msgstr "Der Sammelauftrag wird abgebrochen."
 #: src/features/nodes/node-reachability.tsx
 msgid "The browser cannot tell the usual causes apart:"
 msgstr "Der Browser kann die üblichen Ursachen nicht unterscheiden:"
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The certificate has expired"
+msgstr "Das Zertifikat ist abgelaufen"
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The certificate is not valid for this address"
+msgstr "Das Zertifikat gilt nicht für diese Adresse"
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The certificate is not valid yet"
+msgstr "Das Zertifikat ist noch nicht gültig"
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The certificate is self-signed, so every browser has to accept it once more for the new address."
+msgstr "Das Zertifikat ist selbst signiert. Deshalb muss es in jedem Browser für die neue Adresse noch einmal akzeptiert werden."
 
 #: src/features/network/network-page.tsx
 msgid "The change could not be saved. Check your connection and try again."
@@ -23973,6 +24093,10 @@ msgstr "Der Name darf keine Steuerzeichen enthalten."
 msgid "The name is not valid."
 msgstr "Der Name ist ungültig."
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The name is shown to everyone who can see this node."
+msgstr "Den Namen sehen alle, die diesen Knoten sehen dürfen."
+
 #: src/features/files/file-dialogs.tsx
 msgid "The name is too long."
 msgstr "Der Name ist zu lang."
@@ -23997,6 +24121,10 @@ msgstr "Der Name oder Pfad ist ungültig."
 #: src/features/files/draft-notice.tsx
 msgid "The name suggests a secret, so this browser keeps no copy of the unsaved text."
 msgstr "Der Name deutet auf vertraulichen Inhalt hin, daher behält dieser Browser keine Kopie des nicht gespeicherten Textes."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The name was changed."
+msgstr "Der Name wurde geändert."
 
 #: src/features/startup/startup-page.tsx
 msgid "The network mode can be changed only while the server is offline. Stop it first."
@@ -24029,6 +24157,18 @@ msgstr "Der Knoten {node_name} ist offline."
 #: src/lib/notification-messages.ts
 msgid "The node {node_name} runs the outdated version {version}."
 msgstr "Auf dem Knoten {node_name} läuft die veraltete Version {version}."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The node answers at {host}, but browsers refuse the console and the files until its certificate is valid. Check the date and the time on the node and on this device."
+msgstr "Der Knoten antwortet unter {host}, aber Browser verweigern die Konsole und die Dateien, bis sein Zertifikat gültig ist. Prüfen Sie Datum und Uhrzeit auf dem Knoten und auf diesem Gerät."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The node answers at {host}, but browsers refuse the console and the files until you renew its certificate on the node."
+msgstr "Der Knoten antwortet unter {host}, aber Browser öffnen Konsole und Dateien erst wieder, wenn Sie sein Zertifikat auf dem Knoten erneuern."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The node answers at {host}, but its certificate does not name this host. Browsers refuse the console and the files until you change the certificate on the node."
+msgstr "Der Knoten antwortet unter {host}, aber sein Zertifikat nennt diesen Host nicht. Browser öffnen Konsole und Dateien erst wieder, wenn Sie das Zertifikat auf dem Knoten ändern."
 
 #: src/features/nodes/node-sftp-form.tsx
 msgid "The node applies these settings from daemon protocol version 1.12. For an older node, only the default values can be saved."
@@ -24065,6 +24205,10 @@ msgstr "Der Knoten hat die Änderung zu spät bestätigt, als die Ressourcen daf
 #: src/lib/problem-messages.ts
 msgid "The node could not be authenticated. Enroll it again."
 msgstr "Der Knoten konnte nicht authentifiziert werden. Registrieren Sie ihn erneut."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The node could not be changed. Check your connection and try again."
+msgstr "Der Knoten konnte nicht geändert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
 
 #: src/features/nodes/create-node-form.tsx
 msgid "The node could not be created. Check your connection and try again."
@@ -24194,6 +24338,14 @@ msgstr "Der Knoten hat {0} Server. Spieler darauf werden getrennt, wenn ein Serv
 #: src/features/nodes/node-bulk-power.tsx
 msgid "The node has 1 server. Players on it are disconnected if the server stops."
 msgstr "Der Knoten hat 1 Server. Spieler darauf werden getrennt, wenn der Server stoppt."
+
+#: src/components/node-moved-hint.tsx
+msgid "The node has a new address"
+msgstr "Der Knoten hat eine neue Adresse"
+
+#: src/features/files/file-messages.ts
+msgid "The node has a new address, {host}. Reload the page."
+msgstr "Der Knoten hat eine neue Adresse, {host}. Laden Sie die Seite neu."
 
 #: src/features/nodes/node-overview.tsx
 msgid "The node has enough RAM."
@@ -24456,6 +24608,10 @@ msgstr "Der Knoten hat die Anfrage abgelehnt."
 msgid "The node reported an error."
 msgstr "Der Knoten hat einen Fehler gemeldet."
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The node reports its certificate when it connects. Until then the panel cannot tell whether this node or another machine answers at {host}."
+msgstr "Der Knoten meldet sein Zertifikat, wenn er sich verbindet. Bis dahin kann das Panel nicht erkennen, ob unter {host} dieser Knoten oder ein anderer Rechner antwortet."
+
 #: src/features/nodes/node-addresses-form.tsx
 msgid "The node reports no address of its own."
 msgstr "Der Knoten meldet keine eigene Adresse."
@@ -24646,6 +24802,10 @@ msgstr "Die Palette sucht in Servern, Seiten und Aktionen. Versuchen Sie einen W
 msgid "The panel answered with an error. Try again in a moment."
 msgstr "Das Panel hat mit einem Fehler geantwortet. Versuchen Sie es gleich noch einmal."
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The panel cannot check this address"
+msgstr "Das Panel kann diese Adresse nicht prüfen"
+
 #: src/features/nodes/node-image-update.tsx
 msgid "The panel cannot update it. Update it with Docker Compose on its host."
 msgstr "Das Panel kann ihn nicht aktualisieren. Aktualisieren Sie ihn auf seinem Host mit Docker Compose."
@@ -24799,6 +24959,10 @@ msgstr "Das Panel akzeptiert dieses Passwort nicht. Wählen Sie ein anderes."
 msgid "The panel does not accept this username. Choose another one."
 msgstr "Das Panel akzeptiert diesen Benutzernamen nicht. Wählen Sie einen anderen."
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The panel does not know the node's certificate yet"
+msgstr "Das Panel kennt das Zertifikat des Knotens noch nicht"
+
 #: src/features/admin-users/preferences-form.tsx
 msgid "The panel does not know this time zone."
 msgstr "Das Panel kennt diese Zeitzone nicht."
@@ -24824,6 +24988,10 @@ msgstr "Das Panel lädt die offiziellen Bilder einmal von Steam, Microsoft oder 
 msgid "The panel fetches it once; a public https address only."
 msgstr "Das Panel ruft sie einmal ab; nur eine öffentliche https-Adresse."
 
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The panel gets no answer at this address"
+msgstr "Das Panel erhält unter dieser Adresse keine Antwort"
+
 #: src/features/admin-health/health-model.ts
 msgid "The panel has just started; the first run is still due."
 msgstr "Das Panel ist gerade gestartet; der erste Lauf steht noch aus."
@@ -24844,6 +25012,10 @@ msgstr "Das Panel hält die Messwerte des Knotens aus der letzten Stunde im Arbe
 #: src/features/admin-logs/logs-page.tsx
 msgid "The panel logged no error on {0}."
 msgstr "Das Panel hat am {0} keinen Fehler protokolliert."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "The panel never connects to its own machine, to reserved addresses or without encryption. Make sure that browsers on other devices reach the node at {host}."
+msgstr "Das Panel verbindet sich nie mit dem eigenen Rechner, mit reservierten Adressen oder ohne Verschlüsselung. Stellen Sie sicher, dass Browser auf anderen Geräten den Knoten unter {host} erreichen."
 
 #: src/features/eggs/import-errors.ts
 msgid "The panel only fetches public https addresses, follows at most 3 redirects, waits at most 20 seconds and reads at most {max}."
@@ -27801,6 +27973,10 @@ msgstr "Um das übergeordnete Egg auszuwählen, starten Sie den Import mit derse
 #: src/features/nodes/node-bridge-mtu.tsx
 msgid "To have the new value sooner, stop all servers of this node at a quiet time and start them again after 10 seconds."
 msgstr "Damit der neue Wert früher gilt, stoppen Sie zu einer ruhigen Zeit alle Server dieses Knotens und starten Sie sie nach 10 Sekunden wieder."
+
+#: src/features/nodes/node-identity-dialog.tsx
+msgid "To move the node to another address, set the address up on the node first. Its certificate must be valid for the new host name, and the panel cannot change it."
+msgstr "Soll der Knoten eine andere Adresse bekommen, richten Sie sie zuerst auf dem Knoten ein. Sein Zertifikat muss für den neuen Hostnamen gelten, und das Panel kann es nicht ändern."
 
 #: src/features/servers/deploy-fields.tsx
 msgid "To port"

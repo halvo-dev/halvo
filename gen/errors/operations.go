@@ -38,6 +38,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Internal, InvalidCredentials, Maintenance, MfaRequired, NotImplemented, RateLimited, SudoRequired, Unauthorized, ValidationFailed}, true
 	case "checkForUpdates":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, RateLimited, TokenInvalid, Unauthorized}, true
+	case "checkNodeAddress":
+		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, RootSessionRequired, SudoRequired, Unauthorized, ValidationFailed}, true
 	case "cleanupOrphanedDatabase":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, DatabaseBusy, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "completeSetup":
@@ -650,6 +652,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, AllocationInUse, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateNodeDaemonSettings":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, DaemonPortInUse, FeatureUnavailable, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, RemoteSettingsDisabled, RootSessionRequired, SudoRequired, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "updateNodeIdentity":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, RootSessionRequired, SudoRequired, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateNodeSettings":
 		return []Code{AccountSuspended, AllocationConflict, AllocationInUse, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CpuCoresUnavailable, CrossOriginRejected, FeatureUnavailable, Forbidden, Internal, MacvlanUnavailable, Maintenance, MfaRequired, NetworkModeUnavailable, NotFound, NotImplemented, RateLimited, RemoteSettingsDisabled, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateNotificationSettings":

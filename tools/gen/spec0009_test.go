@@ -220,6 +220,8 @@ var task0512Classes = map[string]permissions.RouteClass{
 	"uploadPanelLog":                  permissions.ClassAccountMutation,
 	"enableTelemetry":                 permissions.ClassAuthTrust,
 	"disableTelemetry":                permissions.ClassAuthTrust,
+	// TASK-0704: the check of the address of a node, which only a root admin changes.
+	"checkNodeAddress": permissions.ClassAuthTrust,
 }
 
 // specCell reads a cell of the spec table: ✓ allow, ✗ deny, sudo, sudo +

@@ -19,6 +19,7 @@ import { NodeContainerForm } from "@/features/nodes/node-container-form";
 import { NODE_DAEMON_SECTION, NodeDaemonSettings } from "@/features/nodes/node-daemon-settings";
 import { NodeDecommissionSection } from "@/features/nodes/node-decommission";
 import { NodeGeneralForm } from "@/features/nodes/node-general-form";
+import { NodeIdentity } from "@/features/nodes/node-identity";
 import { NodeMaintenanceSection } from "@/features/nodes/node-maintenance";
 import { NodePullForm } from "@/features/nodes/node-pull-form";
 import { NodeTagsForm } from "@/features/nodes/node-remainder";
@@ -63,6 +64,9 @@ export function NodeSettings({ node }: { node: Node }) {
       )}
       <SettingsLayout sections={sections} label={t`Settings of this node`}>
         <SettingsSection id="node-general" title={t`General`} framed={false}>
+          <SettingsPanel>
+            <NodeIdentity node={node} />
+          </SettingsPanel>
           <SettingsPanel>
             <NodeGeneralForm node={node} />
           </SettingsPanel>

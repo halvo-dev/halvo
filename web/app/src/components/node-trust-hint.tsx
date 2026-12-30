@@ -1,6 +1,7 @@
 import { Trans } from "@lingui/react/macro";
 import { ExternalLinkIcon, RotateCwIcon, ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { NodeMovedHint, useNewNodeOrigin } from "@/components/node-moved-hint";
 import { RetryButton } from "@/components/retry-button";
 import { buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -32,6 +33,9 @@ const KEYCHAIN_COMMAND =
  * TASK-0308 (density rule 10): one compact banner by default; the why, the
  * browser steps (with the fingerprint check), the Terminal command and the
  * Let's Encrypt hint sit behind "How to fix this".
+ *
+ * TASK-0704: a node that moved since the page was loaded fails the same way;
+ * then the hint asks for a reload instead.
  */
 export function NodeTrustHint({
   origin,
@@ -50,6 +54,8 @@ export function NodeTrustHint({
   // TASK-0308: compact by default; the steps open by themselves only when the
   // user already accepted the certificate and files still fail (split).
   const [stepsOpen, setStepsOpen] = useState(() => nodeTrustStepsOpen(split));
+  const moved = useNewNodeOrigin(origin);
+  if (moved) return <NodeMovedHint />;
   return (
     <Callout
       variant="destructive"

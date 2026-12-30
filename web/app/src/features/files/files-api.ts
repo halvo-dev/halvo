@@ -23,7 +23,13 @@ import {
 import type { FilePermission, FilesToken, FilesTokenSource } from "@/features/files/files-token";
 import { type UploadProgress, xhrFetch } from "@/features/files/xhr-fetch";
 import { daemonFormAction, postTokenForm } from "@/lib/download";
-import { guardNodeRequest } from "@/lib/node-trust";
+import {
+  guardNodeRequest,
+  isNodeCertificateError,
+  NodeCertificateError,
+  nodeTrustOrigin,
+  noteNewNodeOrigin,
+} from "@/lib/node-trust";
 
 /** What the tokens allow; it only decides what the UI offers (S-01). */
 export interface FilesCapabilities {
@@ -149,8 +155,6 @@ export class FilesApi {
   readonly capabilities: FilesCapabilities;
   readonly #read: FilesTokenSource;
   readonly #write: FilesTokenSource | undefined;
-  readonly #readClient: DaemonClient;
-  readonly #writeClient: DaemonClient | undefined;
   readonly #issueDownloadToken: () => Promise<FilesToken>;
 
   /**
@@ -167,27 +171,30 @@ export class FilesApi {
     this.#issueDownloadToken = issueDownloadToken;
     this.#read = read;
     this.#write = write;
-    this.#readClient = FilesApi.#client(read);
-    this.#writeClient = write !== undefined ? FilesApi.#client(write) : undefined;
     this.capabilities = capabilitiesOf(read.info?.perms ?? [], write?.info?.perms ?? []);
   }
 
-  static #client(source: FilesTokenSource, fetch?: (request: Request) => Promise<Response>) {
-    const baseUrl = source.info?.baseUrl;
-    if (baseUrl === undefined) throw new Error("FilesApi: token source has no token");
-    return createDaemonClient({
-      baseUrl,
-      token: () => source.token(),
-      ...(fetch !== undefined ? { fetch } : {}),
-    });
-  }
-
-  /** Runs a call; after `token_expired`/`session_revoked` it gets one new token and retries once. */
-  async #call<T>(source: FilesTokenSource, run: () => Promise<DaemonResult<T>>): Promise<T> {
+  /**
+   * Runs a call; after `token_expired`/`session_revoked` it gets one new token and
+   * retries once. Every attempt has a client of its own: the node may have moved,
+   * and a token goes only to the address it was issued for (TASK-0704).
+   */
+  async #call<T>(
+    source: FilesTokenSource,
+    run: (client: DaemonClient) => Promise<DaemonResult<T>>,
+    fetch?: (request: Request) => Promise<Response>,
+  ): Promise<T> {
     // A network failure against a node the browser cannot reach over TLS becomes
     // a NodeCertificateError (audit J-03), so the UI can say how to trust it.
-    const attempt = () => guardNodeRequest(source.info?.baseUrl ?? "", run);
-    let result = await attempt();
+    const attempt = () => {
+      const credentials = source.credentials();
+      const client = createDaemonClient({
+        ...credentials,
+        ...(fetch !== undefined ? { fetch } : {}),
+      });
+      return guardNodeRequest(credentials.baseUrl, () => run(client));
+    };
+    let result = await attempt().catch((error: unknown) => FilesApi.#explain(source, error));
     if (isTokenRenewable(result)) {
       await source.renew();
       result = await attempt();
@@ -195,11 +202,22 @@ export class FilesApi {
     return unwrapDaemon(result);
   }
 
-  #writer(): { source: FilesTokenSource; client: DaemonClient } {
-    if (this.#write === undefined || this.#writeClient === undefined) {
-      throw new Error("FilesApi: no write access");
-    }
-    return { source: this.#write, client: this.#writeClient };
+  /**
+   * TASK-0704: the node may have moved. A new token names its present address,
+   * which this page may connect to only after a reload, and the hint says so.
+   */
+  static async #explain(source: FilesTokenSource, error: unknown): Promise<never> {
+    if (!isNodeCertificateError(error)) throw error;
+    const info = await source.renew().catch(() => undefined);
+    const origin = info === undefined ? undefined : nodeTrustOrigin(info.baseUrl);
+    if (origin === undefined || origin === error.origin) throw error;
+    noteNewNodeOrigin(origin);
+    throw new NodeCertificateError(origin);
+  }
+
+  #writer(): FilesTokenSource {
+    if (this.#write === undefined) throw new Error("FilesApi: no write access");
+    return this.#write;
   }
 
   /**
@@ -221,8 +239,8 @@ export class FilesApi {
   }
 
   list(path: string, signal?: AbortSignal): Promise<EntryList> {
-    return this.#call(this.#read, () =>
-      this.#readClient.GET("/api/servers/{server_id}/fs/entries", {
+    return this.#call(this.#read, (client) =>
+      client.GET("/api/servers/{server_id}/fs/entries", {
         params: { path: this.#path(), query: { path } },
         ...(signal !== undefined ? { signal } : {}),
       }),
@@ -231,8 +249,8 @@ export class FilesApi {
 
   async readContent(path: string, signal?: AbortSignal): Promise<FileContent> {
     let etag: string | null = null;
-    const bytes = await this.#call(this.#read, async () => {
-      const result = await this.#readClient.GET("/api/servers/{server_id}/fs/content", {
+    const bytes = await this.#call(this.#read, async (client) => {
+      const result = await client.GET("/api/servers/{server_id}/fs/content", {
         params: { path: this.#path(), query: { path } },
         parseAs: "arrayBuffer",
         ...(signal !== undefined ? { signal } : {}),
@@ -244,37 +262,36 @@ export class FilesApi {
   }
 
   async writeContent(request: WriteRequest): Promise<{ entry: FileEntry; etag: string | null }> {
-    const { source } = this.#writer();
-    const client =
-      request.onProgress !== undefined
-        ? FilesApi.#client(source, xhrFetch(request.onProgress))
-        : this.#writer().client;
     let etag: string | null = null;
-    const entry = await this.#call(source, async () => {
-      const result = await client.PUT("/api/servers/{server_id}/fs/content", {
-        params: {
-          path: this.#path(),
-          query: { path: request.path, mode: request.mode },
-          ...(request.ifMatch !== undefined ? { header: { "If-Match": request.ifMatch } } : {}),
-        },
-        body: octetStream(request.body),
-        bodySerializer: (body: unknown) => body as BodyInit,
-        headers: { "Content-Type": "application/octet-stream" },
-        ...(request.signal !== undefined ? { signal: request.signal } : {}),
-      });
-      etag = result.response.headers.get("ETag");
-      return result;
-    });
+    const entry = await this.#call(
+      this.#writer(),
+      async (client) => {
+        const result = await client.PUT("/api/servers/{server_id}/fs/content", {
+          params: {
+            path: this.#path(),
+            query: { path: request.path, mode: request.mode },
+            ...(request.ifMatch !== undefined ? { header: { "If-Match": request.ifMatch } } : {}),
+          },
+          body: octetStream(request.body),
+          bodySerializer: (body: unknown) => body as BodyInit,
+          headers: { "Content-Type": "application/octet-stream" },
+          ...(request.signal !== undefined ? { signal: request.signal } : {}),
+        });
+        etag = result.response.headers.get("ETag");
+        return result;
+      },
+      request.onProgress !== undefined ? xhrFetch(request.onProgress) : undefined,
+    );
     return { entry, etag };
   }
 
   /** Moves in requests of at most 100 items (the daemon's `maxItems`), results in order. */
   move(items: MoveItem[]): Promise<MoveResult[]> {
-    const { source, client } = this.#writer();
+    const source = this.#writer();
     return inBatches(
       items,
       (batch) =>
-        this.#call(source, () =>
+        this.#call(source, (client) =>
           client.POST("/api/servers/{server_id}/fs/moves", {
             params: { path: this.#path() },
             body: { items: batch },
@@ -286,11 +303,11 @@ export class FilesApi {
 
   /** Deletes in requests of at most 100 paths (the daemon's `maxItems`), results in order. */
   remove(paths: string[]): Promise<DeleteResult[]> {
-    const { source, client } = this.#writer();
+    const source = this.#writer();
     return inBatches(
       paths,
       (batch) =>
-        this.#call(source, () =>
+        this.#call(source, (client) =>
           client.POST("/api/servers/{server_id}/fs/deletions", {
             params: { path: this.#path() },
             body: { paths: batch },
@@ -351,8 +368,8 @@ export class FilesApi {
   }
 
   createDirectory(path: string): Promise<FileEntry> {
-    const { source, client } = this.#writer();
-    return this.#call(source, () =>
+    const source = this.#writer();
+    return this.#call(source, (client) =>
       client.POST("/api/servers/{server_id}/fs/directories", {
         params: { path: this.#path() },
         body: { path },
@@ -361,8 +378,8 @@ export class FilesApi {
   }
 
   changeMode(path: string, mode: string): Promise<FileEntry> {
-    const { source, client } = this.#writer();
-    return this.#call(source, () =>
+    const source = this.#writer();
+    return this.#call(source, (client) =>
       client.POST("/api/servers/{server_id}/fs/modes", {
         params: { path: this.#path() },
         body: { path, mode },
@@ -374,8 +391,8 @@ export class FilesApi {
     if (paths.length > MAX_BATCH_ITEMS) {
       return Promise.reject(new Error("FilesApi: at most 100 inputs per archive"));
     }
-    const { source, client } = this.#writer();
-    return this.#call(source, () =>
+    const source = this.#writer();
+    return this.#call(source, (client) =>
       client.POST("/api/servers/{server_id}/fs/archives", {
         params: { path: this.#path() },
         body: { paths, destination, format },
@@ -388,8 +405,8 @@ export class FilesApi {
    * only then: absent means a new folder, which every daemon understands.
    */
   extract(path: string, destination: string, mode: ExtractionMode = "new"): Promise<FileOperation> {
-    const { source, client } = this.#writer();
-    return this.#call(source, () =>
+    const source = this.#writer();
+    return this.#call(source, (client) =>
       client.POST("/api/servers/{server_id}/fs/extractions", {
         params: { path: this.#path() },
         body: { path, destination, ...(mode === "merge" ? { mode } : {}) },
@@ -398,15 +415,15 @@ export class FilesApi {
   }
 
   operations(): Promise<FileOperation[]> {
-    const { source, client } = this.#writer();
-    return this.#call(source, () =>
+    const source = this.#writer();
+    return this.#call(source, (client) =>
       client.GET("/api/servers/{server_id}/fs/operations", { params: { path: this.#path() } }),
     ).then((value) => value.operations);
   }
 
   operation(operationId: string): Promise<FileOperation> {
-    const { source, client } = this.#writer();
-    return this.#call(source, () =>
+    const source = this.#writer();
+    return this.#call(source, (client) =>
       client.GET("/api/servers/{server_id}/fs/operations/{operation_id}", {
         params: { path: { ...this.#path(), operation_id: operationId } },
       }),
@@ -414,8 +431,8 @@ export class FilesApi {
   }
 
   cancelOperation(operationId: string): Promise<FileOperation> {
-    const { source, client } = this.#writer();
-    return this.#call(source, () =>
+    const source = this.#writer();
+    return this.#call(source, (client) =>
       client.POST("/api/servers/{server_id}/fs/operations/{operation_id}/cancel", {
         params: { path: { ...this.#path(), operation_id: operationId } },
       }),
@@ -424,8 +441,8 @@ export class FilesApi {
 
   /** SPEC-0014 D10: copies a regular file next to itself ("<name> copy<.ext>"). */
   copy(path: string): Promise<CopyResult> {
-    const { source, client } = this.#writer();
-    return this.#call(source, () =>
+    const source = this.#writer();
+    return this.#call(source, (client) =>
       client.POST("/api/servers/{server_id}/fs/copies", {
         params: { path: this.#path() },
         body: { path },
@@ -435,8 +452,8 @@ export class FilesApi {
 
   /** SPEC-0014 D11: names only, below `root`; `truncated` when a bound stopped the walk. */
   search(root: string, query: string, signal?: AbortSignal): Promise<SearchResult> {
-    return this.#call(this.#read, () =>
-      this.#readClient.GET("/api/servers/{server_id}/fs/search", {
+    return this.#call(this.#read, (client) =>
+      client.GET("/api/servers/{server_id}/fs/search", {
         params: { path: this.#path(), query: { root, query } },
         ...(signal !== undefined ? { signal } : {}),
       }),
@@ -445,8 +462,8 @@ export class FilesApi {
 
   /** SPEC-0014 D13: starts a pull from a URL; with `foreground` it waits at most 30 s. */
   pull(request: PullRequest): Promise<FileOperation> {
-    const { source, client } = this.#writer();
-    return this.#call(source, () =>
+    const source = this.#writer();
+    return this.#call(source, (client) =>
       client.POST("/api/servers/{server_id}/fs/pulls", {
         params: { path: this.#path() },
         body: request,

@@ -6,6 +6,7 @@ package infra
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -295,6 +296,12 @@ type Config struct {
 	PanelURLInTx   func(context.Context, db.DBTX) (*url.URL, error)
 	// Dev allows plain http node URLs on loopback (D9).
 	Dev bool
+	// NodePeer opens the client of CheckNodeAddress; nil is
+	// safehttp.PinnedPeer.
+	NodePeer func(ctx context.Context, rawURL string, spki []byte) (NodePeer, error)
+	// AddressRoots are the authorities CheckNodeAddress knows; nil is the
+	// system's.
+	AddressRoots *x509.CertPool
 }
 
 // Service is the infra module's public interface.
@@ -402,6 +409,9 @@ func NewService(pool *pgxpool.Pool, clk clock.Clock, logger *slog.Logger, cfg Co
 	if logger == nil {
 		logger = slog.Default()
 	}
+	if cfg.NodePeer == nil {
+		cfg.NodePeer = pinnedPeer
+	}
 	// Match the precision of PostgreSQL's last_seen_at and the write-side cutoff.
 	startedAt := clk.Now().Truncate(time.Microsecond)
 	return &Service{pool: pool, clock: clk, startedAt: startedAt, logger: logger, cfg: cfg, stats: NewStats(), runs: newNodeRuns(clk)}, nil
@@ -442,23 +452,38 @@ func (s *Service) panelURL() (*url.URL, error) {
 // ValidateNodeInput checks name and public_url and returns the normalized
 // URL; field errors use JSON Pointers into the create body.
 func (s *Service) ValidateNodeInput(name, publicURL string) (string, error) {
-	var fields []problem.FieldError
-	if n := utf8.RuneCountInString(name); n < 1 || n > NodeNameMaxRunes || strings.TrimSpace(name) == "" || hasControl(name) {
-		fields = append(fields, problem.Field("/name", apierrors.ValidationFailed))
-	}
-	normalized, err := NormalizePublicURL(publicURL, s.cfg.Dev)
+	in, err := s.checkIdentity(NodeIdentity{Name: &name, PublicURL: &publicURL})
 	if err != nil {
-		fields = append(fields, problem.Field("/public_url", apierrors.ValidationFailed))
+		return "", err
+	}
+	return *in.PublicURL, nil
+}
+
+// checkIdentity checks the fields that are set and normalizes the URL.
+func (s *Service) checkIdentity(in NodeIdentity) (NodeIdentity, error) {
+	var fields []problem.FieldError
+	if name := in.Name; name != nil {
+		if n := utf8.RuneCountInString(*name); n < 1 || n > NodeNameMaxRunes || strings.TrimSpace(*name) == "" || hasControl(*name) {
+			fields = append(fields, problem.Field("/name", apierrors.ValidationFailed))
+		}
+	}
+	if in.PublicURL != nil {
+		normalized, err := NormalizePublicURL(*in.PublicURL, s.cfg.Dev)
+		if err != nil {
+			fields = append(fields, problem.Field("/public_url", apierrors.ValidationFailed))
+		}
+		in.PublicURL = &normalized
 	}
 	if len(fields) > 0 {
-		return "", problem.Validation(fields...)
+		return NodeIdentity{}, problem.Validation(fields...)
 	}
-	return normalized, nil
+	return in, nil
 }
 
 // NormalizePublicURL checks a node data-path base URL: https (plain http
 // only in dev mode on a loopback host), a host, no credentials, query,
 // fragment or path, at most 255 bytes. The result has no trailing slash.
+// It decides about new addresses only; a stored one is used as it is.
 func NormalizePublicURL(raw string, dev bool) (string, error) {
 	if len(raw) > PublicURLMaxBytes || hasControl(raw) {
 		return "", errors.New("infra: public URL too long or not printable")
@@ -482,6 +507,9 @@ func NormalizePublicURL(raw string, dev bool) (string, error) {
 	default:
 		return "", errors.New("infra: public URL must use https")
 	}
+	if strings.HasSuffix(u.Host, ":") {
+		return "", errors.New("infra: empty port") // an invalid CSP source
+	}
 	if port := u.Port(); port != "" {
 		if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 || strconv.Itoa(p) != port {
 			return "", errors.New("infra: invalid port")
@@ -493,10 +521,16 @@ func NormalizePublicURL(raw string, dev bool) (string, error) {
 var dnsName = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
 
 // validHost accepts a DNS name or an IP literal; nothing that could break
-// out of a CSP source or a command line.
+// out of a CSP source or a command line. A name that ends in a number is an
+// IPv4 address in another spelling for a browser (0xc0.0.2.1, 3221225985), so
+// it is refused, like in safehttp.PinnedPeer.
 func validHost(h string) bool {
 	if _, err := netip.ParseAddr(h); err == nil {
 		return !strings.Contains(h, "%") // no IPv6 zone
+	}
+	last := strings.ToLower(h[strings.LastIndexByte(h, '.')+1:])
+	if strings.HasPrefix(last, "0x") || strings.Trim(last, "0123456789") == "" {
+		return false
 	}
 	return len(h) <= 253 && dnsName.MatchString(h)
 }

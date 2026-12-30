@@ -183,7 +183,7 @@ func TestGeneratedOperationTable(t *testing.T) {
 	}
 	op := task0491Operation
 	want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, false})
-	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations, task0512Operations, task0514Operations, task0666Operations) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations, task0512Operations, task0514Operations, task0666Operations, task0704Operations) {
 		want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, op.Permission == ""})
 	}
 	// SPEC-0010 D2, D3: the sanctioned manage → read re-annotations.

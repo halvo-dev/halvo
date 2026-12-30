@@ -1243,6 +1243,13 @@ export const operationRules: readonly OperationRule[] = [
     permission: "admin.updates.manage",
   },
   {
+    operationId: "checkNodeAddress",
+    method: "POST",
+    path: "/api/application/nodes/{node_id}/identity/check",
+    authenticated: true,
+    permission: "admin.nodes.manage",
+  },
+  {
     operationId: "cleanupOrphanedDatabase",
     method: "POST",
     path: "/api/application/databases/orphaned/{database_id}/cleanup",
@@ -3424,6 +3431,13 @@ export const operationRules: readonly OperationRule[] = [
     permission: "admin.nodes.manage",
   },
   {
+    operationId: "updateNodeIdentity",
+    method: "PATCH",
+    path: "/api/application/nodes/{node_id}/identity",
+    authenticated: true,
+    permission: "admin.nodes.manage",
+  },
+  {
     operationId: "updateNodeSettings",
     method: "PATCH",
     path: "/api/application/nodes/{node_id}",
@@ -3673,6 +3687,7 @@ export const operationAccess: { readonly [operationId: string]: RouteClass } = {
   "cancelTransferBatch": "application",
   "changePassword": "account_mutation",
   "checkForUpdates": "application",
+  "checkNodeAddress": "auth_trust",
   "cleanupOrphanedDatabase": "application",
   "completeSetup": "setup_session",
   "confirmEggImport": "application",
@@ -3979,6 +3994,7 @@ export const operationAccess: { readonly [operationId: string]: RouteClass } = {
   "updateMount": "application",
   "updateNodeAllocation": "application",
   "updateNodeDaemonSettings": "application",
+  "updateNodeIdentity": "application",
   "updateNodeSettings": "application",
   "updateNotificationSettings": "client",
   "updateRole": "application",

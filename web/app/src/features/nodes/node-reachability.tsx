@@ -7,6 +7,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleCheckIcon, ExternalLinkIcon, RotateCwIcon, ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { NodeMovedHint, useNewNodeOrigin } from "@/components/node-moved-hint";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { NodeAddress } from "@/features/nodes/node-address";
@@ -22,6 +23,8 @@ export function NodeReachability({ node }: { node: Node }) {
   const { t } = useLingui();
   const [state, setState] = useState<Reachability>("idle");
   const origin = nodeTrustOrigin(node.public_url);
+  // The panel's policy names a node's address once the node is enrolled.
+  const moved = useNewNodeOrigin(origin) && node.status !== "pending_enrollment";
   if (origin === undefined) return null;
   const url = new URL(origin);
   const host = <NodeAddress address={url.host} />;
@@ -68,7 +71,8 @@ export function NodeReachability({ node }: { node: Node }) {
             </p>
           )}
         </div>
-        {state === "unreachable" && (
+        {state === "unreachable" && moved && <NodeMovedHint />}
+        {state === "unreachable" && !moved && (
           // TASK-0309 (density rule 10): a failed check after the user's
           // action, so role="alert"; the three causes and the doctor hint sit
           // behind "How to fix this".
