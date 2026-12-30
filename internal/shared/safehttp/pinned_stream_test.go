@@ -73,6 +73,7 @@ func TestAttackPeerLargeResponses(t *testing.T) {
 			_ = http.NewResponseController(w).Flush()
 			started <- struct{}{}
 			<-r.Context().Done()
+			panic(http.ErrAbortHandler) // no regular end that the client could still read
 		case "redirect":
 			http.Redirect(w, r, peerURL+"/length/1", http.StatusTemporaryRedirect)
 		}

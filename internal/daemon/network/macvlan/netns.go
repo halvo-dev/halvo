@@ -1,6 +1,13 @@
 package macvlan
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrProcessGone says that a process ended before its namespace was read. It
+// has no network anymore.
+var ErrProcessGone = errors.New("the process exited")
 
 // NSID is a namespace identity: the nsfs device and inode of
 // /proc/<pid>/ns/net (D22).
@@ -18,7 +25,8 @@ type Namespaces interface {
 	// fd is discarded and Open fails.
 	Open(pid int, owned func() error) (Netns, error)
 	// Identity is the netns identity of pid, read while a pidfd on it is
-	// held and confirmed alive afterwards (the server process, D22).
+	// held and confirmed alive afterwards (the server process, D22). A
+	// process that ended before or meanwhile is ErrProcessGone.
 	Identity(pid int) (NSID, error)
 	// PathIdentity is the identity of an nsfs file (Docker's SandboxKey).
 	PathIdentity(path string) (NSID, error)

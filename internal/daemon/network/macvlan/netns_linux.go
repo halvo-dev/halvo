@@ -23,18 +23,31 @@ import (
 type HostNamespaces struct{}
 
 // pidfdAlive reports that the process has not exited.
-func pidfdAlive(pidfd int) bool { return pollAlive(unix.Poll, pidfd) }
+func pidfdAlive(pidfd int) bool { return pollAlive(unix.Poll, pidfd, 0) }
 
-// pollAlive asks again when a signal, such as those of the Go runtime,
-// interrupts the call: that is no answer. Any other error counts as an exit.
-func pollAlive(poll func([]unix.PollFd, int) (int, error), pidfd int) bool {
+// pollAlive waits up to timeout milliseconds for the exit. It asks again when a
+// signal, such as those of the Go runtime, interrupts the call: that is no
+// answer. Any other error counts as an exit.
+func pollAlive(poll func([]unix.PollFd, int) (int, error), pidfd, timeout int) bool {
 	for {
-		n, err := poll([]unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}, 0) //nolint:gosec // an fd fits int32
+		n, err := poll([]unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}, timeout) //nolint:gosec // an fd fits int32
 		if !errors.Is(err, unix.EINTR) {
 			// A pidfd becomes readable when the process exits.
 			return err == nil && n == 0
 		}
 	}
+}
+
+// exits reports that the process ends within about a second. A process that is
+// ending loses its namespaces a moment before its pidfd reports the exit; one
+// whose first thread ended while others run has none to show either, but stays.
+func exits(pidfd int) bool {
+	for range 100 {
+		if !pollAlive(unix.Poll, pidfd, 10) {
+			return true
+		}
+	}
+	return false
 }
 
 func nsPath(pid int) string { return fmt.Sprintf("/proc/%d/ns/net", pid) }
@@ -82,16 +95,20 @@ func (HostNamespaces) Identity(pid int) (NSID, error) {
 		return NSID{}, ErrGuardFailed
 	}
 	pidfd, err := unix.PidfdOpen(pid, 0)
+	if errors.Is(err, unix.ESRCH) {
+		return NSID{}, fmt.Errorf("%w: %w", ErrGuardFailed, ErrProcessGone)
+	}
 	if err != nil {
 		return NSID{}, fmt.Errorf("%w: pidfd_open: %w", ErrGuardFailed, err)
 	}
 	defer func() { _ = unix.Close(pidfd) }()
 	var st unix.Stat_t
-	if err = unix.Stat(nsPath(pid), &st); err != nil {
-		return NSID{}, fmt.Errorf("%w: %w", ErrGuardFailed, err)
+	err = unix.Stat(nsPath(pid), &st)
+	if !pidfdAlive(pidfd) || err != nil && exits(pidfd) {
+		return NSID{}, fmt.Errorf("%w: %w", ErrGuardFailed, ErrProcessGone)
 	}
-	if !pidfdAlive(pidfd) {
-		return NSID{}, fmt.Errorf("%w: the process exited", ErrGuardFailed)
+	if err != nil {
+		return NSID{}, fmt.Errorf("%w: %w", ErrGuardFailed, err)
 	}
 	return NSID{Dev: st.Dev, Ino: st.Ino}, nil
 }

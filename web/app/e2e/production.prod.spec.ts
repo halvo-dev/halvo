@@ -72,6 +72,8 @@ for (const { locale, own, other, signIn } of [
       });
       await page.goto("/login");
       await expect(page.getByRole("button", { name: signIn, exact: true })).toBeVisible();
+      // A script that is still on its way when the test ends has no text to read.
+      await page.waitForLoadState("networkidle");
       const loaded = await Promise.all(scripts);
       expect(loaded.filter((source) => source.includes(own))).toHaveLength(1);
       expect(loaded.filter((source) => source.includes(other))).toHaveLength(0);

@@ -1,6 +1,9 @@
 package macvlan
 
 import (
+	"errors"
+	"os"
+	"os/exec"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -35,9 +38,46 @@ func TestPidfdAliveAsksAgainAfterASignal(t *testing.T) {
 			a := tt.answers[calls]
 			calls++
 			return a.n, a.err
-		}, 7)
+		}, 7, 0)
 		if alive != tt.want || calls != len(tt.answers) {
 			t.Errorf("%s: alive %v after %d calls, want %v after %d", name, alive, calls, tt.want, len(tt.answers))
 		}
+	}
+}
+
+// A process that ended is told apart from one that cannot be checked, also
+// while nobody has waited for it.
+func TestIdentityOfAnEndedProcess(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "sleep", "600")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	own, err := HostNamespaces{}.PathIdentity(nsPath(os.Getpid()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, err := (HostNamespaces{}).Identity(pid); err != nil || id != own {
+		t.Errorf("running: %v, %v, want %v", id, err, own)
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (HostNamespaces{}).Identity(pid); err != nil && !errors.Is(err, ErrProcessGone) {
+		t.Errorf("just killed: %v", err)
+	}
+	var info unix.Siginfo
+	if err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (HostNamespaces{}).Identity(pid); !errors.Is(err, ErrProcessGone) || !errors.Is(err, ErrGuardFailed) {
+		t.Errorf("ended: %v", err)
+	}
+	_ = cmd.Wait()
+	if _, err := (HostNamespaces{}).Identity(pid); !errors.Is(err, ErrProcessGone) || !errors.Is(err, ErrGuardFailed) {
+		t.Errorf("ended and waited for: %v", err)
+	}
+	if _, err := (HostNamespaces{}).Identity(1); err == nil || errors.Is(err, ErrProcessGone) {
+		t.Errorf("refused: %v", err)
 	}
 }

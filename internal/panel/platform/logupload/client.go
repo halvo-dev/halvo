@@ -161,8 +161,8 @@ func (c *Client) Post(ctx context.Context, r Request) (Answer, error) {
 			return Answer{}, *refusal
 		}
 		answer := Answer{Sent: sent.Load()}
-		if res != nil { // a redirect, whose body is closed
-			answer.Status = res.StatusCode
+		if res != nil { // a redirect, whose body is closed; it can be here before the trace
+			answer.Status, answer.Sent = res.StatusCode, true
 		}
 		return answer, err
 	}

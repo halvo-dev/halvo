@@ -1126,11 +1126,13 @@ func (m *Manager) checkBoxLocked(ctx context.Context, b *box, in Inputs, changed
 		if srv.NetworkContainer != b.sandboxID {
 			return errors.New("the server container left the guarded sandbox")
 		}
+		// A server that ended since Docker was asked, such as by a stop, is no
+		// deviation: with its first process, all others of the container end.
 		id, err := m.NS.Identity(srv.Pid)
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrProcessGone) {
 			return err
 		}
-		if id != b.ns.ID() {
+		if err == nil && id != b.ns.ID() {
 			return errors.New("the server process is not in the guarded netns")
 		}
 	}
