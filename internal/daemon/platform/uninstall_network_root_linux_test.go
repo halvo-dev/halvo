@@ -14,6 +14,7 @@ import (
 
 	"github.com/halvo/halvo/internal/daemon/network/hostnet"
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
+	"github.com/halvo/halvo/internal/daemon/network/nfttest"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 )
 
@@ -35,6 +36,7 @@ func (s *netRootSystem) Run(ctx context.Context, name string, args ...string) ([
 //
 // Task: TASK-0559 AC-05
 func TestRootUninstallNetworkModes(t *testing.T) {
+	nfttest.LockHostTable(t)
 	const unit = "halvo-it-held.service"
 	run := func(name string, args ...string) string {
 		t.Helper()
