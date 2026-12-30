@@ -89,7 +89,20 @@ func (g *Guard) setBridge(n *NetworkInfo) {
 // bridgeUnusable records that there is no network for the servers. The next check
 // that finds or creates one clears it.
 func (g *Guard) bridgeUnusable(err error) {
-	g.reportBridge(BridgeStatus{State: BridgeUnusable, Want: g.config().MTU, Reason: err.Error()})
+	reason, fix := reasonOf(err)
+	g.mu.Lock()
+	g.subnets = SubnetState{Fix: fix}
+	g.mu.Unlock()
+	g.reportBridge(BridgeStatus{State: BridgeUnusable, Want: g.config().MTU, Reason: reason})
+}
+
+// reasonOf takes the fix from an error about the subnets.
+func reasonOf(err error) (reason, fix string) {
+	var subnets *SubnetError
+	if errors.As(err, &subnets) {
+		return "network: " + subnets.Problem, subnets.Fix
+	}
+	return err.Error(), ""
 }
 
 // reportBridge records s and reports whether it is new.
@@ -238,7 +251,8 @@ func (g *Guard) look(ctx context.Context) (n *NetworkInfo, err error) {
 }
 
 // create creates the missing network with the MTU of c or, if that fails, with
-// fallback: a working network comes first. A network that exists counts, also
+// fallback: a working network comes first. Subnets that overlap have nothing to do
+// with the MTU. A network that exists counts, also
 // when the answer to its creation is lost.
 func (g *Guard) create(ctx context.Context, c Config, fallback uint32) (*NetworkInfo, error) {
 	for {
@@ -250,7 +264,7 @@ func (g *Guard) create(ctx context.Context, c Config, fallback uint32) (*Network
 		if err = errors.Join(err, lerr); err == nil {
 			err = errors.New("network: created network not found")
 		}
-		if c.MTU == fallback || ctx.Err() != nil {
+		if c.MTU == fallback || ctx.Err() != nil || poolOverlaps(err) {
 			return nil, err
 		}
 		g.mtuFails(c.MTU, err)
@@ -271,10 +285,11 @@ func (g *Guard) creationMTU(want uint32) uint32 {
 
 // mtuFails keeps halvod from trying mtu again before BridgeRetry.
 func (g *Guard) mtuFails(mtu uint32, err error) {
+	reason, _ := reasonOf(err) // the network that is there keeps its subnets
 	g.mu.Lock()
-	g.mtuFailed = mtuFailure{mtu: mtu, retry: time.Now().Add(BridgeRetry), reason: err.Error()}
+	g.mtuFailed = mtuFailure{mtu: mtu, retry: time.Now().Add(BridgeRetry), reason: reason}
 	g.mu.Unlock()
-	g.logger().Error("the halvo network cannot get the MTU of the node settings", "want", mtu, "error", err)
+	g.logger().Error("the halvo network cannot get the MTU of the node settings", "want", mtu, "error", reason)
 }
 
 // bridgeLost refuses starts after a recreation that left no verified network.

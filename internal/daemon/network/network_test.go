@@ -15,7 +15,7 @@ import (
 )
 
 func config() Config {
-	return Config{Bridge: BridgeName, IPv4: netip.MustParsePrefix(DefaultIPv4), IPv6: netip.MustParsePrefix(DefaultIPv6), PanelAddrs: []netip.Addr{netip.MustParseAddr("10.0.0.5"), netip.MustParseAddr("203.0.113.9"), netip.MustParseAddr("fd12::5"), netip.MustParseAddr("8.8.8.8")}, PanelPort: 443}
+	return Config{Bridge: BridgeName, SettingIPv4: settingIPv4, SettingIPv6: settingIPv6, IPv4: netip.MustParsePrefix(DefaultIPv4), IPv6: netip.MustParsePrefix(DefaultIPv6), PanelAddrs: []netip.Addr{netip.MustParseAddr("10.0.0.5"), netip.MustParseAddr("203.0.113.9"), netip.MustParseAddr("fd12::5"), netip.MustParseAddr("8.8.8.8")}, PanelPort: 443}
 }
 
 // AC-26: the generated ruleset (golden).

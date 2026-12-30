@@ -216,7 +216,7 @@ type guardedDocker interface {
 // guard is the Guard for this kind of Docker, which it looks at with every
 // check: the firewall of one kind has no effect on the other.
 func (r *rootlessDocker) guard(docker guardedDocker, bridge network.Config, stateDir string, logger *slog.Logger) *network.Guard {
-	g := &network.Guard{Docker: docker, NFT: r.nft(bridge, stateDir, logger), Config: bridge, Routes: HostRoutes, Logger: logger,
+	g := &network.Guard{Docker: docker, Config: bridge, Routes: HostRoutes, Logger: logger,
 		Mode: func(ctx context.Context) error {
 			err := r.mode(ctx, docker)
 			if errors.Is(err, errRootlessDocker) || errors.Is(err, errRootDocker) {
@@ -227,15 +227,16 @@ func (r *rootlessDocker) guard(docker guardedDocker, bridge network.Config, stat
 	if r == nil {
 		g.Interface = interfaceHere // of a rootless Docker, OpenBridge looks for it
 	}
+	g.NFT = r.nft(g, stateDir, logger)
 	return g
 }
 
-// nft is where the Guard keeps the table inet halvo.
-func (r *rootlessDocker) nft(g network.Config, stateDir string, logger *slog.Logger) network.NFT {
+// nft is where g keeps the table inet halvo.
+func (r *rootlessDocker) nft(g *network.Guard, stateDir string, logger *slog.Logger) network.NFT {
 	if r == nil {
 		return network.ExecNFT{}
 	}
-	firewall := &rootlessNFT{busy: make(chan struct{}, 1), Open: r.host.OpenBridge(g.Bridge), Dial: r.host.Dial, Host: r.host.Prefixes, Bridge: g.Bridge, Own: []netip.Prefix{g.IPv4, g.IPv6},
+	firewall := &rootlessNFT{busy: make(chan struct{}, 1), Open: r.host.OpenBridge(g.Config.Bridge), Dial: r.host.Dial, Host: r.host.Prefixes, Bridge: g.Config.Bridge, Own: g.Subnets,
 		Load: func() string { return readStateFile(stateDir, rootlessFirewallState) }, Save: func(state string) error {
 			err := persistStateFile(stateDir, rootlessFirewallState, state)
 			if err != nil {

@@ -248,13 +248,17 @@ func Run(ctx context.Context, c config.Config) error {
 		}
 		_ = persistStateFile(c.StateDir, "container-access.status", code)
 	}
-	guard.OnBridge = func(s network.BridgeStatus) {
-		_ = persistBridgeStatus(c.StateDir, s)
-		remote.report()
-	}
 	guard.OnResolved = func(addrs []netip.Addr) { writePanelAddrs(c.StateDir, addrs) }
 	if known := readPanelAddrs(c.StateDir); len(known) > 0 {
 		guard.Config.PanelAddrs, guard.PanelKnown = known, true
+	}
+	// TASK-0710: from here on the guard has the subnets, not c.
+	guard.OnBridge = func(s network.BridgeStatus) {
+		_ = persistBridgeStatus(c.StateDir, s, guard.SubnetState())
+		remote.report()
+	}
+	if err = loadSubnets(ctx, c, db, guard); err != nil {
+		return err
 	}
 	storedSettings, err := db.NodeSettings(ctx)
 	if err != nil {
@@ -664,7 +668,7 @@ func Run(ctx context.Context, c config.Config) error {
 	// before the store, and after the link that submits to it.
 	client.Operations = link.NewNodeOperations(ctx, nodeOperator{
 		usage: rt.DiskUsage, pruner: imagePruner{rt: rt, set: policy.Images, db: db}, logger: logger,
-		bundle: newDiagnostics(remote.config, state, rt, facts.Kernel, db.NodeSettings, func(ctx context.Context) []doctor.Check {
+		bundle: newDiagnostics(withSubnets(remote.config, guard.Subnets), state, rt, facts.Kernel, db.NodeSettings, func(ctx context.Context) []doctor.Check {
 			_, imageDirs := scratch.current(ctx)
 			checks := append(runChecks(ctx, facts, root, images.dataRoot, imageDirs, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, remote.config().Config, hostFirewall), quotaDirectoryCheck(c))
 			return append(append(checks, runtimeChecks(remote.config().Config)...), lifecycleChecks(c)...)

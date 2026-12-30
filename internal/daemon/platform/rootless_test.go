@@ -88,10 +88,11 @@ func TestDoctorReportsRootlessDocker(t *testing.T) {
 
 // fakeRootless is the rootless Docker of a machine.
 type fakeRootless struct {
-	ns    *fakeNetns
-	err   error
-	ids   error // of Mapping
-	facts rootlessFacts
+	ns       *fakeNetns
+	prefixes []netip.Prefix
+	err      error
+	ids      error // of Mapping
+	facts    rootlessFacts
 }
 
 func (f *fakeRootless) Open(context.Context) (rootlessNetns, error) {
@@ -103,7 +104,7 @@ func (f *fakeRootless) Open(context.Context) (rootlessNetns, error) {
 }
 func (f *fakeRootless) OpenBridge(string) func(context.Context) (rootlessNetns, error) { return f.Open }
 func (f *fakeRootless) Prefixes() ([]netip.Prefix, error) {
-	return parsePrefixes("203.0.113.5/32", "172.29.0.1/32"), nil
+	return f.prefixes, nil
 }
 func (f *fakeRootless) Mapping(context.Context) (idmap.Mapping, error) {
 	if f.ids != nil {
@@ -119,7 +120,7 @@ func (f *fakeRootless) Dial(context.Context) (net.Conn, netnsID, error) {
 
 func rootlessNode(t *testing.T) (*rootlessDocker, *fakeRootless) {
 	t.Helper()
-	host := &fakeRootless{ns: &fakeNetns{id: netnsID{4, 7}}, facts: rootlessFacts{Controllers: []string{"cpu", "memory", "pids"}, Userland: resources.UserlandDisabled, Settings: "/home/games/.config/docker/daemon.json", PortDriver: "builtin"}}
+	host := &fakeRootless{ns: &fakeNetns{id: netnsID{4, 7}}, prefixes: parsePrefixes("203.0.113.5/32", "172.29.0.1/32"), facts: rootlessFacts{Controllers: []string{"cpu", "memory", "pids"}, Userland: resources.UserlandDisabled, Settings: "/home/games/.config/docker/daemon.json", PortDriver: "builtin"}}
 	saved := openRootless
 	t.Cleanup(func() { openRootless = saved })
 	openRootless = func(config.Config, bool) (rootlessHost, error) { return host, nil }
@@ -186,10 +187,10 @@ func TestRootlessDifferences(t *testing.T) {
 	var root *rootlessDocker
 	r, host := rootlessNode(t)
 	bridge := guardConfig(netip.MustParsePrefix("172.29.0.0/16"), netip.MustParsePrefix("fd48:616c:766f::/64"), 8443)
-	if _, ok := root.nft(bridge, t.TempDir(), slog.New(slog.DiscardHandler)).(network.ExecNFT); !ok {
+	if _, ok := root.nft(&network.Guard{Config: bridge}, t.TempDir(), slog.New(slog.DiscardHandler)).(network.ExecNFT); !ok {
 		t.Error("a Docker that runs as root has the firewall of the machine")
 	}
-	if err := r.nft(bridge, t.TempDir(), slog.New(slog.DiscardHandler)).Apply(t.Context(), guardScript); err != nil || !strings.Contains(host.ns.host, `iifname "halvo0" ip daddr 203.0.113.5/32 drop`) || strings.Contains(host.ns.host, "172.29.0.1") {
+	if err := r.nft(&network.Guard{Config: bridge}, t.TempDir(), slog.New(slog.DiscardHandler)).Apply(t.Context(), guardScript); err != nil || !strings.Contains(host.ns.host, `iifname "halvo0" ip daddr 203.0.113.5/32 drop`) || strings.Contains(host.ns.host, "172.29.0.1") {
 		t.Errorf("%v: %s", err, host.ns.host)
 	}
 
@@ -304,6 +305,77 @@ func TestAttackDockerModeChanges(t *testing.T) {
 	}
 }
 
+// networkDocker is a rootless Docker that makes the network it is told to.
+type networkDocker struct {
+	optionsRuntime
+	network *settingsDocker
+}
+
+func (d *networkDocker) Network(ctx context.Context, name string) (*network.NetworkInfo, error) {
+	if d.network == nil {
+		return nil, nil
+	}
+	return d.network.Network(ctx, name)
+}
+func (d *networkDocker) CreateNetwork(_ context.Context, _ string, c network.Config) error {
+	d.network = &settingsDocker{config: c}
+	return nil
+}
+func (d *networkDocker) RemoveNetwork(context.Context, string) error { d.network = nil; return nil }
+func (d *networkDocker) Subnets(context.Context, string) ([]netip.Prefix, error) {
+	return nil, nil
+}
+func (d *networkDocker) Disconnect(context.Context, string) (int, error) { return 0, nil }
+
+// listedNetns lists the table of the Guard as nft does.
+type listedNetns struct{ *fakeNetns }
+
+func (n listedNetns) List(ctx context.Context) ([]byte, error) {
+	var nft settingsNFT
+	err := nft.Apply(ctx, n.halvo)
+	return nft.data, err
+}
+
+// The rules follow the subnets that halvod chose. The VPN that has the default
+// ones is a network of this machine like any other: servers do not reach it, as
+// they would if the rules took the default for the bridge of the servers.
+//
+// Task: TASK-0585 AC-02, TASK-0710 AC-05
+func TestAttackRootlessFirewallWithChosenSubnets(t *testing.T) {
+	r, host := rootlessNode(t)
+	host.prefixes = parsePrefixes("203.0.113.5/32", "172.28.0.0/14", "172.28.0.1/32", network.DefaultIPv6)
+	docker := &networkDocker{optionsRuntime: optionsRuntime{options: []string{"name=rootless"}}}
+	var log strings.Builder
+	guard := r.guard(docker, guardConfig(netip.MustParsePrefix(network.DefaultIPv4), netip.MustParsePrefix(network.DefaultIPv6), 8443), t.TempDir(), slog.New(slog.NewTextHandler(&log, nil)))
+	guard.ChooseIPv4, guard.ChooseIPv6, guard.PanelKnown = true, true, true
+	guard.Routes = func(string) ([]netip.Prefix, error) {
+		return parsePrefixes("172.28.0.0/14", network.DefaultIPv6), nil
+	}
+	guard.NFT.(*rootlessNFT).Open = func(context.Context) (rootlessNetns, error) { host.ns.opened++; return listedNetns{host.ns}, nil }
+	if _, quarantined, err := guard.Start(t.Context(), ""); err != nil || quarantined {
+		t.Fatalf("quarantined %t: %v\n%s", quarantined, err, log.String())
+	}
+	if ipv4, ipv6 := guard.Subnets(); ipv4.String() != "172.16.208.0/20" || ipv6.String() != "fd48:616c:766f:1::/64" {
+		t.Fatalf("the network has %s and %s", ipv4, ipv6)
+	}
+	for _, drop := range []string{"ip daddr 172.28.0.0/14", "ip daddr 172.28.0.1/32", "ip6 daddr " + network.DefaultIPv6, "ip daddr 203.0.113.5/32"} {
+		if !strings.Contains(host.ns.host, `iifname "halvo0" `+drop+" drop\n") {
+			t.Errorf("servers reach %s:\n%s", drop, host.ns.host)
+		}
+	}
+
+	// A later network of this machine around the chosen subnet is the one that the
+	// operator hears of, and it does not cut the servers off from each other.
+	if strings.Contains(log.String(), "servers can reach these networks") {
+		t.Error(log.String())
+	}
+	host.prefixes = append(host.prefixes, netip.MustParsePrefix("172.16.0.0/16"))
+	guard.Tick(t.Context(), false)
+	if strings.Contains(host.ns.host, "172.16.") || !strings.Contains(log.String(), "servers can reach these networks") || !strings.Contains(log.String(), "172.16.0.0/16") || guard.Require() != nil {
+		t.Errorf("Require() = %v\n%s\n%s", guard.Require(), host.ns.host, log.String())
+	}
+}
+
 // halvod looks for the bridge where the containers are: with a rootless Docker it
 // is never in the network namespace of halvod.
 //
@@ -311,10 +383,11 @@ func TestAttackDockerModeChanges(t *testing.T) {
 func TestGuardLooksForTheBridge(t *testing.T) {
 	var root *rootlessDocker
 	r, _ := rootlessNode(t)
-	if g := root.guard(&swappedDocker{}, network.Config{}, t.TempDir(), slog.New(slog.DiscardHandler)); g.Interface == nil {
+	docker := &networkDocker{}
+	if g := root.guard(docker, network.Config{}, t.TempDir(), slog.New(slog.DiscardHandler)); g.Interface == nil {
 		t.Error("with a Docker that runs as root halvod does not look for the bridge")
 	}
-	if g := r.guard(&swappedDocker{}, network.Config{}, t.TempDir(), slog.New(slog.DiscardHandler)); g.Interface != nil {
+	if g := r.guard(docker, network.Config{}, t.TempDir(), slog.New(slog.DiscardHandler)); g.Interface != nil {
 		t.Error("with a rootless Docker halvod looks for the bridge in its own network namespace")
 	}
 }

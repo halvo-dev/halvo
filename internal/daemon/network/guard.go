@@ -98,6 +98,10 @@ type Guard struct {
 	// Docker did not say.
 	Mode   func(ctx context.Context) error
 	Config Config
+	// ChooseIPv4 and ChooseIPv6: the operator set no subnet, so halvod may take
+	// another range than the default for a new network. SaveSubnets keeps it.
+	ChooseIPv4, ChooseIPv6 bool
+	SaveSubnets            func(ctx context.Context, c SubnetChoice) error
 	// Routes lists the host routes for overlap checks, without the ones of the
 	// interface except.
 	Routes func(except string) ([]netip.Prefix, error)
@@ -148,10 +152,16 @@ type Guard struct {
 	// starts holds container starts back while the network is recreated.
 	starts StartGate
 	// networkLock is held while the network is created or recreated. It guards
-	// replacing: halvod removed the network and has no new one yet.
+	// replacing (halvod removed the network and has no new one yet) and the
+	// choice of the subnets, unsaved while the node does not keep it, and the
+	// pairs of ranges that Docker refused.
 	networkLock chan struct{}
 	networkOnce sync.Once
 	replacing   bool
+	choice      SubnetChoice
+	unsaved     bool
+	refused     [][2]netip.Prefix
+	subnets     SubnetState
 	bridge      BridgeStatus
 	bridgeKnown bool
 	mtuFailed   mtuFailure
@@ -290,24 +300,36 @@ func (g *Guard) ensureNetwork(ctx context.Context) (*NetworkInfo, error) {
 			return nil, fmt.Errorf("%w: %w", errModeUnknown, err)
 		}
 	}
-	config := g.config()
 	n, err := g.Docker.Network(ctx, NetworkName)
 	if err != nil {
 		return nil, err
 	}
-	if n == nil {
+	config := g.config()
+	var passed []string
+	if n != nil {
+		config = g.adoptSubnets(n)
+	} else {
 		// The way back to a network that halvod itself removed stays open.
 		if !g.replacing {
-			err = g.checkSubnets(ctx, config, "")
+			config, passed, err = g.chooseSubnets(ctx)
 		}
 		if err == nil {
 			c := config
 			c.MTU = g.creationMTU(config.MTU)
-			n, err = g.create(ctx, c, 0)
+			if n, err = g.create(ctx, c, 0); err != nil {
+				err = g.creationRefused(config, err)
+			}
 		}
 	}
 	if err == nil {
 		err = n.verify(config)
+	}
+	if err == nil {
+		if len(passed) > 0 {
+			g.logger().Warn("a default subnet of the halvo network is in use, so halvod created it with another one", "ipv4", config.IPv4.String(), "ipv6", config.IPv6.String(), "in_use", strings.Join(passed, "; "))
+		}
+		g.setSubnets(config)
+		g.confirmSubnets(ctx, config)
 	}
 	// Docker may answer from another network namespace (a rootless Docker, a
 	// proxy of its socket). The table would then be in this one and protect
@@ -365,33 +387,13 @@ func (g *Guard) awaitBridge(ctx context.Context, name string) error {
 	return fmt.Errorf("network: the bridge %s of Docker's network halvo is not in the network namespace of halvod, so the firewall would protect nothing: %w", name, err)
 }
 
-// checkSubnets refuses subnets that another Docker network has or a host route
-// covers. The routes of the interface own do not count.
-func (g *Guard) checkSubnets(ctx context.Context, config Config, own string) error {
-	others, err := g.Docker.Subnets(ctx, NetworkName)
-	if err != nil {
-		return err
-	}
-	var routes []netip.Prefix
-	if g.Routes != nil {
-		if routes, err = g.Routes(own); err != nil {
-			return err
-		}
-	}
-	overlaps := func(o netip.Prefix) bool { return o.Overlaps(config.IPv4) || o.Overlaps(config.IPv6) }
-	if i := slices.IndexFunc(others, overlaps); i >= 0 {
-		return fmt.Errorf("network: the subnets of the halvo network overlap %s of another Docker network", others[i])
-	}
-	if i := slices.IndexFunc(routes, overlaps); i >= 0 {
-		return fmt.Errorf("network: the subnets of the halvo network overlap the host route %s", routes[i])
-	}
-	return nil
-}
-
 // verify compares everything but the MTU with the configuration.
 func (n *NetworkInfo) verify(config Config) error {
-	if n.Driver != "bridge" || n.BridgeName != config.Bridge || n.IPv4 != config.IPv4 || n.IPv6 != config.IPv6 || !n.IPv6Enabled || !n.ICC || !n.IPMasquerade || n.Internal || !n.GatewayIPv4.IsValid() || !config.IPv4.Contains(n.GatewayIPv4) {
+	if n.Driver != "bridge" || n.BridgeName != config.Bridge || !n.IPv4.IsValid() || !n.IPv6.IsValid() || !n.IPv6Enabled || !n.ICC || !n.IPMasquerade || n.Internal || !n.GatewayIPv4.IsValid() || !n.IPv4.Contains(n.GatewayIPv4) {
 		return errors.New("network: an existing Docker network halvo has other settings; fix or remove it (halvod never adopts or recreates it)")
+	}
+	if n.IPv4 != config.IPv4 || n.IPv6 != config.IPv6 {
+		return n.otherSubnets(config)
 	}
 	return nil
 }
@@ -724,8 +726,7 @@ func (g *Guard) refresh(ctx context.Context) error {
 	if err := g.resolve(ctx); err != nil {
 		return err
 	}
-	n, err := g.ensureNetwork(ctx)
-	if err != nil {
+	if _, err := g.ensureNetwork(ctx); err != nil {
 		return err
 	}
 	// The desired egress set may change while the table is written (a
@@ -733,10 +734,15 @@ func (g *Guard) refresh(ctx context.Context) error {
 	// guard becomes verified only when the generation it installed is still
 	// the desired one, otherwise it writes again (review X1).
 	for range refreshAttempts {
-		if err = g.apply(ctx); err != nil {
+		if err := g.apply(ctx); err != nil {
 			return err
 		}
-		if err = g.check(ctx); err != nil {
+		// The network may be another one by now, with another gateway.
+		n, err := g.ensureNetwork(ctx)
+		if err != nil {
+			return err
+		}
+		if err = g.checkTable(ctx); err != nil {
 			return err
 		}
 		if g.commitVerified(n.GatewayIPv4) {

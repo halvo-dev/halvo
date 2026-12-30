@@ -143,6 +143,10 @@ func parsePrefixes(list ...string) []netip.Prefix {
 	return out
 }
 
+func defaultSubnets() (ipv4, ipv6 netip.Prefix) {
+	return netip.MustParsePrefix(network.DefaultIPv4), netip.MustParsePrefix(network.DefaultIPv6)
+}
+
 func newFakeNFT(ns *fakeNetns, host *[]netip.Prefix) *rootlessNFT {
 	state := ""
 	return newFakeNFTAfter(ns, host, &state)
@@ -155,7 +159,7 @@ func newFakeNFTAfter(ns *fakeNetns, host *[]netip.Prefix, state *string) *rootle
 		Open:   func(context.Context) (rootlessNetns, error) { ns.opened++; return ns, nil },
 		Dial:   func(context.Context) (net.Conn, netnsID, error) { return ns.dial(nil) },
 		Host:   func() ([]netip.Prefix, error) { return *host, nil },
-		Bridge: "halvo0", Own: parsePrefixes("172.29.0.0/16", "fd48:616c:766f::/64"),
+		Bridge: "halvo0", Own: defaultSubnets,
 		Uncovered: func([]netip.Prefix) {},
 		Load:      func() string { return *state }, Save: func(s string) error { *state = s; return nil },
 	}
