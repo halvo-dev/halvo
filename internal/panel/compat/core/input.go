@@ -45,11 +45,11 @@ var errMalformed = fail(apierrors.BadRequest, compat.ConditionMalformedJson, com
 
 // readBody reads the body of a route that takes fields: JSON or a form. No
 // body is an empty one.
-func readBody(r *http.Request) (input, error) {
-	raw, err := io.ReadAll(r.Body)
+func readBody(header http.Header, body io.Reader) (input, error) {
+	raw, err := io.ReadAll(body)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if errors.As(err, &tooLarge) || problem.CodeOf(err) == apierrors.RateLimited {
 			return input{}, err
 		}
 		return input{}, problem.Wrap(apierrors.BadRequest, err)
@@ -57,7 +57,7 @@ func readBody(r *http.Request) (input, error) {
 	if len(raw) == 0 {
 		return input{map[string]any{}}, nil
 	}
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	media, _, err := mime.ParseMediaType(header.Get("Content-Type"))
 	switch {
 	case err != nil:
 		return input{}, problem.New(apierrors.BadRequest, "")
@@ -219,7 +219,8 @@ func objectOf(value any) (map[string]any, bool) {
 }
 
 // clean removes the spaces around every text and makes an empty one null, as
-// the other panels do before they look at a request.
+// the other panels do before they look at a request. rule.clean leaves out the
+// texts whose spaces count.
 func clean(value any) any {
 	switch v := value.(type) {
 	case string:

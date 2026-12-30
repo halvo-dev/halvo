@@ -520,3 +520,74 @@ func TestCompatKeyScopes(t *testing.T) {
 		}
 	}
 }
+
+// A ticket stands for a key of another panel (SPEC-0016 D29): the key behind
+// it goes through the same checks as one that is presented, at the time and
+// from the address of the ticket.
+//
+// Task: TASK-0530 AC-02
+func TestAttackCompatKeyBehindATicket(t *testing.T) {
+	w := newKeyWorld(t)
+	u, other := w.p.CreateUser("compatticket", false), w.p.CreateUser("compatticketother", false)
+	admit := func(keyID, userID, ip string) (auth.APIKey, error) {
+		t.Helper()
+		return w.p.App.Auth.AdmitCompatKey(t.Context(), keyID, userID, auth.KeyRequest{Client: clientAt(ip), Class: permissions.ClassClient})
+	}
+	sess := w.sudo(u)
+	exp := w.p.Clock.Now().Add(time.Hour)
+	info, key := w.create(sess, auth.CreateKeyInput{
+		Format: auth.FormatPelican, Description: "ticket", AllowedIPs: []string{"192.0.2.0/24"}, ExpiresAt: &exp, Scopes: []string{string(permissions.ServerConsoleRead)},
+	})
+	presented, err := w.compatAuth(key, "192.0.2.10", permissions.ClassClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := admit(info.ID, u.ID, "192.0.2.10")
+	if err != nil || got.ID != presented.ID || got.User != presented.User || got.Format != auth.FormatPelican || got.Kind != auth.KeyAccount ||
+		got.AuthVersion != presented.AuthVersion || !slices.Equal(got.Scopes, presented.Scopes) {
+		t.Fatalf("the key behind a ticket is %+v (%v), the presented one %+v", got, err, presented)
+	}
+
+	if _, err := admit(info.ID, u.ID, "198.51.100.1"); !errors.Is(err, auth.ErrKeyIPDenied) {
+		t.Errorf("from an address outside the list: %v", err)
+	}
+	if n := len(w.rec.Events(t, activity.AuthApiKeyIpDenied)); n != 1 {
+		t.Errorf("%d events of a refused address, want 1", n)
+	}
+	native, _ := w.create(sess, auth.CreateKeyInput{Description: "native"})
+	application, _ := w.create(w.sudo(w.p.CreateUser("compatticketroot", true)), compatCases[1].input("application"))
+	for name, c := range map[string]struct {
+		keyID, userID string
+		want          error
+	}{
+		"an unknown key":           {"key_00000000000000000000000000", u.ID, auth.ErrKeyInvalid},
+		"the key of somebody else": {info.ID, other.ID, auth.ErrKeyInvalid},
+		"a native key":             {native.ID, u.ID, auth.ErrKeyInvalid},
+		"no key":                   {"", "", auth.ErrKeyInvalid},
+		"an application key":       {application.ID, application.UserID, auth.ErrKeyNotAllowed},
+	} {
+		if _, err := admit(c.keyID, c.userID, "192.0.2.10"); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+
+	w.p.App.Auth.SetKeyRates(func(context.Context) (auth.KeyRates, error) { return auth.KeyRates{Client: 1, Application: 1}, nil })
+	if _, err := admit(info.ID, u.ID, "192.0.2.10"); problemCode(err) != apierrors.RateLimited {
+		t.Errorf("over the limit per key: %v", err)
+	}
+	w.p.App.Auth.SetKeyRates(nil)
+	w.exec("UPDATE auth.users SET suspended_at = now(), suspended_by = 'system' WHERE id = $1", u.ID)
+	if _, err := admit(info.ID, u.ID, "192.0.2.10"); !errors.Is(err, auth.ErrAccountSuspended) {
+		t.Errorf("a suspended user: %v", err)
+	}
+	w.exec("UPDATE auth.users SET suspended_at = NULL, suspended_by = NULL WHERE id = $1", u.ID)
+	w.p.Clock.Advance(time.Hour)
+	if _, err := admit(info.ID, u.ID, "192.0.2.10"); !errors.Is(err, auth.ErrKeyInvalid) {
+		t.Errorf("an expired key: %v", err)
+	}
+	fresh, _ := w.create(w.sudo(u), auth.CreateKeyInput{Format: auth.FormatPterodactyl, Description: "password"})
+	w.exec("UPDATE auth.users SET password_hash = password_hash || 'x' WHERE id = $1", u.ID)
+	if _, err := admit(fresh.ID, u.ID, "192.0.2.10"); !errors.Is(err, auth.ErrKeyInvalid) {
+		t.Errorf("a changed password: %v", err)
+	}
+}

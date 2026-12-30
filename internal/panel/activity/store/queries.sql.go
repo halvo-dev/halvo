@@ -40,6 +40,73 @@ func (q *Queries) AdvanceInbox(ctx context.Context, arg AdvanceInboxParams) erro
 	return err
 }
 
+const countAccountEvents = `-- name: CountAccountEvents :one
+SELECT count(*)::bigint FROM (
+    (SELECT e.occurred_at, e.id FROM activity.events e
+     WHERE e.actor_id = $1::text AND e.actor_kind = 'user' AND e.event <> 'auth:login.failed'
+       AND (e.scope <> 'admin' OR $2::boolean)
+       AND e.event = ANY ($3::text[])
+     LIMIT $4::bigint)
+    UNION
+    (SELECT s.occurred_at, s.event_id FROM activity.event_subjects s
+     JOIN activity.events e ON e.occurred_at = s.occurred_at AND e.id = s.event_id
+     WHERE s.subject_type = 'user' AND s.subject_id = $1::text
+       AND e.scope = 'account' AND e.event <> 'auth:login.failed'
+       AND e.event = ANY ($3::text[])
+     LIMIT $4::bigint)) AS n
+`
+
+type CountAccountEventsParams struct {
+	UserID       string
+	IncludeAdmin bool
+	Events       []string
+	Max          int64
+}
+
+// The number of the events that PageAccountEvents pages through, counted up
+// to max in each branch (SPEC-0016 D21).
+func (q *Queries) CountAccountEvents(ctx context.Context, arg CountAccountEventsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAccountEvents,
+		arg.UserID,
+		arg.IncludeAdmin,
+		arg.Events,
+		arg.Max,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countServerEvents = `-- name: CountServerEvents :one
+SELECT count(*)::bigint FROM (
+    SELECT 1 FROM activity.events e
+    WHERE e.server_id = $1::text AND e.scope = 'server'
+      AND ($2::boolean OR NOT e.actor_is_admin)
+      AND e.event = ANY ($3::text[])
+    LIMIT $4::bigint) AS n
+`
+
+type CountServerEventsParams struct {
+	ServerID  string
+	ShowAdmin bool
+	Events    []string
+	Max       int64
+}
+
+// The number of the events that PageServerEvents pages through, counted up
+// to max (SPEC-0016 D21).
+func (q *Queries) CountServerEvents(ctx context.Context, arg CountServerEventsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countServerEvents,
+		arg.ServerID,
+		arg.ShowAdmin,
+		arg.Events,
+		arg.Max,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const dropPartitionsBefore = `-- name: DropPartitionsBefore :one
 SELECT activity.drop_partitions_before($1::date)::integer AS dropped
 `
@@ -617,6 +684,203 @@ func (q *Queries) NodeServerBinding(ctx context.Context, arg NodeServerBindingPa
 	var i NodeServerBindingRow
 	err := row.Scan(&i.OwnerID, &i.UserAllowed, &i.UserIsAdmin)
 	return i, err
+}
+
+const ownKeys = `-- name: OwnKeys :many
+SELECT id FROM auth.api_keys WHERE user_id = $1::text AND id = ANY ($2::text[])
+`
+
+type OwnKeysParams struct {
+	UserID string
+	Ids    []string
+}
+
+// Those of the API keys that belong to the user.
+func (q *Queries) OwnKeys(ctx context.Context, arg OwnKeysParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, ownKeys, arg.UserID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pageAccountEvents = `-- name: PageAccountEvents :many
+WITH keys AS (
+    (SELECT e.occurred_at, e.id FROM activity.events e
+     WHERE e.actor_id = $1::text AND e.actor_kind = 'user' AND e.event <> 'auth:login.failed'
+       AND (e.scope <> 'admin' OR $2::boolean)
+       AND e.event = ANY ($3::text[])
+     ORDER BY e.occurred_at DESC, e.id DESC
+     LIMIT $4::bigint + $5::bigint)
+    UNION
+    (SELECT s.occurred_at, s.event_id FROM activity.event_subjects s
+     JOIN activity.events e ON e.occurred_at = s.occurred_at AND e.id = s.event_id
+     WHERE s.subject_type = 'user' AND s.subject_id = $1::text
+       AND e.scope = 'account' AND e.event <> 'auth:login.failed'
+       AND e.event = ANY ($3::text[])
+     ORDER BY s.occurred_at DESC, s.event_id DESC
+     LIMIT $4::bigint + $5::bigint)
+), shown AS (
+    SELECT k.occurred_at, k.id FROM keys k
+    ORDER BY k.occurred_at DESC, k.id DESC
+    LIMIT $4::bigint OFFSET $5::bigint
+)
+SELECT e.id, e.occurred_at, e.event, e.actor_kind, e.actor_id, e.ip, e.batch_id, e.properties, e.reported_by_node,
+       coalesce((SELECT jsonb_agg(jsonb_build_array(s.subject_type, s.subject_id) ORDER BY s.position)
+                 FROM activity.event_subjects s WHERE s.occurred_at = e.occurred_at AND s.event_id = e.id), '[]')::jsonb AS subjects
+FROM shown k
+JOIN activity.events e ON e.occurred_at = k.occurred_at AND e.id = k.id
+ORDER BY e.occurred_at DESC, e.id DESC
+`
+
+type PageAccountEventsParams struct {
+	UserID       string
+	IncludeAdmin bool
+	Events       []string
+	Max          int64
+	Skip         int64
+}
+
+type PageAccountEventsRow struct {
+	ID             int64
+	OccurredAt     time.Time
+	Event          string
+	ActorKind      string
+	ActorID        *string
+	Ip             *netip.Addr
+	BatchID        *string
+	Properties     []byte
+	ReportedByNode bool
+	Subjects       []byte
+}
+
+// ListAccountEvents by number instead of by cursor, with several events:
+// each branch reads up to the end of the page.
+func (q *Queries) PageAccountEvents(ctx context.Context, arg PageAccountEventsParams) ([]PageAccountEventsRow, error) {
+	rows, err := q.db.Query(ctx, pageAccountEvents,
+		arg.UserID,
+		arg.IncludeAdmin,
+		arg.Events,
+		arg.Max,
+		arg.Skip,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PageAccountEventsRow{}
+	for rows.Next() {
+		var i PageAccountEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.Event,
+			&i.ActorKind,
+			&i.ActorID,
+			&i.Ip,
+			&i.BatchID,
+			&i.Properties,
+			&i.ReportedByNode,
+			&i.Subjects,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pageServerEvents = `-- name: PageServerEvents :many
+WITH shown AS (
+    SELECT e.occurred_at, e.id FROM activity.events e
+    WHERE e.server_id = $1::text AND e.scope = 'server'
+      AND ($2::boolean OR NOT e.actor_is_admin)
+      AND e.event = ANY ($3::text[])
+    ORDER BY e.occurred_at DESC, e.id DESC
+    LIMIT $5::bigint OFFSET $4::bigint
+)
+SELECT e.id, e.occurred_at, e.event, e.actor_kind, e.actor_id, e.ip, e.batch_id, e.properties, e.reported_by_node,
+       coalesce((SELECT jsonb_agg(jsonb_build_array(s.subject_type, s.subject_id) ORDER BY s.position)
+                 FROM activity.event_subjects s WHERE s.occurred_at = e.occurred_at AND s.event_id = e.id), '[]')::jsonb AS subjects
+FROM shown k
+JOIN activity.events e ON e.occurred_at = k.occurred_at AND e.id = k.id
+ORDER BY e.occurred_at DESC, e.id DESC
+`
+
+type PageServerEventsParams struct {
+	ServerID  string
+	ShowAdmin bool
+	Events    []string
+	Skip      int64
+	Max       int64
+}
+
+type PageServerEventsRow struct {
+	ID             int64
+	OccurredAt     time.Time
+	Event          string
+	ActorKind      string
+	ActorID        *string
+	Ip             *netip.Addr
+	BatchID        *string
+	Properties     []byte
+	ReportedByNode bool
+	Subjects       []byte
+}
+
+// ListServerEvents by number instead of by cursor, with several events. The
+// keys come first: only the events of the page need their subjects, not the
+// ones before it.
+func (q *Queries) PageServerEvents(ctx context.Context, arg PageServerEventsParams) ([]PageServerEventsRow, error) {
+	rows, err := q.db.Query(ctx, pageServerEvents,
+		arg.ServerID,
+		arg.ShowAdmin,
+		arg.Events,
+		arg.Skip,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PageServerEventsRow{}
+	for rows.Next() {
+		var i PageServerEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.Event,
+			&i.ActorKind,
+			&i.ActorID,
+			&i.Ip,
+			&i.BatchID,
+			&i.Properties,
+			&i.ReportedByNode,
+			&i.Subjects,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const refuseInboxBatch = `-- name: RefuseInboxBatch :exec

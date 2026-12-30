@@ -332,7 +332,7 @@ routes:
     path: /api/client/servers/{server}/files/decompress
     mapping: mapped
     daemon: [extractArchive]
-    permissions: [server.files.archive, server.files.create]
+    permissions: [server.files.archive, server.files.create, server.files.update]
     note: native archive limits
     task: TASK-0531
   - id: C36

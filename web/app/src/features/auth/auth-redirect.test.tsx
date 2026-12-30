@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeServer, makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
@@ -187,5 +187,45 @@ describe("401 handling and the return path (AC-45)", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
     await screen.findByRole("heading", { level: 1, name: "Sign in to Halvo" });
     expect(router.state.location.pathname).toBe("/login");
+  });
+});
+
+// Task: TASK-0530 AC-04 (SPEC-0016 D36)
+describe("a link of another panel as the target of the sign-in", () => {
+  it.each([
+    ["/server/1a2b3c4d", true],
+    ["/server/1a2b3c4d/files", true],
+    ["/admin/servers/view/12", true],
+    ["/admin/servers/12/edit", true],
+    ["/admin/users/view/7", true],
+    // Pages of the app stay in it, also those with a similar path.
+    ["/servers/srv_01jd0000000000000000000001?tab=1", false],
+    ["/admin/servers/srv_01jd0000000000000000000001", false],
+    ["/admin/nodes?from=/server/1a2b3c4d", false],
+    // Refused by safeNext: the start page of the account.
+    ["//evil.example/server/1a2b3c4d", undefined],
+    ["https://evil.example/server/1a2b3c4d", undefined],
+  ])("%s", async (next, reloadDocument) => {
+    server.use(
+      onGet("/api/client/auth/session", () => problem("unauthorized")),
+      onPost("/api/client/auth/login", () =>
+        json({ state: "authenticated" as const, user: makeUser() }),
+      ),
+    );
+    const { router, user } = renderApp(`/login?next=${encodeURIComponent(next)}`);
+    await user.type(await screen.findByLabelText("Username or email address"), "admin");
+    await user.type(screen.getByLabelText("Password"), "correct horse battery staple");
+    // A load of the page would end the test.
+    const navigate = vi.spyOn(router, "navigate").mockResolvedValue();
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(navigate.mock.calls).toEqual([
+      [
+        reloadDocument === undefined
+          ? { href: "/servers", replace: true, reloadDocument: false }
+          : { href: next, replace: true, reloadDocument },
+      ],
+    ]);
   });
 });

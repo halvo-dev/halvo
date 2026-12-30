@@ -135,3 +135,11 @@ func (x *exporter) pattern(p string) (string, bool) {
 	}
 	return "", false
 }
+
+// RuleText returns the rules of a variable as one line in the notation of the
+// Pterodactyl export, as the compatible API shows them (TASK-0530). A rule
+// without a counterpart there is left out, as in the export.
+func RuleText(r format.Rules) string {
+	x := &exporter{opt: Options{Format: FormatPTDLv2}}
+	return strings.Join(x.rules(r, ""), "|")
+}

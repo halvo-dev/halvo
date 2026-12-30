@@ -420,7 +420,7 @@ func Routes() []Route {
 		{
 			ID: "C35", Dialects: Both, Method: "POST", Path: "/api/client/servers/{server}/files/decompress", Mapping: Mapped,
 			Daemon:      []string{"extractArchive"},
-			Permissions: []permissions.Permission{permissions.ServerFilesArchive, permissions.ServerFilesCreate},
+			Permissions: []permissions.Permission{permissions.ServerFilesArchive, permissions.ServerFilesCreate, permissions.ServerFilesUpdate},
 			Status:      204,
 			Parameters: []Parameter{
 				{Field: Field{Name: "server", Kind: String, Dialects: Both, Required: Both}, InPath: true},

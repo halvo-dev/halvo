@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"io"
+	"net/http"
 	"net/url"
 
 	"github.com/halvo/halvo/gen/compat"
@@ -27,7 +28,8 @@ type Call struct {
 	// Query are the parameters behind the path.
 	Query Query
 	// RawBody is the body of a route that takes a file. Reading beyond its
-	// limit is an error that the API answers.
+	// limit, or without a place for a large one, is an error that the API
+	// answers. A handler checks the permissions before it reads.
 	RawBody io.Reader
 	// RawLength is the size of RawBody, or -1 if the client did not say.
 	RawLength int64
@@ -37,6 +39,11 @@ type Call struct {
 	path      string // of the request, escaped
 	publicURL func(ctx context.Context) (*url.URL, error)
 	authz     *authz.Authorizer
+	// loaded is what Count added up, and maxAnswer the limit of the answer.
+	loaded, maxAnswer int
+	// optional says that a relationship is loading which the answer to a write
+	// can do without, and bare that there was no room for one: see Relate.
+	optional, bare bool
 }
 
 // Reply is the answer of a handler. Body has the type that the contract names
@@ -73,6 +80,9 @@ type List struct {
 
 // HandlerFunc answers one route.
 type HandlerFunc func(ctx context.Context, call *Call) (Reply, error)
+
+// writes reports whether the request changes something.
+func (c *Call) writes() bool { return c.Route.Method != http.MethodGet }
 
 // template is the route of the call as the log names it.
 func (c *Call) template() string {

@@ -34,6 +34,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/backups"
 	backupshttp "github.com/halvo/halvo/internal/panel/backups/http"
 	"github.com/halvo/halvo/internal/panel/compat"
+	"github.com/halvo/halvo/internal/panel/compat/bridge"
 	"github.com/halvo/halvo/internal/panel/compat/core"
 	"github.com/halvo/halvo/internal/panel/compat/datapath"
 	"github.com/halvo/halvo/internal/panel/compat/identity"
@@ -246,8 +247,9 @@ func (w *maintenanceWorker) Work(ctx context.Context, _ *river.Job[MaintenanceAr
 	return w.app.Prune(ctx, w.db, w.clk)
 }
 
-// Prune deletes expired sessions, stale lockout and rate counters and
-// expired assertion jti records.
+// Prune deletes expired sessions, stale lockout and rate counters, expired
+// assertion jti records, expired link tokens and expired tickets of the console
+// bridge.
 func (a *App) Prune(ctx context.Context, pool *pgxpool.Pool, clk clock.Clock) error {
 	if err := a.Auth.Prune(ctx); err != nil {
 		return err
@@ -262,6 +264,9 @@ func (a *App) Prune(ctx context.Context, pool *pgxpool.Pool, clk clock.Clock) er
 		return err
 	}
 	if err := a.LinkTokens.Prune(ctx); err != nil {
+		return err
+	}
+	if err := bridge.PruneTickets(ctx, pool, clk.Now()); err != nil {
 		return err
 	}
 	return a.Servers.PruneResourceHistory(ctx)
@@ -893,6 +898,7 @@ func (a *App) compatServices(o Options, initialURL *url.URL, reader *activity.Re
 		Auth:      a.Auth, Authz: a.Authz, Settings: a.Settings, AdminUsers: a.AdminUsers, Roles: a.Roles, Subusers: a.Subusers,
 		Infra: a.Infra, Servers: a.Servers, Eggs: a.Eggs, Databases: a.Databases, Backups: a.Backups, Schedules: a.Schedules,
 		Webhooks: a.Webhooks, Activity: reader, Identity: identities, Files: datapath.New(o.Logger, o.Clock, a.Servers, a.Infra),
+		LinkTokens: a.LinkTokens,
 	}
 }
 

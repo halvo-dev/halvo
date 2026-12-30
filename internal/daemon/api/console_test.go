@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -519,7 +520,7 @@ func TestSocketLimitsAndSlotRelease(t *testing.T) {
 				}
 				synctest.Wait()
 				h.handler.mu.Lock()
-				if len(h.handler.pre) != 0 || len(h.handler.ips) != 0 || len(h.handler.servers) != 0 {
+				if len(h.handler.pre) != 0 || len(h.handler.blocks) != 0 || len(h.handler.users) != 0 || len(h.handler.servers) != 0 {
 					t.Error("closed socket leaked slots")
 				}
 				h.handler.mu.Unlock()
@@ -537,51 +538,18 @@ func TestSocketLimitsAndSlotRelease(t *testing.T) {
 			_ = response.Body.Close()
 		}
 		var release []func()
-		for i := 0; i < 8; i++ {
-			_, close, ok := h.handler.acquire("pre", h.serverID)
-			if !ok {
-				t.Fatal(i)
-			}
-			release = append(release, close)
-		}
-		if _, _, ok := h.handler.acquire("pre", h.serverID); ok {
-			t.Fatal("ninth pre-auth accepted")
-		}
-		for _, close := range release {
-			close()
-		}
-		release = nil
 		for i := 0; i < 16; i++ {
-			authed, close, ok := h.handler.acquire("same", h.serverID)
-			if !ok {
+			authed, close := h.handler.acquire("same", h.serverID)
+			if !authed(fmt.Sprint("user", i)) {
 				t.Fatal(i)
 			}
-			authed()
 			release = append(release, close)
 		}
-		if authed, release, ok := h.handler.acquire("other", h.serverID); !ok {
-			t.Fatal("pre-auth must not use a server slot")
-		} else {
-			if authed() {
-				t.Fatal("17th authenticated server connection accepted")
-			}
-			release()
+		authed, close := h.handler.acquire("other", h.serverID)
+		if authed("user of another address") {
+			t.Fatal("17th authenticated server connection accepted")
 		}
-		for _, close := range release {
-			close()
-		}
-		release = nil
-		for i := 0; i < 32; i++ {
-			authed, close, ok := h.handler.acquire("ip", ids.New(ids.Server))
-			if !ok {
-				t.Fatal(i)
-			}
-			authed()
-			release = append(release, close)
-		}
-		if _, _, ok := h.handler.acquire("ip", ids.New(ids.Server)); ok {
-			t.Fatal("33rd IP connection accepted")
-		}
+		close()
 		for _, close := range release {
 			close()
 		}
@@ -698,72 +666,64 @@ func TestTokenlessSocketsDoNotExhaustVictimsAuthenticatedSlots(t *testing.T) {
 	})
 }
 
-func TestPreAuthIPv6PrefixAndGlobalCaps(t *testing.T) {
-	h := newSocketHarness(t)
-	defer h.close()
-	var release []func()
-	defer func() {
-		for _, close := range release {
-			close()
-		}
-	}()
-	for i := 0; i < 9; i++ {
-		ip, err := limitKey(netip.MustParseAddr(fmt.Sprintf("2001:db8::%x", i)))
+// Beyond a limit for connections without a token the oldest one makes room: the
+// ninth of an address (IPv6: /64) ends one of that address, the 33rd of its
+// network one of the network, the 257th of the node any. No other one ends.
+//
+// Task: TASK-0530 (S-08, S-09)
+func TestPreAuthLimitsEndTheOldest(t *testing.T) {
+	v6 := func(address string) string {
+		key, err := limitKey(netip.MustParseAddr(address))
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, close, ok := h.handler.acquire(ip, h.serverID)
-		if i < 8 {
-			if !ok {
-				t.Fatal(i)
+		return key
+	}
+	for name, tc := range map[string]struct {
+		most  int
+		of    func(i int) string // the address of connection i
+		other string             // of an older connection, which stays
+	}{
+		"an address":      {8, func(int) string { return "192.0.2.1" }, "192.0.2.2"},
+		"an IPv6 address": {8, func(i int) string { return v6(fmt.Sprintf("2001:db8::%x", i)) }, v6("2001:db8:0:1::1")},
+		"a network":       {32, func(i int) string { return fmt.Sprintf("192.0.2.%d", i) }, "192.0.3.1"},
+		"an IPv6 network": {32, func(i int) string { return v6(fmt.Sprintf("2001:db8:1:%x::1", i)) }, v6("2001:db8:2::1")},
+		"the node":        {256, func(i int) string { return fmt.Sprintf("198.51.%d.1", i) }, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newSocketHarness(t)
+			defer h.close()
+			var ended []int
+			enter := func(i int, ip string) func() {
+				_, release := h.handler.acquire(ip, h.serverID, func() { ended = append(ended, i) })
+				return release
 			}
-			release = append(release, close)
-		} else if ok {
-			close()
-			t.Fatal("IPv6 /64 bypassed pre-auth limit")
-		}
-	}
-	for _, close := range release {
-		close()
-	}
-	release = nil
-	for i := 0; i < 256; i++ {
-		_, close, ok := h.handler.acquire(fmt.Sprint(i), h.serverID)
-		if !ok {
-			t.Fatal(i)
-		}
-		release = append(release, close)
-	}
-	if _, close, ok := h.handler.acquire("257", h.serverID); !ok {
-		t.Fatal("saturated global cap locked out a fresh owner")
-	} else {
-		close()
-	}
-	if h.handler.preTotal != 255 {
-		t.Fatal("eviction did not maintain the global cap", h.handler.preTotal)
-	}
-}
-
-func TestPreAuthAggregateNetworkCaps(t *testing.T) {
-	for _, ipv6 := range []bool{false, true} {
-		h := newSocketHarness(t)
-		for i := 0; i < 33; i++ {
-			ip := fmt.Sprintf("192.0.2.%d", i)
-			if ipv6 {
-				ip = fmt.Sprintf("2001:db8:1:%x::/64", i)
+			var release []func()
+			if tc.other != "" {
+				release = append(release, enter(-1, tc.other))
 			}
-			_, release, ok := h.handler.acquire(ip, h.serverID)
-			if i < 32 {
-				if !ok {
-					t.Fatal("network budget too small", ip)
-				}
-				defer release()
-			} else if ok {
-				release()
-				t.Fatal("aggregate network cap bypassed", ip)
+			for i := range tc.most {
+				release = append(release, enter(i, tc.of(i)))
 			}
-		}
-		h.close()
+			if len(ended) != 0 {
+				t.Fatalf("ended %v within the limit", ended)
+			}
+			for i := tc.most; i < tc.most+2; i++ {
+				release = append(release, enter(i, tc.of(i%256)))
+			}
+			if !slices.Equal(ended, []int{0, 1}) {
+				t.Errorf("ended %v, want the first two", ended)
+			}
+			if c := h.handler; c.preTotal != len(release)-2 {
+				t.Errorf("%d connections count, want %d", c.preTotal, len(release)-2)
+			}
+			for _, r := range release {
+				r()
+			}
+			if c := h.handler; len(c.pre)+len(c.blocks)+c.preTotal+c.oldest.Len() != 0 {
+				t.Errorf("places left over: %v %v %d %d", c.pre, c.blocks, c.preTotal, c.oldest.Len())
+			}
+		})
 	}
 }
 

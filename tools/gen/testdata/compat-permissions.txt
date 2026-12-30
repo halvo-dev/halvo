@@ -68,7 +68,7 @@ C33 POST /api/client/servers/{server}/files/write: -
   server.files.update when the path exists
 C34 POST /api/client/servers/{server}/files/compress: server.files.archive + server.files.read_content
   daemon: createArchive
-C35 POST /api/client/servers/{server}/files/decompress: server.files.archive + server.files.create
+C35 POST /api/client/servers/{server}/files/decompress: server.files.archive + server.files.create + server.files.update
   daemon: extractArchive
 C36 POST /api/client/servers/{server}/files/delete: server.files.delete
   daemon: deleteEntries
@@ -396,7 +396,7 @@ WebhookTestResult.endpoint: always
 ClientServer.invocation: server.startup.read
 
 # resources of an application key
-users / user: read admin.users.read, write admin.users.manage, needs -
+users / user: read admin.users.read, write admin.users.manage + admin.users.preferences, needs -
 servers / server: read admin.servers.read, write admin.servers.create + admin.servers.details + admin.servers.resources + admin.servers.allocations + admin.servers.startup + admin.servers.suspend + admin.servers.reinstall + admin.servers.delete + admin.servers.transfer, needs -
 nodes, allocations, locations / node: read admin.nodes.read, write admin.nodes.manage, needs -
  / allocation: read admin.nodes.read, write admin.nodes.manage, needs -
@@ -459,11 +459,11 @@ viewList user: admin.users.read
   with view user
 view user: admin.users.read
   with viewList user
-create user: admin.users.manage
+create user: admin.users.manage + admin.users.preferences
   with update user, delete user, viewList user, view user
-update user: admin.users.manage
+update user: admin.users.manage + admin.users.preferences
   with create user, delete user, viewList user, view user
-delete user: admin.users.manage
+delete user: admin.users.manage + admin.users.preferences
   with create user, update user, viewList user, view user
 viewList server: admin.servers.read
   with view server
@@ -606,7 +606,6 @@ admin.users.api_keys_read
 admin.users.export
 admin.users.identity_unlink
 admin.users.password_reset
-admin.users.preferences
 admin.users.servers_suspension
 admin.users.setup
 admin.users.ssh_keys_delete
