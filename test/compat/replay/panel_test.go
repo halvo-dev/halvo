@@ -77,7 +77,7 @@ const hookHost = "hook.invalid"
 
 func newWorld(t testing.TB, d record.Dialect, out string) *world {
 	t.Helper()
-	w := &world{Panel: paneltest.New(t, paneltest.Options{}), t: t, dialect: d, users: map[string]paneltest.User{}}
+	w := &world{Panel: paneltest.New(t, paneltest.Options{Wait: pause}), t: t, dialect: d, users: map[string]paneltest.User{}}
 	numbers, err := identity.New(w.Pool, w.Clock, func(context.Context) (bool, error) { return true, nil })
 	w.must(err)
 	w.ids, w.direct = numbers, w.HTTP.Transport
@@ -295,6 +295,17 @@ func (w *world) after(r *http.Request, res *http.Response) error {
 		return err
 	}
 	return w.ids.Sync(context.Background())
+}
+
+// pause is a wait of the panel. It is short, but not nothing: a request that
+// waits looks only so many times, and the node works meanwhile.
+func pause(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(min(d, 50*time.Millisecond)):
+		return nil
+	}
 }
 
 // meanwhile lets the nodes and the jobs work while the panel answers, because
