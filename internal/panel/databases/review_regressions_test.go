@@ -139,6 +139,11 @@ func TestDatabaseSweepIsolationAndCleanupContention(t *testing.T) {
 	if w.count(`SELECT count(*) FROM databases.databases WHERE server_id IS NULL AND state='deleting' AND former_server_id=$1`, w.server) != 2 {
 		t.Fatal("purge fabricated a cleanup failure before a host attempt")
 	}
+	// Closing the connection alone does not wait until PostgreSQL has released
+	// the lock.
+	if _, err := lock.Exec(t.Context(), `SELECT pg_advisory_unlock(hashtextextended($1,7099))`, poison.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := lock.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
