@@ -2785,6 +2785,10 @@ msgstr "Ein Befehl nur für diesen Server"
 msgid "A command of the egg"
 msgstr "Ein Befehl des Eggs"
 
+#: src/features/eggs/egg-preview.tsx
+msgid "A condition in a config file now takes effect"
+msgstr "Eine Bedingung in einer Konfigurationsdatei wird jetzt angewendet"
+
 #: src/lib/problem-messages.ts
 msgid "A config file of the server could not be updated before the start."
 msgstr "Eine Konfigurationsdatei des Servers konnte vor dem Start nicht angepasst werden."
@@ -3002,6 +3006,10 @@ msgstr "Es gibt bereits einen Knoten mit diesem Namen."
 #: src/features/updates/update-model.ts
 msgid "A package for this system exists"
 msgstr "Für dieses System gibt es ein Paket"
+
+#: src/features/eggs/egg-parent.tsx
+msgid "A part is still missing; the issues below say which. Choose another egg, or add the part under “Edit before saving”."
+msgstr "Ein Teil fehlt noch; welcher, steht unten bei den Hinweisen. Wählen Sie ein anderes Egg aus, oder ergänzen Sie den Teil unter „Vor dem Speichern bearbeiten“."
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "A password is stored. It is never shown; leave the field empty to keep it."
@@ -6018,6 +6026,10 @@ msgstr "Velocity-Proxy wählen"
 msgid "Choose an available host port or automatic assignment."
 msgstr "Wählen Sie einen freien Host-Port oder die automatische Zuweisung."
 
+#: src/features/eggs/egg-parent.tsx
+msgid "Choose an egg"
+msgstr "Egg auswählen"
+
 #: src/features/eggs/import-page.tsx
 msgid "Choose an egg file."
 msgstr "Wählen Sie eine Egg-Datei."
@@ -6141,6 +6153,10 @@ msgstr "Wählen Sie den Knoten, auf den der Server verschoben werden soll."
 #: src/features/transfers/transfer-pages.tsx
 msgid "Choose the node to move the servers to."
 msgstr "Wählen Sie den Knoten, auf den die Server verschoben werden sollen."
+
+#: src/features/eggs/egg-parent.tsx
+msgid "Choose the parent egg."
+msgstr "Wählen Sie das übergeordnete Egg aus."
 
 #: src/features/auth/account-setup-page.tsx
 msgid "Choose the password for your panel account. You use it to sign in to the panel and to SFTP."
@@ -8804,6 +8820,7 @@ msgstr "Eggs sind die Vorlagen, aus denen Server erstellt werden. Importieren Si
 msgid "Eggs could not be loaded"
 msgstr "Eggs konnten nicht geladen werden"
 
+#: src/features/eggs/egg-parent.tsx
 #: src/features/servers/create-server-page.tsx
 msgid "Eggs could not be loaded."
 msgstr "Eggs konnten nicht geladen werden."
@@ -10912,8 +10929,8 @@ msgid "Halvo does not see a connected node yet. Run the command on this server f
 msgstr "Halvo sieht noch keinen verbundenen Knoten. Führen Sie zuerst den Befehl auf diesem Server aus und fahren Sie dann fort."
 
 #: src/features/eggs/egg-updates.tsx
-msgid "Halvo fetches the source of each egg and saves its new version. Your own changes to these eggs are replaced. An egg stays as it is if the update has errors or would change the startup mode or the file system of the installer; you can review it afterwards."
-msgstr "Halvo ruft die Quelle jedes Eggs ab und speichert die neue Version. Ihre eigenen Änderungen an diesen Eggs werden ersetzt. Ein Egg bleibt, wie es ist, wenn das Update Fehler hat oder den Startmodus oder das Dateisystem des Installers ändern würde; Sie können es danach prüfen."
+msgid "Halvo fetches the source of each egg and saves its new version. Your own changes to these eggs are replaced. An egg stays as it is if the update has errors, if it needs its parent egg again, or if it would change the startup mode or the file system of the installer; you can review it afterwards."
+msgstr "Halvo ruft die Quelle jedes Eggs ab und speichert die neue Version. Ihre eigenen Änderungen an diesen Eggs werden ersetzt. Ein Egg bleibt, wie es ist, wenn das Update Fehler hat, wenn es wieder sein übergeordnetes Egg braucht oder wenn sich der Startmodus oder das Dateisystem des Installers ändern würde; Sie können es danach prüfen."
 
 #: src/features/setup/setup-steps.tsx
 msgid "Halvo has no recovery key yet. Run the command on the server first, then confirm again."
@@ -11389,6 +11406,10 @@ msgstr "Wenn ein Konto mit dieser Adresse noch auf seine Einrichtung wartet, bek
 msgid "If halvod is already installed"
 msgstr "Wenn halvod bereits installiert ist"
 
+#: src/features/eggs/egg-parent.tsx
+msgid "If it is not in the list, import it first. Halvo copies the missing parts into this egg; later changes to the parent do not reach it."
+msgstr "Wenn es nicht in der Liste steht, importieren Sie es zuerst. Halvo kopiert die fehlenden Teile in dieses Egg; spätere Änderungen am übergeordneten Egg wirken sich nicht darauf aus."
+
 #: src/features/backups/server-backups-page.tsx
 msgid "If the download breaks off, it starts again from the beginning."
 msgstr "Bricht der Download ab, beginnt er wieder von vorn."
@@ -11517,6 +11538,14 @@ msgstr "Zeitplan importieren"
 #: src/features/eggs/egg-page.tsx
 msgid "Import the egg again"
 msgstr "Egg erneut importieren"
+
+#: src/features/eggs/egg-parent.tsx
+msgid "Import the parent"
+msgstr "Übergeordnetes Egg importieren"
+
+#: src/features/eggs/egg-parent.tsx
+msgid "Import with this parent"
+msgstr "Mit diesem Egg importieren"
 
 #. placeholder {0}: formatDateTime(source.imported_at, i18n.locale)
 #: src/features/eggs/egg-page.tsx
@@ -12760,6 +12789,7 @@ msgid "Loading database hosts…"
 msgstr "Datenbank-Hosts werden geladen …"
 
 #: src/features/eggs/egg-list-page.tsx
+#: src/features/eggs/egg-parent.tsx
 #: src/features/servers/create-server-page.tsx
 msgid "Loading eggs…"
 msgstr "Eggs werden geladen …"
@@ -12908,6 +12938,7 @@ msgid "Loading the Docker storage…"
 msgstr "Docker-Speicher wird geladen …"
 
 #: src/features/eggs/egg-page.tsx
+#: src/features/eggs/egg-parent.tsx
 #: src/features/servers/create-server-page.tsx
 msgid "Loading the egg…"
 msgstr "Das Egg wird geladen …"
@@ -16731,6 +16762,11 @@ msgstr "Panel-Version"
 msgid "Parameters"
 msgstr "Parameter"
 
+#: src/features/eggs/egg-parent.tsx
+#: src/features/eggs/import-page.tsx
+msgid "Parent egg"
+msgstr "Übergeordnetes Egg"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Parser"
 msgstr "Parser"
@@ -17574,6 +17610,7 @@ msgstr "Minecraft-EULA lesen (öffnet sich in einem neuen Tab)"
 msgid "Read-only"
 msgstr "Schreibgeschützt"
 
+#: src/features/eggs/egg-parent.tsx
 #: src/features/eggs/import-page.tsx
 msgid "Reading the egg…"
 msgstr "Das Egg wird gelesen …"
@@ -20960,6 +20997,7 @@ msgctxt "palette action"
 msgid "Start {name}"
 msgstr "{name} starten"
 
+#: src/features/eggs/egg-parent.tsx
 #: src/features/eggs/import-page.tsx
 msgid "Start a new import"
 msgstr "Neuen Import starten"
@@ -21486,10 +21524,6 @@ msgstr "Wird verschlüsselt gespeichert und nie wieder angezeigt."
 #: src/features/webhooks/webhook-form.tsx
 msgid "Stored endpoint:"
 msgstr "Gespeicherter Endpunkt:"
-
-#: src/features/eggs/egg-editor.tsx
-msgid "Stored with the egg; not enforced yet."
-msgstr "Wird mit dem Egg gespeichert; noch nicht durchgesetzt."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Stored with the egg; nothing acts on them yet."
@@ -22919,6 +22953,7 @@ msgstr "Das Egg konnte nicht dupliziert werden. Versuchen Sie es erneut."
 msgid "The egg could not be exported. Try again."
 msgstr "Das Egg konnte nicht exportiert werden. Versuchen Sie es erneut."
 
+#: src/features/eggs/egg-parent.tsx
 #: src/features/eggs/import-page.tsx
 msgid "The egg could not be imported"
 msgstr "Das Egg konnte nicht importiert werden"
@@ -22975,6 +23010,10 @@ msgstr "Das Egg ist unverändert."
 #: src/features/eggs/egg-list-page.tsx
 msgid "The egg list could not be loaded again"
 msgstr "Die Liste der Eggs konnte nicht erneut geladen werden"
+
+#: src/features/eggs/import-page.tsx
+msgid "The egg needs its parent. Choose it above, or add what is missing under “Edit before saving”."
+msgstr "Das Egg braucht sein übergeordnetes Egg. Wählen Sie es oben aus, oder ergänzen Sie unter „Vor dem Speichern bearbeiten“, was fehlt."
 
 #: src/features/eggs/egg-updates.tsx
 msgid "The egg no longer exists."
@@ -23112,6 +23151,10 @@ msgstr "Die Datei konnte nicht geöffnet werden"
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "The file could not be read. Choose it again."
 msgstr "Die Datei konnte nicht gelesen werden. Wählen Sie sie erneut aus."
+
+#: src/features/eggs/egg-parent.tsx
+msgid "The file does not contain the parent's name, only the number or ID that the parent has in the panel the egg comes from. There, the name is shown at the egg under “Copy Settings From” or “Copy Script From”. The import reports:"
+msgstr "Die Datei enthält nicht den Namen des übergeordneten Eggs, sondern nur die Nummer oder ID, die es in dem Panel hat, aus dem das Egg stammt. Dort steht der Name beim Egg unter „Copy Settings From“ oder „Copy Script From“. Der Import meldet:"
 
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "The file has a format this panel does not know. Export the schedule again, or update the panel."
@@ -23481,6 +23524,10 @@ msgstr "Das Installationsskript läuft nicht: Die Dateien kommen aus dem Backup.
 #: src/lib/problem-messages.ts
 msgid "The install script failed."
 msgstr "Das Installationsskript ist fehlgeschlagen."
+
+#: src/features/eggs/egg-parent.tsx
+msgid "The install script is still missing. If it comes from another egg than the configuration, keep this one and add the script under “Edit before saving”. If not, choose another egg."
+msgstr "Das Installationsskript fehlt noch. Kommt es von einem anderen Egg als die Konfiguration, behalten Sie dieses bei und ergänzen Sie das Skript unter „Vor dem Speichern bearbeiten“. Wählen Sie sonst ein anderes Egg aus."
 
 #: src/features/startup/startup-page.tsx
 msgid "The install script of the new egg runs after saving. Files it does not replace stay as they are."
@@ -26427,8 +26474,8 @@ msgid "The update failed and was rolled back."
 msgstr "Das Update ist fehlgeschlagen und wurde zurückgesetzt."
 
 #: src/features/eggs/egg-updates.tsx
-msgid "The update has errors, or it changes the startup mode or the file system of the installer. Nothing was saved."
-msgstr "Das Update hat Fehler, oder es ändert den Startmodus oder das Dateisystem des Installers. Es wurde nichts gespeichert."
+msgid "The update has errors, needs the parent of this egg, or changes the startup mode or the file system of the installer. Nothing was saved."
+msgstr "Das Update hat Fehler, braucht das übergeordnete Egg oder ändert den Startmodus oder das Dateisystem des Installers. Es wurde nichts gespeichert."
 
 #. placeholder {0}: next.results.length
 #: src/features/eggs/egg-updates.tsx
@@ -26773,6 +26820,10 @@ msgstr "Es gibt eine nicht gespeicherte Fassung dieser Datei"
 msgid "There is no install log for this server yet."
 msgstr "Für diesen Server gibt es noch kein Installationsprotokoll."
 
+#: src/features/eggs/egg-parent.tsx
+msgid "There is no other egg yet. Import the parent first, then this egg."
+msgstr "Es gibt noch kein anderes Egg. Importieren Sie zuerst das übergeordnete Egg und danach dieses."
+
 #: src/features/backups/move-repository.tsx
 #: src/features/transfers/transfer-dialog.tsx
 msgid "There is no other node. Add a node first."
@@ -26963,6 +27014,10 @@ msgstr "Dieser Bestätigungslink funktioniert nicht"
 msgid "This device already holds a passkey for your account."
 msgstr "Dieses Gerät hat bereits einen Passkey für Ihr Konto."
 
+#: src/features/eggs/egg-parent.tsx
+msgid "This egg cannot be the parent. It no longer exists, or it is the egg that this import updates."
+msgstr "Dieses Egg kann nicht das übergeordnete sein. Es existiert nicht mehr, oder es ist das Egg, das dieser Import aktualisiert."
+
 #: src/features/eggs/egg-page.tsx
 msgid "This egg does not exist."
 msgstr "Dieses Egg existiert nicht."
@@ -26992,6 +27047,26 @@ msgstr "Dieses Egg läuft im Shell-Modus"
 #: src/features/servers/create-server-page.tsx
 msgid "This egg runs Java. The heap and the profile are computed after creation; the server page shows them."
 msgstr "Dieses Egg nutzt Java. Heap und Profil werden nach dem Erstellen berechnet; die Serverseite zeigt sie an."
+
+#: src/features/eggs/egg-parent.tsx
+msgid "This egg takes its configuration and its install script from another egg, its parent. If they come from two different eggs, choose the one with the configuration and add the script yourself before you save."
+msgstr "Dieses Egg übernimmt seine Konfiguration und sein Installationsskript von einem übergeordneten Egg. Kommen sie von zwei verschiedenen Eggs, wählen Sie das mit der Konfiguration aus und ergänzen Sie das Skript vor dem Speichern selbst."
+
+#: src/features/eggs/egg-parent.tsx
+msgid "This egg takes its configuration from another egg, its parent."
+msgstr "Dieses Egg übernimmt seine Konfiguration von einem übergeordneten Egg."
+
+#: src/features/eggs/egg-parent.tsx
+msgid "This egg takes its configuration from another egg, its parent. It can be saved without it, but then it has no config files, and the files that the parent denies are not protected."
+msgstr "Dieses Egg übernimmt seine Konfiguration von einem übergeordneten Egg. Sie können es auch ohne dieses speichern, aber dann hat es keine Konfigurationsdateien, und die Dateien, die das übergeordnete Egg sperrt, sind nicht geschützt."
+
+#: src/features/eggs/egg-parent.tsx
+msgid "This egg takes its configuration from another egg, its parent. It can be saved without it, but then the files that the parent denies are not protected."
+msgstr "Dieses Egg übernimmt seine Konfiguration von einem übergeordneten Egg. Sie können es auch ohne dieses speichern, aber dann sind die Dateien, die das übergeordnete Egg sperrt, nicht geschützt."
+
+#: src/features/eggs/egg-parent.tsx
+msgid "This egg takes its install script from another egg, its parent."
+msgstr "Dieses Egg übernimmt sein Installationsskript von einem übergeordneten Egg."
 
 #: src/features/account/profile-section.tsx
 msgid "This email address cannot be used. Choose another one."
@@ -27614,6 +27689,10 @@ msgstr "Nach {target}"
 #: src/features/updates/update-run.tsx
 msgid "to {to}"
 msgstr "auf {to}"
+
+#: src/features/eggs/egg-parent.tsx
+msgid "To choose the parent, start the import again with the same file or URL. Halvo does not keep the file after the page was reloaded."
+msgstr "Um das übergeordnete Egg auszuwählen, starten Sie den Import mit derselben Datei oder URL noch einmal. Halvo behält die Datei nicht, wenn die Seite neu geladen wurde."
 
 #: src/features/nodes/node-bridge-mtu.tsx
 msgid "To have the new value sooner, stop all servers of this node at a quiet time and start them again after 10 seconds."
@@ -28483,7 +28562,11 @@ msgstr "Aktualisiert, stabil"
 msgid "Updates"
 msgstr "Updates"
 
-#. placeholder {0}: match.version
+#: src/features/eggs/import-page.tsx
+msgid "Updates an existing egg"
+msgstr "Aktualisiert ein vorhandenes Egg"
+
+#. placeholder {0}: target.version
 #: src/features/eggs/import-page.tsx
 msgid "Updates an existing egg (version {0})"
 msgstr "Aktualisiert ein vorhandenes Egg (Version {0})"
@@ -28872,6 +28955,10 @@ msgstr "Benutzer konnten nicht geladen werden."
 #: src/features/mounts/mount-pages.tsx
 msgid "Users may switch it on"
 msgstr "Benutzer dürfen ihn einschalten"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Users of a server cannot open, change or delete these files in the file manager or over SFTP; admins who may manage server files can, but only in the file manager."
+msgstr "Benutzer eines Servers können diese Dateien weder in der Dateiverwaltung noch über SFTP öffnen, ändern oder löschen. Admins, die Serverdateien verwalten dürfen, können das, aber nur in der Dateiverwaltung."
 
 #: src/features/updates/updates-page.tsx
 msgid "Users see a maintenance notice and cannot use the panel. Admins who may manage updates keep working. Running game servers are not affected."

@@ -10,6 +10,30 @@ The preview adds one informational `field_ignored` issue for each converted non-
 
 An object with any non-canonical key is dropped as a whole with `field_invalid`. Duplicate keys in JSON or YAML reject the entire source with `egg_source_invalid`. Native `halvo.egg/v1` definitions require a denylist array.
 
+## Eggs that build on another egg
+
+In Pterodactyl and Pelican an egg can take its configuration or its install script from another egg, its parent (**Copy Settings From**, **Copy Script From**). Eggs in Halvo are complete in themselves. When you import such an egg, Halvo copies the missing parts from the parent: the stop, the started detection, the config files, the startup command and the denied files, or the install script with its image and shell. What the egg has itself stays, and variables are not copied.
+
+The denied files of both eggs are put together, so that everything stays protected that the parent protects. An exception of the egg (`!name`) is left out if the parent has denied files, because it could allow one of them. The preview names both.
+
+1. Import the parent first. If the parent has a parent of its own, start with that one.
+2. Import the egg, from a file or a URL. The preview shows the section **Parent egg** (**Übergeordnetes Egg**).
+3. Choose the parent and click **Import with this parent** (**Mit diesem Egg importieren**). The preview is made again and lists what was copied.
+4. Check the preview and save the egg.
+
+The file does not contain the name of the parent, only the number or ID that the parent has in the panel the egg comes from. The section **Parent egg** shows it. You find the name in that panel, at the egg.
+
+An import has one parent. If an egg takes its configuration from one egg and its install script from another, choose the one with the configuration, and add the script yourself under **Edit before saving** (**Vor dem Speichern bearbeiten**).
+
+The copy is made once. **A later change to the parent does not reach the egg.** Halvo also does not store which egg was the parent. If the egg has an update URL, the daily check marks it like any other egg when its source has changed. The update needs the parent again:
+
+- **Update from source** (**Aus der Quelle aktualisieren**) opens the preview, where you choose the parent. The same egg is updated, and its servers keep it.
+- An update of several eggs at once does not change such an egg. The result is **Needs a review** (**Prüfung nötig**).
+
+To take over a change of the parent, update the egg from its source and choose the parent, even if the source is unchanged.
+
+An egg with settings of its own can lack only the config files and the denied files of its parent. Halvo then shows a warning and the same choice. You can save the egg without a parent, but then the files that the parent denies are not protected.
+
 ## What Halvo takes from an image
 
 Halvo uses the files and the environment variables of a Docker image and, for an egg in shell mode, its entrypoint and command. User, working directory, hostname, ports and network always come from Halvo, for servers and for installers. The rest of the image's configuration:
@@ -97,7 +121,7 @@ An update replaces the whole definition with that of the source. Changes you mad
 
 A newer version means that the source gives a different definition than at the last import. An egg you only edited yourself is not marked, and neither is one whose source was merely exported again. There is one exception: for eggs imported before this check existed, Halvo does not know what the source gave at the import. If you edited such an egg and its source file has changed since, it is marked, because the panel cannot tell the two apart; an update from the source settles it. Eggs without an update URL are not checked, and neither are eggs from Halvo's egg catalog. After an import or an update, and after you edit a marked egg, the egg is checked again within the next runs; the panel looks for due eggs every 10 minutes and takes up to 10 at a time.
 
-If a source cannot be reached or no longer contains an egg, the egg and its marker stay as they are, and the panel tries again a day later. The egg list does not show this. The panel log has the line `egg update check failed` with the egg's ID and an error code, for example `egg_fetch_failed`. To see the problem at once, open the egg and update it from its source: the failed fetch is reported there.
+If a source cannot be reached or no longer contains an egg, the egg and its marker stay as they are, and the panel tries again a day later. The egg list does not show this. The panel log has the line `egg update check failed` with the egg's ID and an error code, for example `egg_fetch_failed`. For an egg with a newer version that [builds on another egg](#eggs-that-build-on-another-egg), the log has the line `egg update needs its parent egg` with the egg's ID. To see the problem at once, open the egg and update it from its source: the failed fetch is reported there.
 
 ## Server and egg pictures
 

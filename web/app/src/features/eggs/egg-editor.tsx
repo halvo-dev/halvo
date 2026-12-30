@@ -648,7 +648,12 @@ function EditorTab({
           <Section title={t`Protected files`}>
             <ListField
               legend={t`File denylist`}
-              description={<Trans>Stored with the egg; not enforced yet.</Trans>}
+              description={
+                <Trans>
+                  Users of a server cannot open, change or delete these files in the file manager or
+                  over SFTP; admins who may manage server files can, but only in the file manager.
+                </Trans>
+              }
               pointer="/file_denylist"
               items={draft.file_denylist}
               onChange={(items) => change("file_denylist", items)}

@@ -565,7 +565,7 @@ describe("/admin/eggs/$eggId editor (AC-35)", () => {
     const { user, router } = await openEditor();
     await user.click(screen.getByRole("button", { name: "Update from source" }));
     await screen.findByRole("heading", { level: 1, name: "Review import" });
-    expect(router.state.location.search).toEqual({ preview: preview.id });
+    expect(router.state.location.search).toEqual({ preview: preview.id, egg: PAPER_EGG_ID });
   });
 
   it.each([

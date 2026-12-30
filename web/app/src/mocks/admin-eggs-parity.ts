@@ -5,7 +5,9 @@
 // Every scenario has export and duplicate. `?mock=<scenario>&mock-eggs=updates`
 // also runs a "daily check": the first imported eggs get an update, with a
 // different result each. Pasting or fetching an egg whose text contains
-// "shell" gives a preview in shell mode, as TASK-0564 returns it. An egg whose
+// "shell" gives a preview in shell mode, as TASK-0564 returns it. One whose text
+// contains "child" takes its configuration and script from another egg
+// (TASK-0566): its preview has errors until `parent_egg_id` names one. An egg whose
 // name contains "old node" cannot be saved in shell mode or with a writable
 // installer: the panel names a server on a node with an older daemon.
 import { delay, type HttpHandler, HttpResponse, http } from "msw";
@@ -18,6 +20,7 @@ type Lossy = Schemas["EggExportLossyEntry"];
 type Outcome = Pick<Schemas["EggBulkUpdateItem"], "outcome" | "error_code">;
 
 const FLAG = "halvo-mock-eggs";
+const PREVIEWS = "halvo-mock-egg-previews";
 const CHECKED_AT = "2026-11-24T03:15:00Z";
 export const SHELL_LINE =
   'if [ -f update.sh ]; then bash update.sh; fi; java -Xms128M -jar {{var.SERVER_JARFILE}} --world "{{var.LEVEL_NAME}}" | tee logs/start.log';
@@ -39,6 +42,14 @@ function withUpdates(): boolean {
   if (on) window.sessionStorage.setItem(FLAG, "updates");
   else window.sessionStorage.removeItem(FLAG);
   return on;
+}
+
+/** The previews made here, kept over a reload; a visit with `mock` starts without any. */
+function storedPreviews(): Record<string, EggImportPreview> {
+  if (new URLSearchParams(window.location.search).has("mock")) {
+    window.sessionStorage.removeItem(PREVIEWS);
+  }
+  return JSON.parse(window.sessionStorage.getItem(PREVIEWS) ?? "{}");
 }
 
 function summary(egg: EggRecord): EggSummary {
@@ -103,7 +114,8 @@ function slug(name: string): string {
 export function createEggParityHandlers(ctx: CoreOpsContext): HttpHandler[] {
   const updates = withUpdates();
   const outcomes: Record<string, Outcome> = {};
-  const previews: Record<string, EggImportPreview> = {};
+  const previews = storedPreviews();
+  const keepPreviews = () => window.sessionStorage.setItem(PREVIEWS, JSON.stringify(previews));
   const root = () => ctx.signedIn() && ctx.user().root_admin;
   const refused = () => problem(ctx.signedIn() ? "forbidden" : "unauthorized");
   const find = (id: string) => ctx.eggs().find((egg) => egg.id === id);
@@ -153,6 +165,88 @@ export function createEggParityHandlers(ctx: CoreOpsContext): HttpHandler[] {
       expires_at: new Date(Date.now() + 3_600_000).toISOString(),
     });
     previews[id] = preview;
+    keepPreviews();
+    return json(preview, 201);
+  }
+
+  const isChild = (text: string) => text.toLowerCase().includes("child");
+
+  /** Its script comes from another egg than its configuration. */
+  const hasTwoParents = (text: string) => text.toLowerCase().includes("child-of-two");
+
+  /** An egg that inherits from another one, with the parts of `parent` if it is given. */
+  function childPreview(
+    update_url: string | null,
+    parent?: EggRecord,
+    match?: EggRecord,
+    twoParents = false,
+  ) {
+    const paper = makePaperDefinition();
+    const unresolved = (source_pointer: string, detail: string): EggImportPreview["issues"] => [
+      {
+        severity: "error",
+        code: "inheritance_unresolved",
+        source_pointer,
+        target_pointer: source_pointer === "/copy_script_from" ? "/install" : null,
+        detail,
+      },
+    ];
+    const copied = (source_pointer: string, parts: string): EggImportPreview["issues"] => [
+      {
+        severity: "info",
+        code: "inheritance_dropped",
+        source_pointer,
+        target_pointer: null,
+        detail: `Copied from the parent egg: ${parts}. Later changes of the parent do not reach this egg.`,
+      },
+    ];
+    const install = twoParents ? null : (parent?.definition.install ?? null);
+    const denied = parent?.definition.file_denylist ?? [];
+    const issues =
+      parent === undefined
+        ? [
+            ...unresolved(
+              "/config_from",
+              'The egg inherits its configuration from the parent egg "7" but lacks its own stop, startup or started detection. Import it with its parent egg.',
+            ),
+            ...unresolved(
+              "/copy_script_from",
+              'The egg inherits its install script from the parent egg "7" but has none of its own. Import it with its parent egg.',
+            ),
+          ]
+        : [
+            ...copied(
+              "/config_from",
+              `the stop, the started detection, the config files${denied.length > 0 ? ", the denied files" : ""}`,
+            ),
+            ...(install === null
+              ? unresolved(
+                  "/copy_script_from",
+                  twoParents
+                    ? 'The egg takes its configuration from the parent egg "7" and its install script from the parent egg "9", but an import has one parent. The script was not copied; add it before you save the egg.'
+                    : 'The egg inherits its install script from the parent egg "7", but the chosen parent has none.',
+                )
+              : copied("/copy_script_from", "the install script with its image and shell")),
+          ];
+    const preview = makeImportPreview({
+      id: ctx.nextId("eim"),
+      update_url,
+      definition: {
+        ...paper,
+        name: "Paper fork",
+        config_files: parent?.definition.config_files ?? [],
+        started: parent?.definition.started ?? { ...paper.started, substrings: [], regexes: [] },
+        install,
+        file_denylist: [...new Set([...denied, ...paper.file_denylist])],
+      },
+      issues,
+      error_count: issues.filter((issue) => issue.severity === "error").length,
+      warning_count: 0,
+      match: match === undefined ? null : { egg_id: match.id, version: match.version },
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    previews[preview.id] = preview;
+    keepPreviews();
     return json(preview, 201);
   }
 
@@ -272,6 +366,9 @@ export function createEggParityHandlers(ctx: CoreOpsContext): HttpHandler[] {
     // An update that needs a review is one that would switch shell mode on.
     onPost("/api/application/eggs/{egg_id}/refresh", ({ params }) => {
       const egg = root() ? find(params.egg_id) : undefined;
+      const url = egg?.source?.update_url ?? null;
+      if (egg !== undefined && url !== null && isChild(url))
+        return childPreview(url, undefined, egg);
       if (egg === undefined || outcomes[egg.id]?.outcome !== "needs_review") return undefined;
       return shellPreview(ctx.nextId("eim"), egg.source?.update_url ?? null, egg);
     }),
@@ -279,9 +376,17 @@ export function createEggParityHandlers(ctx: CoreOpsContext): HttpHandler[] {
       if (!root()) return undefined;
       // The handler of panel.ts reads the body again if this one is not in charge.
       const body = await request.clone().json();
-      if (!`${body.content ?? ""}${body.url ?? ""}`.toLowerCase().includes("shell")) {
-        return undefined;
+      const source = `${body.content ?? ""}${body.url ?? ""}`;
+      if (isChild(source)) {
+        const parent = body.parent_egg_id == null ? undefined : find(body.parent_egg_id);
+        if (body.parent_egg_id != null && parent === undefined) {
+          return problem("validation_failed", {
+            errors: [{ pointer: "/parent_egg_id", code: "validation_failed" }],
+          });
+        }
+        return childPreview(body.url, parent, undefined, hasTwoParents(source));
       }
+      if (!source.toLowerCase().includes("shell")) return undefined;
       return shellPreview(ctx.nextId("eim"), body.url, undefined);
     }),
     onGet("/api/application/egg-imports/{import_id}", ({ params }) => {
@@ -293,11 +398,14 @@ export function createEggParityHandlers(ctx: CoreOpsContext): HttpHandler[] {
       if (preview === undefined || preview.definition === null) return undefined;
       const body = await request.json();
       const definition = body.definition ?? preview.definition;
-      const existing = preview.match === null ? undefined : find(preview.match.egg_id);
+      if (body.definition === null && preview.error_count > 0) return problem("egg_import_invalid");
+      const target = body.target_egg_id ?? preview.match?.egg_id;
+      const existing = target === undefined ? undefined : find(target);
       if (existing !== undefined && body.expected_version !== existing.version) {
         return problem("conflict");
       }
       delete previews[params.import_id];
+      keepPreviews();
       if (existing !== undefined) {
         existing.definition = definition;
         existing.version += 1;
@@ -311,6 +419,13 @@ export function createEggParityHandlers(ctx: CoreOpsContext): HttpHandler[] {
         id: ctx.nextId("egg"),
         version: 1,
         definition,
+        source: {
+          format: preview.format,
+          source_uuid: preview.source_uuid,
+          update_url: preview.update_url,
+          sha256: preview.sha256,
+          imported_at: ctx.now(),
+        },
         server_count: 0,
         created_at: ctx.now(),
         updated_at: ctx.now(),

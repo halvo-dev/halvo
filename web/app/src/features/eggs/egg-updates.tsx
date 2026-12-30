@@ -366,8 +366,9 @@ export function EggUpdates({
         description={
           <Trans>
             Halvo fetches the source of each egg and saves its new version. Your own changes to
-            these eggs are replaced. An egg stays as it is if the update has errors or would change
-            the startup mode or the file system of the installer; you can review it afterwards.
+            these eggs are replaced. An egg stays as it is if the update has errors, if it needs its
+            parent egg again, or if it would change the startup mode or the file system of the
+            installer; you can review it afterwards.
           </Trans>
         }
         confirmLabel={t`Update`}
@@ -460,7 +461,7 @@ function UpdateResults({
         return {
           tone: "warn",
           label: t`Needs a review`,
-          detail: t`The update has errors, or it changes the startup mode or the file system of the installer. Nothing was saved.`,
+          detail: t`The update has errors, needs the parent of this egg, or changes the startup mode or the file system of the installer. Nothing was saved.`,
         };
       case "failed":
         return { tone: "bad", label: t`Not updated`, detail: errorText(item.error_code) };

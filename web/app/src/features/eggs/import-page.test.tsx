@@ -244,6 +244,31 @@ describe("/admin/eggs/import?preview= review step (AC-36, T-L04)", () => {
     expect(within(report).getByRole("heading", { name: "Notes (1)" })).toBeInTheDocument();
   });
 
+  // Task: TASK-0566 AC-02
+  it("says that a condition takes effect, not that a change is unsupported", async () => {
+    signIn();
+    const issue = {
+      code: "edit_unsupported",
+      source_pointer: "/config/files/server.properties/find",
+      target_pointer: "/config_files/0/edits",
+    } as const;
+    servePreview(
+      makeImportPreview({
+        id: PREVIEW_ID,
+        issues: [
+          { ...issue, severity: "warning", detail: "The edit was dropped." },
+          { ...issue, severity: "info", detail: "Halvo applies the condition." },
+        ],
+      }),
+    );
+    renderApp(`/admin/eggs/import?preview=${PREVIEW_ID}`);
+    const report = await screen.findByRole("region", { name: "Issues" });
+    const group = (name: string) =>
+      within(report).getByRole("heading", { name }).closest("section") as HTMLElement;
+    expect(group("Notes (1)")).toHaveTextContent("A condition in a config file now takes effect");
+    expect(group("Warnings (1)")).toHaveTextContent("A change to a config file is not supported");
+  });
+
   // AC: SPEC-0002 AC-36
   it("disables confirm while errors exist and saves an edited definition from the editor", async () => {
     signIn();

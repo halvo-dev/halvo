@@ -1449,10 +1449,11 @@ func (s *Service) upstream(ctx context.Context, e Egg) (upstream, error) {
 }
 
 // needsReview reports an update that only a confirmed preview may make: one
-// with an import error, or one that changes who interprets the startup line
-// or what the installer may write (SPEC-0002 D67, D68).
+// with an import error, one that needs the parent of the egg, or one that
+// changes who interprets the startup line or what the installer may write
+// (SPEC-0002 D67, D68).
 func (u upstream) needsReview(e Egg) bool {
-	return u.ErrorCount > 0 || u.Definition == nil ||
+	return u.ErrorCount > 0 || u.Definition == nil || u.needsParent(e) ||
 		u.Definition.Shell() != e.Definition.Shell() || u.Definition.WritableInstaller() != e.Definition.WritableInstaller()
 }
 
@@ -1502,6 +1503,9 @@ func (s *Service) CheckUpdates(ctx context.Context) error {
 			if code == apierrors.Internal {
 				failed = errors.Join(failed, fmt.Errorf("eggs: update check of %s: %w", id, c.err))
 			}
+		}
+		if c.up.newer && c.up.needsParent(c.egg) {
+			s.Logger.InfoContext(ctx, "egg update needs its parent egg", "egg_id", id)
 		}
 		if err := s.mark(ctx, c.egg, c.up, c.err); err != nil {
 			return fmt.Errorf("eggs: update marker: %w", err)
