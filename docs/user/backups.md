@@ -9,7 +9,8 @@ Databases are not part of a backup. If a plugin keeps its data in a [database](d
 1. Open **Backups**.
 2. Select **Create backup**.
 3. Enter a name that you will recognise later, such as "Before the 1.21 update". You can leave it empty.
-4. Select **Start backup**.
+4. If the backup must not be deleted by accident, select [**Lock the backup**](#lock-a-backup).
+5. Select **Start backup**.
 
 The server keeps running. Files that change at that moment can be saved half finished, so stop the server first if the backup has to be perfect.
 
@@ -28,7 +29,7 @@ For patterns that should apply to every backup, create a file with the name `.ha
 
 ## The limit
 
-The page shows how many backups you have and may have, for example "3 of 10 backups used". When the limit is reached, delete an old backup or ask an admin for a higher limit. If the page says **Backups are turned off**, your server has a limit of 0.
+The page shows how many backups you have and may have, for example "3 of 10 backups used". Backups that are still running count too, failed ones do not. When the limit is reached, delete an old backup or ask an admin for a higher limit. If the page says **Backups are turned off**, your server has a limit of 0.
 
 An admin can also limit how many backups you create in a short time. Without a change by the admin, it is two in 10 minutes.
 
@@ -44,7 +45,7 @@ Open the menu of the backup, select **Rename or lock**, select **Locked**, then 
 2. Choose how:
    - **Merge** writes the files of the backup over the current ones. Files that are not in the backup stay.
    - **Replace** makes the server hold exactly the files of the backup. Everything that was added since then is lost.
-3. Leave **Back up the current state first** selected. Halvo then makes a backup with the name "Before restore", and you can go back if the result is not what you wanted.
+3. Leave **Back up the current state first** selected. Halvo then makes a backup with the name "Before restore", and you can go back if the result is not what you wanted. This backup needs a free place in your limit.
 4. If you want to know what will be different, open **What changes**.
 5. Confirm with the button at the bottom. It names what will happen, for example **Back up, then merge files**.
 
@@ -60,7 +61,12 @@ If a restore fails, some files may be missing. Restore a backup again before you
 2. Wait until the panel says that the download is ready. For a large server this takes a while.
 3. Select **Save the file** before the time that the page shows. If you are too late, select **Prepare again**.
 
-Keep the browser open until the file is complete. If the download breaks off, it starts again from the beginning.
+Keep the browser open until the file is complete. The page says what happens if the download breaks off:
+
+- **An interrupted download can be continued.** Continue it in the download list of your browser.
+- **If the download breaks off, it starts again from the beginning.** The node sends the file without preparing it first.
+
+To check that the file is complete, open the details of the backup. When **Checksum of the download file (SHA-256)** has a value, compare it with the one of your file; the page names the command for it.
 
 Everything on your server is in this file, also passwords in settings of plugins. Do not pass it on.
 
@@ -75,6 +81,8 @@ You get a mail when a backup has finished or failed. The setting applies only to
 ## Delete a backup
 
 Open the menu of the backup and select **Delete**. This cannot be undone. A locked backup has to be unlocked first, and a running one has to finish.
+
+**Delete all backups** in the menu **More actions for all backups** at the top removes every backup of the server. It works only if none of them is locked or still running.
 
 ## What the states mean
 

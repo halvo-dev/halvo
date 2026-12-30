@@ -156,7 +156,7 @@ To move a node to its own host name: point a DNS record such as `node1.example.c
 
 With the self-signed data-path certificate, browsers do not trust the node. They show no certificate warning for the console's WebSocket or for file requests; those requests just fail (the same residual as the panel's self-signed certificate, T-I04). The panel notices this: when the console socket fails twice in a row before it opens, or a file request fails with a network error, the browser probes the node's address once (`GET https://<node>:<port>/health/live`, no credentials; any HTTP answer, even 404, counts as reachable). If that probe fails too, the console and the file manager stop retrying and show **Your browser does not trust this node yet** (**Ihr Browser vertraut diesem Knoten noch nicht**), with the node's address, a button that opens it in a new tab and a **Try again** button. A failed probe also happens when the node is switched off or a firewall blocks its port, so the message names those causes as well. Once per browser, and again after the certificate is replaced:
 
-1. Select **Open {host} in a new tab** (**{host} in einem neuen Tab öffnen**) (or open the node's public URL yourself, for example `https://203.0.113.7:8443/`).
+1. Select **Open {host} in a new tab** (**{host} öffnen (neuer Tab)**) (or open the node's public URL yourself, for example `https://203.0.113.7:8443/`).
 2. Compare the SHA-256 fingerprint the browser shows with the one `node.sh` printed.
 3. If they match, accept the certificate for this site, return to the panel tab and select **Try again** (**Erneut versuchen**).
 

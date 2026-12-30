@@ -115,10 +115,10 @@ sudo halvo recovery init
 
 - It prints 24 words once, on the terminal, and asks for three of them back. Only a public key and its fingerprint are stored. The words never cross HTTP and never reach a log.
 - Without a terminal it refuses unless you pass `--accept-risk`.
-- From then on every new repository gets a recovery key. Repositories created before (for example when the wizard step was skipped) have no recovery key yet and get it from a job; **Backups → Recovery** (**Wiederherstellung**) shows how many are still missing as **Without recovery key** (**Ohne Wiederherstellungsschlüssel**). Until `recovery init` has run, admins get the notification **No recovery words are set up for encrypted backups.** and the **Health** check **Backup recovery key** (**Wiederherstellungsschlüssel für Backups**) warns.
+- From then on every new repository gets a recovery key. Repositories created before (for example when the wizard step was skipped) have no recovery key yet and get it from a job; **Backups → Recovery** (**Wiederherstellung**) shows how many are still missing under **Repositories without a recovery key** (**Repositorys ohne Wiederherstellungsschlüssel**). Until `recovery init` has run, admins get the notification **No recovery words are set up for encrypted backups.** and the **Health** check **Backup recovery key** (**Wiederherstellungsschlüssel für Backups**) warns.
 - In each target, Halvo writes a small **recovery file** per repository, `.halvo-recovery/<repository_id>.<fingerprint>.json` below the target's root (or prefix), which holds the repository's recovery password encrypted to the public key. The fingerprint names the recovery key, so old and new files coexist during a rotation.
 
-`halvo recovery rotate` creates new words and a new key. A job adds the new key and recovery file to every repository and removes the old ones only after the new ones are verified; **Backups → Recovery** shows the progress per repository under **Rotation of the recovery words** (**Wechsel der Wiederherstellungswörter**). Run a restore drill (below) with the new words right after a rotation.
+`halvo recovery rotate` creates new words and a new key. A job adds the new key and recovery file to every repository and removes the old ones only after the new ones are verified; **Backups → Recovery** shows the progress per repository under **Rotation of the recovery words** (**Erneuerung der Wiederherstellungswörter**). Run a restore drill (below) with the new words right after a rotation.
 
 ## Panel profile
 

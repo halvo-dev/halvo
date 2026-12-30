@@ -2,6 +2,8 @@
 
 Billing systems, provisioning scripts and bots use the same HTTP API as the web interface. This page covers the parts an operator needs for that: keys, external IDs, accounts that another system manages, the first start of a new server, and console commands. The complete description of every operation is the OpenAPI file [`contracts/openapi/panel.yaml`](../../contracts/openapi/panel.yaml). An operation that a version does not implement yet answers 501 `not_implemented`.
 
+Tools that were written for Pterodactyl or Pelican can use the [compatible API](api-compat.md) with keys of its own.
+
 ## Two kinds of API keys
 
 | Key | Starts with | Where to create it | What it can do |

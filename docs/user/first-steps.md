@@ -32,6 +32,8 @@ After you sign in you see **Servers**, the list of all servers that you own or t
 - **Mine** shows only servers that you own, **Shared with me** only those of others.
 - **Table** and **Cards** change how the list looks.
 
+Above the list you see what has happened since your last visit, for example crashes, restarts and failed backups.
+
 Select the name of a server to open it. From every page you can also press `Ctrl K` (`⌘ K` on a Mac), type the start of a name and press Enter.
 
 ## The page of a server
@@ -71,7 +73,9 @@ A server that needs long to start is not stopped. You can send commands to it, a
 
 ### When the server crashes
 
-Halvo starts a crashed server again by itself. If it crashes a second time within a minute, it stays offline and the page says **Crash loop: the server stays offline**. Read the last lines in the [console](console.md), fix the cause, then start the server by hand. Until then schedules do not start it either.
+Halvo starts a crashed server again by itself. If it crashes a second time within a minute, it stays offline and the page says **Crash loop: the server stays offline**. Read the last lines in the [console](console.md), fix the cause, then start the server by hand. Until then schedules do not start it either. An admin can change the time between two crashes, or turn the automatic start off.
+
+While the automatic start is still waiting, **Stop** cancels it. The same holds when the node was restarted and your server is about to start again.
 
 ## Questions of the game
 
@@ -80,6 +84,7 @@ Some games need something from you before they start. Halvo then shows a notice 
 - **The Minecraft EULA needs to be accepted**: read the agreement, then accept it. Halvo writes it to `eula.txt` and starts the server.
 - **The server needs a different Java version**: choose another image. See [Startup and settings](startup-and-settings.md#change-the-image).
 - **The server needs a Steam Game Server Login Token**: create a token on the page of Steam that the notice links to, then enter it.
+- **The Hytale server needs an account sign-in**: open the Hytale page that the notice links to, check that it shows the same code, and sign in. The server then runs with the Hytale account that you use, so continue only if you expect this.
 - **SteamCMD ran out of disk space** or **The server reached its process limit**: delete files that you no longer need, remove the plugin or mod that causes it, or ask an admin for a higher limit.
 
 ## The bar at the top

@@ -20,13 +20,13 @@ If you run the panel itself, read the [operator guide](../operator/README.md) in
 | Connect with an SFTP program | [SFTP](sftp.md) |
 | Change the game version, the Java version or other startup values, rename the server | [Startup and settings](startup-and-settings.md) |
 | Save the server and get an old state back | [Backups](backups.md) |
-| Restart, back up or send commands at fixed times | [Schedules](schedules.md) |
+| Restart, back up, send commands or delete files at fixed times | [Schedules](schedules.md) |
 | Get a MySQL or MariaDB database for a plugin | [Databases](databases.md) |
 | Add a port, or change the one that players use | [Network](network.md) |
 | Let other people help you | [Subusers](subusers.md) |
 | See who did what, send events to Discord | [Activity and webhooks](activity-and-webhooks.md) |
-| Use a script or a bot | [API keys](api-keys.md) |
-| Change your password, email address, language or second factor | [Your account](account.md) |
+| Use a script, a bot or a tool made for Pterodactyl or Pelican | [API keys](api-keys.md) |
+| Change your password, email address, picture, language or second factor | [Your account](account.md) |
 
 ## Words you will meet
 

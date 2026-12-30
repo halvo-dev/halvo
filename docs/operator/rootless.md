@@ -12,7 +12,7 @@ Rootless Docker needs a new server: Ubuntu or Debian as for every node ([Install
 curl -fsSL https://get.halvo.dev/node.sh | sudo bash -s -- --panel https://panel.example.com --docker-mode rootless
 ```
 
-The mode of a node cannot be changed later, because the files of its servers belong to the user IDs of one Docker. To change it, set up a second node on a new server and [move the servers](nodes.md) there. Running the script again keeps the mode.
+The mode of a node cannot be changed later, because the files of its servers belong to the user IDs of one Docker. To change it, set up a second node on a new server and [move the servers](servers.md#transfers) there. Running the script again keeps the mode.
 
 Compared with the default, the script
 

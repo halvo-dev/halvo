@@ -49,7 +49,7 @@ The files are in `/var/log/halvo`. For journald and the logs of a node, see [Con
 
 ## Audit log
 
-**Audit log** (**Auditprotokoll**) in the sidebar records what admins and the panel did, with the account, the time and the client address. It needs the permission `admin.audit.read`; the addresses also need `admin.activity.ips`. You can filter by event and by address. How long entries stay is [`activity.retention_days`](settings.md#logs-activity-and-webhooks).
+**Audit log** (**Auditprotokoll**) in the sidebar records what admins and the panel did, with the account, the time and the client address. It needs the permission `admin.audit.read`; the addresses also need `admin.activity.ips`. You can filter by event and by address. Who reads the password of a server database is [recorded too](security.md#client-ip-addresses-and-account-privacy). How long entries stay is [`activity.retention_days`](settings.md#logs-activity-and-webhooks).
 
 ## Webhooks
 

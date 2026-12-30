@@ -28,6 +28,10 @@ The address changes only when you open the link. After that you have to sign in 
 
 You find both in **Profile**. The username is what you sign in with, also for SFTP, so update your SFTP program after a change. You can change it three times in 30 days. First and last name are optional.
 
+## Add a profile picture
+
+Under **Profile picture** in **Profile**, select **Upload a picture**: PNG, JPEG, WebP or GIF, at most 1 MiB. It is shown as a circle cut from the middle. Admins who may view users see it, and so do people who share a server with you. **Remove the picture** deletes it. An admin can turn off uploads.
+
 ## Second factor
 
 With a second factor, a stolen password is not enough to get into your account. Set one up in **Security**.
@@ -71,15 +75,15 @@ If your panel offers sign-in with another service, you can connect it under **Li
 2. Choose **Language** and **Time zone**.
 3. Select **Save**.
 
-The language also applies to the mails of the panel. The time zone changes how times are shown to you. [Schedules](schedules.md) have their own time zone.
+The language also applies to the mails of the panel. English and German are available. The time zone changes how times are shown to you. [Schedules](schedules.md) have their own time zone.
 
 ## Preferences
 
 Other things that you can change in **Preferences**:
 
-- **Display**: where the navigation is, how wide the pages are, and the units for memory and disk.
+- **Display**: where the navigation is, how wide the pages are, whether buttons show their label, the units for memory and disk, and the period of the usage graphs.
 - **Server list**: a table or cards, and how many servers one page shows.
-- **Server console**: the font, its size and the number of lines that the console keeps.
+- **Server console**: the font, its size and the number of lines that the console keeps. Under **Your own font** you can upload a TTF or WOFF2 file of at most 1 MiB.
 - **Security notices**: whether you get a mail when something about your sign-in changes.
 
 These settings apply only to you.

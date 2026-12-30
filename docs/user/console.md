@@ -25,7 +25,7 @@ To stop the server, use the **Stop** button instead of a command. [First steps](
 
 Look through the text before you post it in public. It can contain IP addresses of players.
 
-The browser keeps a limited number of lines. For older ones, open the log files of the game under **Files**, for Minecraft in the folder `logs`. You can change the number of lines, the font and its size in your [preferences](account.md#preferences).
+The browser keeps a limited number of lines. For older ones, open the log files of the game under **Files**, for Minecraft in the folder `logs`. You can change the number of lines, the font and its size, and upload a font of your own, in your [preferences](account.md#preferences).
 
 ## CPU, memory, disk and network
 
@@ -35,6 +35,7 @@ Above the console are the values of the server and, behind the slash, its limits
 - **Memory**: what the server uses at the moment. Java servers often reserve most of their memory at once, so a high value alone is no problem.
 - **Disk**: how much space the files of the server take.
 - **Network**: data that the server receives and sends.
+- **Disk access**: how much the server reads from the disk and writes to it at the moment.
 
 Open **History (24 h)** to see how the values changed. You can choose **1 h**, **6 h** or **24 h**.
 

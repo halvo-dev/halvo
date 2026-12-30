@@ -9,7 +9,7 @@ Make a [backup](backups.md) before you change or delete something important. The
 Select a folder to open it. The path above the list takes you back; **Server files** is the top folder.
 
 - **Filter in this folder** shortens the list to names that contain your text.
-- **Search** looks for file names in this folder and all folders below it. Enter at least 3 characters. It searches names, not the content of files.
+- **Search** looks for file names in this folder and all folders below it. Enter at least 3 characters. It searches names, not the content of files. On a server with very many files it can stop early and says so; then search in a smaller folder.
 
 A folder shows at most 5,000 entries. Use SFTP to see all entries of a larger one.
 
@@ -21,7 +21,7 @@ A folder shows at most 5,000 entries. Use SFTP to see all entries of a larger on
 
 Most games read their files only at the start, so restart the server afterwards.
 
-The editor opens text files up to 4 MiB. Download other files and edit them on your computer.
+The editor opens text files up to 4 MiB, unless an admin has set another size. Download other files and edit them on your computer.
 
 If you leave the page without saving, your browser usually keeps the text for up to 7 days. When you open the file again, the editor offers **Restore** and **Discard**. It keeps no copy if the name of the file suggests that it holds a secret, or if the text is too large.
 
@@ -40,7 +40,7 @@ Uploads continue while you use other pages of the panel. Keep the browser tab op
 For a file that is on the internet you do not need your own computer in between:
 
 1. Select **Upload**, then **From a URL**.
-2. Enter the address of the file. It has to start with `https://`.
+2. Enter the address of the file. It has to start with `https://`, unless an admin has allowed `http://` on the node.
 3. If you want another name, fill in **File name (optional)**.
 4. Select **Download to the server**.
 
@@ -48,7 +48,9 @@ Use the address of the file itself, not of the page that describes it. If the re
 
 ## Download
 
-Open the menu at the end of the row and select **Download**. For several files or a folder, select the boxes in front of them, then **Download as archive**.
+Open the menu at the end of the row and select **Download**. For several files or a folder, select the boxes in front of them, then **Download as archive**. One archive can hold up to 100 selected entries.
+
+If a download breaks off, you can continue it in the download list of your browser for 10 minutes. After that, start it again in the panel.
 
 ## Create, rename, move and copy
 
@@ -64,11 +66,11 @@ Open the menu at the end of the row and select **Download**. For several files o
 
 Your server may run on an older node that knows only `tar.gz` and `zip` for packing, does not open the newer formats and extracts only into a new folder. The dialog or the operation then says so, and your files stay as they are.
 
-The progress is shown below the list, where you can also cancel.
+The progress is shown below the list, where you can also cancel. Links and special files in an archive are skipped; the list says how many. An archive with a password cannot be extracted.
 
 ## Delete
 
-Select **Delete** in the menu of a row, or select several boxes, then **Delete**. A folder is deleted with everything in it. This cannot be undone.
+Select **Delete** in the menu of a row, or select several boxes, then **Delete**. A folder is deleted with everything in it. This cannot be undone. Files that the egg of your server protects stay, and the page says how many.
 
 ## Permissions of files
 
@@ -76,4 +78,4 @@ Select **Delete** in the menu of a row, or select several boxes, then **Delete**
 
 ## Files that you cannot open
 
-If a file or folder is blocked, the egg of your server protects it. Only an admin can change that. Halvo also does not follow links: an entry marked **Link (not followed)** cannot be opened.
+If a file or folder is blocked, the egg of your server protects it. Only an admin can change that. Halvo also does not follow links: an entry marked **Link (not followed)** cannot be opened, only deleted.
