@@ -32,8 +32,6 @@ var spec0010Keys = map[gensettings.Key]string{
 	gensettings.ApiRateLimitClient:         "100",
 	gensettings.ApiRateLimitApplication:    "200",
 	gensettings.ApiRateLimitSession:        "300",
-	gensettings.DaemonConnectTimeout:       "7",
-	gensettings.DaemonRequestTimeout:       "90",
 	gensettings.ServersDescriptionEditable: "false",
 	gensettings.BackupsThrottleLimit:       "5",
 	gensettings.BackupsThrottlePeriod:      "120",

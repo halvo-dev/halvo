@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -138,6 +139,51 @@ func TestAdditivityRejects(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// The two settings that nothing ever read are the only ones the contract may
+// lose. Any other key, and any other change of the two schemas, is refused.
+//
+// Task: TASK-0734 AC-01
+func TestOnlyTheTwoDaemonTimeoutsMayGo(t *testing.T) {
+	if want := []string{"daemon.connect_timeout", "daemon.request_timeout"}; !slices.Equal(removedSettings, want) || len(settingRemovals) != 2*len(want) {
+		t.Fatalf("the allowed removals are %q (%d differences), want %q", removedSettings, len(settingRemovals), want)
+	}
+	const property, value = "components.schemas.SettingsUpdate.properties.values.properties.", "components.schemas.PublicSetting.properties.key: enum value "
+	for problem, allowed := range map[string]bool{
+		property + "daemon.connect_timeout was removed":  true,
+		value + "daemon.request_timeout was removed":     true,
+		property + "app.name was removed":                false,
+		value + "app.name was removed":                   false,
+		property + "daemon.connect_timeout became const": false,
+	} {
+		if settingRemovals[problem] != allowed {
+			t.Errorf("%q is allowed: %v, want %v", problem, !allowed, allowed)
+		}
+	}
+	text := func(path string) string { return contractText(t, path) }
+	load := func(openAPI, errorsText, permissionsText string) *contractState {
+		t.Helper()
+		state, err := loadBaseline(baselineInputs{openAPI: strings.NewReader(openAPI), errors: strings.NewReader(errorsText), permissions: strings.NewReader(permissionsText)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	const dir = "tools/gen/breaking-spec0013/"
+	base := load(text(dir+"openapi/panel.yaml"), text(dir+"errors.yaml"), text(dir+"permissions.yaml"))
+	openAPI, errorsText, permissionsText := text("contracts/openapi/panel.yaml"), text("contracts/errors.yaml"), text("contracts/permissions.yaml")
+	if err := checkAdditive(base, load(openAPI, errorsText, permissionsText)); err != nil {
+		t.Fatalf("the contract without the two keys: %v", err)
+	}
+	i := strings.Index(openAPI, "    SettingsUpdate:\n")
+	if i < 0 {
+		t.Fatal("no schema SettingsUpdate")
+	}
+	other := openAPI[:i] + strings.Replace(openAPI[i:], "            app.name:", "            app.other_name:", 1)
+	if err := checkAdditive(base, load(other, errorsText, permissionsText)); err == nil || !strings.Contains(err.Error(), property+"app.name was removed") {
+		t.Errorf("a third key was removed: %v", err)
 	}
 }
 

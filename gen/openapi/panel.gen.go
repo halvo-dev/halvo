@@ -4391,8 +4391,6 @@ const (
 	CompatCorsOrigins                        PublicSettingKey = "compat.cors_origins"
 	CompatEnabled                            PublicSettingKey = "compat.enabled"
 	CompatWebsocketEnabled                   PublicSettingKey = "compat.websocket.enabled"
-	DaemonConnectTimeout                     PublicSettingKey = "daemon.connect_timeout"
-	DaemonRequestTimeout                     PublicSettingKey = "daemon.request_timeout"
 	DatabasesClientCreationEnabled           PublicSettingKey = "databases.client_creation_enabled"
 	DatabasesPreferLocalHosts                PublicSettingKey = "databases.prefer_local_hosts"
 	FilesEditorMaxBytes                      PublicSettingKey = "files.editor_max_bytes"
@@ -4487,10 +4485,6 @@ func (e PublicSettingKey) Valid() bool {
 	case CompatEnabled:
 		return true
 	case CompatWebsocketEnabled:
-		return true
-	case DaemonConnectTimeout:
-		return true
-	case DaemonRequestTimeout:
 		return true
 	case DatabasesClientCreationEnabled:
 		return true
@@ -13323,8 +13317,6 @@ type SettingsUpdate struct {
 		CompatCorsOrigins                        *string                                          `json:"compat.cors_origins,omitempty"`
 		CompatEnabled                            *bool                                            `json:"compat.enabled,omitempty"`
 		CompatWebsocketEnabled                   *bool                                            `json:"compat.websocket.enabled,omitempty"`
-		DaemonConnectTimeout                     *int                                             `json:"daemon.connect_timeout,omitempty"`
-		DaemonRequestTimeout                     *int                                             `json:"daemon.request_timeout,omitempty"`
 		DatabasesClientCreationEnabled           *bool                                            `json:"databases.client_creation_enabled,omitempty"`
 		DatabasesPreferLocalHosts                *bool                                            `json:"databases.prefer_local_hosts,omitempty"`
 		FilesEditorMaxBytes                      *int                                             `json:"files.editor_max_bytes,omitempty"`

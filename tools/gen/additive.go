@@ -177,7 +177,11 @@ func loadBaseline(in baselineInputs) (*contractState, error) {
 // required.
 func checkAdditive(base, current *contractState) error {
 	var problems []error
-	add := func(problem string) { problems = append(problems, errors.New(problem)) }
+	add := func(problem string) {
+		if !settingRemovals[problem] {
+			problems = append(problems, errors.New(problem))
+		}
+	}
 
 	errorsNow := map[string]errorEntry{}
 	for _, e := range current.errors {
@@ -723,6 +727,21 @@ func permissionReannotated(base, now operation, permissions map[string]permissio
 	return ok && base.Method == "GET" && now.Method == "GET" && base.Permission == move[0] && now.Permission == move[1] &&
 		slices.Contains(permissions[move[0]].Implies, move[1])
 }
+
+// removedSettings are the only settings keys that the contract may lose, removed
+// before v1.0 because nothing ever read them (TASK-0734).
+var removedSettings = []string{"daemon.connect_timeout", "daemon.request_timeout"}
+
+// settingRemovals are the exact differences that the removal of these keys
+// makes. Every other change of the two schemas is still checked.
+var settingRemovals = func() map[string]bool {
+	out := map[string]bool{}
+	for _, key := range removedSettings {
+		out["components.schemas.SettingsUpdate.properties.values.properties."+key+" was removed"] = true
+		out["components.schemas.PublicSetting.properties.key: enum value "+key+" was removed"] = true
+	}
+	return out
+}()
 
 // requiredRelaxations are the exact (component schema, property) pairs a
 // decision row allows to stop being required. The schema must be request-only

@@ -7,6 +7,7 @@ import (
 
 	"github.com/riverqueue/river"
 
+	"github.com/halvo/halvo/internal/panel/platform/config"
 	"github.com/halvo/halvo/internal/panel/platform/logupload"
 	"github.com/halvo/halvo/internal/panel/telemetry"
 	"github.com/halvo/halvo/internal/shared/version"
@@ -17,6 +18,9 @@ import (
 func (a *App) wireIntegrations(o Options) error {
 	for _, name := range a.Settings.IgnoredEnvironment() {
 		o.Logger.Warn("This variable can only force telemetry off; an admin turns telemetry on in the panel", "variable", name)
+	}
+	for _, name := range config.RetiredEnvironment(config.Env(o.Env)) {
+		o.Logger.Warn("This variable has no effect any more and can be removed", "variable", name)
 	}
 	client, err := logupload.NewClient(o.Integrations, func(ctx context.Context) ([]netip.AddrPort, []netip.Addr, error) {
 		p, err := a.Databases.Client.Protection(ctx)

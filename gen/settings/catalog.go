@@ -31,8 +31,6 @@ const (
 	CompatCorsOrigins                        Key = "compat.cors_origins"
 	CompatEnabled                            Key = "compat.enabled"
 	CompatWebsocketEnabled                   Key = "compat.websocket.enabled"
-	DaemonConnectTimeout                     Key = "daemon.connect_timeout"
-	DaemonRequestTimeout                     Key = "daemon.request_timeout"
 	DatabasesClientCreationEnabled           Key = "databases.client_creation_enabled"
 	DatabasesPreferLocalHosts                Key = "databases.prefer_local_hosts"
 	FilesEditorMaxBytes                      Key = "files.editor_max_bytes"
@@ -128,8 +126,6 @@ func All() []Key {
 		CompatCorsOrigins,
 		CompatEnabled,
 		CompatWebsocketEnabled,
-		DaemonConnectTimeout,
-		DaemonRequestTimeout,
 		DatabasesClientCreationEnabled,
 		DatabasesPreferLocalHosts,
 		FilesEditorMaxBytes,
@@ -233,10 +229,6 @@ func Describe(key Key) (Definition, bool) {
 		return Definition{Key: key, Type: "bool", Default: true, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_COMPAT_ENABLED", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case CompatWebsocketEnabled:
 		return Definition{Key: key, Type: "bool", Default: true, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_COMPAT_WEBSOCKET_ENABLED", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
-	case DaemonConnectTimeout:
-		return Definition{Key: key, Type: "int", Default: 5, Min: 1, Max: 60, MaxLen: 0, Secret: false, Env: "HALVO_DAEMON_CONNECT_TIMEOUT", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
-	case DaemonRequestTimeout:
-		return Definition{Key: key, Type: "int", Default: 30, Min: 1, Max: 600, MaxLen: 0, Secret: false, Env: "HALVO_DAEMON_REQUEST_TIMEOUT", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case DatabasesClientCreationEnabled:
 		return Definition{Key: key, Type: "bool", Default: true, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_DATABASES_CLIENT_CREATION_ENABLED", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case DatabasesPreferLocalHosts:

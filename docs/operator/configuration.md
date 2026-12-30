@@ -63,6 +63,8 @@ The panel's public origin is `app.public_url`, stored in PostgreSQL and editable
 
 Every instance setting (`app.name`, `mail.host`, `auth.mfa_required`, `security.trusted_proxies`, …) has a variable, for example `HALVO_AUTH_MFA_REQUIRED=admins`. A value in `halvo.env` or the environment **locks** the setting: **System → Settings** shows it read-only with the badge **Set by the environment** (**Aus der Umgebung**) until the line is removed. Use this for settings you manage centrally; otherwise change them there. The list with types, defaults and ranges is in the [reference](reference/config.md#instance-settings-set-from-the-environment).
 
+The two timeouts for the connection to a daemon no longer exist. They never had an effect, because each daemon opens the connection to the panel itself. If `HALVO_DAEMON_CONNECT_TIMEOUT` or `HALVO_DAEMON_REQUEST_TIMEOUT` is still in `halvo.env`, the panel starts as before and its log names the variable. You can delete the line.
+
 ## Daemon flags
 
 Every flag of `halvod enroll|run|doctor|uninstall` has a `HALVOD_*` form: `--servers-dir` is `HALVOD_SERVERS_DIR`, `--mount-root` (repeatable) is `HALVOD_MOUNT_ROOT=/srv/a,/srv/b`. The installer writes `HALVOD_RELEASE_URL`, the TLS lines and, for a custom data directory, `HALVOD_SERVERS_DIR`. Per-invocation flags (`--json`, `--probe`, `--quick`, `--purge`, `--force`, `--token`, `--env-file`) have no environment form. All of them are in the [daemon table](reference/config.md#daemon-etchalvohalvodenv).
