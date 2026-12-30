@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func config() Config {
@@ -285,6 +287,111 @@ func TestNetworkFailClosed(t *testing.T) {
 	if _, _, err := g3.Start(context.Background(), ""); err == nil || d3.creates != 0 {
 		t.Fatal("created a network overlapping a host route")
 	}
+}
+
+// Docker's answer about the bridge is not enough: without the interface in the
+// network namespace of halvod the table protects nothing, so no server starts
+// (S-15). The bridge can also go away later.
+//
+// Task: TASK-0584 AC-01
+// AC: SPEC-0017 AC-09 (D14)
+func TestAttackBridgeInAnotherNamespace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g, d, n, q := guard()
+		missing := errors.New("no such network interface")
+		here := missing
+		g.Interface = func(name string) error {
+			if name != BridgeName {
+				t.Errorf("asked for %q", name)
+			}
+			return here
+		}
+		begin := time.Now()
+		waited := func(want time.Duration) {
+			t.Helper()
+			if got := time.Since(begin); got != want {
+				t.Errorf("waited %s, want %s", got, want)
+			}
+			begin = time.Now()
+		}
+		if _, _, err := g.Start(t.Context(), ""); !errors.Is(err, missing) || !strings.Contains(err.Error(), "not in the network namespace of halvod") || g.Verified() || g.Require() == nil || q.calls != 1 {
+			t.Fatalf("%v, verified %v, %d quarantines", err, g.Verified(), q.calls)
+		}
+		if d.creates != 1 || n.present {
+			t.Fatalf("%d networks, table %v", d.creates, n.present)
+		}
+		waited(BridgeWait)
+		g.Tick(t.Context(), false)
+		if g.Require() == nil || q.calls != 1 {
+			t.Fatalf("still without the bridge: %v, %d quarantines", g.Require(), q.calls)
+		}
+		waited(0) // it gave up before
+		here = nil
+		g.Tick(t.Context(), false)
+		if !g.Verified() || g.Require() != nil || q.calls != 1 {
+			t.Fatalf("the bridge is there: %v, %d quarantines", g.Require(), q.calls)
+		}
+		here = missing
+		g.Tick(t.Context(), false)
+		if g.Require() == nil || q.calls != 2 {
+			t.Fatalf("the bridge is gone: %v, %d quarantines", g.Require(), q.calls)
+		}
+		waited(BridgeWait)
+	})
+}
+
+// Docker can answer for the network before it has made the interface. The guard
+// waits for it, and no server starts meanwhile.
+//
+// Task: TASK-0584 AC-01
+// SPEC-0017 D14
+func TestGuardWaitsForTheBridge(t *testing.T) {
+	const late = 2 * time.Second
+	synctest.Test(t, func(t *testing.T) {
+		g, _, _, q := guard()
+		var there time.Time
+		g.Interface = func(string) error {
+			if time.Now().Before(there) {
+				return errors.New("no such network interface")
+			}
+			return nil
+		}
+		// refused asks as a start does, in the middle of the wait.
+		refused := func(what string, step func()) {
+			t.Helper()
+			begin := time.Now()
+			there = begin.Add(late)
+			done := make(chan struct{})
+			go func() { step(); close(done) }()
+			synctest.Sleep(late / 2)
+			if g.Require() == nil {
+				t.Errorf("%s: a server may start during the wait", what)
+			}
+			<-done
+			if waited := time.Since(begin); waited != late || !g.Verified() || g.Require() != nil || q.calls != 0 {
+				t.Errorf("%s: after %s %v, %d quarantines", what, waited, g.Require(), q.calls)
+			}
+		}
+		refused("the start", func() {
+			if _, _, err := g.Start(t.Context(), ""); err != nil {
+				t.Error(err)
+			}
+		})
+		refused("a check", func() { g.Tick(t.Context(), false) })
+
+		// halvod stops during the wait. That proves no deviation, so the
+		// servers run on.
+		there = time.Now().Add(time.Hour)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		g.Tick(ctx, false)
+		if g.Require() == nil || q.calls != 0 {
+			t.Errorf("interrupted: %v, %d quarantines", g.Require(), q.calls)
+		}
+		if _, err := g.ensureNetwork(ctx); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("interrupted: %v", err)
+		}
+	})
 }
 
 // AC-51: a deleted table, an altered rule, a missing nft and a deviation made

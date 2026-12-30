@@ -18,3 +18,5 @@ func CheckHost(_ context.Context, logger *slog.Logger) HostReport {
 // useOf reports nothing on other systems: there is no mount table to assign
 // the directories to (hostMountinfo).
 func useOf(string) (directoryUse, error) { return directoryUse{}, errors.ErrUnsupported }
+
+func useOnHost(string) func(string) (directoryUse, error) { return useOf }

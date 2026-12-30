@@ -24,6 +24,17 @@ import (
 type linuxKernel struct {
 	dir  *os.File
 	kind string
+	// docker is the root directory of Docker's process if halvod has a mount
+	// namespace of its own (Config.DockerPID), else nil.
+	docker *os.File
+}
+
+// Close releases the root directory of Docker's process.
+func (k *linuxKernel) Close() error {
+	if k.docker == nil {
+		return nil
+	}
+	return k.docker.Close()
 }
 
 func platform(c Config) (*os.File, kernel, Report, error) {
@@ -56,7 +67,14 @@ func platform(c Config) (*os.File, kernel, Report, error) {
 	default:
 		r.Filesystem = fmt.Sprintf("0x%x", stat.Type)
 	}
-	return f, &linuxKernel{f, r.Filesystem}, r, nil
+	k := &linuxKernel{dir: f, kind: r.Filesystem}
+	if c.DockerPID != 0 {
+		if k.docker, err = os.OpenFile(fmt.Sprintf("/proc/%d/root", c.DockerPID), unix.O_PATH|unix.O_DIRECTORY, 0); err != nil {
+			_ = f.Close()
+			return nil, nil, r, fmt.Errorf("the root directory of Docker's process: %w", err)
+		}
+	}
+	return f, k, r, nil
 }
 
 // Struct layouts and requests are Linux UAPI (linux/fs.h, linux/quota.h).
@@ -161,7 +179,37 @@ func (k *linuxKernel) mounted(target string) (mountState, error) {
 		return mountNone, err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	return mountStateOf(fd)
+	state, err := mountStateOf(fd)
+	if err != nil || state != mountOK || k.docker == nil {
+		return state, err
+	}
+	return k.mountedForDocker(fd, target)
+}
+
+// mountedForDocker is the state of a mount that is complete for halvod in the
+// mount namespace of Docker. A mount that Docker does not have, or has without
+// nosuid,nodev, is mountBound: servers would run without its flags.
+func (k *linuxKernel) mountedForDocker(own int, target string) (mountState, error) {
+	fd, err := unix.Openat2(int(k.docker.Fd()), strings.TrimPrefix(target, "/"), &unix.OpenHow{
+		Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC,
+		Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
+	})
+	if errors.Is(err, unix.ENOENT) {
+		return mountBound, nil
+	}
+	if err != nil {
+		return mountNone, err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	var here, there unix.Stat_t
+	if err = errors.Join(unix.Fstat(own, &here), unix.Fstat(fd, &there)); err != nil {
+		return mountNone, err
+	}
+	state, err := mountStateOf(fd)
+	if err == nil && (state != mountOK || here.Dev != there.Dev || here.Ino != there.Ino) {
+		return mountBound, nil
+	}
+	return state, err
 }
 
 func mountStateOf(fd int) (mountState, error) {
@@ -194,12 +242,22 @@ func (k *linuxKernel) unmount(target string) error {
 
 // bind creates the self bind mount; remount sets its flags. They are two
 // syscalls, so Ensure re-reads the state and never stacks a second bind.
+//
+// With a mount namespace of its own halvod attaches the finished mount instead:
+// Docker's namespace gets a copy of a mount as it is when it is attached, and no
+// later change of its flags.
 func (k *linuxKernel) bind(f *os.File) error {
+	if k.docker != nil {
+		return attach(f)
+	}
 	name := "/proc/self/fd/" + strconv.FormatUint(uint64(f.Fd()), 10)
 	return unix.Mount(name, name, "", unix.MS_BIND, "")
 }
 
 func (k *linuxKernel) remount(f *os.File) error {
+	if k.docker != nil {
+		return k.attachForDocker(f)
+	}
 	// A self bind creates a new mount object. A descriptor opened before the
 	// bind still points at the covered mount, so a bind-remount through it
 	// would fail EINVAL. Reopen its trusted host pathname and check the pinned
@@ -235,6 +293,47 @@ func (k *linuxKernel) remount(f *os.File) error {
 		return err
 	}
 	return unix.Mount("", "/proc/self/fd/"+strconv.Itoa(fd), "", remountFlags(st.Flags), "")
+}
+
+// attach puts a self bind with nosuid,nodev and the other flags of its parent on
+// top of the directory, in one step. The mount is private until then, so it does
+// not join the peer group of its parent.
+func attach(f *os.File) error {
+	tree, err := unix.OpenTree(int(f.Fd()), "", unix.OPEN_TREE_CLONE|unix.OPEN_TREE_CLOEXEC|unix.AT_EMPTY_PATH)
+	if err != nil {
+		return fmt.Errorf("open_tree: %w", err)
+	}
+	defer func() { _ = unix.Close(tree) }()
+	if err = unix.MountSetattr(tree, "", unix.AT_EMPTY_PATH, &unix.MountAttr{Attr_set: unix.MOUNT_ATTR_NOSUID | unix.MOUNT_ATTR_NODEV, Propagation: unix.MS_PRIVATE}); err != nil {
+		return fmt.Errorf("mount_setattr: %w", err)
+	}
+	if err = unix.MoveMount(tree, "", int(f.Fd()), "", unix.MOVE_MOUNT_F_EMPTY_PATH|unix.MOVE_MOUNT_T_EMPTY_PATH); err != nil {
+		return fmt.Errorf("move_mount: %w", err)
+	}
+	return nil
+}
+
+// attachForDocker is remount with a mount namespace of its own: a mount without
+// the flags, for example of a halvod that was the service of the host, gets a
+// complete one on top. It fails if Docker still does not have that, and then
+// leaves no further mount behind.
+func (k *linuxKernel) attachForDocker(f *os.File) error {
+	target, err := os.Readlink("/proc/self/fd/" + strconv.FormatUint(uint64(f.Fd()), 10))
+	if err != nil {
+		return err
+	}
+	state, err := k.mounted(target)
+	if err != nil || state == mountOK {
+		return err
+	}
+	if err = attach(f); err != nil {
+		return err
+	}
+	if state, err = k.mounted(target); err == nil && state != mountOK {
+		_ = k.unmount(target)
+		err = errors.New("quota: Docker does not see the mount of the data directory; the servers directory must be shared with the host")
+	}
+	return err
 }
 
 // remountFlags keeps every per-mount flag the bind inherited from its parent

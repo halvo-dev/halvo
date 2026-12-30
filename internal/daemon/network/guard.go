@@ -79,9 +79,12 @@ type Guard struct {
 	Config Config
 	// Routes lists the host routes for overlap checks, without the ones of the
 	// interface except.
-	Routes  func(except string) ([]netip.Prefix, error)
-	Resolve func(ctx context.Context) ([]netip.Addr, error)
-	Logger  *slog.Logger
+	Routes func(except string) ([]netip.Prefix, error)
+	// Interface fails unless an interface is in halvod's network namespace, the
+	// one that gets the table.
+	Interface func(name string) error
+	Resolve   func(ctx context.Context) ([]netip.Addr, error)
+	Logger    *slog.Logger
 	// OnApplied persists the verified snapshot under the table writer lock.
 	OnApplied      func(string) error
 	OnAccessStatus func(error)
@@ -258,6 +261,12 @@ func (g *Guard) ensureNetwork(ctx context.Context) (*NetworkInfo, error) {
 	if err == nil {
 		err = n.verify(config)
 	}
+	// Docker may answer from another network namespace (a rootless Docker, a
+	// proxy of its socket). The table would then be in this one and protect
+	// nothing (S-15).
+	if err == nil && g.Interface != nil {
+		err = g.awaitBridge(ctx, config.Bridge)
+	}
 	if err != nil {
 		if ctx.Err() == nil {
 			g.bridgeUnusable(err)
@@ -266,6 +275,46 @@ func (g *Guard) ensureNetwork(ctx context.Context) (*NetworkInfo, error) {
 	}
 	g.setBridge(n)
 	return n, nil
+}
+
+// BridgeWait bounds the wait for the interface of the bridge, bridgePoll is the
+// time between two look-ups.
+const (
+	BridgeWait = 5 * time.Second
+	bridgePoll = 100 * time.Millisecond
+)
+
+// awaitBridge looks for the interface by its name until it is there: Docker can
+// answer for the network before it has made the interface, for example while the
+// host starts. Meanwhile the guard is not verified, so nothing starts. A guard
+// that has already quarantined does not wait; the next check looks again.
+func (g *Guard) awaitBridge(ctx context.Context, name string) error {
+	err := g.Interface(name)
+	if err == nil {
+		return nil
+	}
+	g.mu.Lock()
+	wait := !g.started || !g.fenced
+	g.mu.Unlock()
+	if wait {
+		g.setVerified(false, netip.Addr{})
+		deadline, poll := time.NewTimer(BridgeWait), time.NewTicker(bridgePoll)
+		defer deadline.Stop()
+		defer poll.Stop()
+		for wait {
+			select {
+			case <-ctx.Done():
+				return ctx.Err() // proves no deviation
+			case <-deadline.C:
+				wait = false
+			case <-poll.C:
+				if err = g.Interface(name); err == nil {
+					return nil
+				}
+			}
+		}
+	}
+	return fmt.Errorf("network: the bridge %s of Docker's network halvo is not in the network namespace of halvod, so the firewall would protect nothing: %w", name, err)
 }
 
 // checkSubnets refuses subnets that another Docker network has or a host route

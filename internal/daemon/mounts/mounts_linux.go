@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -27,6 +28,13 @@ type system struct {
 	// one of the daemon's own directories: no root may be it, but the staging
 	// points go there, also when it is left from the last run of halvod.
 	notStaging map[[2]uint64]bool
+	// docker is the root directory of Docker's process, -1 if halvod is in its
+	// mount namespace: there /etc, /run and the like of a container are not the
+	// ones of the host.
+	docker int
+	// bound are the roots that are a mount point only for halvod, because the
+	// container binds them, and a plain directory on the host.
+	bound map[[2]uint64]bool
 }
 
 const (
@@ -48,10 +56,15 @@ var pseudoMounts = []string{"/dev/shm", "/dev/pts", "/dev/mqueue", "/dev/hugepag
 func devIno(st *unix.Stat_t) [2]uint64 { return [2]uint64{st.Dev, st.Ino} }
 
 func openSystem(cfg Config) (*system, error) {
-	s := &system{cfg: cfg, forbidden: map[[2]uint64]bool{}, notStaging: map[[2]uint64]bool{}}
+	s := &system{cfg: cfg, forbidden: map[[2]uint64]bool{}, notStaging: map[[2]uint64]bool{}, bound: map[[2]uint64]bool{}, docker: -1}
+	if cfg.DockerPID != 0 && len(cfg.Roots) > 0 {
+		var err error
+		if s.docker, err = openRootOf(cfg.DockerPID); err != nil {
+			return nil, err
+		}
+	}
 	for _, dir := range append(slices.Clone(systemRoots), cfg.Forbidden...) {
-		var st unix.Stat_t
-		if dir != "" && unix.Stat(dir, &st) == nil {
+		for _, st := range s.identities(dir) {
 			s.forbidden[devIno(&st)] = true
 			if dir != cfg.StagingDir {
 				s.notStaging[devIno(&st)] = true
@@ -59,6 +72,15 @@ func openSystem(cfg Config) (*system, error) {
 		}
 	}
 	for _, root := range cfg.Roots {
+		if cfg.DockerPID != 0 {
+			err := Receives(root, cfg.DockerPID)
+			if err == nil {
+				err = s.bindOfContainer(root)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("--mount-root %s: %w", root, err)
+			}
+		}
 		fd, err := s.openRoot(root)
 		if err == nil {
 			err = s.inspect(fd)
@@ -83,17 +105,173 @@ func openSystem(cfg Config) (*system, error) {
 	if err = os.Chmod(cfg.StagingDir, stagingDirectoryMode); err != nil {
 		return nil, fmt.Errorf("mounts: staging directory: %w", err)
 	}
-	if err = privateStaging(cfg.StagingDir); err != nil {
+	if cfg.DockerPID != 0 {
+		if err = Shared(cfg.StagingDir, cfg.DockerPID); err != nil {
+			err = fmt.Errorf("--mount-staging-dir %s: %w", cfg.StagingDir, err)
+		}
+	} else {
+		err = s.privateStaging(cfg.StagingDir)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// bindOfContainer records root in s.bound if it is no mount point on the host.
+// Without that every root on the disk of the state directory would look like a
+// mount of a refused filesystem.
+func (s *system) bindOfContainer(root string) error {
+	fd, err := openIn(s.docker, root, unix.O_DIRECTORY|unix.O_NOFOLLOW, unix.RESOLVE_NO_SYMLINKS)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	mountPoint, err := isMountRoot(fd)
+	if err != nil || mountPoint {
+		return err
+	}
+	var st unix.Stat_t
+	if err = unix.Fstat(fd, &st); err != nil {
+		return err
+	}
+	s.bound[devIno(&st)] = true
+	return nil
+}
+
+// isMountRoot reports whether the open directory is the root of its mount.
+func isMountRoot(fd int) (bool, error) {
+	var stx unix.Statx_t
+	if err := unix.Statx(fd, "", unix.AT_EMPTY_PATH, 0, &stx); err != nil {
+		return false, err
+	}
+	if stx.Attributes_mask&unix.STATX_ATTR_MOUNT_ROOT == 0 {
+		return false, errors.New("mounts: the kernel does not report mount roots")
+	}
+	return stx.Attributes&unix.STATX_ATTR_MOUNT_ROOT != 0, nil
+}
+
+// identities are the directory or file at path as halvod sees it and, in the
+// Docker image, as the host does. What does not exist has none.
+func (s *system) identities(path string) []unix.Stat_t {
+	var out []unix.Stat_t
+	if path == "" {
+		return nil
+	}
+	var st unix.Stat_t
+	if unix.Stat(path, &st) == nil {
+		out = append(out, st)
+	}
+	if s.docker >= 0 {
+		if fd, err := openIn(s.docker, path, 0, 0); err == nil {
+			if unix.Fstat(fd, &st) == nil {
+				out = append(out, st)
+			}
+			_ = unix.Close(fd)
+		}
+	}
+	return out
+}
+
+// Shared checks that what halvod mounts below dir also appears below dir for the
+// process pid in another mount namespace, and the other way round (SPEC-0017
+// D14): both see the same directory there, on mounts of one peer group. It
+// changes nothing.
+func Shared(dir string, pid int) error {
+	here, there, err := bothViews(dir, pid)
+	if err != nil {
+		return err
+	}
+	if here.Shared == "" || here.Shared != there.Shared {
+		return ErrNotShared
+	}
+	return nil
+}
+
+// Receives checks only the one direction: what is mounted below dir for the
+// process pid also appears below dir for halvod. The bind of a container has
+// that with rslave and with rshared.
+func Receives(dir string, pid int) error {
+	here, there, err := bothViews(dir, pid)
+	if errors.Is(err, ErrNotShared) {
+		return ErrNotReceived
+	}
+	if err != nil {
+		return err
+	}
+	if there.Shared == "" || (here.Shared != there.Shared && here.Master != there.Shared) {
+		return ErrNotReceived
+	}
+	return nil
+}
+
+// bothViews returns the mounts dir is on for halvod and for the process pid. It
+// is ErrNotShared if they are not the same directory.
+func bothViews(dir string, pid int) (here, there fsMount, err error) {
+	own, err := unix.Openat2(unix.AT_FDCWD, dir, &unix.OpenHow{Flags: dirFlags, Resolve: unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
+	if errors.Is(err, unix.ENOENT) {
+		return here, there, ErrNotShared
+	}
+	if err != nil {
+		return here, there, fmt.Errorf("mounts: open: %w", err)
+	}
+	defer func() { _ = unix.Close(own) }()
+	root, err := openRootOf(pid)
+	if err != nil {
+		return here, there, err
+	}
+	defer func() { _ = unix.Close(root) }()
+	docker, err := openIn(root, dir, unix.O_DIRECTORY|unix.O_NOFOLLOW, unix.RESOLVE_NO_SYMLINKS)
+	if errors.Is(err, unix.ENOENT) {
+		return here, there, ErrNotShared
+	}
+	if err != nil {
+		return here, there, fmt.Errorf("mounts: open on the host: %w", err)
+	}
+	defer func() { _ = unix.Close(docker) }()
+	var a, b unix.Stat_t
+	if err = errors.Join(unix.Fstat(own, &a), unix.Fstat(docker, &b)); err != nil {
+		return here, there, fmt.Errorf("mounts: %w", err)
+	}
+	if devIno(&a) != devIno(&b) {
+		return here, there, ErrNotShared
+	}
+	if here, err = mountIn("/proc/self/mountinfo", own, ""); err != nil {
+		return here, there, err
+	}
+	there, err = mountIn(fmt.Sprintf("/proc/%d/mountinfo", pid), docker, "")
+	return here, there, err
+}
+
+// openRootOf opens the root directory of a process. A path opened below it is
+// the one of the mount namespace of the process.
+func openRootOf(pid int) (int, error) {
+	fd, err := unix.Open(fmt.Sprintf("/proc/%d/root", pid), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, fmt.Errorf("mounts: the root directory of Docker's process: %w", err)
+	}
+	return fd, nil
+}
+
+// openIn opens an absolute path below root for its identity only.
+func openIn(root int, path string, flags, resolve uint64) (int, error) {
+	path = strings.TrimPrefix(path, "/")
+	if path == "" {
+		path = "."
+	}
+	return unix.Openat2(root, path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC | flags, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_MAGICLINKS | resolve})
 }
 
 // privateStaging makes the staging directory a private mount (a bind of
 // itself unless it already is a mount root): staging points attached
 // beneath it never propagate into other mount namespaces, and their
 // unmount needs no propagation either (D31: rprivate).
-func privateStaging(dir string) error {
+//
+// Staging points that are there before the bind are of a halvod in the Docker
+// image, whose staging directory is shared with the host. The bind would cover
+// them: nobody could unmount them any more, and their directories stayed busy. A
+// server that still runs has its own copy of the mount.
+func (s *system) privateStaging(dir string) error {
 	var stx unix.Statx_t
 	if err := unix.Statx(unix.AT_FDCWD, dir, unix.AT_SYMLINK_NOFOLLOW, 0, &stx); err != nil {
 		return fmt.Errorf("mounts: staging directory: %w", err)
@@ -102,6 +280,15 @@ func privateStaging(dir string) error {
 		return errors.New("mounts: the kernel does not report mount roots (Linux 5.12 or newer is required for mounts)")
 	}
 	if stx.Attributes&unix.STATX_ATTR_MOUNT_ROOT == 0 {
+		left, err := s.servers()
+		if err != nil {
+			return err
+		}
+		for _, id := range left {
+			if err = s.release(id); err != nil {
+				s.cfg.Logger.Warn("stale staging mounts not released", "server_id", id, "error", err.Error())
+			}
+		}
 		if err := unix.Mount(dir, dir, "", unix.MS_BIND, ""); err != nil {
 			return fmt.Errorf("mounts: staging bind: %w", err)
 		}
@@ -164,14 +351,11 @@ func (s *system) inspect(fd int) error {
 	if pseudoFilesystem(int64(sf.Type)) { //nolint:gosec,unconvert,nolintlint // f_type is a magic number
 		return fmt.Errorf("mounts: path crosses a pseudo filesystem (0x%x)", sf.Type)
 	}
-	var stx unix.Statx_t
-	if err := unix.Statx(fd, "", unix.AT_EMPTY_PATH, 0, &stx); err != nil {
+	mountPoint, err := isMountRoot(fd)
+	if err != nil {
 		return err
 	}
-	if stx.Attributes_mask&unix.STATX_ATTR_MOUNT_ROOT == 0 {
-		return errors.New("mounts: the kernel does not report mount roots")
-	}
-	if stx.Attributes&unix.STATX_ATTR_MOUNT_ROOT != 0 && s.refusedDevs()[st.Dev] {
+	if mountPoint && !s.bound[devIno(&st)] && s.refusedDevs()[st.Dev] {
 		return errors.New("mounts: path crosses a mount of a refused filesystem")
 	}
 	return nil
@@ -182,8 +366,7 @@ func (s *system) inspect(fd int) error {
 func (s *system) refusedDevs() map[uint64]bool {
 	out := map[uint64]bool{}
 	for _, dir := range slices.Concat(systemRoots, pseudoMounts, s.cfg.Forbidden, s.cfg.SharedFS) {
-		var st unix.Stat_t
-		if dir != "" && unix.Stat(dir, &st) == nil {
+		for _, st := range s.identities(dir) {
 			out[st.Dev] = true
 		}
 	}
@@ -231,8 +414,7 @@ func (s *system) shares(fd int, dev uint64) bool {
 		if dir == "" {
 			continue
 		}
-		var st unix.Stat_t
-		if unix.Stat(dir, &st) != nil || st.Dev == dev {
+		if slices.ContainsFunc(s.identities(dir), func(st unix.Stat_t) bool { return st.Dev == dev }) {
 			return true
 		}
 		shared, err := mountOf(unix.AT_FDCWD, dir)
@@ -245,6 +427,11 @@ func (s *system) shares(fd int, dev uint64) bool {
 
 // mountOf returns the mountinfo entry of the mount holding dirfd/path.
 func mountOf(dirfd int, path string) (fsMount, error) {
+	return mountIn("/proc/self/mountinfo", dirfd, path)
+}
+
+// mountIn is mountOf with the mount table of the namespace the mount is in.
+func mountIn(table string, dirfd int, path string) (fsMount, error) {
 	flags := 0
 	if path == "" {
 		flags = unix.AT_EMPTY_PATH
@@ -256,7 +443,7 @@ func mountOf(dirfd int, path string) (fsMount, error) {
 	if stx.Mask&unix.STATX_MNT_ID == 0 {
 		return fsMount{}, errors.New("mounts: the kernel does not report mount IDs")
 	}
-	f, err := os.Open("/proc/self/mountinfo")
+	f, err := os.Open(table) //nolint:gosec // a mountinfo file of /proc
 	if err != nil {
 		return fsMount{}, err
 	}

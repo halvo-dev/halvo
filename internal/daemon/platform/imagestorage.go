@@ -92,8 +92,8 @@ func filesystems(dirs []string) []string {
 
 // imageFacts are the directories for the check docker_data_root: Docker's
 // data-root and the ones of its image store. A directory below another one is
-// left out unless it has a filesystem of its own.
-func imageFacts(dataRoot string, dirs docker.ImageDirs) (out []doctor.ImageDir, doubt string) {
+// left out unless it has a filesystem of its own. root is hostRoot.
+func imageFacts(root, dataRoot string, dirs docker.ImageDirs) (out []doctor.ImageDir, doubt string) {
 	for _, dir := range slices.Concat([]string{dataRoot}, dirs.Pull, dirs.Layers) {
 		if slices.ContainsFunc(out, func(d doctor.ImageDir) bool {
 			parent, known := device(d.Path)
@@ -102,7 +102,7 @@ func imageFacts(dataRoot string, dirs docker.ImageDirs) (out []doctor.ImageDir, 
 		}) {
 			continue
 		}
-		own := separate(dir)
+		own := separate(root, dir)
 		out = append(out, doctor.ImageDir{Path: dir, Separate: own != nil && *own, Unreadable: own == nil})
 	}
 	if dirs.Doubt != nil {

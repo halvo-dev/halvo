@@ -126,10 +126,17 @@ type Config struct {
 	ReleaseURL string
 	UpdateDir  string
 	// SelfUpdateDisabled is --self-update disabled (TASK-0317): the node
-	// neither pre-stages releases nor accepts UpdateDaemon.
+	// neither pre-stages releases nor accepts UpdateDaemon. Always true with
+	// ImageMode.
 	SelfUpdateDisabled bool
-	Purge              bool
-	RunID              string
+	// ImageMode is HALVOD_DEPLOYMENT=image: halvod runs in its Docker image
+	// (SPEC-0017 D14), not as the host's service.
+	ImageMode bool
+	// TestHost is HALVOD_DEPLOYMENT=test-host: the container halvod runs in
+	// stands for the host of the service, in tests only.
+	TestHost bool
+	Purge    bool
+	RunID    string
 	// Resume is `update apply --resume` (the resume unit, after a reboot).
 	Resume bool
 
@@ -220,13 +227,16 @@ func ParseEnv(args []string, env Env) (Config, error) {
 		c.Maintenance, rest = args[1], args[2:]
 		name += " " + c.Maintenance
 	case "setup-docker":
-		return parseSetupDocker(args[1:])
+		return parseSetupDocker(args[1:], env)
 	case "version":
 		return parseVersion(args[1:])
 	case "update":
-		return parseUpdate(args[1:])
+		return parseUpdate(args[1:], env)
 	default:
 		return c, errors.New("unknown halvod command")
+	}
+	if err := c.readDeployment(env); err != nil {
+		return Config{}, err
 	}
 	f, r := newFlagSet(&c, c.Command)
 	if c.Maintenance == "image-prune" {
@@ -238,6 +248,9 @@ func ParseEnv(args []string, env Env) (Config, error) {
 	// SPEC-0014 D52: flag > environment > env file > default.
 	cli := given(f)
 	if err := applyEnv(f, r, env); err != nil {
+		return Config{}, err
+	}
+	if err := c.checkTestHost(); err != nil {
 		return Config{}, err
 	}
 	c.Settings = settingsOf(f, cli)
@@ -558,6 +571,9 @@ func finishRuntime(c *Config, r *rawFlags) error {
 	default:
 		return errors.New("--self-update must be enabled or disabled")
 	}
+	if c.ImageMode {
+		c.SelfUpdateDisabled = true // a new version is a new image (SPEC-0017 D14)
+	}
 	if c.LogFile != "" && (!filepath.IsAbs(c.LogFile) || filepath.Clean(c.LogFile) != c.LogFile || len(c.LogFile) > 4096) {
 		return errors.New("--log-file must be a clean absolute path")
 	}
@@ -804,7 +820,7 @@ func parseVersion(args []string) (Config, error) {
 
 // parseUpdate parses `halvod update apply --update-dir DIR --run-id ID`,
 // the transient updater unit's command line (SPEC-0012 D16, D34).
-func parseUpdate(args []string) (Config, error) {
+func parseUpdate(args []string, env Env) (Config, error) {
 	const updateUsage = "usage: halvod update apply --update-dir DIR --run-id ID"
 	if len(args) == 0 || args[0] != "apply" {
 		if len(args) > 0 && isHelp(args[0]) {
@@ -813,6 +829,9 @@ func parseUpdate(args []string) (Config, error) {
 		return Config{}, errors.New(updateUsage)
 	}
 	c := Config{Command: "update-apply"}
+	if err := errors.Join(c.readDeployment(env), c.checkTestHost()); err != nil {
+		return Config{}, err
+	}
 	f := flag.NewFlagSet("halvod update apply", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	f.StringVar(&c.UpdateDir, "update-dir", DefaultUpdateDir, "root-only self-update directory")
@@ -831,8 +850,11 @@ func parseUpdate(args []string) (Config, error) {
 }
 
 // parseSetupDocker parses `halvod setup-docker` (§ 5).
-func parseSetupDocker(args []string) (Config, error) {
+func parseSetupDocker(args []string, env Env) (Config, error) {
 	c := Config{Command: "setup-docker"}
+	if err := errors.Join(c.readDeployment(env), c.checkTestHost()); err != nil {
+		return Config{}, err
+	}
 	f := flag.NewFlagSet("halvod setup-docker", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	f.StringVar(&c.DockerConfig, "config", "/etc/docker/daemon.json", "Docker daemon configuration file")
