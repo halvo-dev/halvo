@@ -3,6 +3,7 @@ package databases
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -30,16 +31,43 @@ func (s *Service) recordDatabase(ctx context.Context, tx pgx.Tx, sub authz.Subje
 	if s.Recorder == nil {
 		return nil
 	}
-	var owner string
-	if err := tx.QueryRow(ctx, `SELECT owner_id FROM servers.servers WHERE id=$1`, server).Scan(&owner); err != nil {
-		return err
-	}
-	base, err := activity.ServerOrigin(ctx, tx, sub, server, owner)
+	base, err := serverOrigin(ctx, tx, sub, server)
 	if err != nil {
 		return err
 	}
 	return s.record(ctx, tx, activity.With(base, name, map[string]any{"schema": d.Schema},
 		genactivity.Subject{Type: "database", ID: d.ID}, genactivity.Subject{Type: "database_host", ID: d.HostID}))
+}
+
+func serverOrigin(ctx context.Context, tx pgx.Tx, sub authz.Subject, server string) (genactivity.Event, error) {
+	var owner string
+	if err := tx.QueryRow(ctx, `SELECT owner_id FROM servers.servers WHERE id=$1`, server).Scan(&owner); err != nil {
+		return genactivity.Event{}, err
+	}
+	return activity.ServerOrigin(ctx, tx, sub, server, owner)
+}
+
+// maxViewedNames is how many databases a server:database.view-password event
+// names (max_items of its schemas); its count has all of them.
+const maxViewedNames = 20
+
+// recordViewed records that sub reads the passwords of these databases of one
+// server (TASK-0740, TASK-0743). Without a Recorder it fails: nobody reads a password
+// unseen.
+func (s *Service) recordViewed(ctx context.Context, tx pgx.Tx, sub authz.Subject, server string, list []Database) error {
+	if s.Recorder == nil {
+		return errors.New("databases: no activity recorder for the read of a password")
+	}
+	ev, err := serverOrigin(ctx, tx, sub, server)
+	if err != nil {
+		return err
+	}
+	named := list[:min(len(list), maxViewedNames)]
+	schemas, subjects := make([]string, len(named)), make([]genactivity.Subject, len(named))
+	for i, d := range named {
+		schemas[i], subjects[i] = d.Schema, genactivity.Subject{Type: "database", ID: d.ID}
+	}
+	return s.record(ctx, tx, activity.With(ev, genactivity.ServerDatabaseViewPassword, map[string]any{"schemas": schemas, "count": len(list)}, subjects...))
 }
 
 // recordAdmin records an admin-scope event by sub.

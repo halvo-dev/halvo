@@ -1647,6 +1647,14 @@ msgid "{actor} viewed the API keys of {object}"
 msgstr "{actor} viewed the API keys of {object}"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} viewed the password of {object}"
+msgstr "{actor} viewed the password of {object}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} viewed the passwords of {detail} databases"
+msgstr "{actor} viewed the passwords of {detail} databases"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the SSH keys of {object}"
 msgstr "{actor} viewed the SSH keys of {object}"
 

@@ -19686,6 +19686,7 @@ components:
         removed_count: {"type": "integer", "format": "int64"}
         run_id: {"type": "string", "pattern": "^run_[0-7][0-9abcdefghjkmnpqrstvwxyz]{25}$", "maxLength": 30}
         samples_truncated: {"type": "boolean"}
+        schemas: {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 64}}
         scheduled: {"type": "boolean"}
         schema: {"type": "string", "maxLength": 64}
         sequence: {"type": "integer", "format": "int64"}

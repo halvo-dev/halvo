@@ -3416,6 +3416,30 @@ export const activityCatalog = [
     "description_de": "Datenbank: Passwort rotieren."
   },
   {
+    "name": "server:database.view-password",
+    "scope": "server",
+    "subjects": [
+      "server",
+      "database"
+    ],
+    "properties": {
+      "count": {
+        "type": "int"
+      },
+      "schemas": {
+        "type": "string_list",
+        "max_len": 64,
+        "max_items": 20
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/databases",
+    "description_en": "Database password viewed.",
+    "description_de": "Datenbank: Passwort angesehen."
+  },
+  {
     "name": "server:file.chmod",
     "scope": "server",
     "subjects": [
@@ -6036,6 +6060,16 @@ export const activityTemplatePlaceholders = {
     "server.id",
     "server.name",
     "properties.schema"
+  ],
+  "server:database.view-password": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.count",
+    "properties.schemas"
   ],
   "server:file.chmod": [
     "event",

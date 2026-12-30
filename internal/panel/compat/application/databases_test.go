@@ -2,15 +2,23 @@ package application_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/netip"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	genactivity "github.com/halvo/halvo/gen/activity"
 	"github.com/halvo/halvo/gen/compat"
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/gen/permissions"
+	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/compat/core"
 	"github.com/halvo/halvo/internal/panel/compat/core/coretest"
@@ -141,6 +149,131 @@ func TestDatabaseJobs(t *testing.T) {
 		}
 		if password := got[0]["relationships"].(map[string]any)["password"].(map[string]any); password["object"] != "null_resource" { //nolint:forcetypeassert // of an answer
 			t.Errorf("password of a database without one: %v", password)
+		}
+	})
+}
+
+// failingRecorder is an activity log that stores nothing.
+type failingRecorder struct{}
+
+func (failingRecorder) Record(context.Context, pgx.Tx, genactivity.Event, ...genactivity.RecordOption) error {
+	return errors.New("the activity log is full")
+}
+
+// An answer with passwords leaves one event with the key, the server and the
+// names of the databases, and one without passwords leaves none. Without the
+// event there is no password.
+//
+// Task: TASK-0740 AC-01, AC-02, AC-03
+func TestAttackPasswordsWithoutAnEvent(t *testing.T) {
+	both(t, func(t *testing.T, d compat.Dialect) {
+		w := newWorld(t, d).seed()
+		w.databaseHost()
+		server := func(number int64) string {
+			t.Helper()
+			id, ok, err := w.ids.NativeID(t.Context(), identity.Server, number)
+			if err != nil || !ok {
+				t.Fatalf("server %d: %v", number, err)
+			}
+			return id
+		}
+		// The key belongs to the owner of server 1, but not of server 2.
+		w.exec(`UPDATE servers.servers SET owner_id = $2 WHERE id = $1`, server(2), w.CreateUser("customer", false).ID)
+		// viewed sends a request and returns the events that it left.
+		viewed := func(status int, passwords int, route, method, path string, body any) []activitytest.Event {
+			t.Helper()
+			before := activitytest.LastID(t, w.Pool)
+			res := w.call(route, method, path, body)
+			answer(t, res, status)
+			if n := strings.Count(res.Body.String(), databasePassword); n != passwords {
+				t.Errorf("%s %s: %d passwords, want %d", method, path, n, passwords)
+			}
+			return slices.DeleteFunc(activitytest.Events(t, w.Pool, genactivity.ServerDatabaseViewPassword), func(e activitytest.Event) bool { return e.ID <= before })
+		}
+		left := func(events []activitytest.Event, number int64, names ...string) {
+			t.Helper()
+			if len(events) != 1 {
+				t.Fatalf("%d events, want one: %v", len(events), events)
+			}
+			e := events[0]
+			if e.ServerID != server(number) || e.ActorKind != string(genactivity.APIKeyActor) || e.ActorID != w.keyID || e.ActorIsAdmin != (number == 2) {
+				t.Errorf("the event is %s", e)
+			}
+			got, _ := e.Properties["schemas"].([]any)
+			if fmt.Sprint(e.Properties["count"]) != strconv.Itoa(len(names)) || len(got) != len(names) {
+				t.Fatalf("the event is %s, want the databases %v", e, names)
+			}
+			for i, name := range names {
+				if schema, _ := got[i].(string); !strings.HasSuffix(schema, "_"+name) {
+					t.Errorf("the event names %v, want %v", got, names)
+				}
+			}
+		}
+		create := func(number int64, name, query string, passwords int) []activitytest.Event {
+			t.Helper()
+			w.jobs(w.succeed)
+			return viewed(http.StatusCreated, passwords, "A40", http.MethodPost, fmt.Sprintf("/servers/%d/databases%s", number, query), map[string]any{"database": name, "remote": "%", "host": 1})
+		}
+
+		if got := create(1, "shop", "", 0); len(got) != 0 {
+			t.Errorf("a new database without its password: %v", got)
+		}
+		left(create(1, "world", "?include=password", 1), 1, "world")
+		create(2, "lobby", "", 0)
+
+		for _, path := range []string{"/servers/1/databases", "/servers/1/databases?include=host", "/servers/3/databases?include=password"} {
+			if got := viewed(http.StatusOK, 0, "A38", http.MethodGet, path, nil); len(got) != 0 {
+				t.Errorf("%s: %v", path, got)
+			}
+		}
+		if got := viewed(http.StatusOK, 0, "A39", http.MethodGet, "/servers/1/databases/1", nil); len(got) != 0 {
+			t.Errorf("one database without its password: %v", got)
+		}
+		// The schemas have a random part, so their order is not that of the names.
+		list := viewed(http.StatusOK, 2, "A38", http.MethodGet, "/servers/1/databases?include=password,host", nil)
+		var names []string
+		for _, e := range list {
+			schemas, _ := e.Properties["schemas"].([]any)
+			for _, schema := range schemas {
+				_, name, _ := strings.Cut(fmt.Sprint(schema), "_")
+				names = append(names, name)
+			}
+		}
+		if slices.Sort(names); !slices.Equal(names, []string{"shop", "world"}) {
+			t.Errorf("the events of the list name %v", names)
+		}
+		if len(list) != 1 || list[0].ServerID != server(1) || fmt.Sprint(list[0].Properties["count"]) != "2" {
+			t.Errorf("the events of the list: %v", list)
+		}
+		left(viewed(http.StatusOK, 1, "A39", http.MethodGet, "/servers/2/databases/3?include=password", nil), 2, "lobby")
+		if d == compat.Pelican {
+			// The databases of a host can belong to several servers.
+			if got := viewed(http.StatusOK, 3, "A53", http.MethodGet, "/database-hosts?include=databases.password", nil); len(got) != 2 || got[0].ServerID == got[1].ServerID {
+				t.Errorf("the events of the hosts: %v", got)
+			}
+			if got := viewed(http.StatusOK, 0, "A53", http.MethodGet, "/database-hosts?include=databases", nil); len(got) != 0 {
+				t.Errorf("hosts without passwords: %v", got)
+			}
+		}
+
+		before := activitytest.LastID(t, w.Pool)
+		w.App.Databases.Recorder = failingRecorder{}
+		for route, path := range map[string]string{"A38": "/servers/1/databases?include=password", "A39": "/servers/1/databases/1?include=password"} {
+			if res := w.call(route, http.MethodGet, path, nil); res.Code != http.StatusInternalServerError || strings.Contains(res.Body.String(), databasePassword) {
+				t.Errorf("%s without an activity log: %d %s", route, res.Code, res.Body)
+			}
+			answer(t, w.call(route, http.MethodGet, strings.TrimSuffix(path, "?include=password"), nil), http.StatusOK)
+		}
+		if last := activitytest.LastID(t, w.Pool); last != before {
+			t.Errorf("events after %d: %d", before, last)
+		}
+		for _, e := range activitytest.Events(t, w.Pool, "") {
+			if strings.Contains(e.String(), databasePassword) {
+				t.Errorf("a password in %s", e)
+			}
+		}
+		if strings.Contains(w.Logs.String(), databasePassword) {
+			t.Error("a password in the log of the panel")
 		}
 	})
 }

@@ -185,6 +185,7 @@ const (
 	ServerDatabaseCreate              Name = "server:database.create"
 	ServerDatabaseDelete              Name = "server:database.delete"
 	ServerDatabaseRotatePassword      Name = "server:database.rotate-password"
+	ServerDatabaseViewPassword        Name = "server:database.view-password"
 	ServerFileChmod                   Name = "server:file.chmod"
 	ServerFileCompress                Name = "server:file.compress"
 	ServerFileCopy                    Name = "server:file.copy"
@@ -436,6 +437,7 @@ func All() []Name {
 		ServerDatabaseCreate,
 		ServerDatabaseDelete,
 		ServerDatabaseRotatePassword,
+		ServerDatabaseViewPassword,
 		ServerFileChmod,
 		ServerFileCompress,
 		ServerFileCopy,
@@ -1132,6 +1134,11 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "database", "database_host"}, Properties: map[string]Property{
 			"schema": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database rotate password.", DescriptionDE: "Datenbank: Passwort rotieren."}, true
+	case ServerDatabaseViewPassword:
+		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "database"}, Properties: map[string]Property{
+			"count":   {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+			"schemas": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database password viewed.", DescriptionDE: "Datenbank: Passwort angesehen."}, true
 	case ServerFileChmod:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "user"}, Properties: map[string]Property{
 			"file_count":        {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1761,6 +1768,8 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.schema"}, true
 	case ServerDatabaseRotatePassword:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.schema"}, true
+	case ServerDatabaseViewPassword:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.count", "properties.schemas"}, true
 	case ServerFileChmod:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.file_count", "properties.paths", "properties.samples_truncated"}, true
 	case ServerFileCompress:
@@ -5079,6 +5088,25 @@ func (p ServerDatabaseRotatePasswordProperties) Build() (map[string]any, error) 
 		return nil, err
 	}
 	return values, ValidateProperties(ServerDatabaseRotatePassword, values)
+}
+
+type ServerDatabaseViewPasswordProperties struct {
+	Count   int64    `json:"count"`
+	Schemas []string `json:"schemas"`
+}
+
+func (p ServerDatabaseViewPasswordProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(ServerDatabaseViewPassword, values)
 }
 
 type ServerFileChmodProperties struct {

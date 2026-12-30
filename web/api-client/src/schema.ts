@@ -9444,6 +9444,7 @@ export interface components {
             removed_count?: number;
             run_id?: string;
             samples_truncated?: boolean;
+            schemas?: string[];
             scheduled?: boolean;
             schema?: string;
             /** Format: int64 */
