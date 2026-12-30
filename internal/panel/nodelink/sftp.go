@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -61,12 +62,32 @@ func helloSftp(s *daemonv1.SftpInfo) (*infra.SftpInfo, error) {
 	return &infra.SftpInfo{Port: int32(s.GetPort()), HostKeyFingerprint: s.GetHostKeyFingerprint()}, nil //nolint:gosec // ≤ 65535
 }
 
+// updateResult is res for the daemon updates. They store the code as it is, so a
+// code that this panel does not know is replaced in a copy.
+func updateResult(res *daemonv1.CommandResult) *daemonv1.CommandResult {
+	if res.GetErrorCode() == "" || servers.KnownCode(res.GetErrorCode()) {
+		return res
+	}
+	res = proto.CloneOf(res)
+	res.ErrorCode = servers.NodeCode(res.GetErrorCode())
+	return res
+}
+
+// updateStatus is updateResult for a command entry of Hello.
+func updateStatus(st *daemonv1.CommandStatus) *daemonv1.CommandStatus {
+	if res := updateResult(st.GetResult()); res != st.GetResult() {
+		st = proto.CloneOf(st)
+		st.Result = res
+	}
+	return st
+}
+
 // resultCode is the catalog code of a failed result, nil for success.
 func resultCode(res *daemonv1.CommandResult) *string {
 	if res.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED {
 		return nil
 	}
-	c := res.GetErrorCode()
+	c := servers.NodeCode(res.GetErrorCode())
 	return &c
 }
 

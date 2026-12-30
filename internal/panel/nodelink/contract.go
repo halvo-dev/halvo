@@ -11,10 +11,6 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra"
 )
 
-// PreviousContractVersion is the previous contract minor the panel still
-// accepts (SPEC-0012 D41). Panel first, nodes after.
-const PreviousContractVersion = infra.PreviousContractVersion
-
 // SupportedContractVersions are the contract versions Hello and Connect
 // accept, newest first (SPEC-0012 D41).
 var SupportedContractVersions = infra.SupportedContractVersions
@@ -227,8 +223,8 @@ func gatedValue(gate map[protoreflect.FullName][]protoreflect.EnumNumber, enum p
 // overrides or an unknown contract version refuse the message. v1.13
 // fields (TASK-0510 to TASK-0513) are stripped where they keep the legacy
 // meaning or are in v113Dropped, and refuse the message otherwise; an enum
-// value of v113ClearedValues clears its field. Only a v1.13 node, once that
-// version is negotiated, gets those of v113Built and v113BuiltValues.
+// value of v113ClearedValues clears its field. Only a v1.13 node gets those of
+// v113Built and v113BuiltValues.
 func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 	var zero M
 	if found, _ := withoutV113(msg.ProtoReflect(), contract, false); found {
@@ -239,10 +235,7 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 		msg = out
 	}
 	switch contract {
-	case infra.DeleteFilesContractVersion:
-		if !SupportedContract(contract) {
-			return zero, false
-		}
+	case ContractVersion:
 		return msg, true
 	case infra.UploadSFTPContractVersion:
 		if nodeSettingsIn(msg).GetBridgeMtu() == 0 {
@@ -251,7 +244,7 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 		out := proto.CloneOf(msg)
 		nodeSettingsIn(out).BridgeMtu = 0
 		return out, true
-	case ContractVersion:
+	case infra.ContainerContractVersion:
 		settings := nodeSettingsIn(msg)
 		if settings == nil || settings.UploadLimitMib == nil && settings.SftpMaxSessionsPerUserServer == nil &&
 			settings.SftpMaxAuthenticatingConnectionsPerIp == nil && settings.SftpKeyOnly == nil && settings.BridgeMtu == 0 {
@@ -265,7 +258,7 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 		settings.SftpMaxAuthenticatingConnectionsPerIp = nil
 		settings.SftpKeyOnly = nil
 		return out, true
-	case PreviousContractVersion:
+	case infra.OldestContractVersion:
 	default:
 		return zero, false
 	}
@@ -273,7 +266,7 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 		return msg, true
 	}
 	out := proto.CloneOf(msg)
-	if !adaptPrevious(out.ProtoReflect()) {
+	if !adaptOldest(out.ProtoReflect()) {
 		return zero, false
 	}
 	return out, true
@@ -389,7 +382,7 @@ func nodeSettingsIn(msg proto.Message) *daemonv1.NodeSettings {
 	return nil
 }
 
-func adaptPrevious(m protoreflect.Message) bool {
+func adaptOldest(m protoreflect.Message) bool {
 	if !m.IsValid() {
 		return true
 	}
@@ -408,15 +401,15 @@ func adaptPrevious(m protoreflect.Message) bool {
 			clear = append(clear, fd)
 		case fd.IsList() && fd.Message() != nil:
 			for i := 0; i < v.List().Len() && ok; i++ {
-				ok = adaptPrevious(v.List().Get(i).Message())
+				ok = adaptOldest(v.List().Get(i).Message())
 			}
 		case fd.IsMap() && fd.MapValue().Message() != nil:
 			v.Map().Range(func(_ protoreflect.MapKey, mv protoreflect.Value) bool {
-				ok = adaptPrevious(mv.Message())
+				ok = adaptOldest(mv.Message())
 				return ok
 			})
 		case fd.Message() != nil && !fd.IsMap():
-			ok = adaptPrevious(v.Message())
+			ok = adaptOldest(v.Message())
 		}
 		return ok
 	})

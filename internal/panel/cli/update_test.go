@@ -31,7 +31,7 @@ func TestVersionJSON(t *testing.T) {
 	if err := dec.Decode(&v); err != nil {
 		t.Fatalf("%v: %s", err, r.stdout)
 	}
-	if v.Product != "halvo" || v.ContractVersion != "v1.11" || !slices.Equal(v.ReleaseKeyIDs, []string{"CDE318EA2269FB9C"}) || v.TestKeys || v.Version == "" {
+	if v.Product != "halvo" || v.ContractVersion != "v1.13" || !slices.Equal(v.ReleaseKeyIDs, []string{"CDE318EA2269FB9C"}) || v.TestKeys || v.Version == "" {
 		t.Fatalf("%+v", v)
 	}
 	if !strings.Contains(r.stdout, `"release_key_ids":["CDE318EA2269FB9C"]`) {

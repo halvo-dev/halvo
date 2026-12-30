@@ -3,6 +3,7 @@ package servers
 import (
 	"context"
 	"errors"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -255,7 +256,7 @@ func (s *Service) applyResult(ctx context.Context, tx pgx.Tx, nodeID string, res
 	}
 	var code *string
 	if res.GetOutcome() == daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED {
-		c := res.GetErrorCode()
+		c := NodeCode(res.GetErrorCode())
 		code = &c
 	}
 	cmd, ok, err := s.lockOwnCommand(ctx, tx, nodeID, res.GetCommandId(), "CommandResult", onUnrecognizedID)
@@ -369,8 +370,33 @@ func (s *Service) applyResult(ctx context.Context, tx pgx.Tx, nodeID string, res
 	return true, nil
 }
 
-// ValidateResult checks a CommandResult without state: a known outcome, a
-// catalog error code exactly when it failed, a valid completion time.
+// nodeCode is the form of every code in the catalog.
+var nodeCode = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// ValidNodeCode reports whether code can be an error code of a node. A node can
+// be newer than the panel, for example after a rollback of the panel, so the code
+// need not be in the catalog of the panel.
+func ValidNodeCode(code string) bool { return nodeCode.MatchString(code) }
+
+// NodeCode returns the code of a node to store and show: itself, or runtime_failed
+// for one that is not in the catalog. This is also what a node says when it has
+// no better code.
+func NodeCode(code string) string {
+	if !KnownCode(code) {
+		return string(apierrors.RuntimeFailed)
+	}
+	return code
+}
+
+// KnownCode reports whether code is in the catalog.
+func KnownCode(code string) bool {
+	_, ok := apierrors.Describe(apierrors.Code(code))
+	return ok
+}
+
+// ValidateResult checks a CommandResult without state: a known outcome, an error
+// code exactly when it failed, a valid completion time. The code of a newer node
+// may be missing in the catalog; it is stored as a general one (NodeCode).
 func ValidateResult(res *daemonv1.CommandResult) error {
 	if outcome := res.GetNodeSettings(); outcome != nil {
 		if res.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || outcome.GetSettingsRevision() == 0 || res.GetConsole() != nil || res.GetResourceUpdate() != nil || res.GetStart() != nil || res.GetInstall() != nil || res.GetBackup() != nil || res.GetRestore() != nil || res.GetSnapshots() != nil || res.GetManagement() != nil {
@@ -386,7 +412,7 @@ func ValidateResult(res *daemonv1.CommandResult) error {
 			return ErrInvalidMessage
 		}
 	case daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED:
-		if _, known := apierrors.Describe(apierrors.Code(res.GetErrorCode())); !known {
+		if !ValidNodeCode(res.GetErrorCode()) {
 			return ErrInvalidMessage
 		}
 	default:

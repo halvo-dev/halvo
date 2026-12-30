@@ -16,7 +16,6 @@ import (
 // field once its owner task adds it to v113Built.
 func task0513Versions(t *testing.T) []string {
 	t.Helper()
-	negotiateV113(t)
 	return slices.Clone(SupportedContractVersions)
 }
 

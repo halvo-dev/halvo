@@ -35,7 +35,7 @@ import (
 // result of an earlier one belongs to no run and is dropped.
 
 // NodeOperationsContractVersion is the first minor whose nodes know these
-// commands; like the rest of v1.13 it is not negotiated yet.
+// commands.
 const NodeOperationsContractVersion = DeleteFilesContractVersion
 
 // NodeOperation is one kind of run; a node has one pending run of each.

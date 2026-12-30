@@ -218,10 +218,6 @@ func TestFilesToken(t *testing.T) {
 //
 // Task: TASK-0691 AC-01 AC-03
 func TestFilesTokenEditorLimit(t *testing.T) {
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.EditorLimitContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
 	w := newFilesWorld(t)
 	want := func(when string, limit int64) {
 		t.Helper()
@@ -670,7 +666,7 @@ func TestFilesTokenUploadLimit(t *testing.T) {
 	exec(`UPDATE infra.nodes SET remote_settings_locked_fields = '{pids}' WHERE id = $1`, w.d.NodeID)
 	want("another field is locked", "write", 50)
 
-	w.d.Contract = infra.ContractVersion
+	w.d.Contract = infra.ContainerContractVersion
 	w.d.MustHello(t)
 	want("a node below v1.12", "write", 0)
 }

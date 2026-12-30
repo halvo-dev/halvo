@@ -524,10 +524,28 @@ func (s *Service) sftpGrantPerms(ctx context.Context, subj authz.Subject, res au
 // as the account deletion and every subuser transaction take the server
 // before the user (lock order: node, server, user; SPEC-0009 TASK-0151
 // rv0151 F1); authorize then decides on the locked row.
+//
+// A node that is set to SSH keys only gets no grant for a password, also when it
+// asks for one: an older daemon does not know the setting (TASK-0674). Like the
+// refusal for maintenance, it does not count toward the lockout.
 func (s *Service) AuthenticateSftp(ctx context.Context, nodeID string, fence Fence, in SftpGrantInput) (SftpGrant, error) {
 	lockTarget, authorize, grant := s.sftpGrantSteps("AuthenticateSftp", nodeID, in.ServerID)
+	unlessKeyOnly := func(ctx context.Context, tx pgx.Tx, u auth.SftpUser) error {
+		if err := authorize(ctx, tx, u); err != nil {
+			return err
+		}
+		node, err := nodesettings.ReadUploadSFTP(ctx, tx, nodeID)
+		if err != nil {
+			return err
+		}
+		if node.SFTPKeyOnly {
+			s.Logger.InfoContext(ctx, "AuthenticateSftp refused: the node accepts SSH keys only", "node_id", nodeID, "server_id", in.ServerID)
+			return auth.ErrGrantUnavailable
+		}
+		return nil
+	}
 	ai := auth.SftpInput{Username: in.Username, Password: in.Password, ClientIP: in.ClientIP, Fence: fence, LockTarget: lockTarget}
-	if _, err := s.Auth.AuthenticateSftp(ctx, ai, authorize); err != nil {
+	if _, err := s.Auth.AuthenticateSftp(ctx, ai, unlessKeyOnly); err != nil {
 		return SftpGrant{}, err
 	}
 	return *grant, nil

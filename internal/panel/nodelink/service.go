@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -67,14 +68,17 @@ const (
 var contractVersion = regexp.MustCompile(`^v1\.[0-9]{1,4}$`)
 
 // ContractVersion is the panel's NodeLink contract version. Hello and
-// Connect accept it and PreviousContractVersion (SPEC-0012 D41,
-// SupportedContractVersions); every older daemon (a v1.1 daemon cannot apply
-// revocations) is refused, and a node whose last Hello was older is offline
-// and fenced at Connect (infra.Node.Online).
+// Connect accept it and the older SupportedContractVersions (SPEC-0012 D41);
+// every other daemon (a v1.1 daemon cannot apply revocations) is refused, and
+// a node whose last Hello was older is offline and fenced at Connect
+// (infra.Node.Online).
 const ContractVersion = infra.ContractVersion
 
-// contractRequired is the refusal text of an unsupported contract version.
-const contractRequired = "contract_version " + ContractVersion + " or " + PreviousContractVersion + " required"
+// contractRequired is the refusal text of an unsupported contract version. A
+// newer daemon knows the refusal by its code and the first word, and says Hello
+// with an older version (link.Client).
+var contractRequired = "contract_version " + strings.Join(SupportedContractVersions[:len(SupportedContractVersions)-1], ", ") +
+	" or " + SupportedContractVersions[len(SupportedContractVersions)-1] + " required"
 
 // SigningKeyInfo is the public part of the panel signing key.
 type SigningKeyInfo struct {
@@ -144,6 +148,7 @@ type Handler struct {
 	streamNewerLog  logThrottle
 	helloNewerLog   logThrottle
 	malformedLog    logThrottle
+	unknownCodeLog  logThrottle
 }
 
 var (
@@ -306,9 +311,8 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	case len(req.GetCommands()) > MaxHelloCommands:
 		return nil, invalidArgument("too many commands")
 	}
-	// SPEC-0012 D41: the current and the previous contract minor; a
-	// previous-minor Hello is processed without the v1.11 fields it cannot
-	// have sent (review F9).
+	// SPEC-0012 D41: the current and the older supported minors; an older
+	// Hello is processed without the fields it cannot have sent (review F9).
 	if !SupportedContract(req.GetContractVersion()) {
 		return nil, linkError(connect.CodeFailedPrecondition, apierrors.Conflict, contractRequired+"; update the daemon")
 	}
@@ -347,6 +351,9 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	malformed.fact("version", &req.Version)
 	malformed.system(req.GetSystem())
 	unknownPorts := malformed.containers(req)
+	for _, m := range req.GetMigrations() {
+		malformed.code(m.GetErrorCode())
+	}
 	// Each invalid journal entry is discarded alone so the remaining entries
 	// and the node's liveness can still be recorded (TASK-0110 E2E).
 	var dropped helloCommandDrops
@@ -617,7 +624,7 @@ func (h *Handler) applyHelloEntry(ctx context.Context, tx pgx.Tx, nodeID string,
 	// SPEC-0012 D16: an UpdateDaemon result missed during the daemon's
 	// restart is settled here.
 	if h.Updates != nil {
-		if found, err := h.Updates.ApplyStatusTx(ctx, tx, nodeID, epoch, st); err != nil || found {
+		if found, err := h.Updates.ApplyStatusTx(ctx, tx, nodeID, epoch, updateStatus(st)); err != nil || found {
 			return err
 		}
 	}
@@ -794,7 +801,7 @@ func (h *Handler) GetServer(ctx context.Context, req *daemonv1.GetServerRequest)
 		}
 	}
 	resp := &daemonv1.GetServerResponse{Server: spec, NodeSettings: wireSettings}
-	// TASK-0508: a previous-minor node receives its legacy wire defaults.
+	// TASK-0508: a v1.10 node receives its legacy wire defaults.
 	node, err := h.Infra.GetNode(ctx, nil, id.NodeID)
 	if err != nil || node.ContractVersion == nil {
 		return nil, h.internal(ctx, "get server contract", errors.Join(err, errors.New("no contract version")))
@@ -816,7 +823,7 @@ func (h *Handler) GetServer(ctx context.Context, req *daemonv1.GetServerRequest)
 // settingsUnavailable is the answer for a message that ForContract refuses for
 // a node on contract. It names the setting and the version that brought it.
 func settingsUnavailable(msg proto.Message, contract string) error {
-	what, version := "Non-default container settings need", ContractVersion
+	what, version := "Non-default container settings need", infra.ContainerContractVersion
 	if _, ok := withoutV113(proto.Clone(msg).ProtoReflect(), contract, true); !ok {
 		what, version = "Some of its settings need", infra.DeleteFilesContractVersion
 		if r, isServer := msg.(*daemonv1.GetServerResponse); isServer {
@@ -915,10 +922,10 @@ func errText(err error) string {
 }
 
 // sendLoop writes the queued commands, acks and heartbeats. contract is the
-// node's contract version at Connect: a previous-minor node receives each
-// command as ForContract makes it. A command with server overrides its contract
-// cannot express is never written (SPEC-0012 D41, TASK-0508). The
-// command stays undelivered for its owner (expiry), as for a dropped stream.
+// node's contract version at Connect: an older node receives each command as
+// ForContract makes it. A command with server overrides its contract cannot
+// express is never written (SPEC-0012 D41, TASK-0508). The command stays
+// undelivered for its owner (expiry), as for a dropped stream.
 func (h *Handler) sendLoop(ctx context.Context, stream daemonv1connect.NodeLinkConnectServerStream, conn *Conn, contract string, acks <-chan *daemonv1.ConnectResponse) error {
 	ticker := time.NewTicker(h.Heartbeat)
 	defer ticker.Stop()
@@ -955,7 +962,7 @@ func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLi
 			return err
 		}
 		// SPEC-0012 D41: apply the same version gate before processing
-		// reports from a previous-minor node.
+		// reports from an older node.
 		stripped, ok := ForContract(msg, contract)
 		if !ok {
 			if !h.Registry.TakeBudget(conn.NodeID, h.Clock.Now()) {
@@ -1028,7 +1035,7 @@ func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLi
 
 // ValidateConnectRequest checks everything about a ConnectRequest that
 // needs no state: the oneof is set, enums are not UNSPECIFIED, timestamps
-// are valid, error codes are catalog codes, sequence numbers are in range.
+// are valid, error codes have their form, sequence numbers are in range.
 // Unknown or malformed IDs are not errors: they are dropped (and logged)
 // during processing, like messages about other nodes (S-04).
 func ValidateConnectRequest(msg *daemonv1.ConnectRequest) error {
@@ -1248,7 +1255,7 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch, session int
 				}
 			}
 			if h.Updates != nil {
-				if found, err := h.Updates.ApplyResultTx(ctx, tx, nodeID, epoch, m.CommandResult); err != nil || found {
+				if found, err := h.Updates.ApplyResultTx(ctx, tx, nodeID, epoch, updateResult(m.CommandResult)); err != nil || found {
 					return err
 				}
 			}

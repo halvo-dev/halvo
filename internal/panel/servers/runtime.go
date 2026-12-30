@@ -324,7 +324,7 @@ func (s *Service) UnappliedNodeSettings(ctx context.Context, node infra.Node, up
 	}
 	// Zero selects the built-in default. An explicit default needs no override.
 	reason := openapi.UnappliedFeatureUnavailable
-	if !node.Current() {
+	if !node.KnowsContainerSettings() {
 		reason = openapi.UnappliedNodeOutdated
 	}
 	for _, setting := range []struct {

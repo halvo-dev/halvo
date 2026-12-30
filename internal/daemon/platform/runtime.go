@@ -59,8 +59,9 @@ func nodeRuntimeReport(remoteSettingsDisabled bool) *daemonv1.NodeRuntimeReport 
 	return r
 }
 
-// contractVersion is the contract the daemon works with; tests replace it.
-var contractVersion = enroll.ContractVersion
+// contractVersion is the contract the daemon works with. What an older panel does
+// not know, the link leaves out (link.Client).
+const contractVersion = enroll.ContractVersion
 
 // speaksRuntimeReports reports whether the daemon's NodeLink contract has
 // ConnectRequest.node_runtime (v1.10, SPEC-0014 D55). A v1.9 panel refuses

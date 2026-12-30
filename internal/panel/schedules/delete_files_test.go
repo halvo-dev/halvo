@@ -14,7 +14,6 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/infra"
-	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/schedules"
@@ -22,24 +21,13 @@ import (
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
-// setupV113 is setup with a node that negotiated v1.13 (TASK-0622). The
-// product lists stay as they are until every v1.13 feature is built, so the
-// version is added for this test only.
+// setupV113 is setup with a node that negotiated v1.13 (TASK-0622).
 func setupV113(t *testing.T) *world {
 	t.Helper()
-	negotiateV113(t)
 	w := setup(t)
 	w.d.Contract = infra.DeleteFilesContractVersion
 	w.d.MustHello(t)
 	return w
-}
-
-func negotiateV113(t *testing.T) {
-	t.Helper()
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
 }
 
 func deleteFiles(seq int, cont bool, paths ...string) any {
@@ -121,21 +109,10 @@ func (w *world) deletions() int {
 //
 // Task: TASK-0622 AC-04
 func TestDeleteFilesTaskNeedsV113(t *testing.T) {
-	for _, tc := range []struct {
-		name       string
-		negotiated bool
-		contract   string
-	}{
-		{"not negotiated", false, "v1.12"},
-		{"negotiated, node on v1.12", true, "v1.12"},
-		{"negotiated, node on v1.10", true, "v1.10"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if tc.negotiated {
-				negotiateV113(t)
-			}
+	for _, contract := range []string{"v1.12", "v1.11", "v1.10"} {
+		t.Run(contract, func(t *testing.T) {
 			w := setup(t)
-			w.d.Contract = tc.contract
+			w.d.Contract = contract
 			w.d.MustHello(t)
 			v := w.save("@daily", []any{power(1, "stop", 0, false)})
 			unknown := task(1, "missing", map[string]any{"delete_files": []string{"logs"}}, 0, false)
@@ -560,7 +537,6 @@ func TestAttackDeleteFilesResults(t *testing.T) {
 		"too many entries":      {"", outcome("", "", "")},
 		"21 entries":            {"", outcome(make([]string, 21)...)},
 		"failed with outcome":   {"internal", outcome("", "")},
-		"unknown code":          {"", outcome("", "made_up")},
 		"over-long code":        {"", outcome("", strings.Repeat("a", 65))},
 		"code with markup":      {"", outcome("", "<script>")},
 		"partial success":       {"", entries(&daemonv1.DeletedServerPath{Partial: true}, deletedPath(""))},
@@ -600,6 +576,31 @@ func TestAttackDeleteFilesResults(t *testing.T) {
 		t.Errorf("step %s %q", w.step(run, 1), w.stepCode(run, 1))
 	}
 	if got := w.text(`SELECT delete_results::text FROM servers.commands WHERE id=$1`, effect); !strings.Contains(got, `"kept_entries": 2`) || !strings.Contains(got, `"deleted_entries": 4`) {
+		t.Errorf("stored %s", got)
+	}
+}
+
+// A newer node can name an error that the panel does not know, for example after
+// a rollback of the panel. The result settles its command; the path has a
+// general code.
+//
+// Task: TASK-0674 AC-02
+func TestDeleteFilesResultWithAnUnknownCode(t *testing.T) {
+	w := setupV113(t)
+	_, run, effect := w.startDelete("logs", "cache")
+	o := outcome("", "code_of_a_newer_node")
+	o.Results[1].KeptEntries = 3 // the panel cannot know which codes keep something
+	res := paneltest.ResultMsg(effect, "")
+	res.CompletedAt = timestamppb.New(w.p.Clock.Now())
+	res.DeleteServerFiles = o
+	if _, err := w.p.App.NodeLink.Process(t.Context(), w.d.NodeID, 1, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: res}}); err != nil {
+		t.Fatalf("result: %v", err)
+	}
+	w.advance(run)
+	if w.step(run, 1) != "failed" || w.stepCode(run, 1) != "runtime_failed" {
+		t.Errorf("step %s %q, want failed runtime_failed", w.step(run, 1), w.stepCode(run, 1))
+	}
+	if got := w.text(`SELECT delete_results::text FROM servers.commands WHERE id=$1`, effect); !strings.Contains(got, `"runtime_failed"`) || strings.Contains(got, "newer_node") {
 		t.Errorf("stored %s", got)
 	}
 }

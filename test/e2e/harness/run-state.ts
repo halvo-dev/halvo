@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { DataFs } from "./datafs.ts";
 import type { SecondNode } from "./node2.ts";
 import { MIN_SECRET_LENGTH, type Secret } from "./redact.ts";
+import type { V113Flags } from "./v113.ts";
 
 export const E2E_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const REPO_ROOT = resolve(E2E_DIR, "..", "..");
@@ -143,6 +144,8 @@ export interface RunState {
   dataFs: DataFs;
   /** Whether Docker runs with userns-remap (`docker info` security options, ADR-0028). */
   usernsRemap: boolean;
+  /** Set by the NodeLink v1.13 flow (TASK-0674): the daemon runs with its flags (harness/v113.ts). */
+  v113?: V113Flags;
 }
 
 /** `sudo`: halvod natively through sudo (Linux, CI); `container`: in a privileged container on the Docker VM (macOS). */

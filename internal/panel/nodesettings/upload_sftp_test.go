@@ -255,7 +255,7 @@ func TestUploadSFTPDefaultsPreserveLegacyBehavior(t *testing.T) {
 	path := "/api/application/nodes/" + d.NodeID
 	defaults := nodesettings.UploadSFTP{SFTPUserSessions: 4, SFTPPreAuth: 8}
 	uploadSFTPView(t, p.Do(paneltest.Request{Method: http.MethodGet, Path: path, Cookie: admin}), defaults)
-	d.Contract = infra.PreviousContractVersion
+	d.Contract = infra.OldestContractVersion
 	d.MustHello(t)
 	fields := map[string]any{"upload_limit_mib": 0, "sftp_max_sessions_per_user_server": 4,
 		"sftp_max_authenticating_connections_per_ip": 8, "sftp_key_only": false}

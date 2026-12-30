@@ -36,15 +36,6 @@ import (
 
 const nodeURL = "https://node.example.test:8443"
 
-// negotiateV113 negotiates v1.13, which no release does yet.
-func negotiateV113(t *testing.T) {
-	t.Helper()
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
-}
-
 // answerFunc is what the fake node answers to a command: "" is a success, a
 // code a failure, and false no answer.
 type answerFunc func(cmd *daemonv1.Command) (code string, ok bool)
@@ -70,7 +61,6 @@ type world struct {
 // the node run, without them the test drives the delivery itself.
 func newWorld(t *testing.T, workers bool) *world {
 	t.Helper()
-	negotiateV113(t)
 	o := paneltest.Options{}
 	if workers {
 		o.Workers = 2

@@ -174,8 +174,15 @@ func untrusted(err error) bool {
 // the SFTP lease method fields, SPEC-0009 D29, D42, D74, and SPEC-0010's
 // NodeSettings.sftp_read_only, D46; v1.9 the SPEC-0011 transfers and mounts
 // for all of M6, D39; v1.10 the SPEC-0014 parity remainder, D55;
-// v1.11 the TASK-0508 container settings and console tail).
-const ContractVersion = "v1.11"
+// v1.11 the TASK-0508 container settings and console tail; v1.12 the TASK-0509
+// upload limit and SFTP settings; v1.13 what TASK-0510 to TASK-0513 added).
+const ContractVersion = "v1.13"
+
+// PreviousContractVersion is what the daemon speaks with a panel that does not
+// know ContractVersion (link.Client). Every released panel accepts it. It is not
+// v1.11, the version of the first daemons, because such a panel then leaves out
+// the SFTP settings, and a node that allows keys only would take passwords.
+const PreviousContractVersion = "v1.12"
 
 func System() *daemonv1.SystemInfo {
 	cpus := runtime.NumCPU()

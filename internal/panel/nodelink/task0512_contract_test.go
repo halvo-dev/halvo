@@ -45,7 +45,7 @@ func TestTASK0512ReportsKeepTheirLegacyPart(t *testing.T) {
 		},
 	} {
 		original := proto.CloneOf(c.sent)
-		for _, version := range SupportedContractVersions {
+		for _, version := range olderVersions {
 			if got, ok := ForContract(c.sent, version); !ok || !proto.Equal(got, c.want) {
 				t.Errorf("%s from a %s node = %v, %v; want %v", name, version, got, ok, c.want)
 			}
@@ -71,7 +71,7 @@ func TestTASK0512CommandsAreGated(t *testing.T) {
 		command, result := &daemonv1.Command{CommandId: "cmd_x"}, &daemonv1.CommandResult{CommandId: "cmd_x"}
 		command.ProtoReflect().Set(action, command.ProtoReflect().NewField(action))
 		result.ProtoReflect().Set(outcome, result.ProtoReflect().NewField(outcome))
-		for _, version := range SupportedContractVersions {
+		for _, version := range olderVersions {
 			if got, ok := commandFor(command, version); ok {
 				t.Errorf("a %s node received %s: %v", version, action.Name(), got)
 			}
@@ -81,7 +81,7 @@ func TestTASK0512CommandsAreGated(t *testing.T) {
 		}
 	}
 	chunk := &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_DiagnosticsChunk{DiagnosticsChunk: &daemonv1.DiagnosticsChunk{CommandId: "cmd_x", Data: []byte("x")}}}
-	for _, version := range SupportedContractVersions {
+	for _, version := range olderVersions {
 		if got, ok := ForContract(chunk, version); ok {
 			t.Errorf("the diagnostics text of a %s node was processed: %v", version, got)
 		}
@@ -105,7 +105,7 @@ func TestTASK0512OnlyAppliedIsAnAcknowledgement(t *testing.T) {
 		"rolled back":    {&daemonv1.NodeSettingsOutcome{SettingsRevision: 7, Status: daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_ROLLED_BACK}, false},
 		"rejected field": {&daemonv1.NodeSettingsOutcome{SettingsRevision: 7, RejectedFields: []*daemonv1.RejectedNodeSetting{{Field: "listen"}}}, false},
 	} {
-		for _, version := range SupportedContractVersions {
+		for _, version := range olderVersions {
 			got, ok := ForContract(&daemonv1.CommandResult{CommandId: "cmd_x", NodeSettings: c.outcome}, version)
 			if ok != c.ok || ok && !proto.Equal(got, plain) {
 				t.Errorf("%s from a %s node = %v, %v; want accepted %v", name, version, got, ok, c.ok)
@@ -119,7 +119,7 @@ func TestTASK0512OnlyAppliedIsAnAcknowledgement(t *testing.T) {
 // Task: TASK-0512 AC-01 AC-03
 func TestTASK0512DaemonSettingsAreStripped(t *testing.T) {
 	settings := &daemonv1.NodeSettings{SettingsRevision: 5, Daemon: &daemonv1.DaemonSettings{Listen: proto.String("0.0.0.0:9443")}}
-	for _, version := range SupportedContractVersions {
+	for _, version := range olderVersions {
 		snapshot, ok := ForContract(settings, version)
 		if !ok || snapshot.Daemon != nil || snapshot.GetSettingsRevision() != 5 {
 			t.Errorf("a %s node receives %v, %v; want the snapshot without the daemon settings", version, snapshot, ok)
@@ -133,7 +133,6 @@ func TestTASK0512DaemonSettingsAreStripped(t *testing.T) {
 //
 // Task: TASK-0512 AC-01 AC-03, TASK-0539 AC-02
 func TestTASK0512AMissingStatusIsNeverApplied(t *testing.T) {
-	negotiateV113(t)
 	const v113 = infra.DaemonSettingsContractVersion
 	settings := &daemonv1.NodeSettings{SettingsRevision: 5, Daemon: &daemonv1.DaemonSettings{Listen: proto.String("0.0.0.0:9443")}}
 	if got, ok := ForContract(settings, v113); !ok || !proto.Equal(got, settings) {

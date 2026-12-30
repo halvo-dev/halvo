@@ -21,10 +21,6 @@ import (
 // product constants stay as they are until every v1.13 feature is built.
 func negotiateHostFacts(t *testing.T) {
 	t.Helper()
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.HostFactsContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
 }
 
 // hostFacts are the fields of TASK-0580 as an admin reads them; nil is absent.

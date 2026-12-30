@@ -11,26 +11,25 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra"
 )
 
-// negotiateV113 adds v1.13 to the negotiated versions for one test; the
-// product constants stay as they are until every v1.13 feature is built.
-func negotiateV113(t *testing.T) {
-	t.Helper()
-	node, link := infra.SupportedContractVersions, SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
-	SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, SupportedContractVersions = node, link })
-}
+// olderVersions are the negotiated versions below v1.13.
+var olderVersions = SupportedContractVersions[1:]
 
-// v1.13 is not negotiated, and without it no message passes the gate for it.
+// The panel speaks v1.13 and accepts what older daemons speak: v1.11 is the
+// version of the first release, and v1.12 the one a v1.13 daemon falls back to.
 //
-// Task: TASK-0622 AC-04
-func TestTASK0622V113IsNotNegotiated(t *testing.T) {
-	want := []string{"v1.12", "v1.11", "v1.10"}
-	if !slices.Equal(infra.SupportedContractVersions, want) || !slices.Equal(SupportedContractVersions, want) {
-		t.Fatalf("negotiated versions %v and %v, want %v", infra.SupportedContractVersions, SupportedContractVersions, want)
+// Task: TASK-0674 AC-01 AC-02
+func TestTASK0674NegotiatedVersions(t *testing.T) {
+	want := []string{"v1.13", "v1.12", "v1.11", "v1.10"}
+	if ContractVersion != want[0] || !slices.Equal(infra.SupportedContractVersions, want) || !slices.Equal(SupportedContractVersions, want) {
+		t.Fatalf("version %s, negotiated %v and %v, want %v", ContractVersion, infra.SupportedContractVersions, SupportedContractVersions, want)
 	}
-	if _, ok := ForContract(&daemonv1.Command{CommandId: "cmd_x"}, infra.DeleteFilesContractVersion); ok {
-		t.Error("a message passed for a version that is not negotiated")
+	if want := "contract_version v1.13, v1.12, v1.11 or v1.10 required"; contractRequired != want {
+		t.Errorf("the refusal says %q, want %q", contractRequired, want)
+	}
+	for _, unknown := range []string{"v1.14", "v1.9", "v2.13", ""} {
+		if _, ok := ForContract(&daemonv1.Command{CommandId: "cmd_x"}, unknown); ok {
+			t.Errorf("a message passed for %q", unknown)
+		}
 	}
 }
 
@@ -81,13 +80,69 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.EGG_FEATURE_HYTALE_OAUTH",
 }
 
-// Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
-// unchanged. Every other v1.13 shape stays refused or stripped for it, at
+// closedShapes are the reserved v1.13 fields that stay refused or dropped for
+// every node, with the reason. A task that builds one moves it to builtShapes.
+var closedShapes = map[protoreflect.FullName]string{
+	"halvo.daemon.v1.Command.release_shared_server":         sharedStorage,
+	"halvo.daemon.v1.Command.adopt_shared_server":           sharedStorage,
+	"halvo.daemon.v1.Command.unrelease_shared_server":       sharedStorage,
+	"halvo.daemon.v1.CommandResult.release_shared_server":   sharedStorage,
+	"halvo.daemon.v1.CommandResult.adopt_shared_server":     sharedStorage,
+	"halvo.daemon.v1.CommandResult.unrelease_shared_server": sharedStorage,
+	"halvo.daemon.v1.HelloRequest.storage_pool":             sharedStorage,
+	"halvo.daemon.v1.ServerSpec.pool_project_id":            sharedStorage,
+	"halvo.daemon.v1.SystemInfo.data_directories":           "a daemon accepts a linked data directory (TASK-0583), but says so only in its log and in halvod doctor",
+	"halvo.daemon.v1.ServerResources.io_read_bytes":         liveStats,
+	"halvo.daemon.v1.ServerResources.io_write_bytes":        liveStats,
+}
+
+const (
+	sharedStorage = "the transfer over a storage that both nodes share was not built (TASK-0553 is canceled)"
+	liveStats     = "the disk activity comes from the daemon's live stats (TASK-0561); the panel has no use for the copy in the resource report"
+)
+
+// Nothing of v1.13 is open or closed by accident: every reserved field and enum
+// value is built, or it is named above with the reason why it stays closed.
+//
+// Task: TASK-0674 AC-01
+func TestTASK0674EveryReservedShapeIsBuiltOrClosed(t *testing.T) {
+	file := daemonv1.File_halvo_daemon_v1_node_link_proto
+	open := map[protoreflect.FullName]bool{}
+	for message, numbers := range v113Built {
+		for _, n := range numbers {
+			open[file.Messages().ByName(message.Name()).Fields().ByNumber(n).FullName()] = true
+		}
+	}
+	for enum, numbers := range v113BuiltValues {
+		for _, n := range numbers {
+			open[file.Enums().ByName(enum.Name()).Values().ByNumber(n).FullName()] = true
+		}
+	}
+	shapes := v113Shapes()
+	for name := range shapes {
+		reason, closed := closedShapes[name]
+		if open[name] == closed {
+			t.Errorf("%s: open %v, closed %v; want exactly one", name, open[name], closed)
+		}
+		if open[name] != slices.Contains(builtShapes, name) {
+			t.Errorf("%s: open %v, but builtShapes says otherwise", name, open[name])
+		}
+		if closed && reason == "" {
+			t.Errorf("%s stays closed without a reason", name)
+		}
+	}
+	for name := range closedShapes {
+		if !shapes[name] {
+			t.Errorf("%s is not reserved for v1.13", name)
+		}
+	}
+}
+
+// The built shapes reach and leave a v1.13 node unchanged. Every other v1.13 shape stays refused or stripped for it, at
 // every path, and older nodes still get none of them.
 //
 // Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0556 AC-01, TASK-0557 AC-01 AC-02, TASK-0558 AC-02 AC-03, TASK-0559 AC-02, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0535 AC-02, TASK-0539 AC-01, TASK-0637 AC-01 AC-03, TASK-0677 AC-01, TASK-0615 AC-01, TASK-0691 AC-01, TASK-0566 AC-02, TASK-0670 AC-01, TASK-0685 AC-01, TASK-0585 AC-01
 func TestTASK0622OnlyBuiltFieldsPassForV113(t *testing.T) {
-	negotiateV113(t)
 	shapes, unbuilt := v113Shapes(), v113Shapes()
 	for _, name := range builtShapes {
 		delete(unbuilt, name)
@@ -126,7 +181,6 @@ func TestTASK0622OnlyBuiltFieldsPassForV113(t *testing.T) {
 //
 // Task: TASK-0622 AC-04 AC-06
 func TestTASK0622HelloKeepsTheOutcomeOnlyForV113(t *testing.T) {
-	negotiateV113(t)
 	hello := &daemonv1.HelloRequest{Commands: []*daemonv1.CommandStatus{
 		{CommandId: "a", Result: &daemonv1.CommandResult{CommandId: "a", DeleteServerFiles: &daemonv1.DeleteServerFilesOutcome{
 			Results: []*daemonv1.DeletedServerPath{{DeletedEntries: 1}}}}},

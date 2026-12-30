@@ -17,6 +17,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/shared/daemonsettings"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -33,7 +34,7 @@ const (
 func (r *remoteSettings) nodeRuntime(stored func(context.Context) (*daemonv1.NodeSettings, error), next func(context.Context) *daemonv1.NodeRuntimeReport) func(context.Context) *daemonv1.NodeRuntimeReport {
 	return func(ctx context.Context) *daemonv1.NodeRuntimeReport {
 		report := next(ctx)
-		if report == nil || !r.on() {
+		if report == nil || !r.linked() { // an older panel refuses names that it does not know
 			return report
 		}
 		settings, err := stored(ctx)
@@ -207,6 +208,18 @@ func (r *remoteSettings) nodeSettingRows(s *daemonv1.NodeSettings) []*daemonv1.E
 		rows = append(rows, row(name, value, daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_DEFAULT))
 	}
 	return rows
+}
+
+// stored asks for a report when the node settings that were just stored change a
+// row. The report for the answer to their revision is asked for before that, so
+// it can have the former values.
+func (r *remoteSettings) stored(before, after *daemonv1.NodeSettings) {
+	if !r.linked() {
+		return
+	}
+	if !slices.EqualFunc(r.nodeSettingRows(before), r.nodeSettingRows(after), func(a, b *daemonv1.EffectiveDaemonSetting) bool { return proto.Equal(a, b) }) {
+		r.report()
+	}
 }
 
 func nodeSettingText(s *daemonv1.NodeSettings, m protoreflect.Message, field protoreflect.FieldDescriptor) string {

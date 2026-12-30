@@ -14,6 +14,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -105,6 +106,8 @@ type Client struct {
 
 	taken *taken
 
+	contract      atomic.Pointer[string] // see Contract; another pointer in each session
+	lastContract  string                 // of the last session; only for session
 	sessionMu     sync.Mutex
 	cancelSession context.CancelCauseFunc
 	lastContact   time.Time // guarded by sessionMu
@@ -193,6 +196,7 @@ func (c *Client) GetSpec(ctx context.Context, id string) (*daemonv1.ServerSpec, 
 	if err != nil {
 		return nil, err
 	}
+	session := c.contract.Load()
 	res, err := c.unary.GetServer(ctx, &daemonv1.GetServerRequest{ServerId: id})
 	if err != nil {
 		return nil, err
@@ -204,7 +208,14 @@ func (c *Client) GetSpec(ctx context.Context, id string) (*daemonv1.ServerSpec, 
 		return nil, err
 	}
 	if c.Settings != nil {
-		c.Settings(ctx, runtime.SupportedNodeSettings(res.GetNodeSettings()))
+		settings := runtime.SupportedNodeSettings(res.GetNodeSettings())
+		// GetServer needs no session. The panel answers by the version of the
+		// last Hello that it accepted, so the version is only sure when the same
+		// session was there before and after.
+		if session != nil && session == c.contract.Load() {
+			settings = withBlock(settings, *session)
+		}
+		c.Settings(ctx, settings)
 	}
 	return res.GetServer(), nil
 }
@@ -355,6 +366,7 @@ func (c *Client) session(ctx context.Context) (err error) {
 	c.sessionMu.Lock()
 	c.cancelSession = cancelSession
 	c.sessionMu.Unlock()
+	defer c.contract.Store(nil)
 	// Before the Hello: a GetServer answer that arrives meanwhile can be newer.
 	settings, err := c.Store.NodeSettings(ctx)
 	if err != nil {
@@ -371,7 +383,6 @@ func (c *Client) session(ctx context.Context) (err error) {
 		request.Sftp = proto.Clone(c.Sftp).(*daemonv1.SftpInfo)
 	}
 	request.Version = version.Version
-	request.ContractVersion = enroll.ContractVersion
 	request.SupportsPanelOrigins = true
 	request.System = enroll.System()
 	if c.System != nil {
@@ -392,11 +403,7 @@ func (c *Client) session(ctx context.Context) (err error) {
 	server.BoundHello(request)
 	helloCtx, cancelHello := context.WithTimeout(ctx, 60*time.Second)
 	defer cancelHello()
-	helloCtx, err = c.authenticated(helloCtx)
-	if err != nil {
-		return err
-	}
-	hello, err := c.unary.Hello(helloCtx, request)
+	hello, err := c.hello(helloCtx, request)
 	if err != nil {
 		if ce, ok := errors.AsType[*connect.Error](err); ok && ce.IsRemote() && ce.Code() == connect.CodeInvalidArgument {
 			return helloRefusal{err}
@@ -422,13 +429,15 @@ func (c *Client) session(ctx context.Context) (err error) {
 	if _, err = c.Store.Resume(ctx, c.state.Epoch, hello.GetAckedEventSeq()); err != nil {
 		return ackError(err)
 	}
+	contract := c.Contract()
+	received := withBlock(hello.GetNodeSettings(), contract)
 	if c.HelloSettings != nil {
-		if err = c.HelloSettings(ctx, hello.GetNodeSettings()); err != nil {
+		if err = c.HelloSettings(ctx, received); err != nil {
 			// Settings gate starts independently; S-03 catch-up must continue.
 			c.logger().Warn("Hello node settings not applied; continuing link", "error_code", runtime.Code(err))
 		}
 	} else if c.Settings != nil {
-		c.Settings(ctx, hello.GetNodeSettings())
+		c.Settings(ctx, received)
 	}
 	if c.Revocations != nil {
 		if err = c.catchUp(ctx, request.GetRevocationCursor(), hello, restored); err != nil {
@@ -493,6 +502,10 @@ func (c *Client) session(ctx context.Context) (err error) {
 			case <-ctx.Done():
 				return
 			case message := <-outgoing:
+				message, ok := toPanel(message, contract)
+				if !ok {
+					continue
+				}
 				if e := stream.Send(message); e != nil {
 					select {
 					case sendErrors <- e:
@@ -702,7 +715,7 @@ func (c *Client) session(ctx context.Context) (err error) {
 					revocations.push(msg.Command)
 				case c.Operations != nil && c.Operations.submit(ctx, msg.Command, dispatch.send):
 				default:
-					dispatch.submit(msg.Command)
+					dispatch.submit(commandFrom(msg.Command, contract))
 				}
 			case *daemonv1.ConnectResponse_EventAck:
 				if msg.EventAck == nil {

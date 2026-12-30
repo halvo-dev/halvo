@@ -104,7 +104,7 @@ export interface Problem {
 export async function call<T>(
   page: Page,
   panelURL: string,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   data?: unknown,
 ): Promise<{ status: number; body: T | null; problem: Problem }> {
@@ -132,7 +132,7 @@ export async function call<T>(
 export async function ok<T>(
   page: Page,
   panelURL: string,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   want: number,
   data?: unknown,
@@ -146,7 +146,7 @@ export async function ok<T>(
 export async function refused(
   page: Page,
   panelURL: string,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   data?: unknown,
 ): Promise<Problem> {

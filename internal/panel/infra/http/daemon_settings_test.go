@@ -7,7 +7,6 @@ import (
 	genactivity "github.com/halvo/halvo/gen/activity"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/infra"
-	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
@@ -17,10 +16,6 @@ import (
 //
 // Task: TASK-0539 AC-03
 func TestDaemonSettingsActivity(t *testing.T) {
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DaemonSettingsContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
 
 	p := paneltest.New(t, paneltest.Options{})
 	user := p.CreateUser("admin", true)

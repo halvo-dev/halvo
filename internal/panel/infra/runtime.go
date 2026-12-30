@@ -512,7 +512,7 @@ func (s *Service) UnsupportedNodeSettings(n Node) ([]string, bool) {
 	if n.ContractVersion == nil {
 		return nil, false
 	}
-	if !n.Current() {
+	if !n.KnowsContainerSettings() {
 		return slices.Clone(containerSettings), true
 	}
 	registry, ok := s.closer.(interface {

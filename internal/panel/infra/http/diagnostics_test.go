@@ -18,7 +18,6 @@ import (
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/infra"
-	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/settings"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -45,10 +44,6 @@ func newRunsWorld(t *testing.T) *runsWorld { return newRunsWorldWith(t, paneltes
 
 func newRunsWorldWith(t *testing.T, o paneltest.Options) *runsWorld {
 	t.Helper()
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.NodeOperationsContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
 	p := paneltest.New(t, o)
 	w := &runsWorld{t: t, p: p, admin: p.SudoLogin(p.CreateUser("admin", true))}
 	w.node, w.link = w.connect("node", infra.NodeOperationsContractVersion)

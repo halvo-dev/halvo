@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 
-	apierrors "github.com/halvo/halvo/gen/errors"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/servers/store"
@@ -100,10 +99,8 @@ func ValidateMigration(m *daemonv1.MigrationStatus) error {
 	if !phase || m.GetProgressPermille() > 1000 || !validTS(m.GetUpdatedAt(), m.GetUpdatedAt() != nil) {
 		return ErrInvalidMessage
 	}
-	if c := m.GetErrorCode(); c != "" {
-		if _, known := apierrors.Describe(apierrors.Code(c)); !known {
-			return ErrInvalidMessage
-		}
+	if c := m.GetErrorCode(); c != "" && !ValidNodeCode(c) {
+		return ErrInvalidMessage
 	}
 	return nil
 }
@@ -296,6 +293,7 @@ func (s *Service) applyMigrations(ctx context.Context, tx pgx.Tx, nodeID string,
 		mig := infra.Migration{ServerID: m.GetServerId(), Phase: MigrationPhases[m.GetPhase()], ProgressPermille: int(m.GetProgressPermille()),
 			BytesDone: m.GetBytesDone(), BytesTotal: m.BytesTotal}
 		if c := m.GetErrorCode(); c != "" {
+			c = NodeCode(c)
 			mig.ErrorCode = &c
 		}
 		if ts := m.GetUpdatedAt(); ts != nil {
