@@ -24,6 +24,8 @@ type fakeTransfers struct {
 	s        *store.Store
 	calls    []string
 	claimErr error
+	claiming func()     // runs while the claim is not journaled yet
+	canceled func()     // runs once a cancel is answered, before its cleanup
 	stream   chan error // AwaitStream returns its value
 	outState daemonv1.ServerState
 }
@@ -37,6 +39,9 @@ func (f *fakeTransfers) list() []string {
 
 func (f *fakeTransfers) Claim(ctx context.Context, c *store.Command, p *daemonv1.PrepareTransferIn) error {
 	f.record("claim")
+	if f.claiming != nil {
+		f.claiming()
+	}
 	if f.claimErr != nil {
 		return f.claimErr
 	}
@@ -101,6 +106,9 @@ func (f *fakeTransfers) CancelState(ctx context.Context, id, transferID string) 
 	return daemonv1.CancelTransferState_CANCEL_TRANSFER_STATE_STAGING, j, nil
 }
 func (f *fakeTransfers) Tombstone(ctx context.Context, transferID, serverID string) error {
+	if f.canceled != nil {
+		f.canceled()
+	}
 	return f.s.AddTransferTombstone(ctx, transferID, serverID, time.Now())
 }
 func (f *fakeTransfers) Canceled(ctx context.Context, transferID string) bool {
@@ -239,6 +247,49 @@ func TestTransferTargetClaimRefusals(t *testing.T) {
 	})
 }
 
+// D3: another command wakes the reports while a claim runs. The panel stops
+// the source once the claim is accepted, so neither the reports nor Hello
+// name the command before the claim is journaled.
+func TestTransferClaimIsNotReportedBeforeItEnds(t *testing.T) {
+	for name, claimErr := range map[string]error{"claimed": nil, "refused": runtime.Failure("transfer_target_insufficient")} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, f := transferHarness(t)
+				defer d.close()
+				f.claimErr = claimErr
+				c := transferCommand(prepareFor(testSpec(), ids.New(ids.Transfer)))
+				accepted := func() (reported, listed bool) {
+					reports, err := d.m.Reports(context.Background())
+					must(t, err)
+					hello, err := d.m.HelloSnapshot(context.Background())
+					must(t, err)
+					return slices.ContainsFunc(reports, func(r *daemonv1.ConnectRequest) bool {
+							return r.GetCommandAccepted().GetCommandId() == c.GetCommandId()
+						}), slices.ContainsFunc(hello.GetCommands(), func(s *daemonv1.CommandStatus) bool {
+							return s.GetOpen() && s.GetCommandId() == c.GetCommandId()
+						})
+				}
+				f.claiming = func() {
+					if reported, listed := accepted(); reported || listed {
+						t.Errorf("accepted before the claim: reported %t, in Hello %t", reported, listed)
+					}
+				}
+				if _, err := d.m.Submit(context.Background(), c); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Wait()
+				if reported, listed := accepted(); reported != (claimErr == nil) || listed != (claimErr == nil) {
+					t.Errorf("after the claim: reported %t, in Hello %t", reported, listed)
+				}
+				if claimErr == nil {
+					f.stream <- nil
+					synctest.Wait()
+				}
+			})
+		})
+	}
+}
+
 // A failed claim answers a failed result, never CommandAccepted.
 func TestTransferTargetClaimFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -305,6 +356,42 @@ func TestTransferSourceCancel(t *testing.T) {
 		}
 		want(t, d.do(t, "start", 1), "done", "")
 		_ = f
+	})
+}
+
+// D37: a cancel that waits behind a claim which fails late still runs its
+// cleanup and reports it. The failed claim leaves a server this node does not
+// know, and such a server's actor may end once nobody waits for it: not while
+// it works on the cancel.
+func TestTransferCancelAfterALateClaimFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, f := transferHarness(t)
+		defer d.close()
+		spec, trf, ctx := testSpec(), ids.New(ids.Transfer), context.Background()
+		release, answered := make(chan struct{}), make(chan struct{})
+		f.claimErr = context.DeadlineExceeded
+		f.claiming = func() {
+			must(t, d.s.SaveTransfer(ctx, &store.TransferJournal{TransferID: trf, ServerID: spec.GetServerId(), Side: store.TransferTarget, Attempt: 1, Phase: store.TransferFailed}, nil))
+			<-release
+		}
+		f.canceled = func() { <-answered }
+		if _, err := d.m.Submit(ctx, transferCommand(prepareFor(spec, trf))); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("the claim answered in time", err)
+		}
+		cancel := transferCommand(&daemonv1.CancelTransfer{TransferId: trf, ServerId: spec.GetServerId()})
+		go func() {
+			defer close(answered)
+			if reply, err := d.m.Submit(ctx, cancel); err != nil || reply.GetCommandAccepted() == nil {
+				t.Errorf("cancel reply %v %v", reply, err)
+			}
+		}()
+		synctest.Wait() // the cancel waits in the mailbox
+		close(release)
+		synctest.Sleep(time.Minute)
+		want(t, d.result(t, cancel), "done", "")
+		if got := f.list(); !slices.Contains(got, "delete-server") {
+			t.Fatal("no cleanup", got)
+		}
 	})
 }
 

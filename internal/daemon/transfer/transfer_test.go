@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/archive"
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
@@ -833,6 +835,75 @@ func TestTransferRepositoryLayoutRefused(t *testing.T) {
 	}
 	if exists, _ := (repositories{f.dst}).Exists(f.repoID); exists {
 		t.Fatal("the refused repository stayed")
+	}
+}
+
+// An attempt that ends while the repository is being published leaves a part
+// of it in the repository directory. The next attempt starts from an empty
+// directory, whether the publication was journaled or not.
+func TestTransferRetriesAfterAnInterruptedRepositoryPublication(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		journaled bool
+		end       func(ctx context.Context, f *fixture, j *store.TransferJournal, tg *target)
+	}{
+		{"the stream ends", true, func(ctx context.Context, f *fixture, j *store.TransferJournal, tg *target) {
+			f.dst.svc.abandon(ctx, j, tg, "transfer_target_unavailable")
+			must(t, f.dst.db.SaveTransfer(ctx, j, nil))
+		}},
+		{"the daemon restarts after the step was journaled", true, func(ctx context.Context, f *fixture, _ *store.TransferJournal, _ *target) {
+			f.dst.restart()
+			must(t, f.dst.svc.Recover(ctx, func(string) int64 { return f.limit }))
+		}},
+		{"the daemon restarts before the step was journaled", false, func(ctx context.Context, f *fixture, _ *store.TransferJournal, _ *target) {
+			f.dst.restart()
+			must(t, f.dst.svc.Recover(ctx, func(string) int64 { return f.limit }))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.tree(t)
+			f.repository(t, 4096)
+			ctx := context.Background()
+			wait, err := f.claim(t, f.prepare(1, 600000, true))
+			must(t, err)
+			tg := f.dst.svc.targets[f.transferID]
+			j, err := f.dst.db.Transfer(ctx, f.serverID)
+			must(t, err)
+			j.Phase = store.TransferStreaming
+			must(t, f.dst.db.SaveTransfer(ctx, j, nil))
+			// The repository section arrived; one step of its publication ran.
+			data := tarOf(t, "config", "restic-config", "data", "pack")
+			body := member(t, data, 2, sha256.Sum256(data))
+			lim := f.dst.svc.limits(1 << 20)
+			_, err = archive.ExtractTransferStream(store.WithTempOwner(ctx, f.transferID), tg.repoStg, bytes.NewReader(body), archive.TransferLimits{RestoreLimits: lim, ClaimedBytes: 1 << 20}, nil)
+			must(t, err)
+			_, err = tg.repoRoot.VerifyTree(ctx, tg.repoStg.Record(), lim)
+			must(t, err)
+			cursor, finished, err := tg.repoRoot.PublishTree(ctx, tg.repoOwn, tg.repoStg.Record(), fs.PublishReplace, fs.PublishCursor{}, fs.Budget{Entries: 1})
+			must(t, err)
+			if left, _ := os.ReadDir(repositories{f.dst}.path(f.repoID)); finished || len(left) != 1 {
+				t.Fatalf("the publication is not interrupted: finished=%v, %v", finished, left)
+			}
+			if j.RepositoryCursor, err = cursor.MarshalBinary(); tc.journaled {
+				must(t, err)
+				must(t, f.dst.db.SaveTransfer(ctx, j, nil))
+			}
+			tc.end(ctx, f, j, tg)
+			<-wait
+
+			wait, err = f.claim(t, f.prepare(2, 600000, true))
+			must(t, err)
+			_, err = f.src.svc.Out(ctx, command("transfer-out", time.Hour), f.out(2, f.peer.spki, true), f.limit)
+			must(t, err)
+			must(t, (<-wait).err)
+			_, _, err = f.dst.svc.Commit(ctx, commitOf(f, 2))
+			must(t, err)
+			want, got := snapshot(t, repositories{f.src}.path(f.repoID)), snapshot(t, repositories{f.dst}.path(f.repoID))
+			if !maps.Equal(want, got) {
+				t.Fatalf("repository %v, want %v", got, want)
+			}
+		})
 	}
 }
 

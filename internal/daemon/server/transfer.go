@@ -118,6 +118,7 @@ func (a *actor) acceptTransferIn(req request, tr Transfers) error {
 	now := time.Now()
 	c := &store.Command{ID: req.command.GetCommandId(), ServerID: a.record.ID, Action: actionTransferIn, ReceivedAt: now, TransferID: p.GetTransferId(), TransferAttempt: p.GetAttempt(),
 		ExecutionDeadline: now.Add(transfer.ClaimBudget + transfer.StreamBudget(saturating(p.GetExpectedBytes(), p.GetExpectedRepositoryBytes())))}
+	defer a.manager.beginClaim(c.ID)()
 	c, fresh, err := a.manager.options.Store.Accept(a.ctx(), c, req.command.GetExpiresAt().AsTime())
 	if err != nil {
 		return reject(req, err)
