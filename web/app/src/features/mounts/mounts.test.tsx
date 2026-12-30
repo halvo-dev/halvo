@@ -138,11 +138,11 @@ describe("/admin/mounts", () => {
     await user.type(source, "/srv/Größe/");
     await user.click(screen.getByRole("button", { name: "Create mount" }));
     expect(source).toHaveFocus();
-    expect(source).toHaveAccessibleDescription(/The path must not end with "\/"\./);
+    expect(source).toHaveAccessibleDescription(/The path must not end with “\/”\./);
     expect(source).toHaveAccessibleDescription(
       /Longest part: 7 of 255 bytes · whole path: 13 of 4,096 bytes/,
     );
-    expect(target).toHaveAccessibleDescription(/The path must not end with "\/"\./);
+    expect(target).toHaveAccessibleDescription(/The path must not end with “\/”\./);
 
     await user.clear(source);
     await user.type(source, `/srv/${"é".repeat(128)}`);

@@ -77,7 +77,7 @@ function Payload({ preview, className }: { preview: TelemetryPreview; className?
       <p className="break-words text-muted-foreground">
         <Trans>
           instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn
-          anew each time telemetry is turned on, and the hour.
+          anew each time telemetry is turned on, and the hour of sending.
         </Trans>
       </p>
     </div>

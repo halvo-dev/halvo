@@ -147,7 +147,7 @@ export function CrashFields({
         {number(
           "lock_seconds",
           t`Seconds between two crashes`,
-          t`A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts, after a pause of up to 60 seconds.`,
+          t`A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts the server, after a pause of up to 60 seconds.`,
         )}
         {number(
           "excerpt_lines",

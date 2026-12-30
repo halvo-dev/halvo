@@ -142,7 +142,7 @@ export function NodeTrustHint({
                 </Trans>
               </li>
               <li>
-                <Trans>Come back to this tab and select "Try again".</Trans>
+                <Trans>Come back to this tab and select “Try again”.</Trans>
               </li>
             </ol>
           )}
@@ -208,9 +208,9 @@ function SafariSteps() {
       <ol className="list-decimal space-y-1 ps-5" data-node-trust-steps="safari">
         <li>
           <Trans>
-            Open the node in a new tab with the button above, select "Show Details", then "view the
-            certificate". If Safari opens the page without a warning, click "Not Secure" in the
-            address bar, then "Show Certificate".
+            Open the node in a new tab with the button above, select “Show Details”, then “view the
+            certificate”. If Safari opens the page without a warning, click “Not Secure” in the
+            address bar, then “Show Certificate”.
           </Trans>
         </li>
         <li>
@@ -227,12 +227,12 @@ function SafariSteps() {
         </li>
         <li>
           <Trans>
-            In Keychain Access, double-click the certificate, open "Trust" and set "When using this
-            certificate" to "Always Trust". Confirm with your Mac password.
+            In Keychain Access, double-click the certificate, open “Trust” and set “When using this
+            certificate” to “Always Trust”. Confirm with your Mac password.
           </Trans>
         </li>
         <li>
-          <Trans>Quit and reopen Safari, then select "Try again".</Trans>
+          <Trans>Quit and reopen Safari, then select “Try again”.</Trans>
         </li>
       </ol>
       <p>
@@ -270,7 +270,7 @@ function AppleMobileSteps() {
           </Trans>
         </li>
         <li>
-          <Trans>Come back to this tab and select "Try again".</Trans>
+          <Trans>Come back to this tab and select “Try again”.</Trans>
         </li>
       </ol>
     </>

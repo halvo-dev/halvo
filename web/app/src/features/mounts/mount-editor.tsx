@@ -59,13 +59,13 @@ export function usePathProblemText() {
       case "required":
         return kind === "source" ? t`Enter the host directory.` : t`Enter the container path.`;
       case "not_absolute":
-        return t`The path must start with "/".`;
+        return t`The path must start with “/”.`;
       case "empty_segment":
-        return t`The path must not contain "//".`;
+        return t`The path must not contain “//”.`;
       case "trailing_slash":
-        return t`The path must not end with "/".`;
+        return t`The path must not end with “/”.`;
       case "dot_segment":
-        return t`The path must not contain "." or ".." as a part.`;
+        return t`The path must not contain “.” or “..” as a part.`;
       case "control":
         return t`The path must not contain control characters.`;
       case "segment_too_long":
@@ -489,7 +489,7 @@ export function MountEditor({
           }
         >
           {formError !== undefined && (
-            <p role="alert" className="w-full text-sm break-words text-destructive">
+            <p role="alert" className="w-full text-sm break-words hyphens-manual text-destructive">
               {formError}
             </p>
           )}

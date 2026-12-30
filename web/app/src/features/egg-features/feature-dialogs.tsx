@@ -1071,7 +1071,7 @@ function HytaleBody({ server, userCode }: { server: Server; userCode: string | u
       <>
         <DialogDescription className="wrap-anywhere">
           <Trans>
-            The server "{name}" asks for a Hytale sign-in, but its code did not arrive. Follow the
+            The server “{name}” asks for a Hytale sign-in, but its code did not arrive. Follow the
             instructions in the console output.
           </Trans>
         </DialogDescription>
@@ -1085,7 +1085,7 @@ function HytaleBody({ server, userCode }: { server: Server; userCode: string | u
     <>
       <DialogDescription className="wrap-anywhere">
         <Trans>
-          The server "{name}" needs a Hytale account. Open the Hytale page, sign in and check that
+          The server “{name}” needs a Hytale account. Open the Hytale page, sign in and check that
           it shows this code.
         </Trans>
       </DialogDescription>

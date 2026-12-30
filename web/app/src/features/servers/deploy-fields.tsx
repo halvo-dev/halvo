@@ -38,7 +38,7 @@ export function useReadDeploy() {
     const parsed = parseTags(String(data.get("deploy_tags") ?? ""));
     if (parsed.problem === "invalid") {
       const bad = parsed.bad ?? "";
-      errors.deploy_tags = t`"${bad}" is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes.`;
+      errors.deploy_tags = t`“${bad}” is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes.`;
     } else if (parsed.tags.length === 0) {
       errors.deploy_tags = t`Enter at least one tag.`;
     } else if (parsed.tags.length > MAX_DEPLOY_TAGS) {

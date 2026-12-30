@@ -54,7 +54,7 @@ test.describe("Safari on a Mac", () => {
     // TASK-0308: collapsed by default; compact at the reference viewport.
     const steps = hint.locator("[data-node-trust-steps=safari]");
     await expect(steps).toBeHidden();
-    await expect(hint.getByText('"Always Trust"')).toBeHidden();
+    await expect(hint.getByText("“Always Trust”")).toBeHidden();
     expect((await hint.boundingBox())?.height ?? 0).toBeLessThan(140);
     await expectNoAxeViolations(page);
 

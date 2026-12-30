@@ -231,8 +231,8 @@ export function PortsTable({
         description={
           editable ? (
             <Trans>
-              Servers on this node need ports so players can connect. Create them with "Create
-              ports" above, for example 25565-25600 on the node's address.
+              Servers on this node need ports so players can connect. Create them with “Create
+              ports” above, for example 25565-25600 on the node's address.
             </Trans>
           ) : undefined
         }

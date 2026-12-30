@@ -211,9 +211,9 @@ function SearchResults({
     >
       <h3 id={headingId} ref={headingRef} tabIndex={-1} className="font-semibold">
         {count === 0 ? (
-          t`No names match "${query}"`
+          t`No names match “${query}”`
         ) : (
-          <Plural value={count} one={`# match for "${query}"`} other={`# matches for "${query}"`} />
+          <Plural value={count} one={`# match for “${query}”`} other={`# matches for “${query}”`} />
         )}
       </h3>
       {result.truncated && (

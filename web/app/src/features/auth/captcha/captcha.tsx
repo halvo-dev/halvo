@@ -95,7 +95,8 @@ function StatusLine({ icon, children }: { icon: ReactNode; children: ReactNode }
   return (
     <span className="flex items-start gap-2">
       {icon}
-      <span className="min-w-0 break-words">{children}</span>
+      {/* The failures name hosts to unblock: no hyphen may be added to them. */}
+      <span className="min-w-0 break-words hyphens-manual">{children}</span>
     </span>
   );
 }

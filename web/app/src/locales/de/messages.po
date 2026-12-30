@@ -20,13 +20,13 @@ msgid ": range {position}"
 msgstr ": Bereich {position}"
 
 #: src/features/files/file-dialogs.tsx
-msgid "\".\" and \"..\" cannot be used as names."
-msgstr "\".\" und \"..\" können nicht als Namen verwendet werden."
+msgid "“.” and “..” cannot be used as names."
+msgstr "„.“ und „..“ können nicht als Namen verwendet werden."
 
 #: src/features/nodes/node-remainder.tsx
 #: src/features/nodes/nodes-page.tsx
 #: src/features/servers/deploy-fields.tsx
-msgid "\"{bad}\" is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes."
+msgid "“{bad}” is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes."
 msgstr "„{bad}“ ist kein gültiges Tag. Verwenden Sie 1 bis 32 Kleinbuchstaben, Ziffern oder Bindestriche."
 
 #: src/features/schedules/schedule-import-sheet.tsx
@@ -55,7 +55,7 @@ msgstr "„{name}“ ist pausiert."
 
 #: src/features/eggs/egg-duplicate.tsx
 msgid "“{name}” was created. This page still shows the original egg."
-msgstr "„{name}“ wurde erstellt. Diese Seite zeigt weiterhin das ursprüngliche Egg."
+msgstr "„{name}“ wurde angelegt. Diese Seite zeigt weiterhin das ursprüngliche Egg."
 
 #: src/features/schedules/schedules-page.tsx
 msgid "“{name}” was exported."
@@ -338,7 +338,7 @@ msgstr "{0, plural, one {# Port verhindert die Änderung} other {# Ports verhind
 #. placeholder {0}: preview.moves
 #: src/features/allocations/change-address-dialog.tsx
 msgid "{0, plural, one {# port moves from {ip} to {to}.} other {# ports move from {ip} to {to}.}}"
-msgstr "{0, plural, one {# Port wird von {ip} auf {to} umgezogen.} other {# Ports werden von {ip} auf {to} umgezogen.}}"
+msgstr "{0, plural, one {# Port zieht von {ip} auf {to} um.} other {# Ports ziehen von {ip} auf {to} um.}}"
 
 #. placeholder {0}: group.allocations.length
 #: src/features/allocations/ports-table.tsx
@@ -1132,7 +1132,7 @@ msgstr "{actor} hat das Passwort geändert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the permissions of {object}"
-msgstr "{actor} hat die Rechte von {object} geändert"
+msgstr "{actor} hat die Berechtigungen von {object} geändert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the ports of {object}"
@@ -1220,7 +1220,7 @@ msgstr "{actor} hat einen Ordner angelegt: {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} created new recovery codes"
-msgstr "{actor} hat neue Wiederherstellungscodes erzeugt"
+msgstr "{actor} hat neue Wiederherstellungscodes erstellt"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} created the user {object}"
@@ -1440,7 +1440,7 @@ msgstr "{actor} hat das Passwort von {object} erneuert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} renewed the secret of {object}"
-msgstr "{actor} hat das Secret von {object} erneuert"
+msgstr "{actor} hat das Geheimnis von {object} erneuert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} renewed the status token"
@@ -1580,7 +1580,7 @@ msgstr "{actor} hat den externen Dienst {detail} ausgeschaltet"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} turned off uploads to the paste service"
-msgstr "{actor} hat das Hochladen an den Paste-Dienst ausgeschaltet"
+msgstr "{actor} hat das Hochladen zum Paste-Dienst ausgeschaltet"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} turned on {object}"
@@ -1596,7 +1596,7 @@ msgstr "{actor} hat den externen Dienst {detail} eingeschaltet"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} turned on uploads to the paste service"
-msgstr "{actor} hat das Hochladen an den Paste-Dienst eingeschaltet"
+msgstr "{actor} hat das Hochladen zum Paste-Dienst eingeschaltet"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} unlinked an external account"
@@ -1632,11 +1632,11 @@ msgstr "{actor} hat ein Profilbild hochgeladen"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded the diagnostics of {object} to the paste service"
-msgstr "{actor} hat die Diagnose von {object} an den Paste-Dienst hochgeladen"
+msgstr "{actor} hat die Diagnose von {object} zum Paste-Dienst hochgeladen"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded the panel log of {detail} to the paste service"
-msgstr "{actor} hat das Panel-Protokoll vom {detail} an den Paste-Dienst hochgeladen"
+msgstr "{actor} hat das Panel-Protokoll vom {detail} zum Paste-Dienst hochgeladen"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} used a recovery code"
@@ -1668,7 +1668,7 @@ msgstr "{available, plural, one {Für # Egg gibt es ein Update} other {Für # Eg
 
 #: src/features/nodes/node-addresses-form.tsx
 msgid "{bad} cannot be used: enter an address others can reach, not a loopback, link-local, multicast or unspecified one."
-msgstr "{bad} kann nicht verwendet werden: Geben Sie eine Adresse ein, die andere erreichen, keine Loopback-, Link-Local-, Multicast- oder unbestimmte Adresse."
+msgstr "{bad} kann nicht verwendet werden: Geben Sie eine Adresse ein, die andere erreichen, keine Loopback-, Link-Local-, Multicast- oder unspezifizierte Adresse."
 
 #: src/features/nodes/node-addresses-form.tsx
 msgid "{bad} is listed twice."
@@ -1727,7 +1727,7 @@ msgid "{count, plural, one {# is removed} other {# are removed}}"
 msgstr "{count, plural, one {# wird entfernt} other {# werden entfernt}}"
 
 #: src/features/files/file-remainder.tsx
-msgid "{count, plural, one {# match for \"{query}\"} other {# matches for \"{query}\"}}"
+msgid "{count, plural, one {# match for “{query}”} other {# matches for “{query}”}}"
 msgstr "{count, plural, one {# Treffer für „{query}“} other {# Treffer für „{query}“}}"
 
 #: src/features/account/since-last-visit.tsx
@@ -2017,7 +2017,7 @@ msgstr "{lost, plural, one {# Backup wird gelöscht} other {# Backups werden gel
 
 #: src/features/nodes/node-overview.tsx
 msgid "{manager} does not allow {ports}, or its rules could not be read: the console, the file manager and SFTP do not work from outside. Run these commands on the node:"
-msgstr "{manager} lässt {ports} nicht zu, oder die Regeln konnten nicht gelesen werden: Konsole, Dateimanager und SFTP funktionieren von außen nicht. Führen Sie diese Befehle auf dem Knoten aus:"
+msgstr "{manager} lässt {ports} nicht zu, oder die Regeln konnten nicht gelesen werden: Konsole, Dateiverwaltung und SFTP funktionieren von außen nicht. Führen Sie diese Befehle auf dem Knoten aus:"
 
 #. placeholder {0}: n(rules.max_length)
 #: src/features/eggs/egg-preview.tsx
@@ -2284,7 +2284,7 @@ msgstr "{skipped} Verknüpfungen oder Spezialdateien übersprungen"
 
 #: src/features/allocations/change-address-dialog.tsx
 msgid "{to} collides with an existing port, a wildcard address or the macvlan pool. Nothing was changed."
-msgstr "{to} überschneidet sich mit einem vorhandenen Port, einer Wildcard-Adresse oder dem macvlan-Pool. Es wurde nichts geändert."
+msgstr "{to} überschneidet sich mit einem vorhandenen Port, einer Wildcard-Adresse oder dem Macvlan-Pool. Es wurde nichts geändert."
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "{total, plural, =0 {Every server of the user is affected, also on nodes you cannot see.} one {Every server of the user is affected, also on nodes you cannot see. You can see #:} other {Every server of the user is affected, also on nodes you cannot see. You can see #:}}"
@@ -2374,7 +2374,7 @@ msgstr "{value} Backup-Repositorys sind noch nicht durch den Wiederherstellungss
 
 #: src/features/nodes/node-container-form.tsx
 msgid "{value} cannot be used: loopback, link-local, multicast and unspecified addresses are not reachable from a server."
-msgstr "{value} ist nicht verwendbar: Loopback-, Link-Local-, Multicast- und unspezifische Adressen sind von einem Server aus nicht erreichbar."
+msgstr "{value} ist nicht verwendbar: Loopback-, Link-Local-, Multicast- und unspezifizierte Adressen sind von einem Server aus nicht erreichbar."
 
 #: src/features/nodes/node-container-form.tsx
 msgid "{value} is listed twice."
@@ -2440,11 +2440,11 @@ msgstr "<0>{0}</0> ist wieder erreichbar ({duration} Ausfall)"
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Cloudflare Turnstile</0> (opt-in): the sign-in pages load a script from Cloudflare, and Cloudflare receives data about every visitor. Needs a site key and a secret key from Cloudflare."
-msgstr "<0>Cloudflare Turnstile</0> (nur nach Aktivierung): Die Anmeldeseiten laden ein Skript von Cloudflare, und Cloudflare erhält Daten über jede Besucherin und jeden Besucher. Dafür sind ein Websiteschlüssel und ein geheimer Schlüssel von Cloudflare nötig."
+msgstr "<0>Cloudflare Turnstile</0> (nur nach Aktivierung): Die Anmeldeseiten laden ein Skript von Cloudflare, und Cloudflare erhält Daten über jeden Besucher. Dafür sind ein Websiteschlüssel und ein geheimer Schlüssel von Cloudflare nötig."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Google reCAPTCHA</0> (opt-in): the sign-in pages load a script from Google, and Google receives data about every visitor. Needs a site key and a secret key for reCAPTCHA v2 invisible."
-msgstr "<0>Google reCAPTCHA</0> (nur nach Aktivierung): Die Anmeldeseiten laden ein Skript von Google, und Google erhält Daten über jede Besucherin und jeden Besucher. Dafür sind ein Websiteschlüssel und ein geheimer Schlüssel für reCAPTCHA v2 (unsichtbar) nötig."
+msgstr "<0>Google reCAPTCHA</0> (nur nach Aktivierung): Die Anmeldeseiten laden ein Skript von Google, und Google erhält Daten über jeden Besucher. Dafür sind ein Websiteschlüssel und ein geheimer Schlüssel für reCAPTCHA v2 (unsichtbar) nötig."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Off</0> (default): no check."
@@ -2452,7 +2452,7 @@ msgstr "<0>Aus</0> (Standard): keine Prüfung."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Proof of work</0> (recommended): the visitor's browser solves a small computing task in the background. Everything stays on your panel; no third party is involved."
-msgstr "<0>Proof of Work</0> (empfohlen): Der Browser der Besucherin oder des Besuchers löst im Hintergrund eine kleine Rechenaufgabe. Alles bleibt auf Ihrem Panel; kein Drittanbieter ist beteiligt."
+msgstr "<0>Proof of Work</0> (empfohlen): Der Browser des Besuchers löst im Hintergrund eine kleine Rechenaufgabe. Alles bleibt auf Ihrem Panel; kein Drittanbieter ist beteiligt."
 
 #: src/features/setup/setup-page.tsx
 msgid "<0>sudo halvo setup code</0> shows it in the server's terminal. It is valid for 24 hours."
@@ -2469,7 +2469,7 @@ msgstr "0 (Datenbanken ausgeschaltet)"
 #. placeholder {0}: n(max)
 #: src/features/nodes/node-settings-form.tsx
 msgid "0 to {0}. 100 equals one logical core. Automatic placement stops at this capacity; 0 sets no limit."
-msgstr "0 bis {0}. 100 entspricht einem logischen Kern. Die automatische Platzierung hält diese Kapazität ein; 0 setzt keine Grenze."
+msgstr "0 bis {0}. 100 entspricht einem logischen Kern. Die automatische Platzierung hält diese Kapazität ein; 0 bedeutet kein Limit."
 
 #. placeholder {0}: n(max)
 #: src/features/nodes/node-settings-form.tsx
@@ -2484,7 +2484,7 @@ msgstr "0 bis {0}. Wie weit die Speicherlimits aller Server die Kapazität über
 #. placeholder {0}: n(max)
 #: src/features/nodes/node-sftp-form.tsx
 msgid "0 to {0}. Largest file a user can upload in the file manager; 0 sets no limit for this node."
-msgstr "0 bis {0}. Größte Datei, die ein Benutzer im Dateimanager hochladen kann; 0 setzt für diesen Knoten kein Limit."
+msgstr "0 bis {0}. Größte Datei, die ein Benutzer in der Dateiverwaltung hochladen kann; 0 bedeutet kein Limit für diesen Knoten."
 
 #. placeholder {0}: n(max)
 #: src/features/nodes/node-settings-form.tsx
@@ -2777,7 +2777,7 @@ msgstr "Eine Änderung gilt nur für neue Server und Erhöhungen von Ressourcen;
 
 #: src/features/subusers/subusers-page.tsx
 msgid "A change ends every open console, file and SFTP session of this server; users reconnect with their new permissions."
-msgstr "Eine Änderung beendet jede offene Konsolen-, Datei- und SFTP-Sitzung dieses Servers; Benutzer verbinden sich mit ihren neuen Rechten neu."
+msgstr "Eine Änderung beendet jede offene Konsolen-, Datei- und SFTP-Sitzung dieses Servers; Benutzer verbinden sich mit ihren neuen Berechtigungen neu."
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "A change of its resources is still running. Try again when it has finished."
@@ -2957,8 +2957,8 @@ msgid "A mount with this name exists already, or the instance has reached its 25
 msgstr "Es gibt bereits einen Mount mit diesem Namen, oder die Instanz hat ihre 256 Mounts erreicht."
 
 #: src/features/files/file-dialogs.tsx
-msgid "A name cannot contain \"/\" or \"\\\"."
-msgstr "Ein Name darf weder \"/\" noch \"\\\" enthalten."
+msgid "A name cannot contain “/” or “\\”."
+msgstr "Ein Name darf weder „/“ noch „\\“ enthalten."
 
 #: src/features/files/file-dialogs.tsx
 msgid "A name cannot contain control characters."
@@ -2975,7 +2975,7 @@ msgstr "Eine neue Mail zur Kontoeinrichtung wurde an {0} gesendet."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "A new database goes to a host assigned to the server's node, if one has room. When off, the host with the fewest databases is used."
-msgstr "Eine neue Datenbank kommt auf einen Host, der dem Knoten des Servers zugewiesen ist, sofern dort Platz ist. Ist die Option aus, wird der Host mit den wenigsten Datenbanken genommen."
+msgstr "Eine neue Datenbank kommt auf einen Host, der dem Knoten des Servers zugewiesen ist, sofern dort Platz ist. Wenn ausgeschaltet, wird der Host mit den wenigsten Datenbanken genommen."
 
 #: src/features/webhooks/delivery-log.tsx
 msgid "A new delivery was queued."
@@ -3163,8 +3163,8 @@ msgstr "Ein Zeitplan führt seine Aufgaben zu den Zeiten seines Cron-Ausdrucks a
 
 #: src/features/admin-servers/crash-fields.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
-msgid "A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts, after a pause of up to 60 seconds."
-msgstr "Ein zweiter Absturz innerhalb dieser Zeit beendet die Neustarts, bis jemand den Server startet. 0: Halvo startet immer neu, nach einer Pause von bis zu 60 Sekunden."
+msgid "A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts the server, after a pause of up to 60 seconds."
+msgstr "Ein zweiter Absturz innerhalb dieser Zeit beendet die Neustarts, bis jemand den Server startet. 0: Halvo startet den Server immer neu, nach einer Pause von bis zu 60 Sekunden."
 
 #: src/lib/problem-messages.ts
 msgid "A second factor is required for this. Please complete the sign-in or set up a second factor."
@@ -3362,7 +3362,7 @@ msgstr "Akzeptieren Sie das Zertifikat des Knotens einmal in einem neuen Tab und
 
 #: src/components/node-trust-hint.tsx
 msgid "Accept the certificate there. If your administrator gave you the certificate's fingerprint, compare it before you accept."
-msgstr "Akzeptieren Sie dort das Zertifikat. Falls Ihnen Ihre Administration den Fingerabdruck des Zertifikats mitgeteilt hat, vergleichen Sie ihn, bevor Sie akzeptieren."
+msgstr "Akzeptieren Sie dort das Zertifikat. Falls Ihnen Ihr Administrator den Fingerabdruck des Zertifikats mitgeteilt hat, vergleichen Sie ihn, bevor Sie akzeptieren."
 
 #: src/features/servers/power-command-text.ts
 msgid "accepted by the node"
@@ -3814,7 +3814,7 @@ msgstr "Wird hinzugefügt …"
 #: src/features/nodes/node-daemon-text.ts
 #: src/features/nodes/node-redactions.ts
 msgid "Additional browser addresses"
-msgstr "Weitere Browser-Adressen"
+msgstr "Weitere Browseradressen"
 
 #: src/features/network/network-page.tsx
 msgid "Additional ports reach the same port number inside the container. Changes apply at the next start or restart."
@@ -3855,7 +3855,7 @@ msgstr "Adresse des Paste-Dienstes"
 
 #: src/features/nodes/node-redactions.ts
 msgid "Address of the releases"
-msgstr "Adresse der Veröffentlichungen"
+msgstr "Adresse der Releases"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Address of the telemetry target"
@@ -4146,7 +4146,7 @@ msgstr "Alle anderen Images, zum Beispiel die anderer Software, und jedes verwen
 
 #: src/features/subusers/permission-summary.tsx
 msgid "All permissions"
-msgstr "Alle Rechte"
+msgstr "Alle Berechtigungen"
 
 #: src/features/account/api-keys-page.tsx
 msgid "All requests of the API"
@@ -4158,7 +4158,7 @@ msgstr "Alle Rollen"
 
 #: src/features/account/api-keys-page.tsx
 msgid "All server permissions"
-msgstr "Alle Serverrechte"
+msgstr "Alle Serverberechtigungen"
 
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-servers/admin-server-list-page.tsx
@@ -4227,7 +4227,7 @@ msgstr "Alle Ihre anderen Sitzungen wurden abgemeldet, und offene SFTP-Verbindun
 
 #: src/features/subusers/subusers-page.tsx
 msgid "All your permissions in detail"
-msgstr "Alle Ihre Rechte im Einzelnen"
+msgstr "Alle Ihre Berechtigungen im Einzelnen"
 
 #: src/features/nodes/node-overview.tsx
 msgid "Allocation"
@@ -4290,7 +4290,7 @@ msgstr "Private und Loopback-Adressen erlauben"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Allow pulling files from a URL"
-msgstr "Dateien von einer URL abrufen erlauben"
+msgstr "Herunterladen von Dateien über eine URL erlauben"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Allow sign-in with my password"
@@ -4298,7 +4298,7 @@ msgstr "Anmeldung mit meinem Passwort erlauben"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Allow uploads to a paste service"
-msgstr "Hochladen an einen Paste-Dienst erlauben"
+msgstr "Hochladen zu einem Paste-Dienst erlauben"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Allow users to create databases"
@@ -4450,7 +4450,7 @@ msgstr "ein automatischer Neustart war vorgesehen"
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "An egg describes how a game server is installed and started. Import one first."
-msgstr "Ein Egg beschreibt, wie ein Spielserver installiert und gestartet wird. Importieren Sie zuerst eines."
+msgstr "Ein Egg beschreibt, wie ein Gameserver installiert und gestartet wird. Importieren Sie zuerst eines."
 
 #: src/features/admin-users/preferences-form.tsx
 msgid "An empty field means that nothing was chosen yet. It stays that way if you leave it empty."
@@ -4886,7 +4886,7 @@ msgstr "Bei jeder Anmeldung erhalten Sie einen Code an Ihre E-Mail-Adresse. Daf�
 
 #: src/features/nodes/disk-quota-warning.tsx
 msgid "At every start the daemon tests whether the data filesystem enforces project quotas. The test failed or took longer than 30 seconds: the filesystem has no project quotas (for example ext4 without the project feature), or the disk was too slow or busy. The node checks disk usage every minute and stops a server above its limit."
-msgstr "Bei jedem Start prüft der Daemon, ob das Datendateisystem Projektquoten durchsetzt. Die Prüfung ist fehlgeschlagen oder hat länger als 30 Sekunden gedauert: Das Dateisystem hat keine Projektquoten (zum Beispiel ext4 ohne die Funktion „project“), oder die Festplatte war zu langsam oder ausgelastet. Der Knoten misst die Belegung jede Minute und stoppt einen Server über seinem Limit."
+msgstr "Bei jedem Start prüft der Daemon, ob das Datendateisystem Projektquoten durchsetzt. Die Prüfung ist fehlgeschlagen oder hat länger als 30 Sekunden gedauert: Das Dateisystem hat keine Projektquoten (zum Beispiel ext4 ohne die Funktion „project“), oder der Datenträger war zu langsam oder ausgelastet. Der Knoten misst die Belegung jede Minute und stoppt einen Server über seinem Limit."
 
 #. placeholder {0}: n(rules.minimum)
 #: src/features/eggs/egg-preview.tsx
@@ -5040,7 +5040,7 @@ msgstr "Automatisch (nächster freier Port)"
 
 #: src/features/servers/create-server-page.tsx
 msgid "Automatic assignment reserves the next free port when the server is created. No host port is intended for internal servers behind a proxy."
-msgstr "Die automatische Zuweisung reserviert beim Erstellen den nächsten freien Port. Für interne Server hinter einem Proxy wählen Sie keinen Host-Port."
+msgstr "Die automatische Zuweisung reserviert beim Anlegen den nächsten freien Port. Für interne Server hinter einem Proxy wählen Sie keinen Host-Port."
 
 #: src/features/servers/deploy-fields.tsx
 msgid "Automatic placement"
@@ -5272,7 +5272,7 @@ msgstr "Backups von {0}"
 
 #: src/features/backups/admin-backups-page.tsx
 msgid "Backups of every server appear here as soon as a server user or a schedule creates one."
-msgstr "Hier erscheinen die Backups aller Server, sobald ein Nutzer eines Servers oder ein Zeitplan eines anlegt."
+msgstr "Hier erscheinen die Backups aller Server, sobald ein Benutzer eines Servers oder ein Zeitplan eines erstellt."
 
 #: src/features/backups/admin-server-backups.tsx
 msgid "Backups of this server"
@@ -5676,7 +5676,7 @@ msgstr "cgroup v2"
 
 #: src/features/admin-servers/runtime-fields.tsx
 msgid "cgroup v2 cannot turn the OOM killer off. A server that reaches its memory limit is ended, and that counts as a crash."
-msgstr "Unter cgroup v2 lässt sich der OOM-Killer nicht abschalten. Der Server wird beim Erreichen seines Speicherlimits beendet, und das gilt als Absturz."
+msgstr "Unter cgroup v2 lässt sich der OOM-Killer nicht ausschalten. Der Server wird beim Erreichen seines Arbeitsspeicherlimits beendet, und das gilt als Absturz."
 
 #: src/features/nodes/node-overview.tsx
 msgid "cgroup v2 with the cpu and memory controllers is required."
@@ -5835,7 +5835,7 @@ msgstr "Beim Wechsel des Eggs bleiben Variablenwerte mit gleichem Namen erhalten
 
 #: src/features/startup/startup-page.tsx
 msgid "Changing the network mode needs the permission to change the allocations of servers."
-msgstr "Um den Netzwerkmodus zu ändern, brauchen Sie das Recht, die Ports von Servern zu ändern."
+msgstr "Um den Netzwerkmodus zu ändern, brauchen Sie die Berechtigung, die Ports von Servern zu ändern."
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
@@ -6424,7 +6424,7 @@ msgid "Colour codes"
 msgstr "Farbcodes"
 
 #: src/components/node-trust-hint.tsx
-msgid "Come back to this tab and select \"Try again\"."
+msgid "Come back to this tab and select “Try again”."
 msgstr "Kehren Sie zu diesem Tab zurück und wählen Sie „Erneut versuchen“."
 
 #: src/features/backups/safety-rope.tsx
@@ -6510,7 +6510,7 @@ msgstr "Vergleichen Sie den Hostschlüssel-Fingerabdruck, wenn sich Ihr SFTP-Cli
 
 #: src/components/node-trust-hint.tsx
 msgid "Compare the SHA-256 fingerprint with the one your administrator gave you. Continue only if they match."
-msgstr "Vergleichen Sie den SHA-256-Fingerabdruck mit dem, den Ihnen Ihre Administration genannt hat. Fahren Sie nur fort, wenn beide übereinstimmen."
+msgstr "Vergleichen Sie den SHA-256-Fingerabdruck mit dem, den Ihnen Ihr Administrator genannt hat. Fahren Sie nur fort, wenn beide übereinstimmen."
 
 #. placeholder {0}: formatAdminBackupTime(finished, i18n.locale, timeZone)
 #: src/features/backups/safety-rope.tsx
@@ -6726,7 +6726,7 @@ msgstr "Konsole und Steuerung"
 
 #: src/features/subusers/permission-summary.tsx
 msgid "Console and power, reads files, creates backups."
-msgstr "Konsole und Ein/Aus, liest Dateien, legt Backups an."
+msgstr "Konsole und Ein/Aus, liest Dateien, erstellt Backups."
 
 #: src/features/nodes/node-daemon-text.ts
 msgid "Console and SFTP need two different ports."
@@ -6900,7 +6900,7 @@ msgid "Copied {name} to {copy}."
 msgstr "{name} wurde als {copy} kopiert."
 
 #: src/features/servers/velocity-network.tsx
-msgid "Copies the proxy's forwarding secret, turns \"Behind a Velocity proxy\" on and online mode off."
+msgid "Copies the proxy's forwarding secret, turns “Behind a Velocity proxy” on and online mode off."
 msgstr "Übernimmt das Forwarding-Secret des Proxys, schaltet „Behind a Velocity proxy“ ein und den Online-Modus aus."
 
 #: src/components/ui/copy-button.tsx
@@ -7188,7 +7188,7 @@ msgstr "Absturzschleife: Der Server bleibt offline"
 
 #: src/features/nodes/node-server-defaults-form.tsx
 msgid "Crash settings apply to every server of this node without its own value. The network mode applies to servers created from now on."
-msgstr "Die Absturzeinstellungen gelten für jeden Server dieses Knotens ohne eigenen Wert. Der Netzwerkmodus gilt für Server, die ab jetzt erstellt werden."
+msgstr "Die Absturzeinstellungen gelten für jeden Server dieses Knotens ohne eigenen Wert. Der Netzwerkmodus gilt für Server, die ab jetzt angelegt werden."
 
 #: src/features/servers/power-command-text.ts
 msgid "Create"
@@ -7249,7 +7249,7 @@ msgstr "Erstellen Sie auf der Steam-Seite für Gameserver-Konten ein Token für 
 
 #: src/features/webhooks/webhook-list.tsx
 msgid "Create a webhook to send events to another service, for example a Discord channel or a monitoring tool."
-msgstr "Legen Sie einen Webhook an, um Ereignisse an einen anderen Dienst zu senden, zum Beispiel an einen Discord-Kanal oder ein Überwachungswerkzeug."
+msgstr "Legen Sie einen Webhook an, um Ereignisse an einen anderen Dienst zu senden, zum Beispiel an einen Discord-Kanal oder ein Monitoring-Werkzeug."
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Create an account for new users"
@@ -7380,7 +7380,7 @@ msgstr "Erstellt"
 
 #: src/features/admin-users/user-keys.tsx
 msgid "Created <0/>"
-msgstr "Erstellt <0/>"
+msgstr "Erstellt: <0/>"
 
 #: src/features/backups/recovery-page.tsx
 msgid "Created before the recovery words. The panel adds the key in the background; a repository on a node gets it at its next backup."
@@ -7405,11 +7405,11 @@ msgstr "Angelegt, frei"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Creates a backup “Before restore” of the current state first (about {size})."
-msgstr "Legt zuerst ein Backup „Vor Wiederherstellung“ des aktuellen Stands an (ca. {size})."
+msgstr "Erstellt zuerst ein Backup „Vor Wiederherstellung“ des aktuellen Stands (ca. {size})."
 
 #: src/features/backups/safety-rope.tsx
 msgid "Creates a backup “Before restore” of the current state first."
-msgstr "Legt zuerst ein Backup „Vor Wiederherstellung“ des aktuellen Stands an."
+msgstr "Erstellt zuerst ein Backup „Vor Wiederherstellung“ des aktuellen Stands."
 
 #: src/features/eggs/import-page.tsx
 msgid "Creates a new egg"
@@ -8289,7 +8289,7 @@ msgstr "Details zu {name}"
 
 #: src/features/nodes/node-redactions.ts
 msgid "Details of the checks"
-msgstr "Einzelheiten der Prüfungen"
+msgstr "Details der Prüfungen"
 
 #. placeholder {0}: node.name
 #: src/features/updates/updates-page.tsx
@@ -8660,7 +8660,7 @@ msgstr "Das Herunterladen des Images hat zu lange gedauert."
 #: src/features/icons/egg-picture.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Downloading…"
-msgstr "Wird geladen …"
+msgstr "Wird heruntergeladen …"
 
 #: src/features/nodes/node-settings.tsx
 msgid "Downloads from a URL"
@@ -8739,7 +8739,7 @@ msgstr "Jeder Server erhält den neuen Besitzer. Der Wechsel beendet jede offene
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Each step up doubles the work the visitor's browser does. The default 18 takes about a second on older phones; 22 and above can take minutes there. Only used with proof of work."
-msgstr "Jede Stufe mehr verdoppelt die Arbeit für den Browser der Besucherin oder des Besuchers. Der Standardwert 18 dauert auf älteren Smartphones etwa eine Sekunde; ab 22 kann es dort Minuten dauern. Nur für Proof of Work."
+msgstr "Jede Stufe mehr verdoppelt die Arbeit für den Browser des Besuchers. Der Standardwert 18 dauert auf älteren Smartphones etwa eine Sekunde; ab 22 kann es dort Minuten dauern. Nur für Proof of Work."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Each user also chooses per server whether they get it for manual and scheduled backups."
@@ -8816,7 +8816,7 @@ msgstr "Notiz bearbeiten: {address}"
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Edit permissions"
-msgstr "Rechte bearbeiten"
+msgstr "Berechtigungen bearbeiten"
 
 #: src/features/allocations/ports-table.tsx
 msgid "Edit port"
@@ -8895,7 +8895,7 @@ msgstr "Eggs"
 
 #: src/features/setup/setup-steps.tsx
 msgid "Eggs are the templates servers are created from. Import at least the eggs for the servers you want to run first; you can import more at any time in the admin area."
-msgstr "Eggs sind die Vorlagen, aus denen Server erstellt werden. Importieren Sie mindestens die Eggs für die Server, die Sie zuerst betreiben möchten; weitere können Sie jederzeit im Admin-Bereich importieren."
+msgstr "Eggs sind die Vorlagen, aus denen Server angelegt werden. Importieren Sie mindestens die Eggs für die Server, die Sie zuerst betreiben möchten; weitere können Sie jederzeit im Admin-Bereich importieren."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Eggs could not be loaded"
@@ -8955,7 +8955,7 @@ msgstr "leer"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Empty for no limit."
-msgstr "Leer für keine Grenze."
+msgstr "Leer bedeutet: kein Limit."
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Empty keeps the current certificate setting. Without a custom CA the system roots are used."
@@ -9059,7 +9059,7 @@ msgstr "beendet die Übertragungen des Knotens: Unfertige schlagen fehl, und ein
 
 #: src/features/backups/node-backups.tsx
 msgid "Enforced by a hard disk quota"
-msgstr "Durch eine harte Festplattenquote erzwungen"
+msgstr "Durch eine harte Speicherquote erzwungen"
 
 #: src/features/updates/update-model.ts
 msgid "Enough free disk space"
@@ -9401,7 +9401,7 @@ msgstr "Geben Sie einen Ausdruck ein, um zu sehen, wann er läuft."
 #: src/features/nodes/create-node-form.tsx
 #: src/features/nodes/node-identity-dialog.tsx
 msgid "Enter an https address of at most 255 bytes (http only in development on this machine)."
-msgstr "Geben Sie eine https-Adresse mit höchstens 255 Bytes ein (http nur in der Entwicklung auf diesem Rechner)."
+msgstr "Geben Sie eine https-Adresse mit höchstens 255 Byte ein (http nur in der Entwicklung auf diesem Rechner)."
 
 #: src/features/eggs/import-page.tsx
 msgid "Enter an https URL of at most 2048 characters."
@@ -9686,8 +9686,8 @@ msgid "Enter the startup command on one line, without a line break."
 msgstr "Geben Sie den Startbefehl in einer Zeile ohne Zeilenumbruch ein."
 
 #: src/features/files/file-browser.tsx
-msgid "Enter the target folder relative to the server files, for example \"plugins/old\". Use \".\" for the top folder. The folder must exist."
-msgstr "Geben Sie den Zielordner relativ zu den Serverdateien ein, zum Beispiel \"plugins/old\". Verwenden Sie \".\" für den obersten Ordner. Der Ordner muss existieren."
+msgid "Enter the target folder relative to the server files, for example “plugins/old”. Use “.” for the top folder. The folder must exist."
+msgstr "Geben Sie den Zielordner relativ zu den Serverdateien ein, zum Beispiel „plugins/old“. Verwenden Sie „.“ für den obersten Ordner. Der Ordner muss existieren."
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "Enter the token."
@@ -9924,7 +9924,7 @@ msgstr "Alle Schritte sind erledigt. Der Abschluss beendet die Einrichtung endg�
 
 #: src/features/subusers/permission-matrix.tsx
 msgid "Every subuser can see the server and its state; that permission is always included."
-msgstr "Jeder Unterbenutzer kann den Server und seinen Status sehen; dieses Recht ist immer enthalten."
+msgstr "Jeder Unterbenutzer kann den Server und seinen Status sehen; diese Berechtigung ist immer enthalten."
 
 #: src/features/transfers/transfer-pages.tsx
 msgid "Every transfer of the batch that has not reached its commit is canceled; those servers stay stopped on their current node. Transfers that are already being committed finish."
@@ -10486,8 +10486,8 @@ msgid "Folders are deleted with everything in them. This cannot be undone."
 msgstr "Ordner werden mit ihrem gesamten Inhalt gelöscht. Das lässt sich nicht rückgängig machen."
 
 #: src/features/files/file-browser.tsx
-msgid "Folders cannot be dropped. Use \"Upload folder\" for them."
-msgstr "Ordner können nicht hineingezogen werden. Verwenden Sie dafür \"Ordner hochladen\"."
+msgid "Folders cannot be dropped. Select “Upload”, then “Folder” instead."
+msgstr "Ordner können nicht hineingezogen werden. Wählen Sie dafür „Hochladen“ und dann „Ordner“."
 
 #: src/features/console/console-panel.tsx
 msgid "Follow"
@@ -10766,7 +10766,7 @@ msgstr "Von {0} bis {1}."
 #. placeholder {1}: limitsOf("console_scrollback").max
 #: src/features/account/preferences-page.tsx
 msgid "From {0} to {1}. More lines use more memory in the browser."
-msgstr "Von {0} bis {1}. Mehr Zeilen belegen mehr Speicher im Browser."
+msgstr "Von {0} bis {1}. Mehr Zeilen belegen mehr Arbeitsspeicher im Browser."
 
 #: src/features/transfers/transfer-pages.tsx
 msgid "From {source} to {target}"
@@ -10882,7 +10882,7 @@ msgstr "CA-Zertifikat des Gateways (optional)"
 
 #: src/features/backups/backup-ui.tsx
 msgid "Gateway disk"
-msgstr "Gateway-Festplatte"
+msgstr "Gateway-Datenträger"
 
 #: src/features/backups/backup-ui.tsx
 msgid "Gateway S3"
@@ -11113,7 +11113,7 @@ msgstr "Halvo startet das Programm selbst. Die Argumente dieses Eggs kommen zur�
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "Halvo waits until {paused} before it tries again."
-msgstr "Halvo wartet bis {paused}, bevor es es erneut versucht."
+msgstr "Halvo wartet bis {paused} und versucht es dann erneut."
 
 #: src/lib/problem-messages.ts
 msgid "Handing the installed files to the server took too long."
@@ -11693,7 +11693,7 @@ msgid "In force on the node: <0>{0}</0>"
 msgstr "Auf dem Knoten gilt: <0>{0}</0>"
 
 #: src/components/node-trust-hint.tsx
-msgid "In Keychain Access, double-click the certificate, open \"Trust\" and set \"When using this certificate\" to \"Always Trust\". Confirm with your Mac password."
+msgid "In Keychain Access, double-click the certificate, open “Trust” and set “When using this certificate” to “Always Trust”. Confirm with your Mac password."
 msgstr "Doppelklicken Sie in der Schlüsselbundverwaltung auf das Zertifikat, öffnen Sie „Vertrauen“ und stellen Sie „Bei Verwendung dieses Zertifikats“ auf „Immer vertrauen“. Bestätigen Sie mit Ihrem Mac-Passwort."
 
 #: src/features/nodes/macvlan-pool-form.tsx
@@ -11915,8 +11915,8 @@ msgid "Instance default (none set)"
 msgstr "Standard der Instanz (keiner festgelegt)"
 
 #: src/features/admin-settings/telemetry-section.tsx
-msgid "instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn anew each time telemetry is turned on, and the hour."
-msgstr "instance_id und sent_at sind leer, bis das Panel sendet: Dann enthalten sie eine zufällige ID, die bei jedem Einschalten der Telemetrie neu gezogen wird, und die Stunde."
+msgid "instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn anew each time telemetry is turned on, and the hour of sending."
+msgstr "instance_id und sent_at sind leer, bis das Panel sendet: Dann enthalten sie eine zufällige ID, die bei jedem Einschalten der Telemetrie neu erzeugt wird, und die Stunde des Versands."
 
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/notifications/admin-banners-page.tsx
@@ -11950,7 +11950,7 @@ msgstr "Unterbenutzer zu {0} einladen"
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Invite people who help you run the server, for example to watch the console or take backups. Each gets only the permissions you choose."
-msgstr "Laden Sie Personen ein, die Ihnen beim Betrieb helfen, etwa um die Konsole zu beobachten oder Backups anzulegen. Jede Person bekommt nur die Rechte, die Sie auswählen."
+msgstr "Laden Sie Personen ein, die Ihnen beim Betrieb helfen, etwa um die Konsole zu beobachten oder Backups zu erstellen. Jede Person bekommt nur die Berechtigungen, die Sie auswählen."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "Invited users get no setup mail"
@@ -12097,7 +12097,7 @@ msgstr "Java-Version"
 
 #: src/features/eggs/egg-preview.tsx
 msgid "Java, with memory options set by Halvo"
-msgstr "Java, Speicheroptionen setzt Halvo"
+msgstr "Java, Arbeitsspeicheroptionen setzt Halvo"
 
 #: src/features/databases/database-ui.tsx
 msgid "JDBC URL"
@@ -12507,7 +12507,7 @@ msgstr "Zuletzt verwendet"
 
 #: src/features/admin-users/user-keys.tsx
 msgid "last used <0/>"
-msgstr "zuletzt verwendet <0/>"
+msgstr "zuletzt verwendet: <0/>"
 
 #: src/features/account/passkeys-section.tsx
 msgid "Last used <0/>"
@@ -12569,7 +12569,7 @@ msgstr "Seite verlassen, ohne das Signaturgeheimnis zu sichern? Es kann nicht no
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Leaving ends your access at once. Only the owner or a subuser with permission can add you again."
-msgstr "Wenn Sie den Server verlassen, endet Ihr Zugang sofort. Nur der Besitzer oder ein Unterbenutzer mit dem Recht dazu kann Sie wieder hinzufügen."
+msgstr "Wenn Sie den Server verlassen, endet Ihr Zugang sofort. Nur der Besitzer oder ein Unterbenutzer mit der Berechtigung dazu kann Sie wieder hinzufügen."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Leaving…"
@@ -12594,7 +12594,7 @@ msgstr "Besitzer dürfen Ports aus diesem Bereich hinzufügen"
 
 #: src/features/identity-providers/idp-pages.tsx
 msgid "Let users sign in with an account they have somewhere else."
-msgstr "Lassen Sie Benutzer sich mit einem Konto anmelden, das sie anderswo haben."
+msgstr "Erlauben Sie Benutzern, sich mit einem Konto anzumelden, das sie anderswo haben."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Lets admin webhooks reach private and loopback addresses. Server webhooks never can."
@@ -12653,15 +12653,15 @@ msgstr "Limit für das Ziel ({gib}, optional)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Limit per account API key."
-msgstr "Grenze pro Konto-API-Schlüssel."
+msgstr "Limit pro Konto-API-Schlüssel."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Limit per application API key."
-msgstr "Grenze pro Anwendungs-API-Schlüssel."
+msgstr "Limit pro Anwendungs-API-Schlüssel."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Limit per signed-in user."
-msgstr "Grenze pro angemeldetem Benutzer."
+msgstr "Limit pro angemeldetem Benutzer."
 
 #: src/features/resources/server-resources.tsx
 msgid "Limit reached"
@@ -12689,7 +12689,7 @@ msgstr "Zeile {0} ist kein gültiges Muster."
 #. placeholder {0}: n(limits.bytes)
 #: src/features/backups/server-backups-page.tsx
 msgid "Line {line} is longer than {0} bytes."
-msgstr "Zeile {line} ist länger als {0} Bytes."
+msgstr "Zeile {line} ist länger als {0} Byte."
 
 #: src/features/schedules/task-texts.ts
 msgid "Line {line} is longer than 512 bytes."
@@ -12697,7 +12697,7 @@ msgstr "Zeile {line} ist länger als 512 Byte."
 
 #: src/features/resources/resource-fields.tsx
 msgid "Line {line}: a flag has 2 to 256 bytes."
-msgstr "Zeile {line}: Ein Flag hat 2 bis 256 Bytes."
+msgstr "Zeile {line}: Ein Flag hat 2 bis 256 Byte."
 
 #: src/features/resources/resource-fields.tsx
 msgid "Line {line}: a flag starts with -X or -D and has no spaces."
@@ -13390,7 +13390,7 @@ msgstr "Niedrigster Port (optional)"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
-msgstr "Rechner, die Spieleserver mit dem Halvo-Daemon ausführen."
+msgstr "Rechner, die Gameserver mit dem Halvo-Daemon ausführen."
 
 #: src/features/admin-servers/network-mode.tsx
 msgid "Macvlan"
@@ -13449,7 +13449,7 @@ msgstr "Mail ist noch nicht eingerichtet. Füllen Sie zuerst die Einstellungen d
 
 #: src/features/admin-health/health-model.ts
 msgid "Mail is not set up: no password reset, account setup or notification mails are sent."
-msgstr "Mail ist nicht eingerichtet: Es werden keine Mails zum Zurücksetzen des Passworts, zur Kontoeinrichtung oder Benachrichtigungen versendet."
+msgstr "Mail ist nicht eingerichtet: Es werden keine Mails zum Zurücksetzen des Passworts, zur Kontoeinrichtung oder mit Benachrichtigungen versendet."
 
 #: src/features/admin-health/health-model.ts
 msgid "Mail is set up."
@@ -13486,7 +13486,7 @@ msgstr "Mails werden zugestellt. Seit der letzten Änderung gab es keinen Fehler
 
 #: src/features/admin-settings/setting-notices.tsx
 msgid "Mails, reset links and the SMTP password are sent unencrypted. Use this only for a relay on the same machine."
-msgstr "Mails, Links zum Zurücksetzen und das SMTP-Passwort werden unverschlüsselt gesendet. Nutzen Sie das nur für ein Relay auf derselben Maschine."
+msgstr "Mails, Links zum Zurücksetzen und das SMTP-Passwort werden unverschlüsselt gesendet. Nutzen Sie das nur für ein Relay auf demselben Rechner."
 
 #: src/components/layout/app-shell.tsx
 #: src/components/layout/main-nav.tsx
@@ -13654,7 +13654,7 @@ msgstr "Wird markiert …"
 
 #: src/features/setup/setup-model.ts
 msgid "Master key backup"
-msgstr "Sicherung des Hauptschlüssels"
+msgstr "Backup des Hauptschlüssels"
 
 #: src/features/nodes/node-advisories.tsx
 msgid "Matched advisories"
@@ -13704,7 +13704,7 @@ msgstr "Darf Platzhalter enthalten."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "May do"
-msgstr "Rechte"
+msgstr "Berechtigungen"
 
 #: src/features/nodes/node-docker-storage.tsx
 msgid "Measure"
@@ -14036,7 +14036,7 @@ msgstr "Auf anderen Knoten verschieben: {label}"
 
 #: src/features/backups/move-repository.tsx
 msgid "Move to another node…"
-msgstr "Auf anderen Knoten verschieben …"
+msgstr "Auf anderen Knoten verschieben …"
 
 #: src/lib/notification-messages.ts
 msgid "Moving {server_name} to another node failed."
@@ -14148,7 +14148,7 @@ msgstr "Name oder E-Mail"
 
 #: src/features/nodes/node-enroll-dialog.tsx
 msgid "Name the machine and give the address of its daemon. Next you get the command that installs and enrolls it."
-msgstr "Geben Sie der Maschine einen Namen und nennen Sie die Adresse ihres Daemons. Danach erhalten Sie den Befehl, der ihn installiert und registriert."
+msgstr "Geben Sie dem Rechner einen Namen und nennen Sie die Adresse seines Daemons. Danach erhalten Sie den Befehl, der ihn installiert und registriert."
 
 #: src/features/servers/server-list-toolbar.tsx
 msgid "Name, server ID or address…"
@@ -14193,7 +14193,7 @@ msgstr "Nötig für einen Paste-Dienst auf diesem Rechner oder im lokalen Netzwe
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Needed for a relay on this machine or in the local network. Leave it off for a public mail provider."
-msgstr "Nötig für ein Relay auf dieser Maschine oder im lokalen Netzwerk. Für einen öffentlichen Mailanbieter ausgeschaltet lassen."
+msgstr "Nötig für ein Relay auf diesem Rechner oder im lokalen Netzwerk. Für einen öffentlichen Mailanbieter ausgeschaltet lassen."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Needed for a target on this machine or in the local network. Leave it off for a public one."
@@ -14201,7 +14201,7 @@ msgstr "Nötig für ein Ziel auf diesem Rechner oder im lokalen Netzwerk. Lassen
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Needed when the host is in your own network or on this machine. Link-local and metadata addresses are always refused."
-msgstr "Nötig, wenn der Host in Ihrem eigenen Netz oder auf dieser Maschine läuft. Link-Local- und Metadaten-Adressen werden immer abgelehnt."
+msgstr "Nötig, wenn der Host in Ihrem eigenen Netz oder auf diesem Rechner läuft. Link-Local- und Metadaten-Adressen werden immer abgelehnt."
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Needed when the provider runs in your own network. Metadata addresses are always refused."
@@ -14698,7 +14698,7 @@ msgid "No entries match these filters"
 msgstr "Keine Einträge passen zu diesen Filtern"
 
 #: src/features/files/file-browser.tsx
-msgid "No entry in this folder matches \"{filter}\""
+msgid "No entry in this folder matches “{filter}”"
 msgstr "Kein Eintrag in diesem Ordner passt zu „{filter}“"
 
 #: src/features/console/console-panel.tsx
@@ -14878,7 +14878,7 @@ msgid "No mounts yet"
 msgstr "Noch keine Mounts"
 
 #: src/features/files/file-remainder.tsx
-msgid "No names match \"{query}\""
+msgid "No names match “{query}”"
 msgstr "Kein Name passt zu „{query}“"
 
 #: src/features/setup/setup-steps.tsx
@@ -15100,11 +15100,11 @@ msgstr "Keine Rolle"
 
 #: src/features/admin-roles/role-pages.tsx
 msgid "No role exists yet. Create one to give admins only the permissions they need instead of making them root admins."
-msgstr "Es gibt noch keine Rolle. Erstellen Sie eine, um Admins nur die nötigen Berechtigungen zu geben, statt sie zu Root-Admins zu machen."
+msgstr "Es gibt noch keine Rolle. Legen Sie eine an, um Admins nur die nötigen Berechtigungen zu geben, statt sie zu Root-Admins zu machen."
 
 #: src/features/admin-users/role-checklist.tsx
 msgid "No role exists yet. Create roles under Roles first."
-msgstr "Es gibt noch keine Rolle. Erstellen Sie zuerst Rollen unter „Rollen“."
+msgstr "Es gibt noch keine Rolle. Legen Sie zuerst Rollen unter „Rollen“ an."
 
 #: src/features/admin-roles/role-pages.tsx
 msgid "No role yet"
@@ -15373,7 +15373,7 @@ msgstr "Knoten offline"
 
 #: src/features/servers/runtime-notices.tsx
 msgid "Node outdated: denylist, crash policy and IO weight are not applied"
-msgstr "Knoten veraltet: Sperrliste, Absturzrichtlinie und IO-Gewicht werden nicht angewendet."
+msgstr "Knoten veraltet: Sperrliste, Absturzrichtlinie und IO-Gewicht werden nicht angewendet"
 
 #: src/features/updates/updates-page.tsx
 msgid "Node protocol"
@@ -15751,7 +15751,7 @@ msgstr "Vom Kernel des Knotens nicht unterstützt"
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Not touched"
-msgstr "Nicht angerührt"
+msgstr "Unverändert"
 
 #. placeholder {0}: result.error
 #: src/features/admin-users/owned-servers.tsx
@@ -16112,11 +16112,11 @@ msgstr "Auf einem Knoten, den ich wähle"
 
 #: src/features/nodes/same-host-warning.tsx
 msgid "On a single-server install (node.sh --local), panel and node are the same machine that you already trust; there you can keep the shared host name."
-msgstr "Bei einer Installation auf einem einzigen Server (node.sh --local) sind Panel und Knoten dieselbe Maschine, der Sie ohnehin vertrauen; dort können Sie den gemeinsamen Hostnamen beibehalten."
+msgstr "Bei einer Installation auf einem einzigen Server (node.sh --local) sind Panel und Knoten derselbe Rechner, dem Sie ohnehin vertrauen; dort können Sie den gemeinsamen Hostnamen beibehalten."
 
 #: src/components/node-trust-hint.tsx
 msgid "On iPhone and iPad, accepting the certificate in a new tab is not enough for files. Your administrator can give you the node's certificate as a file:"
-msgstr "Auf iPhone und iPad reicht es für Dateien nicht, das Zertifikat in einem neuen Tab zu akzeptieren. Ihre Administration kann Ihnen das Zertifikat des Knotens als Datei geben:"
+msgstr "Auf iPhone und iPad reicht es für Dateien nicht, das Zertifikat in einem neuen Tab zu akzeptieren. Ihr Administrator kann Ihnen das Zertifikat des Knotens als Datei geben:"
 
 #: src/components/node-trust-hint.tsx
 msgid "On iPhone and iPad, install and trust its certificate once."
@@ -16246,7 +16246,7 @@ msgstr "Ein Muster pro Zeile, wie in .gitignore. Beim Backup-Limit wird das ält
 
 #: src/features/admin-servers/create-settings.tsx
 msgid "One start after a successful creation and installation. Without it, the server stays offline until someone starts it."
-msgstr "Ein Start nach erfolgreicher Erstellung und Installation. Ohne ihn bleibt der Server offline, bis ihn jemand startet."
+msgstr "Ein Start nach erfolgreichem Anlegen und Installieren. Ohne ihn bleibt der Server offline, bis ihn jemand startet."
 
 #: src/features/nodes/nodes-page.tsx
 msgid "online"
@@ -16285,7 +16285,7 @@ msgstr "Die Adresse kann nur ein Root-Admin ändern, weil Browser dorthin die Zu
 
 #: src/features/nodes/node-daemon-settings.tsx
 msgid "Only a root admin can change these settings."
-msgstr "Nur ein Root-Administrator kann diese Einstellungen ändern."
+msgstr "Nur ein Root-Admin kann diese Einstellungen ändern."
 
 #: src/lib/problem-messages.ts
 msgid "Only a root admin can change this setting, after confirming their identity."
@@ -16566,7 +16566,7 @@ msgid "Open the node <0>in a new tab</0>"
 msgstr "Knoten öffnen <0>in einem neuen Tab</0>"
 
 #: src/components/node-trust-hint.tsx
-msgid "Open the node in a new tab with the button above, select \"Show Details\", then \"view the certificate\". If Safari opens the page without a warning, click \"Not Secure\" in the address bar, then \"Show Certificate\"."
+msgid "Open the node in a new tab with the button above, select “Show Details”, then “view the certificate”. If Safari opens the page without a warning, click “Not Secure” in the address bar, then “Show Certificate”."
 msgstr "Öffnen Sie den Knoten mit der Schaltfläche oben in einem neuen Tab, wählen Sie „Details einblenden“ und dann „Zertifikat anzeigen“. Öffnet Safari die Seite ohne Warnung, klicken Sie in der Adressleiste auf „Nicht sicher“ und dann auf „Zertifikat anzeigen“."
 
 #: src/components/node-trust-hint.tsx
@@ -16712,11 +16712,11 @@ msgstr "Andere Anmeldewege"
 
 #: src/features/activity/activity-sentences.ts
 msgid "out of memory"
-msgstr "Arbeitsspeicher erschöpft"
+msgstr "kein Arbeitsspeicher mehr"
 
 #: src/features/resources/resource-ui.tsx
 msgid "Out of memory"
-msgstr "Arbeitsspeicher voll"
+msgstr "Kein Arbeitsspeicher mehr"
 
 #: src/features/resources/server-resources.tsx
 msgid "Out-of-memory kills"
@@ -16818,7 +16818,7 @@ msgstr "Besitzer: <0/>"
 
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Owners and subusers with permission can add ports themselves from this range, up to their server's port limit. Turning it off keeps the ports already assigned."
-msgstr "Besitzer und Unterbenutzer mit dem Recht können selbst Ports aus diesem Bereich hinzufügen, bis zum Port-Limit ihres Servers. Ausschalten behält die bereits zugewiesenen Ports."
+msgstr "Besitzer und Unterbenutzer mit der Berechtigung können selbst Ports aus diesem Bereich hinzufügen, bis zum Port-Limit ihres Servers. Ausschalten behält die bereits zugewiesenen Ports."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Owners and subusers with the mount permission can enable it on servers it fits."
@@ -17057,7 +17057,7 @@ msgstr "Pfad {line} ist zu tief verschachtelt: höchstens 64 Ordner."
 
 #: src/features/schedules/task-texts.ts
 msgid "Path {line} is too long: at most 512 characters, and 255 bytes per name."
-msgstr "Pfad {line} ist zu lang: höchstens 512 Zeichen und 255 Bytes pro Name."
+msgstr "Pfad {line} ist zu lang: höchstens 512 Zeichen und 255 Byte pro Name."
 
 #: src/features/schedules/task-texts.ts
 msgid "Path {line} starts or ends with a space. Remove it."
@@ -17192,7 +17192,7 @@ msgstr "Berechtigungen (oktal)"
 
 #: src/features/subusers/permission-picker.tsx
 msgid "Permissions in detail"
-msgstr "Rechte im Einzelnen"
+msgstr "Berechtigungen im Einzelnen"
 
 #: src/features/account/api-keys-page.tsx
 msgid "Permissions of “{description}”"
@@ -17205,11 +17205,11 @@ msgstr "Berechtigungen von {0}"
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Permissions of {email}"
-msgstr "Rechte von {email}"
+msgstr "Berechtigungen von {email}"
 
 #: src/features/subusers/permission-matrix.tsx
 msgid "Permissions you do not have yourself are locked: you cannot grant or remove them."
-msgstr "Rechte, die Sie selbst nicht haben, sind gesperrt: Sie können sie weder vergeben noch entziehen."
+msgstr "Berechtigungen, die Sie selbst nicht haben, sind gesperrt: Sie können sie weder vergeben noch entziehen."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Person"
@@ -17648,7 +17648,7 @@ msgstr "Öffentlich: Die automatische Platzierung darf diesen Knoten verwenden"
 
 #: src/features/api-docs/operation-details.tsx
 msgid "Put your key and your values in place of the dots and of the words in capital letters."
-msgstr "Setzen Sie Ihren Schlüssel und Ihre Werte anstelle der Punkte und der großgeschriebenen Wörter ein."
+msgstr "Setzen Sie Ihren Schlüssel und Ihre Werte anstelle der Punkte und der Wörter in Großbuchstaben ein."
 
 #: src/features/auth/factor-ui.tsx
 msgid "QR code for your authenticator app"
@@ -17663,7 +17663,7 @@ msgid "Queuing…"
 msgstr "Wird eingeplant …"
 
 #: src/components/node-trust-hint.tsx
-msgid "Quit and reopen Safari, then select \"Try again\"."
+msgid "Quit and reopen Safari, then select “Try again”."
 msgstr "Beenden Sie Safari, öffnen Sie es erneut und wählen Sie dann „Erneut versuchen“."
 
 #: src/features/nodes/node-overview.tsx
@@ -17695,7 +17695,7 @@ msgstr "RAM {ram} · Heap {0}"
 
 #: src/features/servers/create-server-page.tsx
 msgid "RAM is the container's memory limit; the Java heap is computed after creation from it and shown on the server page. CPU 100 % is one core. The disk limit is the size of the server's storage."
-msgstr "RAM ist das Arbeitsspeicherlimit des Containers; der Java-Heap wird nach dem Erstellen daraus berechnet und auf der Serverseite angezeigt. CPU 100 % ist ein Kern. Das Speicherlimit ist die Größe des Serverspeichers."
+msgstr "RAM ist das Arbeitsspeicherlimit des Containers; der Java-Heap wird nach dem Anlegen daraus berechnet und auf der Serverseite angezeigt. CPU 100 % ist ein Kern. Das Speicherlimit ist die Größe des Serverspeichers."
 
 #: src/features/activity/activity-event-list.tsx
 #: src/features/admin-health/health-page.tsx
@@ -17985,8 +17985,8 @@ msgid "Relative to the server directory; no placeholders."
 msgstr "Relativ zum Serververzeichnis; keine Platzhalter."
 
 #: src/features/files/file-dialogs.tsx
-msgid "Relative to the server files, \".\" is the top folder. Files with the same name are replaced. If the extraction stops early, the files written so far stay."
-msgstr "Relativ zu den Serverdateien, \".\" ist der oberste Ordner. Gleichnamige Dateien werden ersetzt. Bricht das Entpacken ab, bleiben die bis dahin geschriebenen Dateien erhalten."
+msgid "Relative to the server files, “.” is the top folder. Files with the same name are replaced. If the extraction stops early, the files written so far stay."
+msgstr "Relativ zu den Serverdateien, „.“ ist der oberste Ordner. Gleichnamige Dateien werden ersetzt. Bricht das Entpacken ab, bleiben die bis dahin geschriebenen Dateien erhalten."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Release download address"
@@ -18438,7 +18438,7 @@ msgstr "Angefordert"
 
 #: src/features/admin-servers/runtime-fields.tsx
 msgid "Requested: off (has no effect on this system)."
-msgstr "Angefordert: abgeschaltet (auf diesem System nicht anwendbar)."
+msgstr "Angefordert: ausgeschaltet (auf diesem System nicht anwendbar)."
 
 #: src/features/settings/settings-page.tsx
 msgid "Requesting…"
@@ -18641,7 +18641,7 @@ msgstr "Fortschritt der Wiederherstellung"
 
 #: src/features/backups/backup-ui.tsx
 msgid "Restore the backup"
-msgstr "Backup zurückschreiben"
+msgstr "Backup wiederherstellen"
 
 #: src/features/backups/server-backups-page.tsx
 msgid "Restore this backup?"
@@ -19154,7 +19154,7 @@ msgstr "Passwort speichern und anmelden"
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Save permissions"
-msgstr "Rechte speichern"
+msgstr "Berechtigungen speichern"
 
 #: src/features/allocations/ports-table.tsx
 msgid "Save port"
@@ -20074,7 +20074,7 @@ msgid "Servers on this node cannot use macvlan, the host network, custom network
 msgstr "Server auf diesem Knoten können weder Macvlan noch das Host-Netzwerk, eigene Docker-Netzwerke oder eine erzwungene ausgehende IP nutzen."
 
 #: src/features/allocations/ports-table.tsx
-msgid "Servers on this node need ports so players can connect. Create them with \"Create ports\" above, for example 25565-25600 on the node's address."
+msgid "Servers on this node need ports so players can connect. Create them with “Create ports” above, for example 25565-25600 on the node's address."
 msgstr "Server auf diesem Knoten brauchen Ports, damit Spieler sich verbinden können. Legen Sie sie oben mit „Ports anlegen“ an, zum Beispiel 25565-25600 auf der Adresse des Knotens."
 
 #: src/features/account/preferences-page.tsx
@@ -20087,7 +20087,7 @@ msgstr "Server laufen auf Knoten. Fügen Sie einen Knoten hinzu und führen Sie 
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Servers run on nodes. Add a node, then run the shown command on that machine."
-msgstr "Server laufen auf Knoten. Fügen Sie einen Knoten hinzu und führen Sie dann den angezeigten Befehl auf dieser Maschine aus."
+msgstr "Server laufen auf Knoten. Fügen Sie einen Knoten hinzu und führen Sie dann den angezeigten Befehl auf diesem Rechner aus."
 
 #: src/features/eggs/egg-page.tsx
 msgid "Servers still use this egg. Move or delete those servers first; the egg stays unchanged."
@@ -20127,7 +20127,7 @@ msgstr "Dienste"
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Services outside this panel. All are off until a root admin turns them on, and each one says what it receives. The <0>captcha</0>, the <1>mail service</1> and the <2>sign-in providers</2> have their own pages."
-msgstr "Dienste außerhalb dieses Panels. Alle sind aus, bis ein Root-Admin sie einschaltet, und bei jedem steht, was er erhält. Das <0>Captcha</0>, der <1>Mail-Dienst</1> und die <2>Anmeldeanbieter</2> haben eigene Seiten."
+msgstr "Dienste außerhalb dieses Panels. Alle sind aus, bis ein Root-Admin sie einschaltet, und bei jedem steht, was er erhält. Das <0>Captcha</0>, der <1>Maildienst</1> und die <2>Anmeldeanbieter</2> haben eigene Seiten."
 
 #: src/features/activity/activity-model.ts
 msgid "Session"
@@ -20377,7 +20377,7 @@ msgstr "SFTP und Uploads"
 
 #: src/features/settings/settings-page.tsx
 msgid "SFTP is disabled on this server's node."
-msgstr "SFTP ist auf dem Knoten dieses Servers deaktiviert."
+msgstr "SFTP ist auf dem Knoten dieses Servers ausgeschaltet."
 
 #: src/features/nodes/node-sftp-form.tsx
 msgid "SFTP logins in progress per IP address"
@@ -20512,7 +20512,7 @@ msgstr "Genau anzeigen, was gesendet wird"
 
 #: src/features/console/console-panel.tsx
 msgid "Show in log"
-msgstr "Im Log anzeigen"
+msgstr "Im Protokoll anzeigen"
 
 #: src/features/console/console-panel.tsx
 msgid "Show lines"
@@ -21070,8 +21070,8 @@ msgid "Some steps happen on the server"
 msgstr "Einige Schritte finden auf dem Server statt"
 
 #: src/features/files/editor-page.tsx
-msgid "Someone changed the file since you opened it, for example over SFTP. Reload discards your changes, Overwrite replaces the other version with yours."
-msgstr "Jemand hat die Datei geändert, seit Sie sie geöffnet haben, zum Beispiel per SFTP. „Neu laden“ verwirft Ihre Änderungen, „Überschreiben“ ersetzt die andere Version durch Ihre."
+msgid "Someone changed the file since you opened it, for example over SFTP. “Reload” discards your changes, “Overwrite the file” replaces the other version with yours."
+msgstr "Jemand hat die Datei geändert, seit Sie sie geöffnet haben, zum Beispiel per SFTP. „Neu laden“ verwirft Ihre Änderungen, „Datei überschreiben“ ersetzt die andere Version durch Ihre."
 
 #: src/features/eggs/egg-updates.tsx
 msgid "Someone else changed the egg in the meantime. The update was not saved."
@@ -21437,7 +21437,7 @@ msgstr "Status"
 
 #: src/features/servers/server-frame.tsx
 msgid "State and controls"
-msgstr "Zustand & Steuerung"
+msgstr "Status & Steuerung"
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/admin-dashboard/dashboard-incidents.tsx
@@ -21454,7 +21454,7 @@ msgstr "Zustände von Containern"
 
 #: src/components/command-palette/command-palette.tsx
 msgid "States update live"
-msgstr "Zustände live"
+msgstr "Status live"
 
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-logs/log-table.tsx
@@ -21606,11 +21606,11 @@ msgstr "Ausgabe nicht mehr verfolgen"
 
 #: src/features/eggs/egg-export.tsx
 msgid "Stop method"
-msgstr "Stopp-Methode"
+msgstr "Stoppmethode"
 
 #: src/features/eggs/egg-export.tsx
 msgid "Stop methods the format does not know"
-msgstr "Stopp-Methoden, die das Format nicht kennt"
+msgstr "Stoppmethoden, die das Format nicht kennt"
 
 #: src/features/startup/startup-page.tsx
 msgid "Stop the server before changing its egg or network mode."
@@ -21751,7 +21751,7 @@ msgstr "Unterbenutzer von {0}"
 
 #: src/features/subusers/subusers-page.tsx
 msgid "Subusers work on this server with the permissions you give them. The chips show what each person may do. A server can have up to 50 subusers."
-msgstr "Unterbenutzer arbeiten mit den Rechten auf diesem Server, die Sie ihnen geben. Die Markierungen zeigen, was jede Person darf. Ein Server kann bis zu 50 Unterbenutzer haben."
+msgstr "Unterbenutzer arbeiten mit den Berechtigungen auf diesem Server, die Sie ihnen geben. Die Markierungen zeigen, was jede Person darf. Ein Server kann bis zu 50 Unterbenutzer haben."
 
 #: src/features/servers/power-command-text.ts
 msgid "succeeded"
@@ -21926,8 +21926,8 @@ msgid "Tab inserts indentation"
 msgstr "Tab rückt ein"
 
 #: src/features/files/editor-page.tsx
-msgid "Tab moves the focus out of the editor. Turn on \"Tab inserts indentation\" to indent with Tab."
-msgstr "Tab verlässt den Editor. Schalten Sie \"Tab rückt ein\" ein, um mit Tab einzurücken."
+msgid "Tab moves the focus out of the editor. Turn on “Tab inserts indentation” to indent with Tab."
+msgstr "Tab verlässt den Editor. Schalten Sie „Tab rückt ein“ ein, um mit Tab einzurücken."
 
 #: src/features/account/preferences-page.tsx
 #: src/features/servers/server-list-toolbar.tsx
@@ -22058,7 +22058,7 @@ msgstr "Teilt dem Betreiber des Ziels, das Sie eintragen, mit, wie diese Instanz
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Templates that servers are created from."
-msgstr "Vorlagen, aus denen Server erstellt werden."
+msgstr "Vorlagen, aus denen Server angelegt werden."
 
 #: src/features/nodes/node-host-usage.tsx
 msgid "Temporary files"
@@ -22375,7 +22375,7 @@ msgstr "Das Backup-Gateway ist erreichbar."
 
 #: src/lib/problem-messages.ts
 msgid "The backup is larger than the server's disk limit."
-msgstr "Das Backup ist größer als das Festplattenlimit des Servers."
+msgstr "Das Backup ist größer als das Speicherlimit des Servers."
 
 #: src/lib/problem-messages.ts
 msgid "The backup is locked. Unlock it before deleting it."
@@ -22404,7 +22404,7 @@ msgstr "Das Backup-Limit ist jetzt {0}."
 
 #: src/lib/problem-messages.ts
 msgid "The backup program failed on the node. An admin finds the details in the daemon log."
-msgstr "Das Backup-Programm ist auf dem Knoten fehlgeschlagen. Ein Admin findet die Details im Daemon-Log."
+msgstr "Das Backup-Programm ist auf dem Knoten fehlgeschlagen. Ein Admin findet die Details im Daemon-Protokoll."
 
 #: src/features/admin-health/health-model.ts
 msgid "The backup recovery key is set up."
@@ -22477,7 +22477,7 @@ msgstr "Die Backups dieses Servers haben sich geändert. Prüfen Sie die Auswahl
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The backups stay in the backup list as backups of a deleted server; admins can restore them or create a new server from them."
-msgstr "Die Backups bleiben als Backups eines gelöschten Servers in der Backup-Liste; Admins können sie wiederherstellen oder daraus einen neuen Server erstellen."
+msgstr "Die Backups bleiben als Backups eines gelöschten Servers in der Backup-Liste; Admins können sie wiederherstellen oder daraus einen neuen Server anlegen."
 
 #: src/features/notifications/banner-list.tsx
 msgid "The banner could not be dismissed. Try again."
@@ -22521,7 +22521,7 @@ msgstr "Das Zertifikat ist noch nicht gültig"
 
 #: src/features/nodes/node-identity-dialog.tsx
 msgid "The certificate is self-signed, so every browser has to accept it once more for the new address."
-msgstr "Das Zertifikat ist selbst signiert. Deshalb muss es in jedem Browser für die neue Adresse noch einmal akzeptiert werden."
+msgstr "Das Zertifikat ist selbstsigniert. Deshalb muss es in jedem Browser für die neue Adresse noch einmal akzeptiert werden."
 
 #: src/features/network/network-page.tsx
 msgid "The change could not be saved. Check your connection and try again."
@@ -22595,7 +22595,7 @@ msgstr "Die Client-Adresse bestimmt jedes Limit pro Adresse und die Adressen im 
 
 #: src/features/auth/captcha/captcha.tsx
 msgid "The Cloudflare security check could not be loaded. Your browser, an extension or the network may block challenges.cloudflare.com. Try again or reload the page; if it keeps failing, contact an administrator of this panel."
-msgstr "Die Sicherheitsprüfung von Cloudflare konnte nicht geladen werden. Möglicherweise blockieren Ihr Browser, eine Erweiterung oder das Netzwerk challenges.cloudflare.com. Versuchen Sie es erneut oder laden Sie die Seite neu; wenn es weiterhin nicht funktioniert, wenden Sie sich an eine Administratorin oder einen Administrator dieses Panels."
+msgstr "Die Sicherheitsprüfung von Cloudflare konnte nicht geladen werden. Möglicherweise blockieren Ihr Browser, eine Erweiterung oder das Netzwerk challenges.cloudflare.com. Versuchen Sie es erneut oder laden Sie die Seite neu; wenn es weiterhin nicht funktioniert, wenden Sie sich an einen Administrator dieses Panels."
 
 #: src/lib/problem-messages.ts
 msgid "The code is not correct."
@@ -22623,7 +22623,7 @@ msgstr "Der Befehl konnte nicht gesendet werden. Versuchen Sie es erneut."
 
 #: src/features/console/console-panel.tsx
 msgid "The command is too long (at most 2,048 bytes)."
-msgstr "Der Befehl ist zu lang (höchstens 2.048 Bytes)."
+msgstr "Der Befehl ist zu lang (höchstens 2.048 Byte)."
 
 #: src/features/resources/server-resources.tsx
 msgid "The command line was cut off at {argvLimit}."
@@ -22635,7 +22635,7 @@ msgstr "Der Befehl darf höchstens 1.024 Byte lang sein."
 
 #: src/features/startup/own-command.tsx
 msgid "The command may be at most 4096 bytes long."
-msgstr "Der Befehl darf höchstens 4096 Bytes lang sein."
+msgstr "Der Befehl darf höchstens 4096 Byte lang sein."
 
 #: src/features/schedules/task-texts.ts
 msgid "The command may not contain control characters or line breaks."
@@ -22688,7 +22688,7 @@ msgstr "Die Verbindung ist verschlüsselt, aber das Zertifikat wird nicht geprü
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "The connection is not encrypted. Use this only for a host on the same machine or reached through container access."
-msgstr "Die Verbindung ist nicht verschlüsselt. Nutzen Sie das nur für einen Host auf derselben Maschine oder einen, der über Container-Zugriff erreicht wird."
+msgstr "Die Verbindung ist nicht verschlüsselt. Nutzen Sie das nur für einen Host auf demselben Rechner oder einen, der über Container-Zugriff erreicht wird."
 
 #: src/features/files/files-page.tsx
 msgid "The connection to the server files was lost"
@@ -22710,7 +22710,7 @@ msgstr "Die Konsole und die Dateiverwaltung verbinden sich aus dem Browser direk
 
 #: src/components/node-trust-hint.tsx
 msgid "The console and the files of this server come straight from the node <0>{host}</0>, and your browser cannot reach it over a secure connection. Most often the node uses a self-signed certificate that you have not accepted yet. The node may also be switched off, or a firewall may block its port."
-msgstr "Die Konsole und die Dateien dieses Servers kommen direkt vom Knoten <0>{host}</0>, und Ihr Browser erreicht ihn nicht über eine sichere Verbindung. Meist verwendet der Knoten ein selbst signiertes Zertifikat, das Sie noch nicht akzeptiert haben. Der Knoten kann auch ausgeschaltet sein, oder eine Firewall blockiert seinen Port."
+msgstr "Die Konsole und die Dateien dieses Servers kommen direkt vom Knoten <0>{host}</0>, und Ihr Browser erreicht ihn nicht über eine sichere Verbindung. Meist verwendet der Knoten ein selbstsigniertes Zertifikat, das Sie noch nicht akzeptiert haben. Der Knoten kann auch ausgeschaltet sein, oder eine Firewall blockiert seinen Port."
 
 #: src/features/console/console-panel.tsx
 msgid "The console is available once the server is set up on the node."
@@ -22786,7 +22786,7 @@ msgstr "Die aktuellen dedizierten Server lassen für diesen Wert zu wenige getei
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The current disk usage is not known yet."
-msgstr "Die aktuelle Speichernutzung ist noch nicht bekannt."
+msgstr "Die aktuelle Speicherbelegung ist noch nicht bekannt."
 
 #: src/features/account/account-page.tsx
 msgid "The current password is not correct."
@@ -22830,10 +22830,10 @@ msgstr "Der Daemon hat sich noch nicht verbunden."
 
 #: src/features/nodes/node-notices.tsx
 msgid "The daemon moves them to the new storage layout automatically. Run <0>{DOCTOR_HINT}</0> on the node if a migration does not finish."
-msgstr "Der Daemon zieht sie automatisch in die neue Speicherstruktur um. Führen Sie <0>{DOCTOR_HINT}</0> auf dem Knoten aus, wenn eine Migration nicht fertig wird."
+msgstr "Der Daemon verschiebt sie automatisch in die neue Speicherstruktur. Führen Sie <0>{DOCTOR_HINT}</0> auf dem Knoten aus, wenn eine Migration nicht fertig wird."
 
 #: src/features/servers/create-server-page.tsx
-msgid "The daemon of this node is too old for some of the settings under \"More settings\". Update the node, select another one, or leave them at the node's default."
+msgid "The daemon of this node is too old for some of the settings under “More settings”. Update the node, select another one, or leave them at the node's default."
 msgstr "Der Daemon dieses Knotens ist für einige Einstellungen unter „Weitere Einstellungen“ zu alt. Aktualisieren Sie den Knoten, wählen Sie einen anderen oder lassen Sie sie auf dem Standard des Knotens."
 
 #: src/features/servers/create-server-page.tsx
@@ -23212,7 +23212,7 @@ msgstr "Das Egg hat keine Quell-URL."
 
 #. placeholder {0}: problem.key
 #: src/features/startup/own-command.tsx
-msgid "The egg has no variable \"{0}\"."
+msgid "The egg has no variable “{0}”."
 msgstr "Das Egg hat keine Variable „{0}“."
 
 #: src/features/eggs/egg-page.tsx
@@ -23504,7 +23504,7 @@ msgid "The files of the server are unchanged."
 msgstr "Die Dateien des Servers sind unverändert."
 
 #: src/features/startup/startup-page.tsx
-msgid "The files of the server stay as they are, and the install script of the new egg does not run. Select \"Reinstall the server after saving\" to run it."
+msgid "The files of the server stay as they are, and the install script of the new egg does not run. Select “Reinstall the server after saving” to run it."
 msgstr "Die Dateien des Servers bleiben unverändert, und das Installationsskript des neuen Eggs läuft nicht. Wählen Sie „Server nach dem Speichern neu installieren“, um es auszuführen."
 
 #: src/features/startup/startup-page.tsx
@@ -23555,7 +23555,7 @@ msgstr "Die Schriftart konnte nicht hochgeladen werden. Prüfen Sie Ihre Verbind
 
 #: src/features/servers/create-server-page.tsx
 msgid "The form is filled in from the backup. After creation the backup is restored into the new server instead of running the install script."
-msgstr "Das Formular ist aus dem Backup ausgefüllt. Nach dem Erstellen wird das Backup in den neuen Server wiederhergestellt, statt das Installationsskript auszuführen."
+msgstr "Das Formular ist aus dem Backup ausgefüllt. Nach dem Anlegen wird das Backup in den neuen Server wiederhergestellt, statt das Installationsskript auszuführen."
 
 #: src/features/servers/create-server-page.tsx
 msgid "The forwarding secret was copied from {copiedFrom}, which is already set up behind Velocity."
@@ -23568,7 +23568,7 @@ msgstr "Die freien Ports konnten nicht geladen werden."
 
 #: src/features/admin-servers/admin-server-create-summary.tsx
 msgid "The free capacity of nodes is shown with permission to manage nodes."
-msgstr "Die freie Kapazität der Knoten sehen Sie mit dem Recht, Knoten zu verwalten."
+msgstr "Die freie Kapazität der Knoten sehen Sie mit der Berechtigung, Knoten zu verwalten."
 
 #: src/features/nodes/node-notices.tsx
 msgid "The free disk space reached the node reserve"
@@ -23592,7 +23592,7 @@ msgstr "Das Gateway darf nicht im Adressbereich für Server liegen."
 
 #: src/features/auth/captcha/captcha.tsx
 msgid "The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again or reload the page; if it keeps failing, contact an administrator of this panel."
-msgstr "Die Sicherheitsprüfung von Google konnte nicht geladen werden. Möglicherweise blockieren Ihr Browser, eine Erweiterung oder das Netzwerk www.google.com oder www.gstatic.com. Versuchen Sie es erneut oder laden Sie die Seite neu; wenn es weiterhin nicht funktioniert, wenden Sie sich an eine Administratorin oder einen Administrator dieses Panels."
+msgstr "Die Sicherheitsprüfung von Google konnte nicht geladen werden. Möglicherweise blockieren Ihr Browser, eine Erweiterung oder das Netzwerk www.google.com oder www.gstatic.com. Versuchen Sie es erneut oder laden Sie die Seite neu; wenn es weiterhin nicht funktioniert, wenden Sie sich an einen Administrator dieses Panels."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "The Halvo egg index is signed. Eggs from other sources are marked as unsigned; check them in the preview."
@@ -23630,7 +23630,7 @@ msgstr "Der Host konnte nicht gespeichert werden. Prüfen Sie Ihre Verbindung un
 
 #: src/features/mounts/server-mounts.tsx
 msgid "The host directory or the path in the container breaks a rule of the node, or the directory does not exist there. The daemon log on the node has the details."
-msgstr "Das Host-Verzeichnis oder der Pfad im Container verstößt gegen eine Regel des Knotens, oder das Verzeichnis fehlt dort. Die Details stehen im Daemon-Log auf dem Knoten."
+msgstr "Das Host-Verzeichnis oder der Pfad im Container verstößt gegen eine Regel des Knotens, oder das Verzeichnis fehlt dort. Die Details stehen im Daemon-Protokoll auf dem Knoten."
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "The host is removed from the panel. Nothing on the database server changes."
@@ -23646,11 +23646,11 @@ msgstr "Der Hytale-Server benötigt eine Kontoanmeldung"
 
 #: src/lib/problem-messages.ts
 msgid "The icon could not be downloaded from the URL."
-msgstr "Das Icon konnte nicht von der URL geladen werden."
+msgstr "Das Symbol konnte nicht von der URL geladen werden."
 
 #: src/lib/problem-messages.ts
 msgid "The icon was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit."
-msgstr "Das Icon wurde nicht angenommen. Verwenden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild innerhalb der Größengrenze."
+msgstr "Das Symbol wurde nicht akzeptiert. Verwenden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild innerhalb der Größengrenze."
 
 #: src/features/backups/server-backups-page.tsx
 #: src/features/schedules/schedule-dialog.tsx
@@ -23695,7 +23695,7 @@ msgstr "Das Image wurde geändert. Es gilt ab dem nächsten Start des Servers."
 
 #: src/lib/problem-messages.ts
 msgid "The image was not accepted. Use a PNG (or WebP for the logo) within the size and dimension limits."
-msgstr "Das Bild wurde nicht angenommen. Verwenden Sie ein PNG (für das Logo auch WebP) innerhalb der Grenzen für Dateigröße und Abmessungen."
+msgstr "Das Bild wurde nicht akzeptiert. Verwenden Sie ein PNG (für das Logo auch WebP) innerhalb der Grenzen für Dateigröße und Abmessungen."
 
 #: src/features/eggs/import-page.tsx
 msgid "The import could not produce a complete definition. The issues above say what is missing."
@@ -23940,7 +23940,7 @@ msgstr "Der Link ist unvollständig, wurde bereits verwendet oder ist abgelaufen
 
 #: src/features/auth/recover-page.tsx
 msgid "The link is incomplete, was already used, or has expired. A recovery link works once and for 15 minutes. An administrator of the server can create a new one with the command <0>halvo auth recover</0>."
-msgstr "Der Link ist unvollständig, wurde schon verwendet oder ist abgelaufen. Ein Wiederherstellungslink funktioniert einmal und 15 Minuten lang. Eine Administratorin oder ein Administrator des Servers kann mit dem Befehl <0>halvo auth recover</0> einen neuen erstellen."
+msgstr "Der Link ist unvollständig, wurde schon verwendet oder ist abgelaufen. Ein Wiederherstellungslink funktioniert einmal und 15 Minuten lang. Ein Administrator des Servers kann mit dem Befehl <0>halvo auth recover</0> einen neuen erstellen."
 
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "The link is incomplete, was already used, or has expired. A reset link works once and for 60 minutes, and a newer link replaces older ones."
@@ -24101,8 +24101,8 @@ msgid "The mount is writable and on the same filesystem as the server data or ba
 msgstr "Der Mount ist beschreibbar und liegt im selben Dateisystem wie die Serverdaten oder Backups. Verschieben Sie das Host-Verzeichnis in ein eigenes Dateisystem, oder stellen Sie den Mount auf „Schreibgeschützt“."
 
 #: src/lib/problem-messages.ts
-msgid "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
-msgstr "Die Mount-Pfade sind ungültig: Beide müssen absolut sein und dürfen keine leeren, \".\"- oder \"..\"-Teile enthalten. Der Pfad im Container darf nicht /, /etc, /home oder /home/container sein, nicht in /proc, /sys, /dev oder /tmp liegen und keine der Dateien sein, die Halvo in /etc bereitstellt. Die Mounts eines Servers dürfen sich nicht überschneiden."
+msgid "The mount paths are not valid: both must be absolute without empty, “.” or “..” parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
+msgstr "Die Mount-Pfade sind ungültig: Beide müssen absolut sein und dürfen keine leeren, „.“- oder „..“-Teile enthalten. Der Pfad im Container darf nicht /, /etc, /home oder /home/container sein, nicht in /proc, /sys, /dev oder /tmp liegen und keine der Dateien sein, die Halvo in /etc bereitstellt. Die Mounts eines Servers dürfen sich nicht überschneiden."
 
 #: src/features/mounts/mount-pages.tsx
 msgid "The mount was saved. Servers apply it at their next start."
@@ -24169,7 +24169,7 @@ msgstr "Der Netzwerkmodus kann nur geändert werden, während der Server offline
 
 #: src/lib/problem-messages.ts
 msgid "The network protection of the server could not be verified, so the server was stopped. An admin finds the details in the daemon log."
-msgstr "Der Netzwerkschutz des Servers konnte nicht geprüft werden, daher wurde der Server gestoppt. Ein Admin findet die Details im Daemon-Log."
+msgstr "Der Netzwerkschutz des Servers konnte nicht geprüft werden, daher wurde der Server gestoppt. Ein Admin findet die Details im Daemon-Protokoll."
 
 #: src/features/webhooks/header-editor.tsx
 msgid "The new endpoint has a different scheme, host or port. Stored header values are not sent there: enter each value again or remove the header."
@@ -24543,7 +24543,7 @@ msgstr "Der Knoten ist noch mit einem anderen Lauf beschäftigt. Warten Sie, bis
 
 #: src/features/console/console-panel.tsx
 msgid "The node lost the connection to the server's output and could not reattach. The server keeps running and its state stays up to date, but commands cannot reach it. Output and commands resume when the node reattaches, at the latest after the next restart of the server."
-msgstr "Der Knoten hat die Verbindung zur Ausgabe des Servers verloren und konnte sich nicht neu verbinden. Der Server läuft weiter, und sein Zustand bleibt aktuell, Befehle erreichen ihn aber nicht. Ausgabe und Befehle gehen weiter, sobald sich der Knoten wieder verbindet, spätestens nach dem nächsten Neustart des Servers."
+msgstr "Der Knoten hat die Verbindung zur Ausgabe des Servers verloren und konnte sich nicht neu verbinden. Der Server läuft weiter, und sein Status bleibt aktuell, Befehle erreichen ihn aber nicht. Ausgabe und Befehle gehen weiter, sobald sich der Knoten wieder verbindet, spätestens nach dem nächsten Neustart des Servers."
 
 #: src/features/backups/admin-backups-table.tsx
 msgid "The node of this backup is lost."
@@ -24591,7 +24591,7 @@ msgstr "Der Knoten dieses Servers läuft mit einer älteren Version, die diese L
 
 #: src/features/admin-servers/runtime-policy.tsx
 msgid "The node of this server runs an older version: the crash policy and the IO weight are stored but not applied until the node is updated."
-msgstr "Der Knoten dieses Servers läuft mit einer älteren Version: Absturzrichtlinie und IO-Gewicht werden gespeichert, aber erst nach einer Aktualisierung des Knotens angewendet."
+msgstr "Der Knoten dieses Servers läuft mit einer älteren Version: Absturzrichtlinie und IO-Gewicht werden gespeichert, aber erst nach einem Update des Knotens angewendet."
 
 #: src/features/nodes/node-reachability.tsx
 msgid "The node or halvod is not running."
@@ -24663,7 +24663,7 @@ msgstr "Der Knoten hat diesen beschreibbaren Mount ausgelassen, weil er auf dems
 
 #: src/features/nodes/node-reachability.tsx
 msgid "The node uses a self-signed certificate that this browser has not accepted yet. Open the node in a new tab and accept the certificate."
-msgstr "Der Knoten verwendet ein selbst signiertes Zertifikat, das dieser Browser noch nicht akzeptiert hat. Öffnen Sie den Knoten in einem neuen Tab und akzeptieren Sie das Zertifikat."
+msgstr "Der Knoten verwendet ein selbstsigniertes Zertifikat, das dieser Browser noch nicht akzeptiert hat. Öffnen Sie den Knoten in einem neuen Tab und akzeptieren Sie das Zertifikat."
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node was decommissioned."
@@ -24822,7 +24822,7 @@ msgstr "Die anderen API-Schlüssel bleiben."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The owner and subusers get their permissions back. The server is not started."
-msgstr "Besitzer und Unterbenutzer erhalten ihre Rechte zurück. Der Server wird nicht gestartet."
+msgstr "Besitzer und Unterbenutzer erhalten ihre Berechtigungen zurück. Der Server wird nicht gestartet."
 
 #: src/features/updates/update-run.tsx
 msgid "The package is being downloaded and its signature checked. A package that was already downloaded in the background only needs a few seconds."
@@ -24858,7 +24858,7 @@ msgstr "Das Panel ändert alle Ports oder keinen. Geben Sie die belegten Ports f
 
 #: src/features/admin-settings/branding-section.tsx
 msgid "The panel checks every image and stores it again as PNG. SVG files are not accepted."
-msgstr "Das Panel prüft jedes Bild und speichert es neu als PNG. SVG-Dateien werden nicht angenommen."
+msgstr "Das Panel prüft jedes Bild und speichert es neu als PNG. SVG-Dateien werden nicht akzeptiert."
 
 #: src/features/resources/resource-edit-dialog.tsx
 msgid "The panel computes the heap and profile from the new values."
@@ -24906,7 +24906,7 @@ msgstr "Das Panel hat die Beschreibung nicht akzeptiert."
 
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "The panel did not accept the file. Nothing was saved."
-msgstr "Das Panel hat die Datei nicht angenommen. Es wurde nichts gespeichert."
+msgstr "Das Panel hat die Datei nicht akzeptiert. Es wurde nichts gespeichert."
 
 #: src/features/account/api-keys-page.tsx
 msgid "The panel did not accept the format of the key."
@@ -24932,7 +24932,7 @@ msgstr "Das Panel hat den Namen nicht akzeptiert."
 
 #: src/lib/problem-messages.ts
 msgid "The panel did not accept the payload template: it must be valid JSON of at most {max_template} that uses only placeholders of the chosen events."
-msgstr "Das Panel hat die Payload-Vorlage nicht angenommen: Sie muss gültiges JSON von höchstens {max_template} sein und darf nur Platzhalter der ausgewählten Ereignisse verwenden."
+msgstr "Das Panel hat die Payload-Vorlage nicht akzeptiert: Sie muss gültiges JSON von höchstens {max_template} sein und darf nur Platzhalter der ausgewählten Ereignisse verwenden."
 
 #: src/features/account/api-keys-page.tsx
 msgid "The panel did not accept the permissions."
@@ -24944,7 +24944,7 @@ msgstr "Das Panel hat den Zeitplan nicht akzeptiert. Prüfen Sie die markierten 
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The panel did not accept these paths."
-msgstr "Das Panel hat diese Pfade nicht angenommen."
+msgstr "Das Panel hat diese Pfade nicht akzeptiert."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The panel did not accept this command."
@@ -24952,11 +24952,11 @@ msgstr "Das Panel hat diesen Befehl nicht akzeptiert."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "The panel did not accept this container path. Check the rules below the field."
-msgstr "Das Panel hat diesen Pfad im Container nicht angenommen. Prüfen Sie die Regeln unter dem Feld."
+msgstr "Das Panel hat diesen Pfad im Container nicht akzeptiert. Prüfen Sie die Regeln unter dem Feld."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "The panel did not accept this host directory. Check the rules below the field."
-msgstr "Das Panel hat dieses Host-Verzeichnis nicht angenommen. Prüfen Sie die Regeln unter dem Feld."
+msgstr "Das Panel hat dieses Host-Verzeichnis nicht akzeptiert. Prüfen Sie die Regeln unter dem Feld."
 
 #: src/features/setup/setup-steps.tsx
 msgid "The panel did not accept this password. Choose a longer one."
@@ -24964,7 +24964,7 @@ msgstr "Das Panel hat dieses Passwort nicht akzeptiert. Wählen Sie ein längere
 
 #: src/features/account/picture-row.tsx
 msgid "The panel did not accept this picture. Each side must have 16 to 4096 pixels and the picture at most 4 megapixels, for example 2000 × 2000. Choose another file or make it smaller."
-msgstr "Das Panel hat dieses Bild nicht angenommen. Jede Seite muss 16 bis 4096 Pixel lang sein, und das Bild darf höchstens 4 Megapixel haben, zum Beispiel 2000 × 2000. Wählen Sie eine andere Datei oder verkleinern Sie das Bild."
+msgstr "Das Panel hat dieses Bild nicht akzeptiert. Jede Seite muss 16 bis 4096 Pixel lang sein, und das Bild darf höchstens 4 Megapixel haben, zum Beispiel 2000 × 2000. Wählen Sie eine andere Datei oder verkleinern Sie das Bild."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The panel did not accept this task."
@@ -25195,28 +25195,28 @@ msgid "The path may have at most 4096 bytes."
 msgstr "Der Pfad darf höchstens 4096 Byte haben."
 
 #: src/features/mounts/mount-editor.tsx
-msgid "The path must not contain \".\" or \"..\" as a part."
-msgstr "Der Pfad darf \".\" oder \"..\" nicht als Teil enthalten."
+msgid "The path must not contain “.” or “..” as a part."
+msgstr "Der Pfad darf „.“ oder „..“ nicht als Teil enthalten."
 
 #: src/features/mounts/mount-editor.tsx
-msgid "The path must not contain \"//\"."
-msgstr "Der Pfad darf kein \"//\" enthalten."
+msgid "The path must not contain “//”."
+msgstr "Der Pfad darf kein „//“ enthalten."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "The path must not contain control characters."
 msgstr "Der Pfad darf keine Steuerzeichen enthalten."
 
 #: src/features/mounts/mount-editor.tsx
-msgid "The path must not end with \"/\"."
+msgid "The path must not end with “/”."
 msgstr "Der Pfad darf nicht mit „/“ enden."
 
 #: src/features/mounts/mount-editor.tsx
-msgid "The path must start with \"/\"."
-msgstr "Der Pfad muss mit \"/\" beginnen."
+msgid "The path must start with “/”."
+msgstr "Der Pfad muss mit „/“ beginnen."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "The permissions could not be saved. Check your connection and try again."
-msgstr "Die Rechte konnten nicht gespeichert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+msgstr "Die Berechtigungen konnten nicht gespeichert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
 
 #. placeholder {0}: entry.name
 #. placeholder {1}: updated.mode
@@ -25257,7 +25257,7 @@ msgstr "Das Bild wurde gespeichert."
 
 #. placeholder {0}: problem.key
 #: src/features/startup/own-command.tsx
-msgid "The placeholder \"{0}\" does not exist."
+msgid "The placeholder “{0}” does not exist."
 msgstr "Den Platzhalter „{0}“ gibt es nicht."
 
 #: src/features/nodes/macvlan-pool-form.tsx
@@ -25397,7 +25397,7 @@ msgstr "Prozess abgebrochen"
 
 #: src/lib/problem-messages.ts
 msgid "The profile picture was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit."
-msgstr "Das Profilbild wurde nicht angenommen. Verwenden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild innerhalb der Größengrenze."
+msgstr "Das Profilbild wurde nicht akzeptiert. Verwenden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild innerhalb der Größengrenze."
 
 #. placeholder {0}: failureText( i18n, query.error, t`Check your connection.`, )
 #: src/features/databases/database-ui.tsx
@@ -25604,11 +25604,11 @@ msgstr "Der Verlauf konnte nicht geladen werden"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "The runtime <0>{javaRuntime}</0> and the Java versions of the images are removed from the saved egg. Halvo no longer sets the Java options of these servers."
-msgstr "Die Laufzeit <0>{javaRuntime}</0> und die Java-Versionen der Images werden aus dem gespeicherten Egg entfernt. Halvo setzt die Java-Optionen dieser Server nicht mehr."
+msgstr "Die Laufzeitumgebung <0>{javaRuntime}</0> und die Java-Versionen der Images werden aus dem gespeicherten Egg entfernt. Halvo setzt die Java-Optionen dieser Server nicht mehr."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "The runtime <0>{javaRuntime}</0> and the Java versions of the images are saved again. Halvo sets the Java options of these servers."
-msgstr "Die Laufzeit <0>{javaRuntime}</0> und die Java-Versionen der Images werden wieder gespeichert. Halvo setzt die Java-Optionen dieser Server."
+msgstr "Die Laufzeitumgebung <0>{javaRuntime}</0> und die Java-Versionen der Images werden wieder gespeichert. Halvo setzt die Java-Optionen dieser Server."
 
 #: src/features/admin-servers/edit-server-sheet.tsx
 msgid "The same details as on the server's admin page."
@@ -25771,11 +25771,11 @@ msgid "The server “{name}” and all its files are deleted on the node. This c
 msgstr "Der Server „{name}“ und alle seine Dateien werden auf dem Knoten gelöscht. Das kann nicht rückgängig gemacht werden."
 
 #: src/features/egg-features/feature-dialogs.tsx
-msgid "The server \"{name}\" asks for a Hytale sign-in, but its code did not arrive. Follow the instructions in the console output."
+msgid "The server “{name}” asks for a Hytale sign-in, but its code did not arrive. Follow the instructions in the console output."
 msgstr "Der Server „{name}“ verlangt eine Hytale-Anmeldung, aber der Code ist nicht angekommen. Folgen Sie den Anweisungen in der Konsolenausgabe."
 
 #: src/features/egg-features/feature-dialogs.tsx
-msgid "The server \"{name}\" needs a Hytale account. Open the Hytale page, sign in and check that it shows this code."
+msgid "The server “{name}” needs a Hytale account. Open the Hytale page, sign in and check that it shows this code."
 msgstr "Der Server „{name}“ braucht ein Hytale-Konto. Öffnen Sie die Hytale-Seite, melden Sie sich an und prüfen Sie, ob sie diesen Code zeigt."
 
 #: src/features/transfers/transfer-dialog.tsx
@@ -25898,7 +25898,7 @@ msgstr "Der Server hat keinen freien Speicherplatz mehr."
 
 #: src/features/resources/server-resources.tsx
 msgid "The server has not exited since it was created."
-msgstr "Der Server hat sich seit dem Erstellen nicht beendet."
+msgstr "Der Server hat sich seit dem Anlegen nicht beendet."
 
 #: src/lib/problem-messages.ts
 msgid "The server has reached its allocation limit. Ask an admin to raise it."
@@ -26479,11 +26479,11 @@ msgstr "Der Stoppbefehl wird nicht unterstützt"
 
 #: src/features/eggs/egg-preview.tsx
 msgid "The stop signal of the image"
-msgstr "Das Stopp-Signal des Images"
+msgstr "Das Stoppsignal des Images"
 
 #: src/features/resources/server-resources.tsx
 msgid "The storage is being moved to the new layout"
-msgstr "Der Speicher wird in die neue Struktur umgezogen"
+msgstr "Der Speicher zieht in die neue Struktur um"
 
 #: src/lib/problem-messages.ts
 msgid "The storage pool does not have enough free space for this server."
@@ -26604,7 +26604,7 @@ msgstr "Die Vorlage enthält ein Nullzeichen."
 
 #: src/features/webhooks/webhook-ui.tsx
 msgid "The template has {bytes} bytes; at most 16,384 are allowed."
-msgstr "Die Vorlage hat {bytes} Bytes; höchstens 16.384 sind erlaubt."
+msgstr "Die Vorlage hat {bytes} Byte; höchstens 16.384 sind erlaubt."
 
 #: src/features/webhooks/webhook-ui.tsx
 msgid "The template has more than 4,096 values."
@@ -26831,11 +26831,11 @@ msgstr "Der Update-Zustand konnte nicht gespeichert werden, daher wird den Updat
 
 #: src/features/eggs/egg-updates.tsx
 msgid "The update stopped."
-msgstr "Die Aktualisierung wurde abgebrochen."
+msgstr "Das Update wurde abgebrochen."
 
 #: src/features/eggs/egg-updates.tsx
 msgid "The update stopped. Eggs without a result may already be updated."
-msgstr "Die Aktualisierung wurde abgebrochen. Eggs ohne Ergebnis können bereits aktualisiert sein."
+msgstr "Das Update wurde abgebrochen. Eggs ohne Ergebnis können bereits aktualisiert sein."
 
 #: src/features/eggs/egg-updates.tsx
 msgid "The update stops after the current egg if you leave the page."
@@ -26861,7 +26861,7 @@ msgstr "Das Update würde bestehende Server dieses Eggs ungültig machen. Das Eg
 
 #: src/features/webhooks/webhook-ui.tsx
 msgid "The URL is longer than 2,048 bytes."
-msgstr "Die URL ist länger als 2.048 Bytes."
+msgstr "Die URL ist länger als 2.048 Byte."
 
 #: src/features/webhooks/webhook-form.tsx
 msgid "The URL is stored encrypted; only its host is shown later. Halvo follows no redirects."
@@ -26946,7 +26946,7 @@ msgstr "Dem Benutzer gehören noch Server. Übertragen oder löschen Sie diese S
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
-msgstr "Der Benutzer, mit dessen Rechten der Zeitplan läuft, hat eine nötige Berechtigung verloren; der Zeitplan wurde pausiert."
+msgstr "Der Benutzer, mit dessen Berechtigungen der Zeitplan läuft, hat eine nötige Berechtigung verloren; der Zeitplan wurde pausiert."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "The user was not created."
@@ -26998,7 +26998,7 @@ msgstr "Der Wert darf höchstens 4096 Byte lang sein."
 
 #: src/features/webhooks/webhook-ui.tsx
 msgid "The value may have at most 1,024 bytes and no line breaks."
-msgstr "Der Wert darf höchstens 1.024 Bytes und keine Zeilenumbrüche haben."
+msgstr "Der Wert darf höchstens 1.024 Byte und keine Zeilenumbrüche haben."
 
 #: src/features/servers/create-server-page.tsx
 msgid "The value must be {on} or {off}."
@@ -27019,7 +27019,7 @@ msgstr "Die Liste der Sicherheitslücken ist veraltet"
 #. placeholder {0}: created.webhook.name
 #: src/features/webhooks/webhook-pages.tsx
 msgid "The webhook “{0}” was created."
-msgstr "Der Webhook „{0}“ wurde erstellt."
+msgstr "Der Webhook „{0}“ wurde angelegt."
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "The webhook could not be deleted. Try again."
@@ -27091,7 +27091,7 @@ msgstr "Auf diesem Knoten gibt es noch keine anderen Server."
 
 #: src/features/servers/velocity-network.tsx
 msgid "There are no other servers on this node yet. Create the Velocity proxy first, or generate a secret here and copy it to the proxy later."
-msgstr "Auf diesem Knoten gibt es noch keine anderen Server. Erstellen Sie zuerst den Velocity-Proxy, oder erzeugen Sie hier ein Secret und übertragen Sie es später auf den Proxy."
+msgstr "Auf diesem Knoten gibt es noch keine anderen Server. Legen Sie zuerst den Velocity-Proxy an, oder erzeugen Sie hier ein Secret und übertragen Sie es später auf den Proxy."
 
 #: src/features/schedules/schedules-page.tsx
 msgid "There are no schedules on this server."
@@ -27138,7 +27138,7 @@ msgstr "Für dieses Betriebssystem oder diesen Prozessor gibt es kein Release."
 
 #: src/features/backups/admin-backups-dialogs.tsx
 msgid "There is no server on this node. Create one from the backup instead."
-msgstr "Auf diesem Knoten gibt es keinen Server. Erstellen Sie stattdessen einen aus dem Backup."
+msgstr "Auf diesem Knoten gibt es keinen Server. Legen Sie stattdessen einen aus dem Backup an."
 
 #: src/features/transfers/transfer-pages.tsx
 msgid "There is no server to move."
@@ -27170,7 +27170,7 @@ msgstr "Das sind höchstens die letzten 1.000 Zeilen. Passwörter, Tokens und Sc
 
 #: src/features/backups/move-repository.tsx
 msgid "These backups of the deleted servers are safe on the backup gateway. Move a repository to another node, then restore its backups there or create a server from one of them."
-msgstr "Diese Backups der gelöschten Server sind auf dem Backup-Gateway sicher. Verschieben Sie ein Repository auf einen anderen Knoten und stellen Sie dort seine Backups wieder her oder erstellen Sie aus einem davon einen Server."
+msgstr "Diese Backups der gelöschten Server sind auf dem Backup-Gateway sicher. Verschieben Sie ein Repository auf einen anderen Knoten und stellen Sie dort seine Backups wieder her oder legen Sie aus einem davon einen Server an."
 
 #: src/features/admin-roles/role-editor.tsx
 msgid "These chosen permissions exist only on all nodes: {independentText}"
@@ -27365,7 +27365,7 @@ msgstr "Dieses Egg läuft im Shell-Modus"
 
 #: src/features/servers/create-server-page.tsx
 msgid "This egg runs Java. The heap and the profile are computed after creation; the server page shows them."
-msgstr "Dieses Egg nutzt Java. Heap und Profil werden nach dem Erstellen berechnet; die Serverseite zeigt sie an."
+msgstr "Dieses Egg nutzt Java. Heap und Profil werden nach dem Anlegen berechnet; die Serverseite zeigt sie an."
 
 #: src/features/eggs/egg-parent.tsx
 msgid "This egg takes its configuration and its install script from another egg, its parent. If they come from two different eggs, choose the one with the configuration and add the script yourself before you save."
@@ -27697,7 +27697,7 @@ msgstr "Dieser Pfad gehört zum System oder zu Halvo. Wählen Sie einen anderen,
 
 #: src/features/subusers/subusers-page.tsx
 msgid "This permission cannot be given to subusers."
-msgstr "Dieses Recht kann Unterbenutzern nicht gegeben werden."
+msgstr "Diese Berechtigung kann Unterbenutzern nicht gegeben werden."
 
 #: src/lib/problem-messages.ts
 msgid "This port is already in use on the node. Choose another one."
@@ -27868,7 +27868,7 @@ msgstr "Dieser Anmeldeschritt ist beendet"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "This startup line is not accepted. Check its placeholders."
-msgstr "Diese Startzeile wird nicht angenommen. Prüfen Sie die Platzhalter."
+msgstr "Diese Startzeile wird nicht akzeptiert. Prüfen Sie die Platzhalter."
 
 #: src/lib/problem-messages.ts
 msgid "This step expired or was already used. Please start it again."
@@ -27880,7 +27880,7 @@ msgstr "Dieser Schritt ist bereits erledigt und kann in der Einrichtung nicht me
 
 #: src/features/auth/sudo.tsx
 msgid "This step needs a fresh confirmation of your identity. It stays valid for 15 minutes."
-msgstr "Dieser Schritt braucht eine frische Bestätigung Ihrer Identität. Sie gilt 15 Minuten lang."
+msgstr "Dieser Schritt braucht eine neue Bestätigung Ihrer Identität. Sie gilt 15 Minuten lang."
 
 #: src/features/setup/setup-steps.tsx
 msgid "This step was already completed, for example in another browser window. The setup continues with the next open step."
@@ -28172,7 +28172,7 @@ msgstr "Gesamtgröße"
 
 #: src/features/admin-servers/create-settings.tsx
 msgid "Traffic from the server leaves the node from the address of its host port. That has to be a concrete address, not loopback."
-msgstr "Datenverkehr des Servers verlässt den Knoten von der Adresse seines Host-Ports. Das muss eine konkrete Adresse sein, kein Loopback."
+msgstr "Datenverkehr des Servers verlässt den Knoten mit der Adresse seines Host-Ports. Das muss eine konkrete Adresse sein, kein Loopback."
 
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "Traffic from the server leaves the node from the primary allocation's address. Needs a primary on a concrete address that is not loopback; only that address family is forced."
@@ -28349,7 +28349,7 @@ msgstr "Wartungsmodus einschalten"
 
 #: src/features/nodes/node-maintenance.tsx
 msgid "Turn on maintenance mode before you work on the node. Nobody, admins included, can then use power actions, the console, files, SFTP, backups or schedules for its servers in the panel until you turn it off; server settings in the admin pages and the halvo command line keep working. Automatic deployment skips the node."
-msgstr "Schalten Sie den Wartungsmodus ein, bevor Sie am Knoten arbeiten. Niemand, auch kein Admin, kann dann im Panel Start und Stopp, Konsole, Dateien, SFTP, Backups oder Zeitpläne seiner Server nutzen, bis Sie ihn ausschalten; die Servereinstellungen auf den Admin-Seiten und die halvo-Befehlszeile funktionieren weiter. Die automatische Verteilung überspringt den Knoten."
+msgstr "Schalten Sie den Wartungsmodus ein, bevor Sie am Knoten arbeiten. Niemand, auch kein Admin, kann dann im Panel Start und Stopp, Konsole, Dateien, SFTP, Backups oder Zeitpläne seiner Server nutzen, bis Sie ihn ausschalten; die Servereinstellungen auf den Admin-Seiten und die halvo-Befehlszeile funktionieren weiter. Die automatische Platzierung überspringt den Knoten."
 
 #. placeholder {0}: node.name
 #: src/features/nodes/node-maintenance.tsx
@@ -28705,7 +28705,7 @@ msgstr "Bis sie fertig ist, kann der Server nicht gestartet oder gestoppt werden
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Until mail is set up, Halvo sends no password reset, setup or notification mails."
-msgstr "Solange Mail nicht eingerichtet ist, sendet Halvo keine Mails zum Zurücksetzen des Passworts, zur Einrichtung oder Benachrichtigungen."
+msgstr "Solange Mail nicht eingerichtet ist, sendet Halvo keine Mails zum Zurücksetzen des Passworts, zur Einrichtung oder mit Benachrichtigungen."
 
 #: src/features/account/profile-section.tsx
 msgid "Until the address is confirmed, codes by email are not offered. Opening a password reset link or the link of an email change confirms an address."
@@ -29186,7 +29186,7 @@ msgstr "Das gewählte Profil verwenden; der Heap richtet sich weiter nach dem RA
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Use the stop signal of the image"
-msgstr "Stopp-Signal des Images verwenden"
+msgstr "Stoppsignal des Images verwenden"
 
 #: src/features/account/preferences-page.tsx
 msgid "Use the time zone of this device (<0>{device}</0>)"
@@ -29694,7 +29694,7 @@ msgstr "Was das Panel über die Übertragung meldet, seit Sie diese Seite geöff
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "What users may do, and limits that hold for every server."
-msgstr "Was Benutzer dürfen, und Grenzen, die für jeden Server gelten."
+msgstr "Was Benutzer dürfen, und Limits, die für jeden Server gelten."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "What users see next to a name."
@@ -29727,7 +29727,7 @@ msgstr "Wenn ausgeschaltet, wird jeder Schlüssel in einem dieser Formate abgele
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When off, nobody can download a file from a URL into a server; nodes can also turn it off for themselves."
-msgstr "Wenn ausgeschaltet, kann niemand eine Datei von einer URL auf einen Server herunterladen; Knoten können es auch für sich abschalten."
+msgstr "Wenn ausgeschaltet, kann niemand eine Datei von einer URL auf einen Server herunterladen; Knoten können es auch für sich ausschalten."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When off, only admins can change a server's description."
@@ -29735,7 +29735,7 @@ msgstr "Wenn ausgeschaltet, können nur Admins die Beschreibung eines Servers ä
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When off, only admins create databases. Existing ones stay and keep working."
-msgstr "Ist die Option aus, legen nur Admins Datenbanken an. Vorhandene bleiben und funktionieren weiter."
+msgstr "Wenn ausgeschaltet, legen nur Admins Datenbanken an. Vorhandene bleiben und funktionieren weiter."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When off, only root admins with a second factor can log in with a password."
@@ -29747,7 +29747,7 @@ msgstr "Wenn ausgeschaltet, können diese Werkzeuge weiter Befehle senden, aber 
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."
-msgstr "Wenn an, sehen Besitzer und Unterbenutzer auch, was ein Admin auf ihrem Server getan hat. Admin-Aktionen stehen immer im Audit-Log."
+msgstr "Wenn eingeschaltet, sehen Besitzer und Unterbenutzer auch, was ein Admin auf ihrem Server getan hat. Admin-Aktionen stehen immer im Auditprotokoll."
 
 #: src/features/admin-settings/setting-notices.tsx
 msgid "When somebody looks at a user, the panel sends gravatar.com a hash (SHA-256) of that user's email address. Gravatar sees the address of the panel, never that of a visitor."
@@ -29846,7 +29846,7 @@ msgstr "mit {0} Protokollzeilen"
 
 #: src/components/node-trust-hint.tsx
 msgid "With a domain name and a Let's Encrypt certificate for the node, this step is not needed. Ask your administrator."
-msgstr "Mit einem Domainnamen und einem Let’s-Encrypt-Zertifikat für den Knoten entfällt dieser Schritt. Fragen Sie Ihre Administration."
+msgstr "Mit einem Domainnamen und einem Let's-Encrypt-Zertifikat für den Knoten entfällt dieser Schritt. Fragen Sie Ihren Administrator."
 
 #: src/features/setup/setup-steps.tsx
 msgid "With a domain, Halvo gets a certificate from Let's Encrypt and the setup continues at that address. Without one, the self-signed certificate stays."
@@ -30073,7 +30073,7 @@ msgstr "Sie"
 
 #: src/features/subusers/subusers-page.tsx
 msgid "You are a subuser of this server and may do the following. You cannot change your permissions yourself: if something is missing, ask the owner of the server."
-msgstr "Sie sind Unterbenutzer dieses Servers und dürfen Folgendes. Ihre Rechte können Sie nicht selbst ändern: Wenn Ihnen etwas fehlt, fragen Sie den Besitzer des Servers."
+msgstr "Sie sind Unterbenutzer dieses Servers und dürfen Folgendes. Ihre Berechtigungen können Sie nicht selbst ändern: Wenn Ihnen etwas fehlt, fragen Sie den Besitzer des Servers."
 
 #: src/features/account/factors-section.tsx
 msgid "You are an administrator without a second factor. Anyone who learns your password controls the whole panel. Set up a second factor."
@@ -30488,11 +30488,11 @@ msgstr "Sie haben keine Berechtigung für diese Aufgabe."
 
 #: src/features/subusers/permission-matrix.tsx
 msgid "you do not have this permission"
-msgstr "dieses Recht haben Sie nicht"
+msgstr "diese Berechtigung haben Sie nicht"
 
 #: src/features/subusers/subusers-page.tsx
 msgid "You do not have this permission yourself, so you cannot grant or remove it."
-msgstr "Sie haben dieses Recht selbst nicht, daher können Sie es weder vergeben noch entziehen."
+msgstr "Sie haben diese Berechtigung selbst nicht, daher können Sie sie weder vergeben noch entziehen."
 
 #: src/features/nodes/node-bridge-mtu.tsx
 msgid "You do not have to do anything: the node recreates the network by itself as soon as no server uses it. Until then, servers run and start as usual."
@@ -30536,11 +30536,11 @@ msgstr "Sie haben das stündliche Limit für Datenexporte erreicht. Alle Datenex
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "You have reached the limit of {SSH_KEY_LIMIT} SSH keys. Remove a key you no longer use first."
-msgstr "Sie haben die Grenze von {SSH_KEY_LIMIT} SSH-Schlüsseln erreicht. Entfernen Sie zuerst einen Schlüssel, den Sie nicht mehr verwenden."
+msgstr "Sie haben das Limit von {SSH_KEY_LIMIT} SSH-Schlüsseln erreicht. Entfernen Sie zuerst einen Schlüssel, den Sie nicht mehr verwenden."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "You have reached the limit of {SSH_KEY_LIMIT} SSH keys. Remove a key you no longer use to add a new one."
-msgstr "Sie haben die Grenze von {SSH_KEY_LIMIT} SSH-Schlüsseln erreicht. Entfernen Sie einen Schlüssel, den Sie nicht mehr verwenden, um einen neuen hinzuzufügen."
+msgstr "Sie haben das Limit von {SSH_KEY_LIMIT} SSH-Schlüsseln erreicht. Entfernen Sie einen Schlüssel, den Sie nicht mehr verwenden, um einen neuen hinzuzufügen."
 
 #: src/features/admin-settings/test-mail.tsx
 msgid "You have unsaved changes to the mail server. The test uses the saved settings; save first to test your changes."
@@ -30569,7 +30569,7 @@ msgstr "Sie verlassen diese Seite, um sich bei {name} anzumelden; danach öffnet
 
 #: src/features/subusers/subusers-page.tsx
 msgid "You lose access at once and open consoles, file and SFTP sessions end. Only the owner or another subuser with permission can add you again."
-msgstr "Sie verlieren sofort den Zugriff, und offene Konsolen-, Datei- und SFTP-Sitzungen enden. Nur der Besitzer oder ein anderer Unterbenutzer mit dem Recht kann Sie wieder hinzufügen."
+msgstr "Sie verlieren sofort den Zugriff, und offene Konsolen-, Datei- und SFTP-Sitzungen enden. Nur der Besitzer oder ein anderer Unterbenutzer mit der Berechtigung kann Sie wieder hinzufügen."
 
 #: src/features/account/delete-account-section.tsx
 msgid "You lose access to the servers that other users share with you."
@@ -30589,7 +30589,7 @@ msgstr "Sie dürfen diese Aktion nicht auf jedem Server dieses Knotens ausführe
 
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "You need permission to manage nodes to see their free allocations."
-msgstr "Sie brauchen das Recht, Knoten zu verwalten, um ihre freien Ports zu sehen."
+msgstr "Sie brauchen die Berechtigung, Knoten zu verwalten, um ihre freien Ports zu sehen."
 
 #: src/features/servers/create-server-page.tsx
 msgid "You need permission to see eggs to create a server."
@@ -30605,7 +30605,7 @@ msgstr "Um diesen Zeitplan auszuführen, brauchen Sie die Berechtigung für jede
 
 #: src/features/admin-servers/network-mode.tsx
 msgid "you need the permission to change the allocations of servers."
-msgstr "Sie brauchen das Recht, die Ports von Servern zu ändern."
+msgstr "Sie brauchen die Berechtigung, die Ports von Servern zu ändern."
 
 #: src/features/transfers/transfer-dialog.tsx
 msgid "You need the transfer permission on the server's node and on the target node."

@@ -69,7 +69,7 @@ async function turnUploadsOn(page: Page, language: "en" | "de" = "en") {
     .fill(PASTE);
   await page
     .getByRole("switch", {
-      name: en ? "Allow uploads to a paste service" : "Hochladen an einen Paste-Dienst erlauben",
+      name: en ? "Allow uploads to a paste service" : "Hochladen zu einem Paste-Dienst erlauben",
     })
     .click();
   await page.getByRole("button", { name: en ? "Save" : "Speichern", exact: true }).click();

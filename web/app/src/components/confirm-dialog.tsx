@@ -140,7 +140,8 @@ export function ConfirmDialog({
         </AlertDialogTrigger>
       )}
       <AlertDialogContent size={size} finalFocus={returnFocus}>
-        <AlertDialogTitle>{title}</AlertDialogTitle>
+        {/* It names what is removed or changed, often by address: no added hyphens. */}
+        <AlertDialogTitle className="hyphens-manual">{title}</AlertDialogTitle>
         <AlertDialogDescription render={<div />}>{description}</AlertDialogDescription>
         {children}
         {error !== undefined && (

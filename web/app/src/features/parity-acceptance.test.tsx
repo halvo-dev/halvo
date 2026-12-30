@@ -100,7 +100,7 @@ describe("parity remainder acceptance in the web job", () => {
     const tags = screen.getByLabelText("Tags (separated by commas)");
     await user.clear(tags);
     await user.type(tags, "Bad{Enter}");
-    expect(await screen.findByText(/"Bad" is not a valid tag/)).toBeInTheDocument();
+    expect(await screen.findByText(/“Bad” is not a valid tag/)).toBeInTheDocument();
     expect(tags).toHaveFocus();
     await user.clear(tags);
     await user.type(tags, "eu-central, nvme, gpu{Enter}");

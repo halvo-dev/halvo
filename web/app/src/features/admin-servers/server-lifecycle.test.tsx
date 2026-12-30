@@ -217,7 +217,7 @@ describe("startup command (AC-01)", () => {
     await user.type(field, "./run {{{{var.MISSING}}");
     await user.click(screen.getByRole("button", { name: "Save startup settings" }));
     expect(field).toHaveFocus();
-    expect(field).toHaveAccessibleDescription(/The egg has no variable "MISSING"\./);
+    expect(field).toHaveAccessibleDescription(/The egg has no variable “MISSING”\./);
     expect(startup).toEqual([]);
 
     await user.clear(field);

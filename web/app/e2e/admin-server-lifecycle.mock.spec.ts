@@ -61,7 +61,7 @@ test.describe("keyboard and flows", () => {
     await page.getByRole("button", { name: "Save startup settings" }).click();
     await expect(line).toBeFocused();
     await expect(line).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByText('The egg has no variable "NO_SUCH_THING".')).toBeVisible();
+    await expect(page.getByText("The egg has no variable “NO_SUCH_THING”.")).toBeVisible();
   });
 
   // Task: TASK-0597 AC-02

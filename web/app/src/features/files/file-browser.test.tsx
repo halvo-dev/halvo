@@ -900,7 +900,7 @@ describe("toolbar, filter and times (TASK-0438)", () => {
     await user.type(field, "nothing-here{Enter}");
     expect(
       await screen.findByRole("heading", {
-        name: 'No entry in this folder matches "nothing-here"',
+        name: "No entry in this folder matches “nothing-here”",
       }),
     ).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "Reset filters" })[0] as HTMLElement);

@@ -839,7 +839,7 @@ function StartupEditor({ source }: { source: Source }) {
                   {source.definition.install === null
                     ? t`The files of the server stay as they are. The new egg has no install script.`
                     : !reinstall
-                      ? t`The files of the server stay as they are, and the install script of the new egg does not run. Select "Reinstall the server after saving" to run it.`
+                      ? t`The files of the server stay as they are, and the install script of the new egg does not run. Select “Reinstall the server after saving” to run it.`
                       : skipInstall
                         ? t`The files of the server stay as they are. The reinstall runs no script, because install scripts are skipped on this server.`
                         : t`The install script of the new egg runs after saving. Files it does not replace stay as they are.`}

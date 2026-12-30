@@ -41,9 +41,9 @@ export function useNameProblemText() {
       case "empty":
         return t`Enter a name.`;
       case "dot":
-        return t`"." and ".." cannot be used as names.`;
+        return t`“.” and “..” cannot be used as names.`;
       case "slash":
-        return t`A name cannot contain "/" or "\\".`;
+        return t`A name cannot contain “/” or “\\”.`;
       case "control":
         return t`A name cannot contain control characters.`;
       case "too_long":
@@ -397,7 +397,7 @@ export function ExtractDialog({
             {merge && (
               <p id={`${id}-hint`} className="text-xs text-muted-foreground">
                 <Trans>
-                  Relative to the server files, "." is the top folder. Files with the same name are
+                  Relative to the server files, “.” is the top folder. Files with the same name are
                   replaced. If the extraction stops early, the files written so far stay.
                 </Trans>
               </p>

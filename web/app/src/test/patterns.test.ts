@@ -237,6 +237,9 @@ function catalog(locale: string): Map<string, string> {
   return entries;
 }
 
+/** Code that a person copies keeps its straight quotes (as the PO file escapes them). */
+const QUOTED_CODE = /\\"userland-proxy\\": false/g;
+
 describe('one glossary (TASK-0314, patterns.md "Words")', () => {
   const de = catalog("de");
   const en = catalog("en");
@@ -255,6 +258,53 @@ describe('one glossary (TASK-0314, patterns.md "Words")', () => {
     const found = [...en.keys()].flatMap((id) =>
       retired.filter(([pattern]) => pattern.test(id)).map(([, use]) => `${id} → ${use}`),
     );
+    expect(found).toEqual([]);
+  });
+
+  it("quotes with curly quotes in English", () => {
+    const found = [...en.keys()].filter((id) => id.replace(QUOTED_CODE, "").includes('\\"'));
+    expect(found, "Write “Try again”, not straight quotes.").toEqual([]);
+  });
+
+  it("quotes „like this“ in German", () => {
+    const found = [...de].flatMap(([id, text]) => {
+      const count = (mark: string) => text.split(mark).length - 1;
+      const straight = text.replace(QUOTED_CODE, "").includes('\\"');
+      return straight || text.includes("”") || count("„") !== count("“") ? [id] : [];
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("has one German word per term (TASK-0608)", () => {
+    const retired: [RegExp, string][] = [
+      [/\bNutzer/, "Benutzer"],
+      [
+        /(Administrator|Benutzer|Besitzer|Besucher)in(nen)?\b|\p{L}[*:]in(nen)?\b/u,
+        "one form for people",
+      ],
+      [/\bSicherung(en)?\b/, "Backup"],
+      [/\bAllocations?\b/, "Port"],
+      [/\bLogs?\b/, "Protokoll"],
+      [/[Ff]estplatte/, "Speicher (space, limit) or Datenträger (device)"],
+      [/\bMaschinen?\b/, "Rechner"],
+      [/[Kk]ennw[oö]rt/, "Passwort"],
+      [/[Dd]eaktivier|[Aa]bschalt/, "ausschalten"],
+      [/[Ss]elbst signiert/, "selbstsigniert"],
+    ];
+    const found = [...de].flatMap(([id, text]) => [
+      ...retired.filter(([word]) => word.test(text)).map(([, use]) => `${id} → ${use}`),
+      // "Recht" is the word for "right".
+      ...(/\bpermissions?\b/i.test(id) &&
+      !/\brights?\b/i.test(id) &&
+      /(\bR|\p{Ll}r)echten?\b/u.test(text) &&
+      !/[Bb]erechtigung/.test(text)
+        ? [`${id} → Berechtigung`]
+        : []),
+      // "Speicherlimit" is the disk limit.
+      ...(/\bmemory limits?\b/i.test(id) && !/Arbeitsspeicher/.test(text)
+        ? [`${id} → Arbeitsspeicherlimit`]
+        : []),
+    ]);
     expect(found).toEqual([]);
   });
 

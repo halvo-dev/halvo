@@ -33,9 +33,9 @@ export function useLineProblemText() {
       case "too_many":
         return t`Use at most ${MAX_PLACEHOLDERS} placeholders.`;
       case "unknown_key":
-        return t`The placeholder "${problem.key}" does not exist.`;
+        return t`The placeholder “${problem.key}” does not exist.`;
       case "undeclared":
-        return t`The egg has no variable "${problem.key}".`;
+        return t`The egg has no variable “${problem.key}”.`;
     }
   };
 }

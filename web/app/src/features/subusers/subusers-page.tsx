@@ -873,7 +873,7 @@ function EditPermissionsDialog({
       {/* TASK-0306 (density rule 7): the permission groups open in a side sheet. */}
       <SideSheetContent size="lg" finalFocus={finalFocus}>
         <SideSheetHeader>
-          <SideSheetTitle>{t`Permissions of ${email}`}</SideSheetTitle>
+          <SideSheetTitle className="hyphens-manual">{t`Permissions of ${email}`}</SideSheetTitle>
           <SideSheetDescription>
             <Trans>
               A change ends every open console, file and SFTP session of this server; users

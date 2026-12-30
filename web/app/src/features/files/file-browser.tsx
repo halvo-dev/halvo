@@ -424,7 +424,7 @@ export function FileBrowser({
       details.push(t`The folder ${folder} could not be created.`);
     }
     if (folders > 0) {
-      details.push(t`Folders cannot be dropped. Use "Upload folder" for them.`);
+      details.push(t`Folders cannot be dropped. Select “Upload”, then “Folder” instead.`);
     }
     if (details.length > 0) {
       setNotice({ kind: "error", text: t`Some items were not uploaded`, details });
@@ -735,7 +735,7 @@ export function FileBrowser({
         titleAs="h3"
         vignette="search"
         data-empty="files-filter"
-        title={t`No entry in this folder matches "${filter}"`}
+        title={t`No entry in this folder matches “${filter}”`}
         description={<Trans>Check the spelling or reset the filter.</Trans>}
         action={
           <Button variant="outline" onClick={() => applyFilter("")}>
@@ -1711,7 +1711,7 @@ function BrowserDialog({
       return (
         <InputDialog
           title={names.length === 1 ? t`Move ${names[0] ?? ""}` : t`Move ${names.length} entries`}
-          description={t`Enter the target folder relative to the server files, for example "plugins/old". Use "." for the top folder. The folder must exist.`}
+          description={t`Enter the target folder relative to the server files, for example “plugins/old”. Use “.” for the top folder. The folder must exist.`}
           label={t`Target folder`}
           initialValue={path}
           submitLabel={t`Move`}

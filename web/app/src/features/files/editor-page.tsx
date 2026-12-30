@@ -694,7 +694,7 @@ function FileEditor({
             <Trans>Press Esc, then Tab, to leave the editor with the keyboard.</Trans>
           ) : (
             <Trans>
-              Tab moves the focus out of the editor. Turn on "Tab inserts indentation" to indent
+              Tab moves the focus out of the editor. Turn on “Tab inserts indentation” to indent
               with Tab.
             </Trans>
           )}{" "}
@@ -761,8 +761,8 @@ function ConflictDialog({
         <AlertDialogTitle>{t`${name} was changed elsewhere`}</AlertDialogTitle>
         <AlertDialogDescription>
           <Trans>
-            Someone changed the file since you opened it, for example over SFTP. Reload discards
-            your changes, Overwrite replaces the other version with yours.
+            Someone changed the file since you opened it, for example over SFTP. “Reload” discards
+            your changes, “Overwrite the file” replaces the other version with yours.
           </Trans>
         </AlertDialogDescription>
         <AlertDialogFooter className="sm:flex-wrap">

@@ -191,7 +191,7 @@ test.describe("keyboard only", () => {
     await page.keyboard.type("pakete");
     await pressButton(page, "Create mount");
     await expect(source).toBeFocused();
-    await expect(source).toHaveAccessibleDescription(/The path must not end with "\/"\./);
+    await expect(source).toHaveAccessibleDescription(/The path must not end with “\/”\./);
     await page.keyboard.press("Backspace");
     await expect(source).toHaveAccessibleDescription(/whole path: 24 of 4,096 bytes/);
     const nodeTwo = page.getByRole("checkbox", {
