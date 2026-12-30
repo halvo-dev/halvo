@@ -125,7 +125,7 @@ Update the panel before its nodes, as with the service. To go back, set the prev
 
 The recipe also has `stop_grace_period: 60s` (`--stop-timeout 60`). When it stops, `halvod` closes its connections and then has up to 10 seconds to save the last entries of the activity log; Docker's default of 10 seconds in all could cut that off. A normal stop takes only a moment.
 
-Docker itself has to run as root. `halvod` does not support a rootless Docker, neither as a service nor in a container.
+Docker itself has to run as root. In a container, `halvod` does not support a rootless Docker. As a service of the node it does: [Rootless Docker](rootless.md).
 
 ## What the container needs from the host
 

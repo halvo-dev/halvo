@@ -18,7 +18,7 @@ import (
 // allBuildTags are the tags of the tagged CI suites. The graph joins the
 // listing without tags and the listing with all of them, so a file behind a
 // tag has its edges too. TestAllBuildTagsAreListed compares them with the tree.
-const allBuildTags = "halvo_acme,halvo_dbhost,halvo_e2e,halvo_evidence,halvo_freshvm,halvo_gitoracle,halvo_restic,halvo_root,halvo_systemd,halvo_testkeys"
+const allBuildTags = "halvo_acme,halvo_dbhost,halvo_e2e,halvo_evidence,halvo_freshvm,halvo_gitoracle,halvo_restic,halvo_root,halvo_rootless,halvo_systemd,halvo_testkeys"
 
 // goGraph is the import graph of the main module. Keys are directories
 // relative to the repository, such as internal/panel/mail.

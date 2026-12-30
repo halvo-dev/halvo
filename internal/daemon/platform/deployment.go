@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -50,7 +51,7 @@ var imageNamespaces = []struct{ kind, name, fix string }{
 }
 
 // check returns the PID of the process behind Docker's socket. dockerHost is
-// DOCKER_HOST.
+// --docker-host or DOCKER_HOST.
 func (h imageHost) check(ctx context.Context, dockerHost string) (int, error) {
 	if dockerHost == "" {
 		dockerHost = defaultDockerHost
@@ -104,8 +105,8 @@ func (h imageHost) checkInitialUser() error {
 }
 
 // errRootless is the refusal of a Docker without root on the host (threat
-// T-C13): its networks are not in the namespace that halvod protects.
-var errRootless = errors.New("this is a rootless Docker, which halvod does not support; use a Docker that runs as root")
+// T-C13): its networks are not in the namespace of this container.
+var errRootless = errors.New("this is a rootless Docker, which halvod does not support in its Docker image; use a Docker that runs as root")
 
 // refuseRootless asks Docker itself. Its answer counts also if another process
 // than dockerd is behind the socket, for example a proxy.
@@ -152,11 +153,14 @@ func (h imageHost) checkCgroups(pid int) error {
 }
 
 // hostOfImage checks the container of the Docker image; tests replace it.
-var hostOfImage = func(ctx context.Context) (int, error) {
+var hostOfImage = func(ctx context.Context, dockerHost string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, dockerPeerTimeout)
 	defer cancel()
-	return imageHost{proc: procRoot, cgroups: "/sys/fs/cgroup", peer: socketPeer, writable: writableDir}.check(ctx, os.Getenv("DOCKER_HOST"))
+	return imageHost{proc: procRoot, cgroups: "/sys/fs/cgroup", peer: socketPeer, writable: writableDir}.check(ctx, dockerHost)
 }
+
+// imageDockerHost is the Docker that docker.New connects to.
+func imageDockerHost(c config.Config) string { return cmp.Or(c.DockerHost, os.Getenv("DOCKER_HOST")) }
 
 // containerRoot is the directory with the files of containerFile; tests replace
 // it.
@@ -204,7 +208,7 @@ func dockerProcess(ctx context.Context, c config.Config) (int, error) {
 		}
 		return 0, nil
 	}
-	pid, err := hostOfImage(ctx)
+	pid, err := hostOfImage(ctx, imageDockerHost(c))
 	if err != nil {
 		return 0, fmt.Errorf("halvod: %w", err)
 	}
@@ -212,8 +216,8 @@ func dockerProcess(ctx context.Context, c config.Config) (int, error) {
 }
 
 // deploymentCheck is dockerProcess for the doctor.
-func deploymentCheck(ctx context.Context) (int, doctor.Check) {
-	pid, err := hostOfImage(ctx)
+func deploymentCheck(ctx context.Context, c config.Config) (int, doctor.Check) {
+	pid, err := hostOfImage(ctx, imageDockerHost(c))
 	if err != nil {
 		return 0, failedDeployment(err)
 	}

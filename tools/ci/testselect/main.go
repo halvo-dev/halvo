@@ -526,7 +526,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: testselect plan|go|harness|playwright|quarantine|check|times")
+		return errors.New("usage: testselect plan|go|harness|playwright|quarantine|check|times|vet")
 	}
 	if args[0] == "plan" {
 		return planCommand(args[1:])
@@ -536,6 +536,9 @@ func run(args []string) error {
 	}
 	if args[0] == "wiring" {
 		return emitWiringPlan()
+	}
+	if args[0] == "vet" {
+		return vet()
 	}
 	entries, err := loadQuarantine()
 	if err != nil {
@@ -554,5 +557,5 @@ func run(args []string) error {
 		fmt.Printf("quarantine checked: %d entries\n", len(entries))
 		return nil
 	}
-	return fmt.Errorf("unknown command %q (want %s)", args[0], strings.Join(slices.Clone([]string{"plan", "go", "harness", "playwright", "quarantine", "check", "times"}), ", "))
+	return fmt.Errorf("unknown command %q (want %s)", args[0], strings.Join(slices.Clone([]string{"plan", "go", "harness", "playwright", "quarantine", "check", "times", "vet"}), ", "))
 }

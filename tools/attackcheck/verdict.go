@@ -63,8 +63,9 @@ var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // eventOnlyJobs do not run for every event and have no entry in the plan.
 // `bot license audit` runs on main, tags and the weekly run; pull requests
-// audit the same licenses in release-gates.yml.
-var eventOnlyJobs = []string{"bot-licenses"}
+// audit the same licenses in release-gates.yml. `rootless Docker install and
+// update` runs for everything except pull requests.
+var eventOnlyJobs = []string{"bot-licenses", "rootless-install"}
 
 // problem says why the verdict is no proof of a full run on commit; mapped
 // are the jobs whose results the release check reads.

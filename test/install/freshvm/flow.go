@@ -63,6 +63,8 @@ type flow struct {
 	// local:/absolute/path on the harness machine; empty writes nothing.
 	handover  string
 	serverCPU int
+	// dockerMode is node.sh's --docker-mode; "" and root leave it out.
+	dockerMode string
 
 	setupCode   string
 	fingerprint string
@@ -113,6 +115,7 @@ func runFlow(ctx context.Context, args []string) error {
 	fs.StringVar(&f.publicURL, "public-url", "", "optional public panel URL passed to install.sh")
 	fs.StringVar(&f.edgeMode, "security-edge", os.Getenv("HALVO_FRESH_VM_EDGE"), "optional security.edge setting for the restored panel")
 	fs.IntVar(&f.serverCPU, "server-cpu", 400, "Paper's CPU limit in percent (100 per vCPU)")
+	fs.StringVar(&f.dockerMode, "docker-mode", "root", "node.sh --docker-mode: root or rootless (TASK-0585)")
 	remote := fs.Bool("remote", false, "the target is an existing host, not the nested VM (report heading)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -401,7 +404,7 @@ func (f *flow) firstServer(ctx context.Context) error {
 	f.report.mark(milestonePaperReachable, took)
 	f.report.timed = took
 	f.recordPaperTime(took)
-	_, err = f.vm.must(ctx, "install phase diagnostics", fmt.Sprintf(`set -eu
+	_, err = f.vm.must(ctx, "install phase diagnostics", nodeDocker+fmt.Sprintf(`set -eu
 docker events --since %d --until "$(date +%%s)" --format '{{.TimeNano}} {{.Type}} {{.Action}} {{json .Actor.Attributes}}'
 for id in $(docker ps -q); do
   docker logs --timestamps "$id" 2>&1
@@ -487,8 +490,17 @@ process.stdout.write(command);
 		return "", errors.New("unexpected UI install command prefix")
 	}
 	command = "curl -fsSL " + shellQuote(f.origin+"/scripts/node.sh") + " | bash -s --" + strings.TrimPrefix(command, prefix)
-	return command + " --local --token-file /root/halvo-node-token --release-url " + shellQuote(f.origin+"/rel"), nil
+	command += " --local --token-file /root/halvo-node-token --release-url " + shellQuote(f.origin+"/rel")
+	if f.dockerMode != "" && f.dockerMode != "root" {
+		command += " --docker-mode " + shellQuote(f.dockerMode)
+	}
+	return command, nil
 }
+
+// nodeDocker points the guest's docker command at the Docker of halvod, which
+// has a socket of its own when it is rootless (TASK-0585).
+const nodeDocker = `DOCKER_HOST=$(sed -n 's/^HALVOD_DOCKER_HOST=//p' /etc/halvo/halvod.env 2>/dev/null || true); export DOCKER_HOST
+`
 
 func ptr[T any](v T) *T { return &v }
 
@@ -914,7 +926,7 @@ func (f *flow) waitRunning(ctx context.Context, limit time.Duration) error {
 // before and after a daemon update proves the container was not restarted
 // (SPEC-0012 D16).
 func (f *flow) containerStartedAt(ctx context.Context) (string, error) {
-	out, err := f.vm.must(ctx, "container start time", `set -eu
+	out, err := f.vm.must(ctx, "container start time", nodeDocker+`set -eu
 ids=$(docker ps -q --no-trunc)
 [ -n "$ids" ] || { echo "no running container" >&2; exit 1; }
 for id in $ids; do docker inspect -f '{{.Name}} {{.State.StartedAt}}' "$id"; done | sort

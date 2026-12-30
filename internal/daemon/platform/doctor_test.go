@@ -44,7 +44,8 @@ func (f *fakeDoctorRuntime) Version() string {
 	}
 	return f.version
 }
-func (f *fakeDoctorRuntime) Close() error { f.closed = true; return nil }
+func (f *fakeDoctorRuntime) Close() error                                      { f.closed = true; return nil }
+func (f *fakeDoctorRuntime) Component(context.Context, string) (string, error) { return "", nil }
 func (f *fakeDoctorRuntime) Unsealed(context.Context) (int, error) {
 	return f.unsealed, f.unsealedErr
 }

@@ -74,6 +74,8 @@ func TestReducedRunIsNoReleaseEvidence(t *testing.T) {
 		{name: "run of a fork", want: "belongs to the repository", change: func(v *ciVerdict) { v.Repository = "someone/halvo" }},
 		{name: "planned job without a result", want: "no result of the planned job go", change: func(v *ciVerdict) { delete(v.Jobs, "go") }},
 		{name: "event-only job skipped", change: func(v *ciVerdict) { v.Jobs["bot-licenses"] = "skipped" }},
+		// Task: TASK-0705 AC-02
+		{name: "failed rootless installation", want: `CI job rootless-install ended as "failure"`, change: func(v *ciVerdict) { v.Jobs["rootless-install"] = "failure" }},
 		{name: "run on the parent commit", want: "tested commit", change: func(v *ciVerdict) { v.Commit = strings.Repeat("a", 40) }},
 		{name: "no verdict", want: "no verdict", after: func(t *testing.T, dir string) {
 			if err := os.Remove(filepath.Join(dir, "ci-verdict/verdict.json")); err != nil {
@@ -175,7 +177,8 @@ func TestWriteVerdict(t *testing.T) {
 	const fullPlan = `"changes":{"result":"success","outputs":{"full":"true","jobs":"{\"go\":true,\"web\":true,\"a11y\":true,\"release-gates\":true}"}},"a11y":{"result":"success"}`
 	for _, tc := range []struct{ name, needs, event, want string }{
 		{"green full run", `{` + fullPlan + `,"go":{"result":"success"},"web":{"result":"success"},"bot-licenses":{"result":"success"}}`, "push", ""},
-		{"event-only job", `{` + fullPlan + `,"go":{"result":"success"},"web":{"result":"success"},"bot-licenses":{"result":"skipped"}}`, "workflow_dispatch", ""},
+		{"event-only job", `{` + fullPlan + `,"go":{"result":"success"},"web":{"result":"success"},"bot-licenses":{"result":"skipped"},"rootless-install":{"result":"skipped"}}`, "workflow_dispatch", ""},
+		{"failed rootless installation", `{` + fullPlan + `,"go":{"result":"success"},"web":{"result":"success"},"rootless-install":{"result":"failure"}}`, "push", `CI job rootless-install ended as "failure"`},
 		{"failed job", `{` + fullPlan + `,"go":{"result":"success"},"web":{"result":"failure"}}`, "push", `CI job web ended as "failure"`},
 		{"skipped job", `{` + fullPlan + `,"go":{"result":"skipped"},"web":{"result":"success"}}`, "push", `CI job go ended as "skipped"`},
 		{"missing job", `{` + fullPlan + `,"web":{"result":"success"}}`, "push", "no result of the planned job go"},

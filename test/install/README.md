@@ -159,6 +159,49 @@ HALVO_FRESH_VM_TARGET=root@203.0.113.7 HALVO_FRESH_VM_SSH_KEY=~/.ssh/test_vps \
   atomically on the machine running the harness (0600), without sending
   the handover to the VPS. The parent directory must already exist.
 
+## Rootless Docker (TASK-0585)
+
+`rootless.sh` starts a machine with systemd in a privileged container, for a
+node with a rootless Docker. It needs Docker and no KVM.
+
+```sh
+test/install/rootless.sh daemon ubuntu:24.04   # also ubuntu:26.04, debian:12, debian:13
+```
+
+`daemon` runs the functions of `node.sh` that set up the rootless Docker and
+then every test with the build tag `halvo_rootless` against it: the
+conditions, the S-15 attacks with their negative control, the quarantine,
+mounts, limits, disk quotas and ports below 1024. Without
+`HALVO_ROOTLESS_DOCKER`, which the script sets, these tests fail.
+
+The whole path, from the install commands to Paper with the update steps:
+
+```sh
+test/install/rootless.sh install /tmp/halvo-rootless   # also Go, pnpm and Node.js
+```
+
+`install` builds the packages for the architecture of Docker, starts an Ubuntu
+24.04 with `up` and runs the scenario against it with `remote`. The report and
+the logs are in `artifacts/` of the work directory. CI runs `daemon` for the
+changes that can break it and `install` on `main` ([CI](../../docs/dev/ci.md)).
+
+`up` alone leaves the machine running, for example to look around after a
+scenario or to install another system:
+
+```sh
+ip=$(test/install/rootless.sh up halvo-rootless ~/.ssh/test.pub debian:13)
+ssh -i ~/.ssh/test "root@$ip"
+test/install/rootless.sh down halvo-rootless
+```
+
+- `HALVO_FRESH_VM_ARCH` (`amd64` by default, or `arm64`) is the architecture
+  of the build; it must be the one of the container.
+- `HALVO_FRESH_VM_DOCKER_MODE=rootless` adds `--docker-mode rootless` to the
+  node command and works for `run` and `remote`, too.
+- A container uses the kernel of the machine that runs it. A real boot,
+  `modprobe nf_tables` and Ubuntu's AppArmor limit on user namespaces are only
+  tested by `run` under KVM or `remote` on a real server.
+
 ## Destructive VPS purge regression (TASK-0331)
 
 Run only after the coordinator authorizes wiping the test VPS. Pass that

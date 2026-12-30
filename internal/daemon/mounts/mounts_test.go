@@ -428,11 +428,34 @@ func TestVerify(t *testing.T) {
 	a, b := ids.New(ids.Mount), ids.New(ids.Mount)
 	// The binds of a container include the daemon's own, which are no mounts.
 	binds := []runtime.Mount{{Source: "/var/lib/halvo/volume", Target: "/home/container"}, {Source: "/run/halvo/mounts/" + server + "/" + a, Target: "/mnt/a"}, {Source: "/run/halvo/mounts/" + server + "/" + b, Target: "/mnt/b"}}
-	got := s.Verify(server, 4242, binds)
+	got := s.Verify(server, 4242, []string{a, b}, binds)
 	if len(got) != 1 || got[0].GetMountId() != b || got[0].GetReason() != ReasonInvalid || !slices.Equal(k.verified, []string{"/proc/4242/root"}) {
 		t.Fatalf("verify %v %v", got, k.verified)
 	}
-	if s.Verify(server, 0, binds) != nil || s.Verify(server, 1, binds[:1]) != nil || len(k.verified) != 1 {
+	if s.Verify(server, 0, []string{a, b}, binds) != nil || s.Verify(server, 1, nil, binds[:1]) != nil || len(k.verified) != 1 {
 		t.Fatal("verified without a process or binds")
+	}
+}
+
+// The user of a rootless Docker is the containers' root, so what it may read or
+// write counts as well.
+//
+// Task: TASK-0585 AC-02
+func TestAttackRootlessContainerIdentity(t *testing.T) {
+	m, err := idmap.Rootless("0 995 1\n1 300000 65536\n", "0 994 1\n1 300000 65536\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ContainerIdentity(idmap.IDs{UID: 988, GID: 988}, m)
+	covers := func(ranges []IDRange, want uint64) bool {
+		return slices.ContainsFunc(ranges, func(r IDRange) bool { return want >= r.First && want-r.First < r.Size })
+	}
+	for _, uid := range []uint64{995, 300000, 300987, 365535} {
+		if !covers(id.UIDs, uid) {
+			t.Errorf("the containers are UID %d: %+v", uid, id.UIDs)
+		}
+	}
+	if !covers(id.GIDs, 994) || covers(id.UIDs, 0) {
+		t.Errorf("%+v", id)
 	}
 }

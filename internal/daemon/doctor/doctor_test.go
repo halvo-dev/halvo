@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
@@ -143,6 +144,17 @@ func TestDockerDataRootNamesTheDirectories(t *testing.T) {
 			if got.ID == "docker_data_root" && (got.Detail != c.detail || got.Fix != c.fix || (got.Status == OK) != (c.detail == "")) {
 				t.Errorf("%s: %+v", name, got)
 			}
+		}
+	}
+}
+
+// The fix names the settings of the Docker that the servers run on.
+//
+// Task: TASK-0585 AC-02
+func TestUserlandProxyFix(t *testing.T) {
+	for settings, want := range map[string]string{"": "/etc/docker/daemon.json", "/home/games/.config/docker/daemon.json": "/home/games/.config/docker/daemon.json"} {
+		if c := userland(Facts{Userland: resources.UserlandEnabled, DockerSettings: settings}); !strings.Contains(c.Fix, " in "+want+" and") {
+			t.Errorf("%+v", c)
 		}
 	}
 }

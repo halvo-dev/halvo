@@ -334,6 +334,7 @@ func TestChecksThatRunOnceAlwaysCount(t *testing.T) {
 	for _, tc := range []struct{ workflow, job, run string }{
 		{"ci.yml", "go-lint", "task lint"},
 		{"ci.yml", "go-lint", "task vuln"},
+		{"ci.yml", "go-lint", "go run ./tools/ci/testselect vet"}, // TASK-0705 AC-03
 		{"ci.yml", "go-attack", "task attack"},
 		{"ci.yml", "web", "task web:check"},
 		{"ci.yml", "a11y", "task a11y SHARD=${{ matrix.shard }}"},
