@@ -97,6 +97,10 @@ Requests per minute. Further requests get `rate_limited` until the minute is ove
 | **Client API requests per minute** (**Anfragen pro Minute an die Client-API**)<br>`api.rate_limit.client` | account API key, default 240 |
 | **Application API requests per minute** (**Anfragen pro Minute an die Anwendungs-API**)<br>`api.rate_limit.application` | application API key, default 600 |
 
+## API compatibility
+
+The card **API compatibility** (**API-Kompatibilität**) next to the rate limits decides whether tools made for Pterodactyl and Pelican can use this panel, whether their live console works and which web pages may call this API. [Tools made for Pterodactyl or Pelican](api-compat.md#settings) describes the three settings and the keys for such tools.
+
 ## Profile pictures
 
 | Setting | Meaning |
@@ -145,10 +149,6 @@ A banner is a message above every page, for example about a planned maintenance.
 - **Audience** (**Zielgruppe**): everyone who is signed in, or admins only.
 - **Severity** (**Dringlichkeit**): information, warning or critical. Users can dismiss a banner unless it is critical.
 - **Shown from** and **Shown until** (**Angezeigt ab**, **Angezeigt bis**) are optional and in your time zone.
-
-## Settings that are not on the page yet
-
-The [reference](reference/config.md#instance-settings-set-from-the-environment) also lists keys that begin with `compat.`. They belong to the API that is compatible with Pterodactyl and Pelican and have an effect, but the settings page does not show them yet. Set them with their variables in `halvo.env`.
 
 ## Removed settings
 

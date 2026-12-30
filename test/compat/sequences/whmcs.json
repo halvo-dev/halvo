@@ -1,0 +1,426 @@
+{
+  "integration": "WHMCS module",
+  "sources": [
+    "https://github.com/pterodactyl/whmcs"
+  ],
+  "documented": "The settings of a product, that one key of the application API is enough, that an account is made for a customer without one, that the module works with panels 1.x and 2.x and ignores the nest on the latter, and the message for an order that no node can take.",
+  "assumed": "The order of the calls, the values in the bodies, and that the module names a location by its tag on a Pelican panel.",
+  "headers": {
+    "Accept": "Application/vnd.pterodactyl.v1+json"
+  },
+  "steps": [
+    {
+      "name": "test of the connection",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nodes",
+      "status": 200,
+      "expect": {
+        "meta.pagination.count": 2
+      }
+    },
+    {
+      "name": "the customer has no account yet",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users/external/1001",
+      "status": 404,
+      "expect": {
+        "errors.0.code": "NotFoundHttpException"
+      }
+    },
+    {
+      "name": "nor one with this address",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users?filter[email]=customer@example.net",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 0
+      }
+    },
+    {
+      "name": "account of the customer",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/users",
+      "body": {
+        "username": "customer",
+        "email": "customer@example.net",
+        "first_name": "Customer",
+        "last_name": "Example",
+        "external_id": "1001"
+      },
+      "status": 201,
+      "expect": {
+        "attributes.external_id": "1001",
+        "attributes.email": "customer@example.net"
+      },
+      "save": {
+        "user": "attributes.id"
+      }
+    },
+    {
+      "name": "the egg, as Pterodactyl does not know it without a nest",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/eggs/{egg_echo}?include=variables",
+      "status": 404
+    },
+    {
+      "name": "the egg in its nest",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nests/{nest_games}/eggs/{egg_echo}?include=variables",
+      "status": 200,
+      "expect": {
+        "attributes.relationships.variables.data.0.attributes.env_variable": "GREETING",
+        "attributes.relationships.variables.data.0.attributes.default_value": "hello"
+      }
+    },
+    {
+      "name": "the egg",
+      "only": "pelican-1.0.0",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/eggs/{egg_echo}?include=variables",
+      "status": 200,
+      "expect": {
+        "attributes.relationships.variables.data.0.attributes.env_variable": "GREETING",
+        "attributes.relationships.variables.data.0.attributes.default_value": "hello"
+      }
+    },
+    {
+      "name": "an order that no node can take",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers?include=allocations",
+      "body": {
+        "name": "Service 2001",
+        "user": "{user}",
+        "egg": "{egg_echo}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "oom_disabled": true,
+        "limits": {
+          "memory": 60000,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 2,
+          "backups": 1
+        },
+        "deploy": {
+          "locations": [
+            "{loc_fra}"
+          ],
+          "dedicated_ip": false,
+          "port_range": []
+        },
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "start_on_completion": true,
+        "external_id": "2000",
+        "nest": "{nest_games}"
+      },
+      "status": 400,
+      "expect": {
+        "errors.0.code": "NoViableNodeException"
+      }
+    },
+    {
+      "name": "an order that no node can take",
+      "only": "pelican-1.0.0",
+      "basis": "assumed",
+      "request": "POST /api/application/servers?include=allocations",
+      "body": {
+        "name": "Service 2001",
+        "user": "{user}",
+        "egg": "{egg_echo}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "oom_disabled": true,
+        "limits": {
+          "memory": 60000,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 2,
+          "backups": 1
+        },
+        "deploy": {
+          "tags": [
+            "fra"
+          ],
+          "dedicated_ip": false,
+          "port_range": []
+        },
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "start_on_completion": true,
+        "external_id": "2000"
+      },
+      "status": 400,
+      "expect": {
+        "errors.0.code": "NoViableNodeException"
+      }
+    },
+    {
+      "name": "the order",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers?include=allocations",
+      "body": {
+        "name": "Service 2001",
+        "user": "{user}",
+        "egg": "{egg_echo}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "oom_disabled": true,
+        "limits": {
+          "memory": 256,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 2,
+          "backups": 1
+        },
+        "deploy": {
+          "locations": [
+            "{loc_fra}"
+          ],
+          "dedicated_ip": false,
+          "port_range": []
+        },
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "start_on_completion": true,
+        "external_id": "2001",
+        "nest": "{nest_games}"
+      },
+      "status": 201,
+      "expect": {
+        "attributes.external_id": "2001",
+        "attributes.relationships.allocations.data.0.attributes.assigned": true
+      },
+      "save": {
+        "server": "attributes.id",
+        "allocation": "attributes.allocation"
+      }
+    },
+    {
+      "name": "the order",
+      "only": "pelican-1.0.0",
+      "basis": "assumed",
+      "request": "POST /api/application/servers?include=allocations",
+      "body": {
+        "name": "Service 2001",
+        "user": "{user}",
+        "egg": "{egg_echo}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "oom_disabled": true,
+        "limits": {
+          "memory": 256,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 2,
+          "backups": 1
+        },
+        "deploy": {
+          "tags": [
+            "fra"
+          ],
+          "dedicated_ip": false,
+          "port_range": []
+        },
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "start_on_completion": true,
+        "external_id": "2001"
+      },
+      "status": 201,
+      "expect": {
+        "attributes.external_id": "2001",
+        "attributes.relationships.allocations.data.0.attributes.assigned": true
+      },
+      "save": {
+        "server": "attributes.id",
+        "allocation": "attributes.allocation"
+      }
+    },
+    {
+      "name": "the server of the service",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/servers/external/2001",
+      "status": 200,
+      "expect": {
+        "attributes.id": "{server}",
+        "attributes.container.installed": 1
+      }
+    },
+    {
+      "name": "its page in the shop",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/servers/{server}",
+      "status": 200,
+      "expect": {
+        "attributes.limits.memory": 256,
+        "attributes.suspended": false
+      }
+    },
+    {
+      "name": "suspension",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers/{server}/suspend",
+      "status": 204
+    },
+    {
+      "name": "the server is suspended",
+      "basis": "assumed",
+      "request": "GET /api/application/servers/external/2001",
+      "status": 200,
+      "expect": {
+        "attributes.suspended": true
+      }
+    },
+    {
+      "name": "the end of the suspension",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers/{server}/unsuspend",
+      "status": 204
+    },
+    {
+      "name": "the server runs again",
+      "basis": "assumed",
+      "request": "GET /api/application/servers/external/2001",
+      "status": 200,
+      "expect": {
+        "attributes.suspended": false
+      }
+    },
+    {
+      "name": "another password",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/users/{user}",
+      "body": {
+        "username": "customer",
+        "email": "customer@example.net",
+        "first_name": "Customer",
+        "last_name": "Example",
+        "password": "correct horse battery staple"
+      },
+      "status": 200
+    },
+    {
+      "name": "another package: the resources",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/servers/{server}/build",
+      "body": {
+        "allocation": "{allocation}",
+        "memory": 512,
+        "swap": 0,
+        "io": 500,
+        "cpu": 100,
+        "disk": 2048,
+        "oom_disabled": true,
+        "feature_limits": {
+          "databases": 2,
+          "allocations": 3,
+          "backups": 2
+        }
+      },
+      "status": 200,
+      "expect": {
+        "attributes.limits.memory": 512,
+        "attributes.limits.disk": 2048,
+        "attributes.feature_limits.backups": 2
+      }
+    },
+    {
+      "name": "another package: the resources, of which Pelican ignores the limits",
+      "only": "pelican-1.0.0",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/servers/{server}/build",
+      "body": {
+        "allocation": "{allocation}",
+        "memory": 512,
+        "swap": 0,
+        "io": 500,
+        "cpu": 100,
+        "disk": 2048,
+        "oom_disabled": true,
+        "feature_limits": {
+          "databases": 2,
+          "allocations": 3,
+          "backups": 2
+        }
+      },
+      "status": 200,
+      "expect": {
+        "attributes.limits.memory": 256,
+        "attributes.limits.disk": 1024,
+        "attributes.feature_limits.allocations": 3,
+        "attributes.feature_limits.backups": 2
+      }
+    },
+    {
+      "name": "another package: the start",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/servers/{server}/startup",
+      "body": {
+        "environment": {
+          "GREETING": "welcome",
+          "BUILD_NUMBER": "7"
+        },
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "egg": "{egg_echo}",
+        "image": "ghcr.io/pterodactyl/yolks:alpine",
+        "skip_scripts": false
+      },
+      "status": 200,
+      "expect": {
+        "attributes.container.environment.GREETING": "welcome"
+      }
+    },
+    {
+      "name": "the end of the service",
+      "basis": "SPEC-0016",
+      "request": "DELETE /api/application/servers/{server}",
+      "status": 204
+    },
+    {
+      "name": "the server is gone",
+      "basis": "assumed",
+      "request": "GET /api/application/servers/external/2001",
+      "status": 404
+    },
+    {
+      "name": "the account goes with it",
+      "basis": "SPEC-0016",
+      "request": "DELETE /api/application/users/{user}",
+      "status": 204
+    }
+  ]
+}

@@ -19,7 +19,7 @@ import type {
   Schemas,
   User,
 } from "@/lib/api";
-import { applyCompatPreview, compatKeyParts, compatScopesAccepted } from "@/mocks/api-keys-compat";
+import { compatKeyParts, compatScopesAccepted } from "@/mocks/api-keys-compat";
 import { json, onDelete, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { MOCK_SSH_KEYS, parseMockSshKey, sshFingerprint } from "@/mocks/ssh-keys";
 
@@ -369,7 +369,6 @@ function recoveryCodes(): { codes: string[] } {
 const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
 export function createAuthAccountHandlers(ctx: AuthAccountContext): HttpHandler[] {
-  applyCompatPreview();
   const auth = () => ctx.auth();
   const factorKinds = (): MfaFactorKind[] => [
     ...auth().factors,

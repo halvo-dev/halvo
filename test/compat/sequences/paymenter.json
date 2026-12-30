@@ -1,0 +1,317 @@
+{
+  "integration": "Paymenter extension",
+  "sources": [
+    "https://paymenter.org/docs/extensions/pterodactyl",
+    "https://paymenter.org/features/pterodactyl"
+  ],
+  "documented": "The key and the address of the panel, the options of a product (nest_id, egg_id, location, node, additional_allocations, databases, backups, startup, cpu, io, disk, memory, swap, servername), the variables of the egg as further options and the assignment of ports to variables.",
+  "assumed": "The order of the calls, the values in the bodies, and the filter by tags on a Pelican panel.",
+  "steps": [
+    {
+      "name": "test of the connection",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/servers",
+      "status": 200,
+      "expect": {
+        "object": "list"
+      }
+    },
+    {
+      "name": "choice of a node",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nodes",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.name": "node1"
+      }
+    },
+    {
+      "name": "choice of a location",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/locations",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.short": "fra"
+      }
+    },
+    {
+      "name": "choice of a nest",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nests",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.name": "games"
+      }
+    },
+    {
+      "name": "choice of an egg",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nests/{nest_games}/eggs",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.name": "Echo Server"
+      }
+    },
+    {
+      "name": "choice of an egg",
+      "only": "pelican-1.0.0",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/eggs",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.name": "Echo Server"
+      }
+    },
+    {
+      "name": "options of the egg",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nests/{nest_games}/eggs/{egg_echo}?include=variables",
+      "status": 200,
+      "expect": {
+        "attributes.relationships.variables.data.1.attributes.env_variable": "BUILD_NUMBER"
+      }
+    },
+    {
+      "name": "options of the egg",
+      "only": "pelican-1.0.0",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/eggs/{egg_echo}?include=variables",
+      "status": 200,
+      "expect": {
+        "attributes.relationships.variables.data.1.attributes.env_variable": "BUILD_NUMBER"
+      }
+    },
+    {
+      "name": "the customer has no account yet",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users?filter[email]=buyer@example.net",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 0
+      }
+    },
+    {
+      "name": "account of the customer",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/users",
+      "body": {
+        "username": "buyer",
+        "email": "buyer@example.net",
+        "first_name": "Buyer",
+        "last_name": "Example"
+      },
+      "status": 201,
+      "save": {
+        "user": "attributes.id"
+      }
+    },
+    {
+      "name": "a node with room",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nodes/deployable?memory=256&disk=1024&location_ids[]={loc_fra}&include[]=allocations",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.id": "{node1}",
+        "data.0.attributes.relationships.allocations.data.0.object": "allocation"
+      },
+      "save": {
+        "allocation": "data.0.attributes.relationships.allocations.data.0.attributes.id"
+      }
+    },
+    {
+      "name": "a node with room",
+      "only": "pelican-1.0.0",
+      "basis": "assumed",
+      "request": "GET /api/application/nodes/deployable?memory=256&disk=1024&tags[]=fra&include[]=allocations",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.id": "{node1}",
+        "data.0.attributes.relationships.allocations.data.0.object": "allocation"
+      },
+      "save": {
+        "allocation": "data.0.attributes.relationships.allocations.data.0.attributes.id"
+      }
+    },
+    {
+      "name": "an order with a variable that the egg refuses",
+      "basis": "assumed",
+      "request": "POST /api/application/servers",
+      "body": {
+        "external_id": "3001",
+        "name": "Order 3001",
+        "user": "{user}",
+        "egg": "{egg_echo|text}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "limits": {
+          "memory": 256,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 1,
+          "backups": 1
+        },
+        "environment": {
+          "GREETING": "a greeting longer than twenty letters",
+          "BUILD_NUMBER": "7"
+        },
+        "allocation": {
+          "default": "{allocation}"
+        }
+      },
+      "status": 422,
+      "expect": {
+        "errors.0.status": "422",
+        "errors.0.code": "ValidationException"
+      }
+    },
+    {
+      "name": "the order, with the number of the egg as text",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers",
+      "body": {
+        "external_id": "3001",
+        "name": "Order 3001",
+        "user": "{user}",
+        "egg": "{egg_echo|text}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "limits": {
+          "memory": 256,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 1,
+          "backups": 1
+        },
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "allocation": {
+          "default": "{allocation}"
+        },
+        "oom_disabled": false
+      },
+      "status": 201,
+      "expect": {
+        "attributes.external_id": "3001",
+        "attributes.allocation": "{allocation}"
+      },
+      "save": {
+        "server": "attributes.id"
+      }
+    },
+    {
+      "name": "the server of the order",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/servers/external/3001",
+      "status": 200,
+      "expect": {
+        "attributes.id": "{server}"
+      }
+    },
+    {
+      "name": "suspension",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers/{server}/suspend",
+      "status": 204
+    },
+    {
+      "name": "the end of the suspension",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers/{server}/unsuspend",
+      "status": 204
+    },
+    {
+      "name": "an upgrade: the resources",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/servers/{server}/build",
+      "body": {
+        "allocation": "{allocation}",
+        "memory": 512,
+        "swap": 0,
+        "io": 500,
+        "cpu": 100,
+        "disk": 2048,
+        "feature_limits": {
+          "databases": 2,
+          "allocations": 2,
+          "backups": 2
+        }
+      },
+      "status": 200,
+      "expect": {
+        "attributes.limits.memory": 512
+      }
+    },
+    {
+      "name": "an upgrade: the resources, of which Pelican ignores the limits",
+      "only": "pelican-1.0.0",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/servers/{server}/build",
+      "body": {
+        "allocation": "{allocation}",
+        "memory": 512,
+        "swap": 0,
+        "io": 500,
+        "cpu": 100,
+        "disk": 2048,
+        "feature_limits": {
+          "databases": 2,
+          "allocations": 2,
+          "backups": 2
+        }
+      },
+      "status": 200,
+      "expect": {
+        "attributes.limits.memory": 256,
+        "attributes.limits.disk": 1024,
+        "attributes.feature_limits.allocations": 2,
+        "attributes.feature_limits.backups": 2
+      }
+    },
+    {
+      "name": "an upgrade: the start",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/servers/{server}/startup",
+      "body": {
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "egg": "{egg_echo|text}",
+        "image": "ghcr.io/pterodactyl/yolks:alpine",
+        "skip_scripts": false
+      },
+      "status": 200
+    },
+    {
+      "name": "the end of the order",
+      "basis": "SPEC-0016",
+      "request": "DELETE /api/application/servers/{server}",
+      "status": 204
+    },
+    {
+      "name": "the server is gone",
+      "basis": "assumed",
+      "request": "GET /api/application/servers/external/3001",
+      "status": 404
+    }
+  ]
+}

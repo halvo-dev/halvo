@@ -1,0 +1,120 @@
+{
+  "integration": "DanBot Hosting, a Discord bot",
+  "sources": [
+    "https://github.com/DanBot-Hosting/pterodactyl-discord-bot"
+  ],
+  "documented": "\"This bot manages user creation, server creation and general management of Pterodactyl via Discord.\"",
+  "assumed": "The order of the calls and the values in the bodies. The documentation names no calls and no Pelican panel.",
+  "steps": [
+    {
+      "name": "no account with this address",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users?filter[email]=gamer@example.net",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 0
+      }
+    },
+    {
+      "name": "account of a member",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/users",
+      "body": {
+        "username": "gamer",
+        "email": "gamer@example.net",
+        "first_name": "Gamer",
+        "last_name": "Example",
+        "password": "correct horse battery staple",
+        "root_admin": false,
+        "language": "en"
+      },
+      "status": 201,
+      "save": {
+        "user": "attributes.id"
+      }
+    },
+    {
+      "name": "the account is found",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users?filter[email]=gamer@example.net",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.id": "{user}"
+      }
+    },
+    {
+      "name": "the free ports of a node",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nodes/{node1}/allocations?per_page=9000",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 11,
+        "meta.pagination.total_pages": 1,
+        "data.0.attributes.assigned": false
+      },
+      "save": {
+        "allocation": "data.0.attributes.id"
+      }
+    },
+    {
+      "name": "a server",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers",
+      "body": {
+        "name": "Free server",
+        "user": "{user}",
+        "egg": "{egg_echo}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "limits": {
+          "memory": 256,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 0,
+          "allocations": 1,
+          "backups": 0
+        },
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "allocation": {
+          "default": "{allocation}"
+        },
+        "start_on_completion": false
+      },
+      "status": 201,
+      "save": {
+        "server": "attributes.id"
+      }
+    },
+    {
+      "name": "the servers of the member",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users/{user}?include=servers",
+      "status": 200,
+      "expect": {
+        "attributes.relationships.servers.data.0.attributes.id": "{server}"
+      }
+    },
+    {
+      "name": "the server goes at once",
+      "basis": "SPEC-0016",
+      "request": "DELETE /api/application/servers/{server}/force",
+      "status": 204
+    },
+    {
+      "name": "the member has none",
+      "basis": "assumed",
+      "request": "GET /api/application/users/{user}?include=servers",
+      "status": 200,
+      "expect": {
+        "attributes.relationships.servers.data.length": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+# Nightly run of the compatible API (TASK-0532, SPEC-0016 D35): replays the
+# recorded requests of Pterodactyl 1.15.3 and Pelican 1.0.0 and the call
+# sequences of the integrations against the panel of this commit
+# (test/compat/replay). A pull request runs the same tests only when its
+# change can affect them.
+#
+# GitHub-hosted runners only. No panel of another project is started and none
+# is asked: the recorded answers are in the repository. No secrets; the job
+# token can only read the repository.
+name: compat-nightly
+
+on:
+  schedule:
+    # Off the full hour and after nightly.yml.
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compat-nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: Compatible API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: false
+      # The tests start their PostgreSQL in Docker, which the runner has.
+      - name: Replay the recorded requests and the integrations
+        run: go test -count=1 -timeout 20m ./test/compat/...

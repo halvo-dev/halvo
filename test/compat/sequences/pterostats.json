@@ -1,0 +1,67 @@
+{
+  "integration": "PteroStats, a Discord bot",
+  "sources": [
+    "https://github.com/HirziDevs/PteroStats",
+    "https://github.com/HirziDevs/PteroStats/blob/main/guide/panel-api-key.md"
+  ],
+  "documented": "The bot shows the state of a panel and its nodes and works with Pterodactyl and Pelican. Its guide asks for the key of an account that is an administrator and calls keys of the application API deprecated.",
+  "assumed": "That the key of an administrator goes to the application API, as the bot reads the nodes there, and the parameters of the pages. The bot also asks each node itself for its state, which is no request to the panel.",
+  "steps": [
+    {
+      "name": "the key that the guide asks for has no access",
+      "basis": "assumed",
+      "key": "client_admin",
+      "request": "GET /api/application/nodes?include=servers,location,allocations",
+      "status": 403
+    },
+    {
+      "name": "the nodes with their use",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nodes?include=servers,location,allocations",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 2,
+        "data.0.attributes.relationships.location.attributes.short": "fra",
+        "data.0.attributes.relationships.servers.object": "list",
+        "data.0.attributes.relationships.allocations.object": "list"
+      }
+    },
+    {
+      "name": "the nodes with their use",
+      "only": "pelican-1.0.0",
+      "basis": "assumed",
+      "request": "GET /api/application/nodes?include=servers,allocations",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 2,
+        "data.0.attributes.relationships.servers.object": "list",
+        "data.0.attributes.relationships.allocations.object": "list"
+      }
+    },
+    {
+      "name": "the number of users",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 4
+      }
+    },
+    {
+      "name": "the number of servers",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/servers",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 0
+      }
+    },
+    {
+      "name": "the access to the node, which Halvo does not give out",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nodes/{node1}/configuration",
+      "status": 501
+    }
+  ]
+}

@@ -2,8 +2,7 @@
 // three settings and the way to the keys.
 import { settingsCatalog } from "@halvo/api-client";
 import { screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { NOT_SHOWN_YET } from "@/features/admin-settings/settings-groups";
+import { describe, expect, it } from "vitest";
 import { catalogEntry, checkDraft } from "@/features/admin-settings/settings-model";
 import type { Schemas } from "@/lib/api";
 import { makeUser } from "@/mocks/fixtures";
@@ -51,25 +50,6 @@ function serveSettings() {
 }
 
 describe("API compatibility", () => {
-  const hidden = [...NOT_SHOWN_YET];
-  beforeEach(() => {
-    NOT_SHOWN_YET.splice(0, NOT_SHOWN_YET.length, ...hidden.filter((key) => key !== "compat."));
-  });
-  afterEach(() => {
-    NOT_SHOWN_YET.splice(0, NOT_SHOWN_YET.length, ...hidden);
-  });
-
-  // Task: TASK-0614 AC-06
-  it("is not shown while the panel does not answer such keys", async () => {
-    NOT_SHOWN_YET.push("compat.");
-    signIn();
-    serveSettings();
-    renderApp("/admin/settings#network");
-    expect(await screen.findByRole("region", { name: "API rate limits" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "API compatibility" })).not.toBeInTheDocument();
-    expect(document.querySelector('[data-setting^="compat."]')).toBeNull();
-  });
-
   // Task: TASK-0614 AC-05 AC-06
   it("shows the three settings with their defaults and saves them", async () => {
     signIn();
