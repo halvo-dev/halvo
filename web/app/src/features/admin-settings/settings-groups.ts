@@ -23,7 +23,6 @@ export type SettingsSection =
   | "webhooks"
   | "api"
   | "compat"
-  | "daemon"
   | "avatars"
   | "paste"
   | "telemetry"
@@ -46,7 +45,6 @@ export const GENERAL_PAGE_SECTIONS: readonly SettingsSection[] = [
   "webhooks",
   "api",
   "compat",
-  "daemon",
   "avatars",
   "paste",
   "telemetry",
@@ -81,7 +79,6 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
   ["webhooks.", "webhooks"],
   ["api.", "api"],
   ["compat.", "compat"],
-  ["daemon.", "daemon"],
   ["integrations.paste.", "paste"],
   ["integrations.telemetry.", "telemetry"],
 ];
@@ -95,7 +92,6 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
  */
 export const NOT_SHOWN_YET: string[] = [
   "compat.", // TASK-0528 to TASK-0530, with the format choice on the key pages (compatShown)
-  "daemon.", // stored, but no code reads them: the nodes connect to the panel, not the other way
 ];
 
 function isHidden(key: string): boolean {
@@ -165,7 +161,6 @@ const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
   webhooks: ["webhooks.retention_days", "webhooks.allow_private_network"],
   api: ["api.rate_limit.session", "api.rate_limit.client", "api.rate_limit.application"],
   compat: ["compat.enabled", "compat.websocket.enabled", "compat.cors_origins"],
-  daemon: ["daemon.connect_timeout", "daemon.request_timeout"],
   backups: ["backups.throttle_limit", "backups.throttle_period"],
   avatars: ["app.avatars.provider", "app.avatars.upload"],
   paste: [
@@ -284,7 +279,7 @@ export const SETTINGS_AREAS: readonly AreaEntry[] = [
   { id: "appearance", sections: ["appearance"] },
   { id: "sign-in", sections: ["sign-in", "captcha"] },
   { id: "servers", sections: ["servers", "databases"] },
-  { id: "network", sections: ["proxies", "api", "compat", "daemon"] },
+  { id: "network", sections: ["proxies", "api", "compat"] },
   { id: "data", sections: ["backups", "logs", "activity", "webhooks"] },
   // Everything that sends data to a service outside the instance and is not
   // part of signing in or of mail.

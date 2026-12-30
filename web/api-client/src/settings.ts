@@ -294,24 +294,6 @@ export const settingsCatalog = [
     "env": "HALVO_COMPAT_WEBSOCKET_ENABLED"
   },
   {
-    "key": "daemon.connect_timeout",
-    "type": "int",
-    "default": 5,
-    "min": 1,
-    "max": 60,
-    "secret": false,
-    "env": "HALVO_DAEMON_CONNECT_TIMEOUT"
-  },
-  {
-    "key": "daemon.request_timeout",
-    "type": "int",
-    "default": 30,
-    "min": 1,
-    "max": 600,
-    "secret": false,
-    "env": "HALVO_DAEMON_REQUEST_TIMEOUT"
-  },
-  {
     "key": "databases.client_creation_enabled",
     "type": "bool",
     "default": true,

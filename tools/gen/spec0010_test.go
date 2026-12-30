@@ -439,8 +439,6 @@ func TestSPEC0010Settings(t *testing.T) {
 		settings.AppUnits:                   {"enum", "binary", 0, 0, []string{"binary", "decimal"}},
 		settings.AppDefaultNavigation:       {"enum", "sidebar", 0, 0, []string{"sidebar", "top"}},
 		settings.AppDefaultConsoleFont:      {"enum", "system", 0, 0, []string{"system", "jetbrains_mono", "fira_code", "source_code_pro", "ibm_plex_mono"}},
-		settings.DaemonConnectTimeout:       {"int", 5, 1, 60, []string{}},
-		settings.DaemonRequestTimeout:       {"int", 30, 1, 600, []string{}},
 		settings.ServersDescriptionEditable: {"bool", true, 0, 0, []string{}},
 		settings.BackupsThrottleLimit:       {"int", 2, 1, 1000, []string{}},
 		settings.BackupsThrottlePeriod:      {"int", 600, 0, 86400, []string{}},
@@ -478,7 +476,7 @@ func TestSPEC0010Settings(t *testing.T) {
 			t.Errorf("frozen SPEC-0009 key %s changed", e.Key)
 		}
 	}
-	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount+task0614SettingCount {
+	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount+task0614SettingCount-len(removedSettings) {
 		t.Errorf("%d settings, want %d + %d + %d + %d + %d + %d", len(current), len(frozen), spec0010SettingCount, spec0011SettingCount, spec0012SettingCount, spec0014SettingCount, spec0012D56SettingCount)
 	}
 }
