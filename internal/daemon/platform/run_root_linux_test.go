@@ -69,12 +69,13 @@ func (p *settingsPanel) Connect(ctx context.Context, s daemonv1connect.NodeLinkC
 	}
 }
 
-// freeAddresses are loopback addresses nobody listens on.
+// freeAddresses are loopback addresses nobody listens on. They are not on
+// 127.0.0.1, where another test could get the port once the daemon left it.
 func freeAddresses(t *testing.T, n int) []string {
 	t.Helper()
 	var out []string
 	for range n {
-		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.82.5.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
