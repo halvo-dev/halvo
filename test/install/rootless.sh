@@ -27,6 +27,7 @@ set -euo pipefail
 
 SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 TAG=halvo-rootless-host
+SUBNET=${HALVO_ROOTLESS_SUBNET:-10.85.2.0/24}
 
 say() { printf '[rootless %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 die() {
@@ -61,8 +62,11 @@ up() { # NAME IMAGE
 	local ref i modules=()
 	ref=$(host_image "$2")
 	if [[ -d "/lib/modules/$(uname -r)" ]]; then modules=(-v /lib/modules:/lib/modules:ro); fi
+	# The default network of the machine's Docker is often the one that the
+	# rootless Docker uses for itself, and would hide the address of the host.
+	docker network create --subnet "$SUBNET" "$1" >/dev/null
 	# Docker keeps its images below /var/lib, which must not be an overlay.
-	docker run -d --name "$1" --hostname rootless-host --privileged --cgroupns=private \
+	docker run -d --name "$1" --network "$1" --hostname rootless-host --privileged --cgroupns=private \
 		--tmpfs /run --tmpfs /run/lock --tmpfs /tmp:exec -v /var/lib ${modules[@]+"${modules[@]}"} "$ref" >/dev/null
 	for ((i = 0; i < 60; i++)); do
 		case $(docker exec "$1" systemctl is-system-running 2>/dev/null) in
@@ -75,6 +79,7 @@ up() { # NAME IMAGE
 
 remove_daemon() {
 	docker rm -f -v "$name" >/dev/null 2>&1 || true
+	docker network rm "$name" >/dev/null 2>&1 || true
 	rm -rf -- "$work"
 }
 
@@ -165,6 +170,7 @@ up)
 down)
 	(($# == 2)) || die "usage: rootless.sh down NAME"
 	docker rm -f -v "$2" >/dev/null
+	docker network rm "$2" >/dev/null
 	;;
 *) die "usage: rootless.sh daemon [IMAGE] | install WORK | up NAME KEY.pub [IMAGE] | down NAME" ;;
 esac
