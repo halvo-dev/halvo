@@ -324,9 +324,9 @@ func (s *Service) failClaim(ctx context.Context, j *store.TransferJournal, t *ta
 	}
 }
 
-// discard removes the attempt's staging trees and a published repository
-// tree (an attempt that failed after the repository section). It opens the
-// roots when the attempt has no handle (after a restart).
+// discard removes the attempt's staging trees and the repository directory
+// it provisioned. It opens the roots when the attempt has no handle (after a
+// restart).
 func (s *Service) discard(ctx context.Context, j *store.TransferJournal, t *target) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
@@ -351,9 +351,11 @@ func (s *Service) discard(ctx context.Context, j *store.TransferJournal, t *targ
 			}
 		}
 	}
-	if j.RepositoryPublished && (j.Phase == store.TransferClaimed || j.Phase == store.TransferStreaming || j.Phase == store.TransferFailed) {
-		// A repository published by a failed attempt is removed with its
-		// directory; the retry provisions it again. A verified or
+	if j.RepositoryProvisioned && (j.Phase == store.TransferClaimed || j.Phase == store.TransferStreaming || j.Phase == store.TransferFailed) {
+		// The repository of a failed attempt is removed with its directory;
+		// the retry provisions it again. That includes one whose publication
+		// did not end: a part of it is in the directory, even when the
+		// daemon stopped before it journaled the first step. A verified or
 		// committed one is DeleteServer's to decide.
 		t.repoOwn.Release()
 		if t.repoRoot != nil {
