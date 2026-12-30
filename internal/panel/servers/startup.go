@@ -2,6 +2,7 @@ package servers
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"time"
@@ -222,7 +223,7 @@ func (s *Service) UpdateClientStartup(ctx context.Context, subj authz.Subject, s
 		if err != nil {
 			return err
 		}
-		merged, changed, err := mergeValues(def, base, in.Variables)
+		merged, changed, err := mergeValues(newValueCheck(), def, base, in.Variables)
 		if err != nil {
 			return err
 		}
@@ -319,20 +320,27 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // mergeValues applies the requested values to base: each must be a declared
-// variable whose value passes its rules (422 at /variables/<NAME>). It
-// returns the merged values and the names whose value changed.
-func mergeValues(def format.Definition, base map[string]string, req map[string]secret.Secret) (map[string]string, []string, error) {
+// variable whose value passes its rules (422 at /variables/<NAME>). A value
+// that the server already has is no change and may be beyond the bound of the
+// check (S-07). It returns the merged values and the names whose value changed.
+func mergeValues(values *valueCheck, def format.Definition, base map[string]string, req map[string]secret.Secret) (map[string]string, []string, error) {
 	merged := make(map[string]string, len(base))
 	for k, v := range base {
 		merged[k] = v
 	}
-	var fields []problem.FieldError
 	var changed []string
 	for _, env := range sortedKeys(req) {
 		decl, ok := def.Variable(env)
 		val := req[env].Reveal()
-		if !ok || format.CheckValue(decl.Rules, val) != nil {
-			fields = append(fields, problem.Field(varPointer(env), apierrors.ValidationFailed))
+		err := format.ErrValueRule
+		if ok {
+			err = values.values.Check(decl.Rules, val)
+		}
+		if stored, ok := base[env]; ok && stored == val && errors.Is(err, format.ErrValueCost) {
+			err = nil
+		}
+		if err != nil {
+			values.refuse(env, varPointer(env), err)
 			continue
 		}
 		if merged[env] != val {
@@ -340,8 +348,8 @@ func mergeValues(def format.Definition, base map[string]string, req map[string]s
 		}
 		merged[env] = val
 	}
-	if len(fields) > 0 {
-		return nil, nil, problem.Validation(fields...)
+	if err := values.err(); err != nil {
+		return nil, nil, err
 	}
 	return merged, changed, nil
 }
@@ -542,23 +550,29 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		if err != nil {
 			return err
 		}
+		values := newValueCheck()
 		if eggChanged {
-			base = carryValues(oldDef, newDef, base)
+			if base, err = carryValues(values, oldDef, newDef, base, in.Variables); err != nil {
+				return err
+			}
 		}
-		merged, changed, err := mergeValues(newDef, base, in.Variables)
+		merged, changed, err := mergeValues(values, newDef, base, in.Variables)
 		if err != nil {
 			return err
 		}
 		// Every final value must pass the rules (a required variable of the
-		// new egg without a default ends up empty, as at create).
-		var missing []problem.FieldError
+		// new egg without a default ends up empty, as at create). A stored value
+		// that this request leaves alone may be beyond the bound (S-07): it was
+		// checked when it was stored.
 		for _, decl := range newDef.Variables {
-			if format.CheckValue(decl.Rules, merged[decl.EnvName]) != nil {
-				missing = append(missing, problem.Field(varPointer(decl.EnvName), apierrors.ValidationFailed))
+			value := merged[decl.EnvName]
+			err := values.values.Check(decl.Rules, value)
+			if err != nil && (eggChanged || value != base[decl.EnvName] || !errors.Is(err, format.ErrValueCost)) {
+				values.refuse(decl.EnvName, varPointer(decl.EnvName), err)
 			}
 		}
-		if len(missing) > 0 {
-			return problem.Validation(missing...)
+		if err := values.err(); err != nil {
+			return err
 		}
 		if _, open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
 			return err
@@ -755,18 +769,28 @@ func nextStartup(cur Server, def format.Definition, eggChanged bool, in AdminSta
 }
 
 // carryValues keeps a value per env name when it is valid under the new
-// egg's rules, else the new egg's default (D26).
-func carryValues(oldDef, newDef format.Definition, old map[string]string) map[string]string {
+// egg's rules, else the new egg's default (D26). A value that is too costly to
+// check is not dropped (S-07): the change is refused unless it gives the
+// variable another value.
+func carryValues(values *valueCheck, oldDef, newDef format.Definition, old map[string]string, req map[string]secret.Secret) (map[string]string, error) {
 	out := make(map[string]string, len(newDef.Variables))
 	for _, decl := range newDef.Variables {
 		out[decl.EnvName] = decl.Default
-		if _, ok := oldDef.Variable(decl.EnvName); ok {
-			if v, ok := old[decl.EnvName]; ok && format.CheckValue(decl.Rules, v) == nil {
-				out[decl.EnvName] = v
-			}
+		if _, ok := oldDef.Variable(decl.EnvName); !ok {
+			continue
+		}
+		v, ok := old[decl.EnvName]
+		if !ok {
+			continue
+		}
+		err := values.values.Check(decl.Rules, v)
+		if err == nil {
+			out[decl.EnvName] = v
+		} else if _, given := req[decl.EnvName]; !given && errors.Is(err, format.ErrValueCost) {
+			values.refuse(decl.EnvName, varPointer(decl.EnvName), err)
 		}
 	}
-	return out
+	return out, values.err()
 }
 
 // RenderChecks reports how often the shared create-path validator ran (a

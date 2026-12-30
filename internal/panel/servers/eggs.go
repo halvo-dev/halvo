@@ -277,13 +277,14 @@ func (s *Service) CountServers(ctx context.Context, dbtx db.DBTX, eggIDs []strin
 }
 
 // ApplyEggUpdate implements eggs.ServerHooks (D17): every server of the egg
-// is locked; a stored value that no longer validates refuses the update
-// with egg_update_incompatible, a server on a node that cannot run the new
-// definition with feature_unavailable (D72); a server's own startup line that
-// the new definition does not allow refuses it too (TASK-0535); removed labels
-// fall back to the first entry; new variables get their default; every
-// generation increments.
-func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, def format.Definition) error {
+// is locked; a stored value that no longer validates, or that is too costly to
+// check (checkStoredValues), refuses the update with egg_update_incompatible,
+// a server on a node that cannot run the new definition with
+// feature_unavailable (D72); a server's own startup line that the new
+// definition does not allow refuses it too (TASK-0535); removed labels fall
+// back to the first entry; new variables get their default; every generation
+// increments.
+func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, old, def format.Definition) error {
 	q := store.New(tx)
 	rows, err := q.ServersOfEggForUpdate(ctx, &eggID)
 	if err != nil {
@@ -319,22 +320,21 @@ func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, d
 		}
 		stored[v.ServerID][v.EnvName] = v.Value
 	}
+	servers := make([]string, 0, len(rows))
+	for _, r := range rows {
+		servers = append(servers, r.ID)
+	}
+	if err := checkStoredValues(format.NewStoredValues(), servers, stored, old, def); err != nil {
+		return err
+	}
 	// Each server is written once: a second update would check its foreign
 	// keys again and lock the nodes of all servers of the egg in no order
 	// (doc.go).
 	same := make([]string, 0, len(rows))
 	for _, r := range rows {
-		for env, value := range stored[r.ID] {
-			if decl, ok := def.Variable(env); ok && format.CheckValue(decl.Rules, value) != nil {
-				return problem.New(apierrors.EggUpdateIncompatible, errIncompatibleText+fmt.Sprintf(" (server %s, variable %s).", r.ID, env))
-			}
-		}
 		for _, decl := range def.Variables {
 			if _, ok := stored[r.ID][decl.EnvName]; ok {
 				continue
-			}
-			if format.CheckValue(decl.Rules, decl.Default) != nil {
-				return problem.New(apierrors.EggUpdateIncompatible, errIncompatibleText+fmt.Sprintf(" (server %s, new variable %s).", r.ID, decl.EnvName))
 			}
 			if err := q.InsertServerVariable(ctx, store.InsertServerVariableParams{ServerID: r.ID, EggID: eggID, EnvName: decl.EnvName, Value: decl.Default}); err != nil {
 				return dbErr("insert server variable", err)
@@ -349,6 +349,76 @@ func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, d
 		}
 	}
 	return dbErr2("bump generation", q.BumpGenerations(ctx, same))
+}
+
+// checkStoredValues checks what the servers of an egg have against its new
+// definition, and the defaults of new variables. It runs inside the transaction
+// of the update, because the values must not change before the commit, and so
+// has a bound of its own (S-07, format.MaxStoredWork). A value whose rules stay
+// the same was checked when it was stored and is left out: the bound never
+// stops an update that has nothing to do with it.
+func checkStoredValues(values *format.Values, servers []string, stored map[string]map[string]string, old, def format.Definition) error {
+	sameRules := map[string]bool{}
+	for _, decl := range def.Variables {
+		before, ok := old.Variable(decl.EnvName)
+		sameRules[decl.EnvName] = ok && before.Rules.Equal(decl.Rules)
+	}
+	for _, id := range servers {
+		for _, decl := range def.Variables {
+			what := "variable"
+			value, ok := stored[id][decl.EnvName]
+			if !ok {
+				what, value = "new variable", decl.Default
+			} else if sameRules[decl.EnvName] {
+				continue
+			}
+			switch err := values.Check(decl.Rules, value); {
+			case errors.Is(err, format.ErrValueCost):
+				return problem.New(apierrors.EggUpdateIncompatible, fmt.Sprintf(
+					"The new patterns of variable %s are too costly to check the values of all servers of this egg (stopped at server %s).", decl.EnvName, id))
+			case err != nil:
+				return problem.New(apierrors.EggUpdateIncompatible, errIncompatibleText+fmt.Sprintf(" (server %s, %s %s).", id, what, decl.EnvName))
+			}
+		}
+	}
+	return nil
+}
+
+// valueCheck checks the values of one request and collects its field errors.
+type valueCheck struct {
+	values *format.Values
+	fields []problem.FieldError
+	costly string // the first variable whose value is beyond the bound
+}
+
+func newValueCheck() *valueCheck { return &valueCheck{values: format.NewValues()} }
+
+// check adds a field error at pointer unless value passes the rules of decl.
+func (c *valueCheck) check(decl format.Variable, value, pointer string) bool {
+	err := c.values.Check(decl.Rules, value)
+	if err != nil {
+		c.refuse(decl.EnvName, pointer, err)
+	}
+	return err == nil
+}
+
+func (c *valueCheck) refuse(env, pointer string, err error) {
+	c.fields = append(c.fields, problem.Field(pointer, apierrors.ValidationFailed))
+	if c.costly == "" && errors.Is(err, format.ErrValueCost) {
+		c.costly = env
+	}
+}
+
+// err is the 422 of the request, or nil.
+func (c *valueCheck) err() error {
+	if len(c.fields) == 0 {
+		return nil
+	}
+	p := problem.Validation(c.fields...)
+	if c.costly != "" {
+		p.Detail = "The value of variable " + c.costly + " is too long for the patterns of its egg."
+	}
+	return p
 }
 
 // LockServersOfEgg implements eggs.ServerHooks.
@@ -424,22 +494,22 @@ func (s *Service) resolveEgg(ctx context.Context, tx pgx.Tx, in CreateInput, srv
 	}
 	def := e.Definition
 	srv.EggID = e.ID
-	var f []problem.FieldError
+	c := newValueCheck()
 	srv.ImageLabel = def.Images[0].Label
 	if in.ImageLabel != nil {
 		if !slices.ContainsFunc(def.Images, func(im format.Image) bool { return im.Label == *in.ImageLabel }) {
-			f = append(f, problem.Field("/image_label", apierrors.ValidationFailed))
+			c.fields = append(c.fields, problem.Field("/image_label", apierrors.ValidationFailed))
 		}
 		srv.ImageLabel = *in.ImageLabel
 	}
 	srv.StartupLabel = def.Startup[0].Label
 	if in.StartupLabel != nil {
 		if !slices.ContainsFunc(def.Startup, func(c format.StartupCommand) bool { return c.Label == *in.StartupLabel }) {
-			f = append(f, problem.Field("/startup_label", apierrors.ValidationFailed))
+			c.fields = append(c.fields, problem.Field("/startup_label", apierrors.ValidationFailed))
 		}
 		srv.StartupLabel = *in.StartupLabel
 	}
-	f = append(f, checkStartupCommand(def, in.StartupCommand)...)
+	c.fields = append(c.fields, checkStartupCommand(def, in.StartupCommand)...)
 	srv.ContainerPort = int32(def.DefaultPort) //nolint:gosec // 1024..65535 (validated)
 	if in.ContainerPort != nil {
 		srv.ContainerPort = *in.ContainerPort
@@ -453,13 +523,11 @@ func (s *Service) resolveEgg(ctx context.Context, tx pgx.Tx, in CreateInput, srv
 	for i, v := range in.Variables {
 		ptr := fmt.Sprintf("/variables/%d", i)
 		decl, ok := def.Variable(v.EnvName)
-		switch {
-		case !ok || given[v.EnvName]:
-			f = append(f, problem.Field(ptr+"/env_name", apierrors.ValidationFailed))
+		if !ok || given[v.EnvName] {
+			c.fields = append(c.fields, problem.Field(ptr+"/env_name", apierrors.ValidationFailed))
 			continue
-		case format.CheckValue(decl.Rules, v.Value.Reveal()) != nil:
-			f = append(f, problem.Field(ptr+"/value", apierrors.ValidationFailed))
 		}
+		c.check(decl, v.Value.Reveal(), ptr+"/value")
 		given[v.EnvName] = true
 		values = append(values, v)
 	}
@@ -467,14 +535,13 @@ func (s *Service) resolveEgg(ctx context.Context, tx pgx.Tx, in CreateInput, srv
 		if given[decl.EnvName] {
 			continue
 		}
-		if format.CheckValue(decl.Rules, decl.Default) != nil {
-			f = append(f, problem.Field("/variables", apierrors.ValidationFailed)) // a required variable ends up empty
+		if !c.check(decl, decl.Default, "/variables") { // a required variable ends up empty
 			continue
 		}
 		values = append(values, VariableInput{EnvName: decl.EnvName, Value: secret.New(decl.Default)})
 	}
-	if len(f) > 0 {
-		return nil, format.Definition{}, problem.Validation(f...)
+	if err := c.err(); err != nil {
+		return nil, format.Definition{}, err
 	}
 	return values, def, nil
 }

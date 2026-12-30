@@ -19,8 +19,8 @@ const MaxPatternCost = 1 << 20
 // MaxPatternProgram bounds the compiled size of one pattern, in the unit of
 // programSize (S-07). A repeat of 1000, the most that RE2 takes, is about 5000,
 // so it leaves room for six of them. A search takes at most this size times the
-// length of the text: this is what bounds a check of a value (CheckValue). The
-// daemon has the same limit for a spec that it does not hold yet.
+// length of the text: this is what the bounds of a check of values count
+// (Values). The daemon has the same limit for a spec that it does not hold yet.
 const MaxPatternProgram = 1 << 15
 
 // maxConditionProgram is the daemon's bound of a compiled condition of a config
@@ -118,30 +118,34 @@ func (p *Patterns) check(s string) pattern {
 	return c
 }
 
-// CheckValue is the function CheckValue for the defaults of the egg. A search
-// takes the size of the pattern times the length of the value; a pattern for
-// which there is no room left in MaxPatternCost is not searched, and the value
-// counts as good. Nothing depends on it but a warning.
+// CheckValue is Values.Check for the defaults of the egg. A pattern for which
+// there is no room left in MaxPatternCost is not searched, and the value counts
+// as good. Nothing depends on it but a warning.
 func (p *Patterns) CheckValue(r Rules, value string) error {
-	return checkValue(r, value, func(s string) (bool, error) {
-		c := p.check(s)
-		if c.err != nil {
-			return false, c.err
-		}
-		work := c.size * (len(value) + 1) / 16
-		if work > MaxPatternCost-p.matched {
-			return true, nil
-		}
-		p.matched += work
-		if c.re == nil {
-			re, err := regexp.Compile(s)
-			if err != nil {
-				return false, err
+	return checkValue(r, value, func(patterns []string) error {
+		for _, s := range patterns {
+			c := p.check(s)
+			if c.err != nil {
+				return ErrValueRule
 			}
-			c.re = re
-			p.seen[s] = c
+			work := c.size * (len(value) + 1) / parseWork
+			if work > MaxPatternCost-p.matched {
+				continue
+			}
+			p.matched += work
+			if c.re == nil {
+				re, err := regexp.Compile(s)
+				if err != nil {
+					return ErrValueRule
+				}
+				c.re = re
+				p.seen[s] = c
+			}
+			if !c.re.MatchString(value) {
+				return ErrValueRule
+			}
 		}
-		return c.re.MatchString(value), nil
+		return nil
 	})
 }
 
