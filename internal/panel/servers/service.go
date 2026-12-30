@@ -1289,6 +1289,8 @@ func (s *Service) powerTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, c 
 		// Only a node that went back to an older daemon. A consent that its
 		// operator took back is the daemon's to refuse.
 		return errNetworkOutdated()
+	case starts && !limitsSupported(node, srv.Limits): // likewise
+		return requireLimitSupport(node, srv.Limits)
 	case c.action == ActionStart && srv.RuntimeState == "stopping":
 		return problem.New(apierrors.ServerBusy, "The server is stopping.")
 	}
@@ -1491,6 +1493,9 @@ func (s *Service) reinstallGateFor(ctx context.Context, tx pgx.Tx, srv Server, r
 		return problem.New(apierrors.ServerNotReady, "The server is not provisioned.")
 	case !retry && (srv.InstallState == InstallPending || srv.InstallState == InstallRunning):
 		return problem.New(apierrors.ServerInstalling, "An install of the server is pending or running.")
+	}
+	if err := requireLimitSupport(node, srv.Limits); err != nil {
+		return err
 	}
 	return s.requireEggOn(ctx, tx, node, srv.EggID)
 }

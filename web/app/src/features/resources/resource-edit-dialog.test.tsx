@@ -166,6 +166,8 @@ describe("resource edit dialog (SPEC-0004 AC-53)", () => {
     ["conflict", /The server was changed in the meantime/],
     ["node_offline", "The node is offline. Change the resources when it is back online."],
     ["not_implemented", "This is not available on this panel yet."],
+    // Task: TASK-0745 AC-02
+    ["feature_unavailable", /daemon is too old for these limits.*nothing was saved/],
   ] as const)("shows %s as a form error", async (code, text) => {
     signIn();
     serve(admin());
@@ -177,6 +179,28 @@ describe("resource edit dialog (SPEC-0004 AC-53)", () => {
     await user.type(ram, "4096");
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
     expect(await within(dialog).findByText(text)).toBeInTheDocument();
+  });
+
+  // Task: TASK-0745 AC-01
+  it("takes up to 1 TiB of memory", async () => {
+    signIn();
+    serve(admin());
+    const bodies = capture();
+    const { user } = renderApp(`/servers/${SERVER_ID}/startup`);
+    const dialog = await openDialog(user);
+    const ram = within(dialog).getByLabelText("RAM (container, MiB)");
+    await user.clear(ram);
+    await user.type(ram, "1048577");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await waitFor(() =>
+      expect(ram).toHaveAccessibleDescription("Enter a whole number from 128 to 1,048,576."),
+    );
+    expect(bodies).toHaveLength(0);
+    await user.clear(ram);
+    await user.type(ram, "1048576");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.limits?.memory_mib).toBe(1_048_576);
   });
 
   // AC: SPEC-0004 AC-53

@@ -11,6 +11,7 @@ import (
 	"github.com/halvo/halvo/internal/shared/strictjson"
 
 	filetypes "github.com/halvo/halvo/gen/backup"
+	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -109,7 +110,7 @@ func Description(b []byte) (filetypes.ServerDescription, error) {
 		return out, invalid()
 	}
 	short := func(s string) bool { return utf8.RuneCountInString(s) > 0 && utf8.RuneCountInString(s) <= 64 }
-	if out.Format != "halvo.server-description/v1" || !short(out.Name) || !short(out.ImageLabel) || !short(out.StartupLabel) || out.EggId != nil && !ids.Valid(ids.Egg, *out.EggId) || out.EggVersion != nil && *out.EggVersion < 1 || out.ContainerPort < 1024 || out.ContainerPort > 65535 || out.Limits.MemoryMib < 128 || out.Limits.MemoryMib > 65536 || out.Limits.CpuPercent < 10 || out.Limits.CpuPercent > 6400 || out.Limits.DiskMib < 256 || out.Limits.DiskMib > 1048576 {
+	if out.Format != "halvo.server-description/v1" || !short(out.Name) || !short(out.ImageLabel) || !short(out.StartupLabel) || out.EggId != nil && !ids.Valid(ids.Egg, *out.EggId) || out.EggVersion != nil && *out.EggVersion < 1 || out.ContainerPort < 1024 || out.ContainerPort > 65535 || out.Limits.MemoryMib < 128 || out.Limits.MemoryMib > resources.MaxMemoryMiB || out.Limits.CpuPercent < 10 || out.Limits.CpuPercent > 6400 || out.Limits.DiskMib < 256 || out.Limits.DiskMib > 1048576 {
 		return out, invalid()
 	}
 	if _, e := time.Parse(time.RFC3339Nano, out.CreatedAt); e != nil {

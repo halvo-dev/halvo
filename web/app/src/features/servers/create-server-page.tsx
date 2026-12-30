@@ -56,6 +56,7 @@ import {
   CpuFields,
   type CpuMode,
   JvmFields,
+  LEGACY_MEMORY_MAX_MIB,
   RESOURCE_LIMITS,
   readCpu,
   readJvm,
@@ -98,7 +99,7 @@ import {
   unwrap,
 } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
-import { inputUnits } from "@/lib/format";
+import { formatMiB, inputUnits } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
@@ -809,6 +810,17 @@ function CreateServerForm({
         focusFirstInvalid();
       } else if (error.code === "disk_allocation_exceeded") {
         setErrors({ disk_mib: problemMessage(i18n, "disk_allocation_exceeded") });
+        focusFirstInvalid();
+      } else if (
+        error.code === "feature_unavailable" &&
+        body.limits.memory_mib > LEGACY_MEMORY_MAX_MIB
+      ) {
+        const legacyMax = formatMiB(LEGACY_MEMORY_MAX_MIB, i18n.locale);
+        setErrors({
+          memory_mib: deploying
+            ? t`No suitable node takes more than ${legacyMax} of memory: the nodes that fit run an older version. Update a node, or enter less memory.`
+            : t`The daemon of this node is too old for more than ${legacyMax} of memory. Update the node, select another one, or enter less memory.`,
+        });
         focusFirstInvalid();
       } else if (error.code === "feature_unavailable" && hasLifecycleParts(body)) {
         setFormError(

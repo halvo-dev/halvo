@@ -9,6 +9,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/shared/units"
 )
 
 // Per-server container settings (TASK-0508, TASK-0534): swap, the PID
@@ -17,7 +18,7 @@ import (
 // Bounds of the container settings (ServerLimits, ServerContainerSettings).
 const (
 	UnlimitedSwap       = -1
-	MaxSwapMiB          = 65536
+	MaxSwapMiB          = 1048576
 	MaxPids             = 32768
 	MaxTmpfsMiB         = 4096
 	MaxDockerLabels     = 32
@@ -30,6 +31,9 @@ const (
 	legacyPids     = 512
 	legacyTmpfsMiB = 100
 )
+
+// legacyMaxMiB is the most memory and swap that a daemon below v1.13 takes.
+const legacyMaxMiB = 65536
 
 // reservedLabelPrefixes belong to Halvo, Docker and the image format.
 var reservedLabelPrefixes = []string{"halvo.", "com.docker.", "io.containerd.", "org.opencontainers."}
@@ -120,22 +124,44 @@ func (c ContainerSettings) addTo(spec *daemonv1.ServerSpec) {
 	}
 }
 
-// containerSupported reports whether node can run srv with its container
+// limitsSupported reports whether node takes the memory and swap of l: a daemon
+// below v1.13 refuses a spec or an update with more than 64 GiB of either
+// (TASK-0745), so the panel never sends it one.
+func limitsSupported(node infra.Node, l Limits) bool {
+	return l.MemoryMiB <= legacyMaxMiB && l.SwapMiB <= legacyMaxMiB || node.SupportsDeleteFiles()
+}
+
+func requireLimitSupport(node infra.Node, l Limits) error {
+	if limitsSupported(node, l) {
+		return nil
+	}
+	return errNodeOutdated("More than " + units.Bound(legacyMaxMiB*units.MiB) + " of memory or swap requires a NodeLink " +
+		infra.DeleteFilesContractVersion + " or newer Hello. Update the daemon of the node.")
+}
+
+// containerSupported reports whether node can run srv with its limits and container
 // settings: a v1.10 node only knows the fixed values it always used, and
 // the panel never sends it a spec or an update with others.
 func containerSupported(node infra.Node, srv Server) bool {
 	c := srv.Container
-	return node.KnowsContainerSettings() ||
+	return limitsSupported(node, srv.Limits) && (node.KnowsContainerSettings() ||
 		srv.Limits.SwapMiB == 0 && (srv.Limits.Pids == 0 || srv.Limits.Pids == legacyPids) &&
 			len(c.DockerLabels) == 0 && (c.TmpfsSizeMiB == nil || *c.TmpfsSizeMiB == legacyTmpfsMiB) &&
-			(c.TmpfsExec == nil || !*c.TmpfsExec)
+			(c.TmpfsExec == nil || !*c.TmpfsExec))
 }
 
 func requireContainerSupport(node infra.Node, srv Server) error {
+	if err := requireLimitSupport(node, srv.Limits); err != nil {
+		return err
+	}
 	if containerSupported(node, srv) {
 		return nil
 	}
-	p := problem.New(apierrors.FeatureUnavailable, "Swap, a PID limit, Docker labels and /tmp settings require a NodeLink v1.11 or newer Hello.")
+	return errNodeOutdated("Swap, a PID limit, Docker labels and /tmp settings require a NodeLink v1.11 or newer Hello.")
+}
+
+func errNodeOutdated(detail string) error {
+	p := problem.New(apierrors.FeatureUnavailable, detail)
 	p.Reason = "node_outdated"
 	return p
 }

@@ -422,6 +422,14 @@ errors:
        update_state_failed, network_guard_failed]
     both: {status: 503, code: HttpException}
     note: not recorded; the text is the native title
+  - id: node-outdated
+    native: [feature_unavailable]
+    condition: node_outdated
+    both:
+      status: 503
+      code: HttpException
+      detail: The daemon of the node is too old for this request. Update the node and try again.
+    note: 'condition: the native reason node_outdated, for example more than 64 GiB of memory on a node below NodeLink v1.13 (TASK-0745); not recorded'
   - id: gateway-error
     native:
       [egg_fetch_failed, image_pull_failed, console_write_uncertain, mail_send_failed,

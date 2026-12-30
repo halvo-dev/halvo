@@ -119,7 +119,7 @@ func TestContainerSettingsBounds(t *testing.T) {
 		body          map[string]any
 	}{
 		{"swap below", "/limits/swap_mib", limit("swap_mib", -2)},
-		{"swap above", "/limits/swap_mib", limit("swap_mib", 65537)},
+		{"swap above", "/limits/swap_mib", limit("swap_mib", 1048577)},
 		{"swap null", "/limits/swap_mib", limit("swap_mib", nil)},
 		{"pids zero", "/limits/pids", limit("pids", 0)},
 		{"pids above", "/limits/pids", limit("pids", 32769)},
@@ -152,7 +152,7 @@ func TestContainerSettingsBounds(t *testing.T) {
 	}
 	// The case of a prefix matters (contract), and the bounds themselves fit.
 	wantStatus(t, "bounds", w.create(map[string]any{
-		"limits": with(limits(512, 50, 256), map[string]any{"swap_mib": 65536, "pids": 32768}),
+		"limits": with(limits(512, 50, 256), map[string]any{"swap_mib": 1048576, "pids": 32768}),
 		"container_settings": map[string]any{"docker_labels": append(slices.Clone(many[:31]), label("Halvo."+strings.Repeat("k", 122), strings.Repeat("v", 256))),
 			"tmpfs_size_mib": 4096}}), http.StatusCreated, "")
 	wantStatus(t, "null container settings only", w.update(id, map[string]any{"container_settings": nil}), http.StatusUnprocessableEntity, "validation_failed")

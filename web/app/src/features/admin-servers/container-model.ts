@@ -9,7 +9,7 @@ export type ContainerOverrides = Schemas["ServerContainerSettings"];
 type DockerLabel = NonNullable<ContainerOverrides["docker_labels"]>[number];
 
 export const CONTAINER_BOUNDS = {
-  swap_mib: { min: -1, max: 65_536 },
+  swap_mib: { min: -1, max: 1_048_576 },
   pids: { min: 1, max: 32_768 },
   tmpfs_size_mib: { min: 1, max: 4096 },
 } as const;

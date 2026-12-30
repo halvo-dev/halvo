@@ -91,7 +91,7 @@
         "memory_mib": {
           "type": "integer",
           "minimum": 128,
-          "maximum": 65536,
+          "maximum": 1048576,
           "format": "int64"
         },
         "cpu_percent": {

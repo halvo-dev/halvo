@@ -15226,6 +15226,10 @@ msgstr "No SSH keys yet"
 msgid "No suitable node can apply the container limits: the nodes that fit run an older version. Update a node, or clear the container limits."
 msgstr "No suitable node can apply the container limits: the nodes that fit run an older version. Update a node, or clear the container limits."
 
+#: src/features/servers/create-server-page.tsx
+msgid "No suitable node takes more than {legacyMax} of memory: the nodes that fit run an older version. Update a node, or enter less memory."
+msgstr "No suitable node takes more than {legacyMax} of memory: the nodes that fit run an older version. Update a node, or enter less memory."
+
 #: src/features/admin-health/health-model.ts
 msgid "No suspicious backups."
 msgstr "No suspicious backups."
@@ -22841,6 +22845,10 @@ msgid "The daemon moves them to the new storage layout automatically. Run <0>{DO
 msgstr "The daemon moves them to the new storage layout automatically. Run <0>{DOCTOR_HINT}</0> on the node if a migration does not finish."
 
 #: src/features/servers/create-server-page.tsx
+msgid "The daemon of this node is too old for more than {legacyMax} of memory. Update the node, select another one, or enter less memory."
+msgstr "The daemon of this node is too old for more than {legacyMax} of memory. Update the node, select another one, or enter less memory."
+
+#: src/features/servers/create-server-page.tsx
 msgid "The daemon of this node is too old for some of the settings under “More settings”. Update the node, select another one, or leave them at the node's default."
 msgstr "The daemon of this node is too old for some of the settings under “More settings”. Update the node, select another one, or leave them at the node's default."
 
@@ -24724,6 +24732,7 @@ msgid "The node's daemon does not support this yet. Update the node to use it."
 msgstr "The node's daemon does not support this yet. Update the node to use it."
 
 #: src/features/admin-servers/container-settings.tsx
+#: src/features/resources/resource-edit-dialog.tsx
 msgid "The node's daemon is too old for these limits. Update the node and try again; nothing was saved."
 msgstr "The node's daemon is too old for these limits. Update the node and try again; nothing was saved."
 

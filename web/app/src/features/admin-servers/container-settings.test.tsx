@@ -92,7 +92,7 @@ describe("container rules (TASK-0592 AC-01)", () => {
 
   // Task: TASK-0592 AC-01
   it.each([
-    ["swap_mib", ["-1", "0", "65536"], ["-2", "65537", "1.5", "", "abc"]],
+    ["swap_mib", ["-1", "0", "1048576"], ["-2", "1048577", "1.5", "", "abc"]],
     ["pids", ["1", "32768", ""], ["0", "-1", "32769", "1e3"]],
     ["tmpfs_size_mib", ["1", "4096", ""], ["0", "4097"]],
   ] as const)("checks the bounds of %s", (field, good, bad) => {
@@ -256,7 +256,7 @@ describe("container limits of a server (TASK-0592 AC-01)", () => {
     await user.click(sheet.getByRole("button", { name: "Apply" }));
 
     await waitFor(() => expect(swap).toHaveFocus());
-    expect(swap).toHaveAccessibleDescription(/Enter a whole number from -1 to 65,536\./);
+    expect(swap).toHaveAccessibleDescription(/Enter a whole number from -1 to 1,048,576\./);
     expect(sheet.getByLabelText("Size of /tmp (MiB)")).toHaveAccessibleDescription(
       /Enter a whole number from 1 to 4,096\./,
     );

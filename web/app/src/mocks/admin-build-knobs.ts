@@ -44,7 +44,7 @@ function serverProblem(
 ): string | undefined {
   const outside = (value: number | undefined, min: number, max: number) =>
     value !== undefined && (!Number.isInteger(value) || value < min || value > max);
-  if (outside(limits?.swap_mib, -1, 65_536)) return "/limits/swap_mib";
+  if (outside(limits?.swap_mib, -1, 1_048_576)) return "/limits/swap_mib";
   if (outside(limits?.pids, 1, 32_768)) return "/limits/pids";
   if (outside(settings?.tmpfs_size_mib, 1, 4096)) return "/container_settings/tmpfs_size_mib";
   const labels = settings?.docker_labels ?? [];

@@ -444,7 +444,7 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 	}
 	tmpOptions := fmt.Sprintf("%s,nosuid,nodev,size=%dm", execMode, tmpSize)
 	memory := s.GetLimits().GetMemoryBytes()
-	if memory > 65536<<20 {
+	if memory > resources.MaxMemoryMiB<<20 {
 		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 	}
 	swap := int64(-1)
