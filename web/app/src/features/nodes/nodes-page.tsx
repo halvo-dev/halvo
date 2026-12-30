@@ -51,7 +51,7 @@ function TagFilter({
       setError(
         parsed.problem === "too_many"
           ? t`Filter by at most 16 tags.`
-          : t`"${bad}" is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes.`,
+          : t`“${bad}” is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes.`,
       );
       return false;
     }

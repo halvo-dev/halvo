@@ -76,7 +76,7 @@ export function NodeTagsForm({ node }: { node: Node }) {
       setFieldError(
         parsed.problem === "too_many"
           ? t`A node can have at most 16 tags.`
-          : t`"${bad}" is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes.`,
+          : t`“${bad}” is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes.`,
       );
       inputRef.current?.focus();
       return;

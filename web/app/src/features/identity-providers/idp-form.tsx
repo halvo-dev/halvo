@@ -414,7 +414,10 @@ export function IdentityProviderForm({
           aria-describedby={describedBy(field, hint !== undefined)}
         />
         {hint !== undefined && (
-          <p id={`${id}-${field}-hint`} className="text-sm break-words text-muted-foreground">
+          <p
+            id={`${id}-${field}-hint`}
+            className="text-sm break-words hyphens-manual text-muted-foreground"
+          >
             {hint}
           </p>
         )}

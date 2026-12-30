@@ -927,9 +927,17 @@ infinitive on buttons ("Server anlegen").
 | Copy | Copy / Copy {thing} | Kopieren | status "Copied" / "Kopiert" |
 | Pending | {Verb}ing… | Wird …t … | German puts a space before "…" ("Wird geladen …") |
 
+Quotes: a label, a name or a single character in a sentence stands in curly
+quotes: “Try again”, in German „Erneut versuchen“. A quoted label is the exact
+text of the button or field. Straight quotes stay in code that a person copies.
+
 Terms: "Knoten" (never "Node" in German text), "Registrierungstoken",
-"Backup", "Server", "Port", "Egg". Product names and identifiers stay as they
-are.
+"Backup" (not "Sicherung"), "Server", "Port" (an allocation), "Egg",
+"Berechtigung" (a permission; "Recht" only for a right), "Protokoll" (a log),
+"Arbeitsspeicher" (memory; "Speicher" and "Speicherlimit" are disk space, the
+device is a "Datenträger"), "Rechner" (a machine), "Passwort", "ausschalten",
+"selbstsigniert". People have one form: "Benutzer", "Besitzer", "Admin". Product
+names and identifiers stay as they are.
 
 ## Justified deviations
 
@@ -984,8 +992,10 @@ are.
 - a `<nav>` labelled "… sections" sits outside `SectionTabs` (and the server
   tabs);
 - the English catalog holds a retired label ("Clear filters", "Reset the
-  filter(s)", "Loading more…", "Show more {things}");
-- the German catalog breaks the glossary ("Node", an attached "…",
+  filter(s)", "Loading more…", "Show more {things}") or straight quotes outside
+  of code;
+- the German catalog breaks the glossary (a word the terms above replaced, a
+  double form for people, quotes other than „…“, "Node", an attached "…",
   "wechseln" for rotate, "erstellen" for a configured object, a "Delete"
   without "löschen", a "Remove" without "entfernen", a "Load more" that is
   not "Weitere … laden", or another word for Cancel, Save, Try again, Reset

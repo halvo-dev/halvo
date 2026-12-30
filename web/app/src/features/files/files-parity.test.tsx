@@ -396,7 +396,7 @@ describe("archive options (TASK-0588 AC-04)", () => {
     await user.type(target, "../other");
     await user.click(screen.getByRole("button", { name: "Extract" }));
     expect(target).toHaveFocus();
-    expect(target).toHaveAccessibleDescription('"." and ".." cannot be used as names.');
+    expect(target).toHaveAccessibleDescription("“.” and “..” cannot be used as names.");
     expect(bodies).toEqual([]);
     await user.clear(target);
     await user.type(target, "world");

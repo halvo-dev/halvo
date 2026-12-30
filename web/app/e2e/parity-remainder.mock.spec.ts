@@ -142,7 +142,7 @@ test.describe("file manager remainder", () => {
     await page.keyboard.type("config");
     await page.keyboard.press("Enter");
     const results = page.locator("[data-search-results]");
-    const heading = results.getByRole("heading", { name: '1 match for "config"' });
+    const heading = results.getByRole("heading", { name: "1 match for “config”" });
     await expect(heading).toBeFocused();
     await expect(results.getByRole("link", { name: "config.yml" })).toBeVisible();
     await expect(results.locator("[data-search-truncated]")).toHaveCount(0);
@@ -155,7 +155,7 @@ test.describe("file manager remainder", () => {
     // The denied "logs" folder is never in the results (D15).
     await box.fill("latest");
     await page.keyboard.press("Enter");
-    await expect(results.getByRole("heading", { name: 'No names match "latest"' })).toBeVisible();
+    await expect(results.getByRole("heading", { name: "No names match “latest”" })).toBeVisible();
   });
 
   // AC: SPEC-0014 AC-10
@@ -401,7 +401,7 @@ test.describe("nodes", () => {
     await expect(tags).toHaveValue("eu-central, nvme");
     await tags.fill("eu-central, Bad Tag");
     await tags.press("Enter");
-    await expect(form.getByText('"Bad" is not a valid tag.', { exact: false })).toBeVisible();
+    await expect(form.getByText("“Bad” is not a valid tag.", { exact: false })).toBeVisible();
     await expect(tags).toBeFocused();
     await tags.fill("eu-central, nvme, gpu");
     await tags.press("Enter");
@@ -539,7 +539,7 @@ test.describe("reflow at 320 CSS px with long German text", () => {
       open: async (page) => {
         await page.goto(`${SURVIVAL}?${MOCK}`);
         await expect(page.locator("[data-node-outdated]")).toContainText(
-          "Knoten veraltet: Sperrliste, Absturzrichtlinie und IO-Gewicht werden nicht angewendet.",
+          "Knoten veraltet: Sperrliste, Absturzrichtlinie und IO-Gewicht werden nicht angewendet",
         );
       },
     },

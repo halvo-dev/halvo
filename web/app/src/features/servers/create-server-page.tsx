@@ -808,7 +808,7 @@ function CreateServerForm({
         focusFirstInvalid();
       } else if (error.code === "feature_unavailable" && hasLifecycleParts(body)) {
         setFormError(
-          t`The daemon of this node is too old for some of the settings under "More settings". Update the node, select another one, or leave them at the node's default.`,
+          t`The daemon of this node is too old for some of the settings under “More settings”. Update the node, select another one, or leave them at the node's default.`,
         );
       } else if (error.code === "network_mode_unavailable") {
         setErrors({ network_mode: fieldText("network_mode") });

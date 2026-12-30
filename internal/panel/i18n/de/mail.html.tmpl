@@ -49,12 +49,12 @@
 {{template "foot" .}}{{end}}
 {{define "backup_finished.html"}}{{template "head" .}}
 <p>Guten Tag,</p>
-<p>die Sicherung{{if .BackupName}} „{{.BackupName}}“{{end}} des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.</p>
+<p>das Backup{{if .BackupName}} „{{.BackupName}}“{{end}} des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.</p>
 {{template "button" (button .Link "Server öffnen")}}
 {{template "foot" .}}{{end}}
 {{define "restore_finished.html"}}{{template "head" .}}
 <p>Guten Tag,</p>
-<p>die Wiederherstellung{{if .BackupName}} der Sicherung „{{.BackupName}}“{{end}} auf dem Server „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.</p>
+<p>die Wiederherstellung{{if .BackupName}} des Backups „{{.BackupName}}“{{end}} auf dem Server „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.</p>
 {{template "button" (button .Link "Server öffnen")}}
 {{template "foot" .}}{{end}}
 {{define "transfer_finished.html"}}{{template "head" .}}

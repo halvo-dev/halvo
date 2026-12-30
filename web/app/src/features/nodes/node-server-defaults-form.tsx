@@ -104,7 +104,7 @@ export function NodeServerDefaultsForm({ node }: { node: Node }) {
   const numberText: Record<CrashNumberField, { label: string; hint: string }> = {
     lock_seconds: {
       label: t`Seconds between two crashes`,
-      hint: t`A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts, after a pause of up to 60 seconds.`,
+      hint: t`A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts the server, after a pause of up to 60 seconds.`,
     },
     excerpt_lines: {
       label: t`Console lines after a crash`,

@@ -75,7 +75,7 @@ func TestTemplatesRender(t *testing.T) {
 	}
 	d, _ := r.Data("backup_finished", "de", data(t, map[string]any{"server_name": "Lobby", "succeeded": false}), secret.Secret{})
 	out, _ := r.Render("backup_finished", "de", d)
-	if out.Subject != "Sicherung fehlgeschlagen: Lobby" || !strings.Contains(out.Text, "Guten Tag") {
+	if out.Subject != "Backup fehlgeschlagen: Lobby" || !strings.Contains(out.Text, "Guten Tag") {
 		t.Fatal(out.Subject, out.Text)
 	}
 }

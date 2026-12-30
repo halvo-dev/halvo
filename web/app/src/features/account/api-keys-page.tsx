@@ -676,7 +676,7 @@ function ListPopover({
   );
 }
 
-/** "Alle Serverrechte" or "2 Berechtigungen" with the list in a popover (P-04). */
+/** "Alle Serverberechtigungen" or "2 Berechtigungen" with the list in a popover (P-04). */
 function ScopeSummary({ apiKey }: { apiKey: ApiKey }) {
   const { t, i18n } = useLingui();
   const groupLabel = useScopeGroupLabel();

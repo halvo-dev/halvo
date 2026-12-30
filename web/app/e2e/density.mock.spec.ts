@@ -6,7 +6,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { pseudoPattern } from "../src/mocks/pseudo-text";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
-import { expectNoTruncation } from "./layout";
+import { longerLabels, longestTexts } from "./german-views";
+import { expectNoLayoutFaults, expectNoTruncation, layoutFaults } from "./layout";
 
 const LOBBY = "/servers/srv_01jd0000000000000000000001";
 const ADMIN_LOBBY = "/admin/servers/srv_01jd0000000000000000000001";
@@ -179,6 +180,48 @@ test.describe("reflow at 320 CSS px and 200 % zoom with the German texts", () =>
     await expect(dialog).toBeVisible();
     await expectNoHorizontalScroll(page);
     await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeInViewport();
+  });
+
+  // Task: TASK-0608 AC-03
+  for (const { name, text, open } of [...longestTexts, ...longerLabels]) {
+    test(`long German texts: ${name}`, async ({ page }) => {
+      await open(page);
+      const shown = page.getByText(text).filter({ visible: true }).first();
+      for (const viewport of [
+        { width: 320, height: 640 },
+        { width: 640, height: 400 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await expect(shown).toBeVisible();
+        await waitForAnimations(page);
+        // Inside a dialog only what is scrolled into view can lie on other text.
+        await shown.scrollIntoViewIfNeeded();
+        await expectNoHorizontalScroll(page);
+        await expectNoLayoutFaults(page);
+      }
+    });
+  }
+
+  // Task: TASK-0608 AC-03
+  test("the check for long texts finds each kind of fault", async ({ page }) => {
+    await page.setContent(`
+      <body style="font: 16px/20px sans-serif; hyphens: auto; overflow-wrap: anywhere">
+        <p style="width: 80px; overflow: hidden; white-space: nowrap">Wird heruntergeladen</p>
+        <p style="width: 80px; white-space: nowrap">Berechtigungen im Einzelnen</p>
+        <p style="margin: 0">Speichern</p>
+        <p style="margin: -20px 0 0">Abbrechen</p>
+        <p style="width: 80px">moderatorin@beispiel.example</p>
+        <p style="width: 80px; hyphens: manual">administratorin@beispiel.example</p>
+        <p translate="no" style="width: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">survival.beispiel.example</p>
+      </body>`);
+    const faults = await layoutFaults(page);
+    expect(faults.cut).toEqual(["Wird heruntergeladen"]);
+    expect(faults.spilled).toEqual(["Berechtigungen im Einzelnen"]);
+    expect(faults.overlapping).toEqual(["Speichern × Abbrechen"]);
+    expect(faults.hyphenated.map((address) => address.replaceAll("|", ""))).toContain(
+      "moderatorin@beispiel.example",
+    );
+    expect(faults.hyphenated.join()).not.toContain("administratorin");
   });
 });
 

@@ -116,7 +116,7 @@ const messages: Record<string, MessageDescriptor> = {
   mfa_last_factor: msg`This is your last second factor, and a second factor is required. Set up another one before you remove it.`,
   mfa_locked: msg`Too many wrong codes. Wait a moment and try again.`,
   mfa_required: msg`A second factor is required for this. Please complete the sign-in or set up a second factor.`,
-  mount_invalid: msg`The mount paths are not valid: both must be absolute without empty, "." or ".." parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap.`,
+  mount_invalid: msg`The mount paths are not valid: both must be absolute without empty, “.” or “..” parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap.`,
   mount_not_allowed: msg`This mount is not allowed for the server's node or egg.`,
   mount_shares_filesystem: msg`The node skipped this writable mount because it lies on the same filesystem as the server data or backups.`,
   name_exhausted: msg`No free name for the copy was found. Rename or delete older copies first.`,

@@ -20,14 +20,14 @@ msgid ": range {position}"
 msgstr ": range {position}"
 
 #: src/features/files/file-dialogs.tsx
-msgid "\".\" and \"..\" cannot be used as names."
-msgstr "\".\" and \"..\" cannot be used as names."
+msgid "“.” and “..” cannot be used as names."
+msgstr "“.” and “..” cannot be used as names."
 
 #: src/features/nodes/node-remainder.tsx
 #: src/features/nodes/nodes-page.tsx
 #: src/features/servers/deploy-fields.tsx
-msgid "\"{bad}\" is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes."
-msgstr "\"{bad}\" is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes."
+msgid "“{bad}” is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes."
+msgstr "“{bad}” is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes."
 
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "“{field}” has a value that is not allowed."
@@ -1727,8 +1727,8 @@ msgid "{count, plural, one {# is removed} other {# are removed}}"
 msgstr "{count, plural, one {# is removed} other {# are removed}}"
 
 #: src/features/files/file-remainder.tsx
-msgid "{count, plural, one {# match for \"{query}\"} other {# matches for \"{query}\"}}"
-msgstr "{count, plural, one {# match for \"{query}\"} other {# matches for \"{query}\"}}"
+msgid "{count, plural, one {# match for “{query}”} other {# matches for “{query}”}}"
+msgstr "{count, plural, one {# match for “{query}”} other {# matches for “{query}”}}"
 
 #: src/features/account/since-last-visit.tsx
 msgid "{count, plural, one {# new subuser} other {# new subusers}} ({list})"
@@ -2956,8 +2956,8 @@ msgid "A mount with this name exists already, or the instance has reached its 25
 msgstr "A mount with this name exists already, or the instance has reached its 256 mounts."
 
 #: src/features/files/file-dialogs.tsx
-msgid "A name cannot contain \"/\" or \"\\\"."
-msgstr "A name cannot contain \"/\" or \"\\\"."
+msgid "A name cannot contain “/” or “\\”."
+msgstr "A name cannot contain “/” or “\\”."
 
 #: src/features/files/file-dialogs.tsx
 msgid "A name cannot contain control characters."
@@ -3162,8 +3162,8 @@ msgstr "A schedule runs its tasks at the times of its cron expression: console c
 
 #: src/features/admin-servers/crash-fields.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
-msgid "A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts, after a pause of up to 60 seconds."
-msgstr "A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts, after a pause of up to 60 seconds."
+msgid "A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts the server, after a pause of up to 60 seconds."
+msgstr "A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts the server, after a pause of up to 60 seconds."
 
 #: src/lib/problem-messages.ts
 msgid "A second factor is required for this. Please complete the sign-in or set up a second factor."
@@ -6419,8 +6419,8 @@ msgid "Colour codes"
 msgstr "Colour codes"
 
 #: src/components/node-trust-hint.tsx
-msgid "Come back to this tab and select \"Try again\"."
-msgstr "Come back to this tab and select \"Try again\"."
+msgid "Come back to this tab and select “Try again”."
+msgstr "Come back to this tab and select “Try again”."
 
 #: src/features/backups/safety-rope.tsx
 msgid "comes back"
@@ -6895,8 +6895,8 @@ msgid "Copied {name} to {copy}."
 msgstr "Copied {name} to {copy}."
 
 #: src/features/servers/velocity-network.tsx
-msgid "Copies the proxy's forwarding secret, turns \"Behind a Velocity proxy\" on and online mode off."
-msgstr "Copies the proxy's forwarding secret, turns \"Behind a Velocity proxy\" on and online mode off."
+msgid "Copies the proxy's forwarding secret, turns “Behind a Velocity proxy” on and online mode off."
+msgstr "Copies the proxy's forwarding secret, turns “Behind a Velocity proxy” on and online mode off."
 
 #: src/components/ui/copy-button.tsx
 msgid "Copy"
@@ -9698,8 +9698,8 @@ msgid "Enter the startup command on one line, without a line break."
 msgstr "Enter the startup command on one line, without a line break."
 
 #: src/features/files/file-browser.tsx
-msgid "Enter the target folder relative to the server files, for example \"plugins/old\". Use \".\" for the top folder. The folder must exist."
-msgstr "Enter the target folder relative to the server files, for example \"plugins/old\". Use \".\" for the top folder. The folder must exist."
+msgid "Enter the target folder relative to the server files, for example “plugins/old”. Use “.” for the top folder. The folder must exist."
+msgstr "Enter the target folder relative to the server files, for example “plugins/old”. Use “.” for the top folder. The folder must exist."
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "Enter the token."
@@ -10495,8 +10495,8 @@ msgid "Folders are deleted with everything in them. This cannot be undone."
 msgstr "Folders are deleted with everything in them. This cannot be undone."
 
 #: src/features/files/file-browser.tsx
-msgid "Folders cannot be dropped. Use \"Upload folder\" for them."
-msgstr "Folders cannot be dropped. Use \"Upload folder\" for them."
+msgid "Folders cannot be dropped. Select “Upload”, then “Folder” instead."
+msgstr "Folders cannot be dropped. Select “Upload”, then “Folder” instead."
 
 #: src/features/console/console-panel.tsx
 msgid "Follow"
@@ -11697,8 +11697,8 @@ msgid "In force on the node: <0>{0}</0>"
 msgstr "In force on the node: <0>{0}</0>"
 
 #: src/components/node-trust-hint.tsx
-msgid "In Keychain Access, double-click the certificate, open \"Trust\" and set \"When using this certificate\" to \"Always Trust\". Confirm with your Mac password."
-msgstr "In Keychain Access, double-click the certificate, open \"Trust\" and set \"When using this certificate\" to \"Always Trust\". Confirm with your Mac password."
+msgid "In Keychain Access, double-click the certificate, open “Trust” and set “When using this certificate” to “Always Trust”. Confirm with your Mac password."
+msgstr "In Keychain Access, double-click the certificate, open “Trust” and set “When using this certificate” to “Always Trust”. Confirm with your Mac password."
 
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "In macvlan mode a server gets its own IPv4 address on the node's LAN instead of ports on the node's address. The daemon must be started with a macvlan parent interface as well; without it, macvlan servers do not start."
@@ -11919,8 +11919,8 @@ msgid "Instance default (none set)"
 msgstr "Instance default (none set)"
 
 #: src/features/admin-settings/telemetry-section.tsx
-msgid "instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn anew each time telemetry is turned on, and the hour."
-msgstr "instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn anew each time telemetry is turned on, and the hour."
+msgid "instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn anew each time telemetry is turned on, and the hour of sending."
+msgstr "instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn anew each time telemetry is turned on, and the hour of sending."
 
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/notifications/admin-banners-page.tsx
@@ -14699,8 +14699,8 @@ msgid "No entries match these filters"
 msgstr "No entries match these filters"
 
 #: src/features/files/file-browser.tsx
-msgid "No entry in this folder matches \"{filter}\""
-msgstr "No entry in this folder matches \"{filter}\""
+msgid "No entry in this folder matches “{filter}”"
+msgstr "No entry in this folder matches “{filter}”"
 
 #: src/features/console/console-panel.tsx
 msgid "No errors in the loaded output."
@@ -14879,8 +14879,8 @@ msgid "No mounts yet"
 msgstr "No mounts yet"
 
 #: src/features/files/file-remainder.tsx
-msgid "No names match \"{query}\""
-msgstr "No names match \"{query}\""
+msgid "No names match “{query}”"
+msgstr "No names match “{query}”"
 
 #: src/features/setup/setup-steps.tsx
 msgid "No new command could be issued. Try again."
@@ -16550,8 +16550,8 @@ msgid "Open the node <0>in a new tab</0>"
 msgstr "Open the node <0>in a new tab</0>"
 
 #: src/components/node-trust-hint.tsx
-msgid "Open the node in a new tab with the button above, select \"Show Details\", then \"view the certificate\". If Safari opens the page without a warning, click \"Not Secure\" in the address bar, then \"Show Certificate\"."
-msgstr "Open the node in a new tab with the button above, select \"Show Details\", then \"view the certificate\". If Safari opens the page without a warning, click \"Not Secure\" in the address bar, then \"Show Certificate\"."
+msgid "Open the node in a new tab with the button above, select “Show Details”, then “view the certificate”. If Safari opens the page without a warning, click “Not Secure” in the address bar, then “Show Certificate”."
+msgstr "Open the node in a new tab with the button above, select “Show Details”, then “view the certificate”. If Safari opens the page without a warning, click “Not Secure” in the address bar, then “Show Certificate”."
 
 #: src/components/node-trust-hint.tsx
 msgid "Open the node in a new tab with the button above."
@@ -17647,8 +17647,8 @@ msgid "Queuing…"
 msgstr "Queuing…"
 
 #: src/components/node-trust-hint.tsx
-msgid "Quit and reopen Safari, then select \"Try again\"."
-msgstr "Quit and reopen Safari, then select \"Try again\"."
+msgid "Quit and reopen Safari, then select “Try again”."
+msgstr "Quit and reopen Safari, then select “Try again”."
 
 #: src/features/nodes/node-overview.tsx
 msgid "Quotas are not hard. Enable user namespace remapping, or put the server data on XFS with prjquota or ext4 with project quotas."
@@ -17969,8 +17969,8 @@ msgid "Relative to the server directory; no placeholders."
 msgstr "Relative to the server directory; no placeholders."
 
 #: src/features/files/file-dialogs.tsx
-msgid "Relative to the server files, \".\" is the top folder. Files with the same name are replaced. If the extraction stops early, the files written so far stay."
-msgstr "Relative to the server files, \".\" is the top folder. Files with the same name are replaced. If the extraction stops early, the files written so far stay."
+msgid "Relative to the server files, “.” is the top folder. Files with the same name are replaced. If the extraction stops early, the files written so far stay."
+msgstr "Relative to the server files, “.” is the top folder. Files with the same name are replaced. If the extraction stops early, the files written so far stay."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Release download address"
@@ -20055,8 +20055,8 @@ msgid "Servers on this node cannot use macvlan, the host network, custom network
 msgstr "Servers on this node cannot use macvlan, the host network, custom networks or a forced outgoing IP."
 
 #: src/features/allocations/ports-table.tsx
-msgid "Servers on this node need ports so players can connect. Create them with \"Create ports\" above, for example 25565-25600 on the node's address."
-msgstr "Servers on this node need ports so players can connect. Create them with \"Create ports\" above, for example 25565-25600 on the node's address."
+msgid "Servers on this node need ports so players can connect. Create them with “Create ports” above, for example 25565-25600 on the node's address."
+msgstr "Servers on this node need ports so players can connect. Create them with “Create ports” above, for example 25565-25600 on the node's address."
 
 #: src/features/account/preferences-page.tsx
 msgid "Servers per page"
@@ -21051,8 +21051,8 @@ msgid "Some steps happen on the server"
 msgstr "Some steps happen on the server"
 
 #: src/features/files/editor-page.tsx
-msgid "Someone changed the file since you opened it, for example over SFTP. Reload discards your changes, Overwrite replaces the other version with yours."
-msgstr "Someone changed the file since you opened it, for example over SFTP. Reload discards your changes, Overwrite replaces the other version with yours."
+msgid "Someone changed the file since you opened it, for example over SFTP. “Reload” discards your changes, “Overwrite the file” replaces the other version with yours."
+msgstr "Someone changed the file since you opened it, for example over SFTP. “Reload” discards your changes, “Overwrite the file” replaces the other version with yours."
 
 #: src/features/eggs/egg-updates.tsx
 msgid "Someone else changed the egg in the meantime. The update was not saved."
@@ -21907,8 +21907,8 @@ msgid "Tab inserts indentation"
 msgstr "Tab inserts indentation"
 
 #: src/features/files/editor-page.tsx
-msgid "Tab moves the focus out of the editor. Turn on \"Tab inserts indentation\" to indent with Tab."
-msgstr "Tab moves the focus out of the editor. Turn on \"Tab inserts indentation\" to indent with Tab."
+msgid "Tab moves the focus out of the editor. Turn on “Tab inserts indentation” to indent with Tab."
+msgstr "Tab moves the focus out of the editor. Turn on “Tab inserts indentation” to indent with Tab."
 
 #: src/features/account/preferences-page.tsx
 #: src/features/servers/server-list-toolbar.tsx
@@ -22822,8 +22822,8 @@ msgid "The daemon moves them to the new storage layout automatically. Run <0>{DO
 msgstr "The daemon moves them to the new storage layout automatically. Run <0>{DOCTOR_HINT}</0> on the node if a migration does not finish."
 
 #: src/features/servers/create-server-page.tsx
-msgid "The daemon of this node is too old for some of the settings under \"More settings\". Update the node, select another one, or leave them at the node's default."
-msgstr "The daemon of this node is too old for some of the settings under \"More settings\". Update the node, select another one, or leave them at the node's default."
+msgid "The daemon of this node is too old for some of the settings under “More settings”. Update the node, select another one, or leave them at the node's default."
+msgstr "The daemon of this node is too old for some of the settings under “More settings”. Update the node, select another one, or leave them at the node's default."
 
 #: src/features/servers/create-server-page.tsx
 msgid "The daemon of this node is too old for the container limits. Update the node, select another one, or clear the container limits."
@@ -23197,8 +23197,8 @@ msgstr "The egg has no source URL."
 
 #. placeholder {0}: problem.key
 #: src/features/startup/own-command.tsx
-msgid "The egg has no variable \"{0}\"."
-msgstr "The egg has no variable \"{0}\"."
+msgid "The egg has no variable “{0}”."
+msgstr "The egg has no variable “{0}”."
 
 #: src/features/eggs/egg-page.tsx
 msgid "The egg is deleted for good. This cannot be undone."
@@ -23489,8 +23489,8 @@ msgid "The files of the server are unchanged."
 msgstr "The files of the server are unchanged."
 
 #: src/features/startup/startup-page.tsx
-msgid "The files of the server stay as they are, and the install script of the new egg does not run. Select \"Reinstall the server after saving\" to run it."
-msgstr "The files of the server stay as they are, and the install script of the new egg does not run. Select \"Reinstall the server after saving\" to run it."
+msgid "The files of the server stay as they are, and the install script of the new egg does not run. Select “Reinstall the server after saving” to run it."
+msgstr "The files of the server stay as they are, and the install script of the new egg does not run. Select “Reinstall the server after saving” to run it."
 
 #: src/features/startup/startup-page.tsx
 msgid "The files of the server stay as they are. The new egg has no install script."
@@ -24086,8 +24086,8 @@ msgid "The mount is writable and on the same filesystem as the server data or ba
 msgstr "The mount is writable and on the same filesystem as the server data or backups. Move the host directory to a filesystem of its own, or make the mount read-only."
 
 #: src/lib/problem-messages.ts
-msgid "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
-msgstr "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
+msgid "The mount paths are not valid: both must be absolute without empty, “.” or “..” parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
+msgstr "The mount paths are not valid: both must be absolute without empty, “.” or “..” parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
 
 #: src/features/mounts/mount-pages.tsx
 msgid "The mount was saved. Servers apply it at their next start."
@@ -25179,24 +25179,24 @@ msgid "The path may have at most 4096 bytes."
 msgstr "The path may have at most 4096 bytes."
 
 #: src/features/mounts/mount-editor.tsx
-msgid "The path must not contain \".\" or \"..\" as a part."
-msgstr "The path must not contain \".\" or \"..\" as a part."
+msgid "The path must not contain “.” or “..” as a part."
+msgstr "The path must not contain “.” or “..” as a part."
 
 #: src/features/mounts/mount-editor.tsx
-msgid "The path must not contain \"//\"."
-msgstr "The path must not contain \"//\"."
+msgid "The path must not contain “//”."
+msgstr "The path must not contain “//”."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "The path must not contain control characters."
 msgstr "The path must not contain control characters."
 
 #: src/features/mounts/mount-editor.tsx
-msgid "The path must not end with \"/\"."
-msgstr "The path must not end with \"/\"."
+msgid "The path must not end with “/”."
+msgstr "The path must not end with “/”."
 
 #: src/features/mounts/mount-editor.tsx
-msgid "The path must start with \"/\"."
-msgstr "The path must start with \"/\"."
+msgid "The path must start with “/”."
+msgstr "The path must start with “/”."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "The permissions could not be saved. Check your connection and try again."
@@ -25241,8 +25241,8 @@ msgstr "The picture was saved."
 
 #. placeholder {0}: problem.key
 #: src/features/startup/own-command.tsx
-msgid "The placeholder \"{0}\" does not exist."
-msgstr "The placeholder \"{0}\" does not exist."
+msgid "The placeholder “{0}” does not exist."
+msgstr "The placeholder “{0}” does not exist."
 
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "The pool could not be saved. Check your connection and try again."
@@ -25759,12 +25759,12 @@ msgid "The server “{name}” and all its files are deleted on the node. This c
 msgstr "The server “{name}” and all its files are deleted on the node. This cannot be undone."
 
 #: src/features/egg-features/feature-dialogs.tsx
-msgid "The server \"{name}\" asks for a Hytale sign-in, but its code did not arrive. Follow the instructions in the console output."
-msgstr "The server \"{name}\" asks for a Hytale sign-in, but its code did not arrive. Follow the instructions in the console output."
+msgid "The server “{name}” asks for a Hytale sign-in, but its code did not arrive. Follow the instructions in the console output."
+msgstr "The server “{name}” asks for a Hytale sign-in, but its code did not arrive. Follow the instructions in the console output."
 
 #: src/features/egg-features/feature-dialogs.tsx
-msgid "The server \"{name}\" needs a Hytale account. Open the Hytale page, sign in and check that it shows this code."
-msgstr "The server \"{name}\" needs a Hytale account. Open the Hytale page, sign in and check that it shows this code."
+msgid "The server “{name}” needs a Hytale account. Open the Hytale page, sign in and check that it shows this code."
+msgstr "The server “{name}” needs a Hytale account. Open the Hytale page, sign in and check that it shows this code."
 
 #: src/features/transfers/transfer-dialog.tsx
 msgid "The server already has a transfer that has not finished."

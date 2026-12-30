@@ -236,7 +236,7 @@ describe("server activity (D4, AC-14)", () => {
     serveActivity(mockServerActivity(SERVER_ID).slice(1, 2));
     renderApp(PAGE, { locale: "de" });
     const list = await screen.findByRole("list", { name: "Aktivität von Lobby" });
-    expect(list).toHaveTextContent("Lobby ist abgestürzt · Arbeitsspeicher erschöpft");
+    expect(list).toHaveTextContent("Lobby ist abgestürzt · kein Arbeitsspeicher mehr");
     expect(list).not.toHaveTextContent("server:crashed");
   });
 });

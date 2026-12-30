@@ -57,10 +57,10 @@ die Neuinstallation des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abges
 Server öffnen:
 {{.Link}}
 {{end}}
-{{define "backup_finished.subject"}}{{if .Succeeded}}Sicherung abgeschlossen{{else}}Sicherung fehlgeschlagen{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Backup abgeschlossen{{else}}Backup fehlgeschlagen{{end}}: {{.ServerName}}{{end}}
 {{define "backup_finished.text"}}Guten Tag,
 
-die Sicherung{{if .BackupName}} „{{.BackupName}}“{{end}} des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.
+das Backup{{if .BackupName}} „{{.BackupName}}“{{end}} des Servers „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.
 
 Server öffnen:
 {{.Link}}
@@ -68,7 +68,7 @@ Server öffnen:
 {{define "restore_finished.subject"}}{{if .Succeeded}}Wiederherstellung abgeschlossen{{else}}Wiederherstellung fehlgeschlagen{{end}}: {{.ServerName}}{{end}}
 {{define "restore_finished.text"}}Guten Tag,
 
-die Wiederherstellung{{if .BackupName}} der Sicherung „{{.BackupName}}“{{end}} auf dem Server „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.
+die Wiederherstellung{{if .BackupName}} des Backups „{{.BackupName}}“{{end}} auf dem Server „{{.ServerName}}“ ist {{if .Succeeded}}abgeschlossen{{else}}fehlgeschlagen{{end}}.
 
 Server öffnen:
 {{.Link}}

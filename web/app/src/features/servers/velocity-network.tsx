@@ -83,7 +83,7 @@ export function ProxyPicker({
       ? t`Select a node first to pick a Velocity proxy on it.`
       : options.length === 0
         ? t`There are no other servers on this node yet. Create the Velocity proxy first, or generate a secret here and copy it to the proxy later.`
-        : t`Copies the proxy's forwarding secret, turns "Behind a Velocity proxy" on and online mode off.`;
+        : t`Copies the proxy's forwarding secret, turns “Behind a Velocity proxy” on and online mode off.`;
 
   async function pick(serverId: string, name: string) {
     generation.current += 1;

@@ -834,6 +834,11 @@
     text-rendering: optimizeLegibility;
   }
 
+  /* Names, addresses and keys: a hyphen at the line end would read as part of them. */
+  [translate="no"] {
+    hyphens: manual;
+  }
+
   /* No double-tap zoom delay on controls; the pressed state replaces the
      grey WebKit tap flash. */
   a,
