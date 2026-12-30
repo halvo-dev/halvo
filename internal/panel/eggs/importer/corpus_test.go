@@ -359,6 +359,7 @@ var defaultPrefixes = []string{
 	"ghcr.io/ptero-eggs/yolks:", "ghcr.io/ptero-eggs/installers:",
 	"ghcr.io/pelican-eggs/yolks:", "ghcr.io/pelican-eggs/installers:",
 	"ghcr.io/pelican-eggs/games:", "ghcr.io/pelican-eggs/steamcmd:",
+	"docker.io/library/eclipse-temurin:",
 }
 
 // normalize applies D46: registry lowercase, docker.io and library/
@@ -425,7 +426,7 @@ func TestCorpusImages(t *testing.T) {
 		"# default-prefix: matches a default --allowed-image-prefix; exception: reviewed,\n" +
 		"# not trusted by default (an operator adds a prefix or an exact image).\n"
 	writeOrCompare(t, "testdata/corpus-images.txt", []byte(header+strings.Join(lines, "\n")+"\n"))
-	if !matchesDefault("ghcr.io/pterodactyl/yolks:java_21") || matchesDefault("ghcr.io/pterodactyl/yolks-evil:x") ||
+	if !matchesDefault("ghcr.io/pterodactyl/yolks:java_21") || matchesDefault("ghcr.io/pterodactyl/yolks-evil:x") || !matchesDefault("eclipse-temurin:8-jdk-jammy") ||
 		!matchesDefault("ghcr.io/pelican-eggs/yolks@sha256:"+strings.Repeat("a", 64)) {
 		t.Error("D46 matching is broken")
 	}

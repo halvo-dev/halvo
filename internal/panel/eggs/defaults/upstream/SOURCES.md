@@ -31,7 +31,7 @@ A file listed here differs from its original.
 
 Two places are changed in `forge`, and nothing else. `TestUpstreamEggs` puts the original text back and compares the hash.
 
-- The image of the install script was `eclipse-temurin:8-jdk-jammy` from Docker Hub. A node pulls from there only if its operator allows it, so on a node with default settings the installation failed with `image_not_allowed`. The image is now `ghcr.io/pelican-eggs/installers:java_8`, which the default image prefixes allow. It has the same Java (Temurin 8), and `curl` and `jq`, which the script uses.
+- The image of the install script was `eclipse-temurin:8-jdk-jammy` from Docker Hub. A node pulled from there only if its operator allowed it, so on a node with default settings the installation failed with `image_not_allowed` (since TASK-0735 a node allows this image, too). The image is now `ghcr.io/pelican-eggs/installers:java_8`, which the default image prefixes allow. It has the same Java (Temurin 8), and `curl` and `jq`, which the script uses.
 - The install script chose by a list of version numbers (1.17 to 1.23) whether Forge starts from `unix_args.txt` or from a jar. Minecraft 26 is not in the list, so a server with the default version `latest` installed without a file that starts. The condition now looks whether the installer made a `unix_args.txt`.
 
 ## Rules

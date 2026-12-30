@@ -143,6 +143,7 @@ func DefaultPrefixes() []string {
 		"ghcr.io/ptero-eggs/yolks:", "ghcr.io/ptero-eggs/installers:", // GitHub organization ptero-eggs
 		"ghcr.io/pelican-eggs/yolks:", "ghcr.io/pelican-eggs/installers:", // GitHub organization pelican-eggs
 		"ghcr.io/pelican-eggs/games:", "ghcr.io/pelican-eggs/steamcmd:",
+		"docker.io/library/eclipse-temurin:", // Docker Official Image, for the Forge egg of an older Pterodactyl (TASK-0735)
 	}
 }
 

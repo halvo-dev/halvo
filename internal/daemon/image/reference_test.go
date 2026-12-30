@@ -42,6 +42,7 @@ func TestParse(t *testing.T) {
 // Task: TASK-0556 AC-02
 func TestDefaultPrefixes(t *testing.T) {
 	want := []string{
+		"docker.io/library/eclipse-temurin:",
 		"ghcr.io/parkervcp/games:", "ghcr.io/parkervcp/installers:", "ghcr.io/parkervcp/steamcmd:", "ghcr.io/parkervcp/yolks:",
 		"ghcr.io/pelican-eggs/games:", "ghcr.io/pelican-eggs/installers:", "ghcr.io/pelican-eggs/steamcmd:", "ghcr.io/pelican-eggs/yolks:",
 		"ghcr.io/ptero-eggs/installers:", "ghcr.io/ptero-eggs/yolks:",
@@ -109,9 +110,9 @@ func TestDecide(t *testing.T) {
 
 // An unqualified name is a name on Docker Hub, as Docker reads it. The trusted
 // set decides on the full name, whichever way the egg or the operator wrote it.
-// By default no image on Docker Hub is allowed.
+// By default eclipse-temurin is the only allowed image on Docker Hub.
 //
-// Task: TASK-0556 AC-02
+// Task: TASK-0556 AC-02, TASK-0735 AC-01
 func TestDecideOnTheResolvedName(t *testing.T) {
 	for name, tc := range map[string]struct {
 		exact, prefixes []string
@@ -121,6 +122,17 @@ func TestDecideOnTheResolvedName(t *testing.T) {
 		"official image, default":  {nil, DefaultPrefixes(), "redis:7", "docker.io/library/redis:7", NotAllowed},
 		"user image, default":      {nil, DefaultPrefixes(), "itzg/minecraft-server:latest", "docker.io/itzg/minecraft-server:latest", NotAllowed},
 		"looks like a prefix":      {nil, DefaultPrefixes(), "pterodactyl/yolks:java_21", "docker.io/pterodactyl/yolks:java_21", NotAllowed},
+		"Java, default":            {nil, DefaultPrefixes(), "eclipse-temurin:8-jdk", "docker.io/library/eclipse-temurin:8-jdk", Pullable},
+		"Java, long":               {nil, DefaultPrefixes(), "docker.io/library/eclipse-temurin:21-jre", "docker.io/library/eclipse-temurin:21-jre", Pullable},
+		"Java, no namespace":       {nil, DefaultPrefixes(), "docker.io/eclipse-temurin:21-jre", "docker.io/library/eclipse-temurin:21-jre", Pullable},
+		"Java, old name of Hub":    {nil, DefaultPrefixes(), "index.docker.io/library/eclipse-temurin:21-jre", "docker.io/library/eclipse-temurin:21-jre", Pullable},
+		"Java, digest":             {nil, DefaultPrefixes(), "eclipse-temurin@" + digest, "docker.io/library/eclipse-temurin@" + digest, Pullable},
+		"Java, longer name":        {nil, DefaultPrefixes(), "eclipse-temurin-evil:1", "docker.io/library/eclipse-temurin-evil:1", NotAllowed},
+		"Java, other owner":        {nil, DefaultPrefixes(), "someone/eclipse-temurin:1", "docker.io/someone/eclipse-temurin:1", NotAllowed},
+		"Java as an owner":         {nil, DefaultPrefixes(), "eclipse-temurin/evil:1", "docker.io/eclipse-temurin/evil:1", NotAllowed},
+		"Java, below the image":    {nil, DefaultPrefixes(), "docker.io/library/eclipse-temurin/evil:1", "docker.io/library/eclipse-temurin/evil:1", NotAllowed},
+		"Java, other registry":     {nil, DefaultPrefixes(), "ghcr.io/library/eclipse-temurin:1", "ghcr.io/library/eclipse-temurin:1", NotAllowed},
+		"Java, own list":           {nil, []string{"ghcr.io/ptero-eggs/yolks:"}, "eclipse-temurin:8-jdk", "docker.io/library/eclipse-temurin:8-jdk", NotAllowed},
 		"official image":           {nil, []string{"docker.io/library/"}, "redis:7", "docker.io/library/redis:7", Pullable},
 		"official image, long":     {nil, []string{"docker.io/library/"}, "docker.io/redis:7", "docker.io/library/redis:7", Pullable},
 		"not an official image":    {nil, []string{"docker.io/library/"}, "library2/redis:7", "docker.io/library2/redis:7", NotAllowed},
