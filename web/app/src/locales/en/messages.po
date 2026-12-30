@@ -2657,9 +2657,17 @@ msgstr "1 user shown."
 msgid "1 warning"
 msgstr "1 warning"
 
+#: src/features/nodes/node-image-update.tsx
+msgid "1. Name the new image"
+msgstr "1. Name the new image"
+
 #: src/features/setup/setup-page.tsx
 msgid "12 characters; spaces and hyphens are ignored."
 msgstr "12 characters; spaces and hyphens are ignored."
+
+#: src/features/nodes/node-image-update.tsx
+msgid "2. Replace the container"
+msgstr "2. Replace the container"
 
 #: src/features/console/server-history.tsx
 msgid "24 h"
@@ -6379,6 +6387,11 @@ msgstr "Commands cannot be sent while the console output is paused."
 msgid "Commands cannot reach the server until the node reattaches."
 msgstr "Commands cannot reach the server until the node reattaches."
 
+#. placeholder {0}: node.name
+#: src/features/updates/updates-page.tsx
+msgid "Commands for {0}"
+msgstr "Commands for {0}"
+
 #: src/features/transfers/transfer-model.ts
 msgid "Commit failed"
 msgstr "Commit failed"
@@ -6880,6 +6893,10 @@ msgstr "Copy the command to go back to version {previous}"
 msgid "Copy the command to keep version {to}"
 msgstr "Copy the command to keep version {to}"
 
+#: src/features/nodes/node-image-update.tsx
+msgid "Copy the commands"
+msgstr "Copy the commands"
+
 #: src/features/nodes/enrollment-panel.tsx
 msgid "Copy the enroll command"
 msgstr "Copy the enroll command"
@@ -6901,6 +6918,7 @@ msgid "Copy the key now and store it safely. It is shown only this once; the pan
 msgstr "Copy the key now and store it safely. It is shown only this once; the panel keeps only a fingerprint of it."
 
 #: src/features/admin-logs/log-table.tsx
+#: src/features/nodes/node-image-update.tsx
 msgid "Copy the line"
 msgstr "Copy the line"
 
@@ -8430,6 +8448,7 @@ msgid "Docker data root"
 msgstr "Docker data root"
 
 #: src/features/startup/startup-page.tsx
+#: src/features/updates/updates-page.tsx
 msgid "Docker image"
 msgstr "Docker image"
 
@@ -11277,6 +11296,10 @@ msgstr "How to have it sooner"
 msgid "How to update a node by hand"
 msgstr "How to update a node by hand"
 
+#: src/features/updates/node-self-update.tsx
+msgid "How to update a node in a container"
+msgstr "How to update a node in a container"
+
 #: src/features/account/api-keys-page.tsx
 msgid "How to use the key"
 msgstr "How to use the key"
@@ -11626,6 +11649,10 @@ msgstr "In Safari, trust its certificate in your Mac's keychain once."
 #: src/features/api-docs/schema-fields.tsx
 msgid "in the address"
 msgstr "in the address"
+
+#: src/features/nodes/node-image-update.tsx
+msgid "In the file .env next to compose.yaml, use the version of this panel. The guide shows how to find the digest of the image."
+msgstr "In the file .env next to compose.yaml, use the version of this panel. The guide shows how to find the digest of the image."
 
 #: src/features/account/since-last-visit.tsx
 msgid "In the last 31 days, since {time}, at least:"
@@ -15744,6 +15771,10 @@ msgid "Nothing was changed."
 msgstr "Nothing was changed."
 
 #: src/features/updates/update-run.tsx
+msgid "Nothing was changed. Update the node with Docker Compose on its host."
+msgstr "Nothing was changed. Update the node with Docker Compose on its host."
+
+#: src/features/updates/update-run.tsx
 msgid "Nothing was changed. Update the node's packages on the node itself."
 msgstr "Nothing was changed. Update the node's packages on the node itself."
 
@@ -18776,6 +18807,10 @@ msgstr "Run this command on the node. It is shown only once: copy it now. It exp
 msgid "Run this command on the server. It prints the setup code in the terminal; then check again."
 msgstr "Run this command on the server. It prints the setup code in the terminal; then check again."
 
+#: src/features/nodes/node-image-update.tsx
+msgid "Run this in the same directory. Leave out the first line if you loaded the image from an archive. The game servers keep running."
+msgstr "Run this in the same directory. Leave out the first line if you loaded the image from an archive. The game servers keep running."
+
 #: src/features/backups/safety-rope.tsx
 msgid "running"
 msgstr "running"
@@ -20384,6 +20419,10 @@ msgstr "Show the command"
 #: src/features/setup/setup-steps.tsx
 msgid "Show the command for {name}"
 msgstr "Show the command for {name}"
+
+#: src/features/nodes/node-image-update.tsx
+msgid "Show the commands"
+msgstr "Show the commands"
 
 #: src/features/nodes/node-overview.tsx
 msgid "Show the containers"
@@ -24576,6 +24615,10 @@ msgstr "The palette searches servers, pages and actions. Try the start of a word
 msgid "The panel answered with an error. Try again in a moment."
 msgstr "The panel answered with an error. Try again in a moment."
 
+#: src/features/nodes/node-image-update.tsx
+msgid "The panel cannot update it. Update it with Docker Compose on its host."
+msgstr "The panel cannot update it. Update it with Docker Compose on its host."
+
 #: src/features/updates/node-self-update.tsx
 msgid "The panel cannot update this node. Update its packages on the node itself."
 msgstr "The panel cannot update this node. Update its packages on the node itself."
@@ -27286,6 +27329,15 @@ msgstr "This node is too old to be updated from the panel. Run the node install 
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "This node manages its network settings itself, so the pool cannot be changed here."
 msgstr "This node manages its network settings itself, so the pool cannot be changed here."
+
+#: src/features/nodes/node-image-update.tsx
+#: src/features/updates/update-run.tsx
+msgid "This node runs as a Docker image"
+msgstr "This node runs as a Docker image"
+
+#: src/features/updates/updates-page.tsx
+msgid "This node runs as a Docker image. Update it on its host."
+msgstr "This node runs as a Docker image. Update it on its host."
 
 #: src/features/nodes/node-settings-form.tsx
 msgid "This node runs with remote settings turned off (--no-remote-settings). It keeps its own values for the locked fields below; change them in the node's configuration. Security settings are still applied."

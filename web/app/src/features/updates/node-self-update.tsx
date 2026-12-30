@@ -4,12 +4,19 @@
 // from the node's latest run in the update overview (no contract field). The
 // Updates page, the node page and the node cards show the same compact state
 // with the one-line hint and the docs link.
+// TASK-0685: a node that runs as a Docker image says so itself
+// (`Node.deployment`), and its update is another one.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLinkIcon, PowerOffIcon } from "lucide-react";
 import { Callout } from "@/components/ui/callout";
-import { NODE_MANUAL_UPDATE_URL, nodeSelfUpdateOff } from "@/features/updates/update-model";
+import {
+  NODE_IMAGE_UPDATE_URL,
+  NODE_MANUAL_UPDATE_URL,
+  nodeSelfUpdateOff,
+} from "@/features/updates/update-model";
 import { updatesQueryOptions } from "@/features/updates/update-queries";
+import type { Node } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -29,6 +36,29 @@ export function ManualUpdateLink({ className }: { className?: string }) {
       )}
     >
       {t`How to update a node by hand`}
+      <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="sr-only">{t`(opens in a new tab)`}</span>
+    </a>
+  );
+}
+
+/** Whether the daemon runs from the container image; false until a node says so. */
+export function runsAsImage(node: Pick<Node, "deployment">): boolean {
+  return node.deployment === "image";
+}
+
+/** The external link to the operator guide's update of such a node (opens in a new tab). */
+export function ImageUpdateLink() {
+  const { t } = useLingui();
+  return (
+    <a
+      href={NODE_IMAGE_UPDATE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-link="image-update"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-sm font-medium break-words text-primary hover:underline hover:underline-offset-4"
+    >
+      {t`How to update a node in a container`}
       <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="sr-only">{t`(opens in a new tab)`}</span>
     </a>

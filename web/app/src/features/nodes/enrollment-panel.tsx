@@ -198,13 +198,14 @@ export function EnrollmentPanel({
 }
 
 /** One command line with its copy button and copy status. */
-function CommandBlock({
+export function CommandBlock({
   title,
   hint,
   command,
   copyLabel,
   testId,
   first,
+  heading,
 }: {
   title?: string | undefined;
   hint?: string | undefined;
@@ -213,7 +214,11 @@ function CommandBlock({
   testId: string;
   /** The step to do first: the one primary button of the panel. */
   first?: boolean;
+  /** The level of the title, one below the heading that the block belongs to. */
+  heading?: "h2" | "h3";
 }) {
+  // No default in the parameters: the React Compiler skips such a function.
+  const Heading = heading ?? "h3";
   const titleId = useId();
   const commandRef = useRef<HTMLPreElement>(null);
 
@@ -223,9 +228,9 @@ function CommandBlock({
       className="flex min-w-0 flex-col gap-2"
     >
       {title !== undefined && (
-        <h3 id={titleId} className="text-sm font-semibold">
+        <Heading id={titleId} className="text-sm font-semibold">
           {title}
-        </h3>
+        </Heading>
       )}
       {hint !== undefined && <p className="text-sm text-muted-foreground">{hint}</p>}
       <pre

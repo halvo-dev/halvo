@@ -207,7 +207,7 @@ var changeSamples = []changeSample{
 	{"Compose recipe of the daemon", []string{"deploy/compose/daemon/compose.yaml"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release", "install-scripts"), 0},
 	// TASK-0706 AC-01: TestPermissiveSources compares the table of the panel image.
 	{"license list", []string{"docs/licenses.md"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release", "go-attack", "e2e", "release-gates"), 0},
-	{"operator guide of the daemon recipe", []string{"docs/operator/docker-daemon.md"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release"), 0},
+	{"operator guide of the daemon recipe", []string{"docs/operator/docker-daemon.md"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release", "web"), 0},
 	{"release tool", []string{"tools/release/checks.go"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release", "go-attack"), 0},
 	{"security-critical path", []string{"internal/daemon/fs/open.go"}, nil, 0},
 	{"migration", []string{"internal/panel/migrations/00999_new.sql"}, nil, 0},

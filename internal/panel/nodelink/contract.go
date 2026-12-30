@@ -106,6 +106,7 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // TASK-0653: the waiting start of the server runtime report. TASK-0677: the
 // mounts that the last start left out. TASK-0558: the time zone of a server, and
 // that the node allows mount targets below the data directory.
+// TASK-0685: how the daemon is installed.
 // TASK-0691: the editor limit; an older node keeps 4 MiB.
 // TASK-0566: the pattern condition of a config edit and config file names with
 // placeholders.
@@ -126,7 +127,7 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ServerSpec":            {33, 35, 36},
 	"halvo.daemon.v1.ServerNetwork":         {4},
 	"halvo.daemon.v1.InstallSpec":           {5},
-	"halvo.daemon.v1.SystemInfo":            {19},
+	"halvo.daemon.v1.SystemInfo":            {19, 20},
 	"halvo.daemon.v1.StopMethod":            {3},
 	"halvo.daemon.v1.ServerRuntimeReport":   {9, 10},
 	"halvo.daemon.v1.ConfigEdit":            {5},

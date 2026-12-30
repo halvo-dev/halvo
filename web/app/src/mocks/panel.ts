@@ -154,6 +154,7 @@ export type MockScenario =
   | "updates-blocked"
   | "updates-held"
   | "updates-node-off"
+  | "updates-node-image"
   | "maintenance"
   | "setup"
   | "setup-uninitialized"
@@ -258,6 +259,8 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   // TASK-0327: `updates` where node-1's daemon has self-update turned off
   // (HALVOD_SELF_UPDATE=disabled): its last run was refused and every new one is.
   "updates-node-off",
+  // TASK-0685: `updates` where the daemon of node-1 runs as a Docker image.
+  "updates-node-image",
   "maintenance",
   "setup",
   "setup-uninitialized",
@@ -710,6 +713,12 @@ function initialState(scenario: MockScenario): MockState {
     case "updates-held":
     case "updates-node-off":
       return { ...initialState("servers"), scenario, updates: initialUpdateSetup(scenario) };
+    case "updates-node-image": {
+      const seeded = initialState("servers");
+      const node = seeded.nodes[0];
+      if (node !== undefined) seeded.nodes[0] = { ...node, deployment: "image" };
+      return { ...seeded, scenario, updates: initialUpdateSetup("updates") };
+    }
     case "maintenance": {
       const owner = initialState("subuser");
       return { ...owner, scenario, updates: initialUpdateSetup("maintenance") };

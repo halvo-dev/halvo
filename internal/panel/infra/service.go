@@ -93,7 +93,17 @@ type Node struct {
 	DecommissionedAt *time.Time
 	// Profile holds the operator's panel-only fields (TASK-0536).
 	Profile NodeProfile
+	// Deployment is how the daemon is installed (DeploymentNative or
+	// DeploymentImage) by its last Hello; nil until a v1.13 node reported it
+	// (SPEC-0017 D14).
+	Deployment *string
 }
+
+// The values of Node.Deployment.
+const (
+	DeploymentNative = "native"
+	DeploymentImage  = "image"
+)
 
 // ContractVersion is the current NodeLink version (TASK-0508: v1.11
 // adds container settings and HTTP console tail). SPEC-0014 D55's v1.10
@@ -607,7 +617,8 @@ func fromRow(r store.GetNodeRow) Node {
 		SftpPort: r.SftpPort, SftpHostKeyFingerprint: r.SftpHostKeyFingerprint, ContractVersion: r.ContractVersion, DecommissionedAt: r.DecommissionedAt,
 		LastOutageStartedAt: r.LastOutageStartedAt, LastOutageEndedAt: r.LastOutageEndedAt,
 		Profile: NodeProfile{Description: r.Description, Public: r.Public, SftpAlias: r.SftpAlias,
-			CPUCapacityPercent: r.CpuCapacityPercent, CPUOverallocationPercent: r.CpuOverallocationPercent}}
+			CPUCapacityPercent: r.CpuCapacityPercent, CPUOverallocationPercent: r.CpuOverallocationPercent},
+		Deployment: r.Deployment}
 }
 
 // GetNode returns one node.
@@ -643,7 +654,7 @@ func (s *Service) ListNodesTagged(ctx context.Context, scope authz.NodeScope, ta
 	if tags == nil {
 		tags = []string{}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
+	rows, err := s.pool.Query(ctx, `SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment
 FROM infra.nodes WHERE id > $1 AND `+filter+`
 AND (SELECT count(*) FROM infra.node_tags t WHERE t.node_id = infra.nodes.id AND t.tag = ANY($3::text[])) = $4
 ORDER BY id LIMIT $2`, append([]any{after, limit, tags, len(tags)}, args...)...)
@@ -765,6 +776,9 @@ type SystemInfo struct {
 	// D3, D40); the caller has validated APIPort (1–65535).
 	BridgeIPv6 bool
 	APIPort    uint32
+	// Deployment is stored by Hello: DeploymentNative, DeploymentImage or ""
+	// (not reported).
+	Deployment string
 }
 
 // EnrollInput is one Enroll call.
@@ -966,7 +980,7 @@ func (s *Service) RecordHello(ctx context.Context, tx pgx.Tx, in HelloInput) (in
 	if len(in.DataTLSSPKI) == DataTLSSPKISize {
 		spki = in.DataTLSSPKI
 	}
-	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET data_tls_spki_sha256=$2,supports_panel_origins=$3,supports_backup_exports=$4 WHERE id=$1`, in.NodeID, spki, in.SupportsPanelOrigins, in.SupportsBackupExports); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET data_tls_spki_sha256=$2,supports_panel_origins=$3,supports_backup_exports=$4,deployment=nullif($5,'') WHERE id=$1`, in.NodeID, spki, in.SupportsPanelOrigins, in.SupportsBackupExports, in.System.Deployment); err != nil {
 		return 0, fmt.Errorf("infra: record data-path pin: %w", err)
 	}
 	return session, nil
