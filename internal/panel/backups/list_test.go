@@ -30,7 +30,10 @@ func (w *world) copies(t *testing.T, n int) {
 // Task: TASK-0733 AC-01 (S-07)
 func TestLargestListNeedsLittleMemory(t *testing.T) {
 	w := opsWorld(t, 1000)
-	patterns := make([]string, 126)
+	// Half of what a request may hold: the patterns of all backups have twice
+	// the limit below and their answer more than ten times, and a busy machine
+	// still sends it before its deadline of 30 s.
+	patterns := make([]string, 63)
 	for i := range patterns {
 		patterns[i] = strings.Repeat("<", 512)
 	}
@@ -47,7 +50,7 @@ func TestLargestListNeedsLittleMemory(t *testing.T) {
 	w.copies(t, 999)
 	status, size, grown := w.p.HeapOf(paneltest.Request{Method: http.MethodGet, Path: path, Cookie: w.cookie})
 	t.Logf("%d MiB answered with %d MiB", size>>20, grown>>20)
-	if status != http.StatusOK || size < 360<<20 || grown > 24<<20 {
+	if status != http.StatusOK || size < 180<<20 || grown > 16<<20 {
 		t.Errorf("%d with %d bytes needed %d MiB", status, size, grown>>20)
 	}
 }

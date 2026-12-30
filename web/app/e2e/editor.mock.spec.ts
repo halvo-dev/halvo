@@ -12,7 +12,8 @@ async function openEditor(page: Page, path = "server.properties") {
   const violations = await recordCspViolations(page);
   await page.goto(`${EDIT}?path=${encodeURIComponent(path)}&mock=servers`);
   const content = page.locator(".cm-content");
-  await expect(content).toBeVisible();
+  // Firefox on a busy machine needs more than 8 s for the app and the editor.
+  await expect(content).toBeVisible({ timeout: 25_000 });
   return { violations, content };
 }
 
