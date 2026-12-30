@@ -7,12 +7,16 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/halvo/halvo/internal/shared/connlimit"
@@ -28,6 +32,8 @@ func loopback(t *testing.T) net.Listener {
 	}
 	return ln
 }
+
+func noProxy(netip.Addr) bool { return false }
 
 func refused(t *testing.T, c net.Conn) {
 	t.Helper()
@@ -66,7 +72,7 @@ func TestConnCap(t *testing.T) {
 // bound, idle reaping) is tested in internal/shared/connlimit.
 func TestLimitListenerPolicy(t *testing.T) {
 	for limit, perSource := range map[int]int{16: 4, 50: 5, 409: 40} {
-		l := newLimitListener(loopback(t), limit, nil)
+		l := newLimitListener(loopback(t), limit, nil, noProxy)
 		if l.Cap() != limit || l.PerKey() != perSource {
 			t.Errorf("limit %d: cap %d, per source %d, want %d", limit, l.Cap(), l.PerKey(), perSource)
 		}
@@ -94,7 +100,7 @@ func selfSigned(t *testing.T) *tls.Config {
 // over TLS, the next one (cap full, wait over) gets the 503 inside TLS.
 func TestLimitListenerUnderHTTPServer(t *testing.T) {
 	cfg := selfSigned(t)
-	l := newLimitListener(loopback(t), 1, cfg)
+	l := newLimitListener(loopback(t), 1, cfg, noProxy)
 	srv, err := httpserver.New(httpserver.Config{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "ok")
 	}), TLSConfig: cfg, Logger: slog.New(slog.DiscardHandler)})
@@ -127,4 +133,101 @@ func TestLimitListenerUnderHTTPServer(t *testing.T) {
 	defer func() { _ = raw.Close() }()
 	_ = raw.SetDeadline(time.Now().Add(capWait + 10*time.Second))
 	refused(t, tls.Client(raw, &tls.Config{InsecureSkipVerify: true})) //nolint:gosec // the test's own self-signed certificate
+}
+
+// network is a listener for connections from any address.
+type network struct {
+	t     testing.TB
+	conns chan net.Conn
+	done  chan struct{}
+	once  sync.Once
+}
+
+func newNetwork(t testing.TB) *network {
+	return &network{t: t, conns: make(chan net.Conn), done: make(chan struct{})}
+}
+
+func (n *network) Accept() (net.Conn, error) {
+	select {
+	case c := <-n.conns:
+		return c, nil
+	case <-n.done:
+		return nil, net.ErrClosed
+	}
+}
+
+func (n *network) Close() error {
+	n.once.Do(func() { close(n.done) })
+	return nil
+}
+
+func (*network) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 8443} }
+
+type connFrom struct {
+	net.Conn
+	from net.Addr
+}
+
+func (c connFrom) RemoteAddr() net.Addr { return c.from }
+
+// dial opens connections from ip. The listener has dealt with all but the last.
+func (n *network) dial(ip string, count int) (last net.Conn) {
+	for range count {
+		client, server := net.Pipe()
+		n.t.Cleanup(func() { _ = client.Close() })
+		n.conns <- connFrom{server, &net.TCPAddr{IP: net.ParseIP(ip), Port: 40000}}
+		last = client
+	}
+	return last
+}
+
+// Many addresses open connections until the panel takes no more. The requests of
+// a node and of a user go on, even when nothing has come or gone in them for a
+// while. One of nobody makes room.
+//
+// Task: TASK-0738 AC-02 (S-08, S-09)
+func TestAttackFullPanelEndsNoIdentifiedRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const limit = 50
+		inner := newNetwork(t)
+		end := make(chan struct{})
+		srv, l, err := panelServer(inner, limit, noProxy, httpserver.Config{Dev: true, Logger: slog.New(slog.DiscardHandler), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/node":
+				connlimit.KeepForNode(r.Context())
+			case "/user":
+				connlimit.KeepForUser(r.Context(), "a")
+			}
+			<-end
+			_, _ = io.WriteString(w, "done")
+		})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		served := make(chan struct{})
+		go func() { defer close(served); _ = srv.Serve(l) }()
+		defer func() { _ = srv.Close(); <-served; synctest.Sleep(time.Minute) }()
+		conns := map[string]net.Conn{}
+		for _, path := range []string{"/node", "/user", "/"} {
+			conns[path] = inner.dial("192.0.2.1", 1)
+			if _, err := io.WriteString(conns[path], "GET "+path+" HTTP/1.1\r\nHost: panel\r\n\r\n"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		synctest.Sleep(pressureIdle + time.Second)
+		for i := range limit + 5 {
+			inner.dial(fmt.Sprintf("198.51.100.%d", i+1), 1)
+		}
+		synctest.Wait()
+		close(end)
+		for path, c := range conns {
+			res, err := http.ReadResponse(bufio.NewReader(c), nil)
+			if err == nil {
+				_ = res.Body.Close()
+			}
+			if goesOn := err == nil; goesOn != (path != "/") {
+				t.Errorf("%s goes on: %t", path, goesOn)
+			}
+		}
+	})
 }

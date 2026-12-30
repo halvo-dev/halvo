@@ -39,6 +39,15 @@ const change = (admin: Session, values: Schemas["NodeDaemonSettingsUpdate"]) =>
 const inForce = (settings: Settings, name: string) =>
   settings.effective?.find((row) => row.name === name);
 
+/** The value once the node reported it: the report follows the answer to a change. */
+const reported = (admin: Session, name: string, value: string) =>
+  expect
+    .poll(async () => inForce(await daemonSettings(admin), name), {
+      message: `the node reports ${name}`,
+      timeout: 15_000,
+    })
+    .toMatchObject({ value, source: "remote" });
+
 test.afterAll(async ({ openSession }) => {
   const admin = await adminSession(openSession, "admin-daemon-clean");
   await change(admin, { sftp_listen: null, log_max_file: null });
@@ -93,7 +102,7 @@ test("a refused listener changes nothing; the next one works and outlives the da
     await change(admin, { sftp_listen: state.sftpListen });
     const applied = await settingsAnswered(admin, "applied");
     expect(applied.rejected_fields).toEqual([]);
-    expect(inForce(applied, "log_max_file")).toMatchObject({ value: "7", source: "remote" });
+    await reported(admin, "log_max_file", "7");
     await expect
       .poll(async () => `127.0.0.1:${(await target()).port}`, {
         message: "the owner sees the new listener",
@@ -107,10 +116,8 @@ test("a refused listener changes nothing; the next one works and outlives the da
   }
 
   await restartDaemon(admin, { sftpByPanel: true });
-  expect(inForce(await settingsAnswered(admin, "applied"), "sftp_listen")).toMatchObject({
-    value: state.sftpListen,
-    source: "remote",
-  });
+  await settingsAnswered(admin, "applied");
+  await reported(admin, "sftp_listen", state.sftpListen);
   await sftpOK(await target(), "owner-password", "ls", ["."]);
   expect(await probePort(state, "tcp", "127.0.0.1", old.port), "the old listener").toBeNull();
 });
@@ -122,10 +129,5 @@ test("the panel shows the values in force after a change of the node's settings"
   const admin = await adminSession(openSession, "admin-daemon-shown");
   await changeNode(admin, { pids: 300 });
   await settingsAnswered(admin, "applied");
-  await expect
-    .poll(async () => inForce(await daemonSettings(admin), "pids"), {
-      message: "the node reports the new value",
-      timeout: 15_000,
-    })
-    .toMatchObject({ value: "300", source: "remote" });
+  await reported(admin, "pids", "300");
 });

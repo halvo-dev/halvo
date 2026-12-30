@@ -16,7 +16,7 @@ func admitClaims(server string, id int, expires time.Time) tokens.DataPathClaims
 
 func mustAdmit(t testing.TB, f *Files, c tokens.DataPathClaims) {
 	t.Helper()
-	release, ok := f.admit(c, "192.0.2.1")
+	release, ok := f.admit(c)
 	if !ok {
 		t.Fatalf("admit %s refused", c.ID)
 	}
@@ -43,7 +43,7 @@ func TestAdmitPrunesExpiredBucketsWithBoundedWork(t *testing.T) {
 			t.Fatalf("one admission pruned %d buckets, budget %d", removed, jtiPruneBudget)
 		}
 		for range expired/jtiPruneBudget + 1 {
-			release, _ := f.admit(live, "192.0.2.1")
+			release, _ := f.admit(live)
 			if release != nil {
 				release()
 			}
@@ -64,7 +64,7 @@ func TestAdmitBoundsLiveTokensPerServer(t *testing.T) {
 		for i := range MaxLiveTokensPerServer {
 			mustAdmit(t, f, admitClaims("srv-a", i, exp))
 		}
-		if _, ok := f.admit(admitClaims("srv-a", MaxLiveTokensPerServer, exp), "192.0.2.1"); ok {
+		if _, ok := f.admit(admitClaims("srv-a", MaxLiveTokensPerServer, exp)); ok {
 			t.Fatal("a new token beyond the per-server bound was admitted")
 		}
 		mustAdmit(t, f, admitClaims("srv-a", 0, exp))
@@ -74,14 +74,14 @@ func TestAdmitBoundsLiveTokensPerServer(t *testing.T) {
 		for range TokenBurst {
 			mustAdmit(t, f, hot)
 		}
-		if _, ok := f.admit(hot, "192.0.2.1"); ok {
+		if _, ok := f.admit(hot); ok {
 			t.Fatal("burst exceeded")
 		}
 		// Once the old tokens expire the server admits new ones again.
 		synctest.Sleep(10*time.Minute + tokens.DataPathLeeway + time.Second)
 		next := admitClaims("srv-a", MaxLiveTokensPerServer+1, time.Now().Add(10*time.Minute))
 		for range MaxLiveTokensPerServer/jtiPruneBudget + 1 {
-			if release, ok := f.admit(next, "192.0.2.1"); ok {
+			if release, ok := f.admit(next); ok {
 				release()
 				return
 			}
@@ -104,7 +104,7 @@ func BenchmarkAdmitManyLiveTokens(b *testing.B) {
 		f.mu.Lock()
 		f.buckets[c.ID].bucket = newTestBucket(time.Now())
 		f.mu.Unlock()
-		release, ok := f.admit(c, "192.0.2.1")
+		release, ok := f.admit(c)
 		if !ok {
 			b.Fatal("refused")
 		}

@@ -53,6 +53,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/logupload"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/platform/slots"
 	"github.com/halvo/halvo/internal/panel/profile"
 	profilehttp "github.com/halvo/halvo/internal/panel/profile/http"
 	scheduleshttp "github.com/halvo/halvo/internal/panel/schedules/http"
@@ -61,6 +62,7 @@ import (
 	webhookshttp "github.com/halvo/halvo/internal/panel/webhooks/http"
 	"github.com/halvo/halvo/internal/panel/webui"
 	"github.com/halvo/halvo/internal/shared/clientip"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 	"github.com/halvo/halvo/internal/shared/httpserver"
 )
 
@@ -351,10 +353,12 @@ type routeTable struct {
 	err          error
 	// gate is the SPEC-0012 maintenance mode (TASK-0114).
 	gate MaintenanceGate
+	// bodies are the places of the large JSON bodies.
+	bodies *jsonbody.Places
 }
 
 func newRouteTable(mux *http.ServeMux, auth *authhttp.Handlers, limit func(context.Context, string) (bool, time.Duration, error), logger *slog.Logger) (*routeTable, error) {
-	t := &routeTable{mux: mux, auth: auth, sessionLimit: limit, logger: logger, rules: map[string]permissions.Rule{}, seen: map[string]bool{}}
+	t := &routeTable{mux: mux, auth: auth, sessionLimit: limit, logger: logger, rules: map[string]permissions.Rule{}, seen: map[string]bool{}, bodies: jsonbody.NewPlaces()}
 	for _, r := range permissions.Rules() {
 		key := r.Method + " " + r.Path
 		if prev, ok := t.rules[key]; ok && prev.Authenticated != r.Authenticated {
@@ -373,20 +377,35 @@ func (t *routeTable) HandleFunc(pattern string, fn func(http.ResponseWriter, *ht
 		return
 	}
 	t.seen[pattern] = true
+	limit := BodyLimit(rule.OperationID)
 	h := GrantCache(http.HandlerFunc(fn))
+	if limit > slots.FreeBody {
+		h = t.placed(h, limit)
+	}
 	// SPEC-0012 D13, D49(1) (TASK-0114): every classed operation outside
 	// the exempt classes is gated; after the session check.
 	if class, ok := permissions.OperationClass(rule.OperationID); ok && !maintenanceExempt[class] {
 		h = t.maintenance(h)
 	}
 	if rule.Authenticated {
-		h = t.auth.RequireSession(t.limitSession(h))
+		h = t.auth.RequireSession(t.limitSession(keepConnection(h)))
 	}
 	if class, _ := permissions.OperationClass(rule.OperationID); class == permissions.ClassSetupSession {
 		h = t.refuseSetupKeys(h)
 	}
-	limits := httpserver.RouteLimits{MaxBodyBytes: BodyLimit(rule.OperationID), Deadline: Deadline(rule.OperationID)}
+	limits := httpserver.RouteLimits{MaxBodyBytes: limit, Deadline: Deadline(rule.OperationID)}
 	t.mux.Handle(pattern, httpserver.REST(limits)(h))
+}
+
+// placed lets the handler of a route take a place for a large JSON body. It
+// counts for the user, with all sessions and keys (S-09). A route without a
+// session never gets here: its limit is SessionlessBodyLimit at most.
+func (t *routeTable) placed(next http.Handler, limit int64) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r, done := t.bodies.For(r, authz.SubjectFrom(r.Context()).UserID, limit)
+		defer done()
+		next.ServeHTTP(w, r)
+	})
 }
 
 // refuseSetupKeys is the setup_session row of the access matrix for API keys
@@ -433,12 +452,29 @@ func (t *routeTable) limitSession(next http.Handler) http.Handler {
 	})
 }
 
+// keepConnection tells the listener whose request RequireSession admitted, by
+// session or by key: its connection stays until the request ends (TASK-0738).
+// The body has not been read yet.
+func keepConnection(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !connlimit.KeepForUser(r.Context(), authz.SubjectFrom(r.Context()).UserID) {
+			panic(http.ErrAbortHandler) // the connection is closed: change nothing
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // Per-route body limits of SPEC-0002 § Limits; every other route has the
 // 64 KiB default and login 8 KiB.
 const (
-	EggBodyLimit     = 1 << 20 // egg create and update
-	ImportBodyLimit  = 4 << 20 // egg import (content ≤ 2 MiB, JSON-escaped; TASK-0510)
-	ConfirmBodyLimit = 1 << 20 // import confirm (an edited definition ≤ 512 KiB, D55)
+	// SessionlessBodyLimit is the one of every other operation without a
+	// session. Such a body never takes a place of the panel, so nobody without
+	// an account can use them up (S-09). The largest valid one, a passkey
+	// login, has less than 14 KiB.
+	SessionlessBodyLimit = slots.FreeBody
+	EggBodyLimit         = 1 << 20 // egg create and update
+	ImportBodyLimit      = 4 << 20 // egg import (content ≤ 2 MiB, JSON-escaped; TASK-0510)
+	ConfirmBodyLimit     = 1 << 20 // import confirm (an edited definition ≤ 512 KiB, D55)
 	// DatabaseHostBodyLimit fits a 64 KiB CA PEM (JSON-escaped) plus the
 	// other host fields (SPEC-0007 DatabaseHostCreate/Update).
 	DatabaseHostBodyLimit = 256 << 10
@@ -485,9 +521,11 @@ func BodyLimit(operationID string) int64 {
 		return icon.MaxSourceBytes
 	case "uploadAccountConsoleFont":
 		return profile.ConsoleFontLimit
-	default:
-		return httpserver.DefaultBodyLimit
 	}
+	if rules := permissions.OperationRules(operationID); len(rules) > 0 && !rules[0].Authenticated {
+		return SessionlessBodyLimit
+	}
+	return httpserver.DefaultBodyLimit
 }
 
 // GrantCache installs the per-request grant cache of SPEC-0005 D20: within

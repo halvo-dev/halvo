@@ -1,7 +1,7 @@
 // The SPEC-0010 admin user handlers (TASK-0092; D8, D9, D25, D33, D50):
 // they parse the bodies strictly and call admin.Users, which calls the
-// auth owner's services and authz.Roles; nothing here decides a permission
-// beyond answering 501 while a service is unwired.
+// auth owner's services and authz.Roles, which decide every permission. Only
+// what allows the operation at all is checked here, too, before a body is read.
 
 package http
 
@@ -10,6 +10,7 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/admin"
 	"github.com/halvo/halvo/internal/panel/auth"
 	authhttp "github.com/halvo/halvo/internal/panel/auth/http"
@@ -116,7 +117,7 @@ func (h *Handlers) CreateAdminUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor, ok := h.actor(w, r)
-	if !ok {
+	if !ok || !h.allow(w, r, permissions.AdminUsersManage) {
 		return
 	}
 	obj, err := jsonbody.Read(r)
@@ -145,7 +146,7 @@ func (h *Handlers) UpdateAdminUser(w http.ResponseWriter, r *http.Request, userI
 		return
 	}
 	actor, ok := h.actor(w, r)
-	if !ok {
+	if !ok || !h.allow(w, r, permissions.AdminUsersManage) {
 		return
 	}
 	obj, err := jsonbody.Read(r)
@@ -219,7 +220,7 @@ func (h *Handlers) SetAdminUserRoot(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 	actor, ok := h.actor(w, r)
-	if !ok {
+	if !ok || !h.allow(w, r, permissions.AdminUsersManage) {
 		return
 	}
 	obj, err := jsonbody.Read(r)

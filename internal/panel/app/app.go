@@ -63,6 +63,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
 	platformstore "github.com/halvo/halvo/internal/panel/platform/store"
 	"github.com/halvo/halvo/internal/panel/platform/updates"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
 	"github.com/halvo/halvo/internal/panel/profile/avatars"
 	profilehttp "github.com/halvo/halvo/internal/panel/profile/http"
 	"github.com/halvo/halvo/internal/panel/schedules"
@@ -172,9 +173,12 @@ type App struct {
 	AdminUsers *admin.Users
 	Avatars    *avatars.Service
 	Branding   *admin.Branding
-	Infra      *infra.Service
-	Servers    *servers.Service
-	Eggs       *eggs.Service
+	// uploads reads the pictures of servers, eggs, users and the branding, and
+	// fonts.
+	uploads *upload.Reader
+	Infra   *infra.Service
+	Servers *servers.Service
+	Eggs    *eggs.Service
 	// Setup and EggIndex are the SPEC-0012 setup wizard and egg index
 	// (TASK-0116).
 	Setup     *setup.Service
@@ -572,7 +576,8 @@ func New(o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	icons, err := icon.New(icon.Config{Pool: o.Pool, Clock: o.Clock, Logger: o.Logger, Public: o.EggFetch, OwnAddresses: a.ownAddresses(o.EggFetch.Resolver)})
+	a.uploads = upload.NewReader()
+	icons, err := icon.New(icon.Config{Pool: o.Pool, Clock: o.Clock, Logger: o.Logger, Public: o.EggFetch, OwnAddresses: a.ownAddresses(o.EggFetch.Resolver), Uploads: a.uploads})
 	if err != nil {
 		return nil, err
 	}
@@ -845,7 +850,7 @@ func New(o Options) (*App, error) {
 	}
 	a.Handler, err = httpapi.New(httpapi.Config{
 		Logger: o.Logger, PublicURL: o.PublicURL, Version: version.Version,
-		Auth:      authhttp.New(a.Auth, o.Logger).WithAuthorizer(a.Authz).WithExportSources(a.exportSources(o.Pool, activityReader)).WithAvatars(a.Avatars),
+		Auth:      authhttp.New(a.Auth, o.Logger).WithUploads(a.uploads).WithAuthorizer(a.Authz).WithExportSources(a.exportSources(o.Pool, activityReader)).WithAvatars(a.Avatars),
 		Infra:     nodesHTTP,
 		Servers:   a.serversHandlers(o), // SPEC-0013 notifications (TASK-0123)
 		Eggs:      eggshttp.New(a.Eggs, o.Logger),

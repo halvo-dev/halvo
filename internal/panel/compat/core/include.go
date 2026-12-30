@@ -95,6 +95,12 @@ func (i Includes) None() Includes {
 	return i
 }
 
+// recorded are the relationships whose load function stores an event in the
+// activity log. A read without a place starts again, which would store it
+// twice, or for an answer that nobody gets. So a read takes its place before
+// it loads one of them, however small its answer is.
+var recorded = []string{"password"}
+
 // Relate returns the relationship name of a resource for its answer: nil when
 // it is not asked for and not there by default, the null_resource when the key
 // may not read it, and else what load returns. load gets the relationships of
@@ -140,6 +146,9 @@ func relate[T any](ctx context.Context, i Includes, name string, met *bool, load
 		if err := i.require(ctx, include.Permission); err != nil {
 			return withheld[T](err)
 		}
+	}
+	if slices.Contains(recorded, name) && !i.call.writes() && !i.call.takePlace(ctx) {
+		return nil, errNoPlace
 	}
 	if i.first && !include.Default && i.call.writes() {
 		if i.call.bare {

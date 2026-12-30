@@ -49,30 +49,30 @@ func (h *Handlers) GetAvatar(w http.ResponseWriter, r *http.Request, avatarID op
 
 // UploadAccountAvatar implements PUT /api/client/account/avatar.
 func (h *Handlers) UploadAccountAvatar(w http.ResponseWriter, r *http.Request) {
-	address, err := h.upload(r)
+	ctx := r.Context()
+	sess, ok := authhttp.SessionFrom(ctx)
+	if !ok {
+		problem.Write(w, r, h.logger, auth.ErrUnauthorized)
+		return
+	}
+	// Before the body is read.
+	if err := h.svc.CheckUpload(ctx); err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	body, done, err := h.svc.ReadBody(r, sess.User.ID)
+	defer done()
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	address, err := h.svc.Upload(ctx, sess, client(r), body)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	jsonbody.Write(w, http.StatusOK, openapi.AccountAvatar{AvatarUrl: &address})
-}
-
-func (h *Handlers) upload(r *http.Request) (string, error) {
-	ctx := r.Context()
-	sess, ok := authhttp.SessionFrom(ctx)
-	if !ok {
-		return "", auth.ErrUnauthorized
-	}
-	// Before the body is read.
-	if err := h.svc.CheckUpload(ctx); err != nil {
-		return "", err
-	}
-	body, err := icon.ReadBody(r)
-	if err != nil {
-		return "", avatars.UploadError(err)
-	}
-	return h.svc.Upload(ctx, sess, client(r), body)
 }
 
 // DeleteAccountAvatar implements DELETE /api/client/account/avatar.

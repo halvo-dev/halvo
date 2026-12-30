@@ -2,6 +2,7 @@ package connlimit
 
 import (
 	"bufio"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,10 +11,13 @@ import (
 	"crypto/x509/pkix"
 	"errors"
 	"io"
+	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -684,4 +688,285 @@ func TestRejectOverKey(t *testing.T) {
 			t.Fatal(l.Rejected(), l.Open())
 		}
 	})
+}
+
+// bubbleServer serves handler over cleartext HTTP/1.1 and HTTP/2 on a listener
+// that gives one client perKey connections.
+func bubbleServer(t *testing.T, perKey int, handler http.Handler) (*pipeListener, *Listener) {
+	t.Helper()
+	inner := newPipeListener()
+	l := New(inner, Options{Cap: 100, Wait: httpWait, PerKey: perKey, IdleUnderPressure: 10 * time.Second, Reject: ServiceUnavailable(nil)})
+	srv, err := httpserver.New(httpserver.Config{Handler: l.InProgress(handler), Dev: true, Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(l) }()
+	t.Cleanup(func() {
+		_ = srv.Close()
+		if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+			t.Error(err)
+		}
+		synctest.Sleep(time.Minute) // closing connections linger
+	})
+	return inner, l
+}
+
+// ended reports whether the server closed c. What it sent before is dropped.
+func ended(c net.Conn) bool {
+	_ = c.SetReadDeadline(time.Now().Add(time.Millisecond))
+	_, err := io.Copy(io.Discard, c)
+	_ = c.SetReadDeadline(time.Time{})
+	return err == nil // io.EOF
+}
+
+// A new connection of a client at its bound takes the place of the one that has
+// been without a request for the longest: a request puts a connection to the
+// end of the line. One with a request stays, and so do those of other clients;
+// with a request on each of them the new connection is refused.
+//
+// Task: TASK-0726 AC-01, AC-02, AC-03
+func TestNewConnectionTakesThePlaceOfTheLongestWaiting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		held := make(chan struct{})
+		release := sync.OnceFunc(func() { close(held) })
+		defer release()
+		inner, l := bubbleServer(t, 3, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/held" {
+				<-held
+			}
+			_, _ = io.WriteString(w, "ok")
+		}))
+		const client = "192.0.2.1"
+		request := func(c net.Conn, path string) {
+			t.Helper()
+			if _, err := io.WriteString(c, "GET "+path+" HTTP/1.1\r\nHost: node\r\n\r\n"); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+		}
+		answered := func(c net.Conn) bool {
+			res, err := http.ReadResponse(bufio.NewReader(c), nil)
+			if err != nil {
+				return false
+			}
+			b, _ := io.ReadAll(res.Body)
+			_ = res.Body.Close()
+			synctest.Wait()
+			return string(b) == "ok"
+		}
+		open := map[string]net.Conn{}
+		connect := func(name string) net.Conn {
+			c := inner.dialFrom(client)
+			t.Cleanup(func() { _ = c.Close() })
+			open[name] = c
+			synctest.Wait()
+			return c
+		}
+		want := func(what string, names ...string) {
+			t.Helper()
+			for name, c := range open {
+				if gone := ended(c); gone == slices.Contains(names, name) {
+					t.Errorf("%s: connection %s is closed: %t", what, name, gone)
+				}
+			}
+			if got := l.Open(); got != len(names)+1 { // and that of the other client
+				t.Errorf("%s: %d connections are open", what, got)
+			}
+		}
+		other := inner.dialFrom("192.0.2.2") // waits longer than all the others
+		defer func() { _ = other.Close() }()
+
+		a := connect("a")
+		connect("b")
+		c := connect("c")
+		request(a, "/") // now b has been waiting the longest, then c, then a
+		if !answered(a) {
+			t.Fatal("a has no answer")
+		}
+		request(c, "/held")
+		connect("d")
+		want("one more than the bound", "a", "c", "d")
+		connect("e")
+		want("another one", "c", "d", "e")
+
+		request(open["d"], "/held")
+		request(open["e"], "/held")
+		connect("f")
+		want("a request on each", "c", "d", "e")
+		if l.Displaced() != 2 || l.Rejected() != 1 {
+			t.Errorf("%d made room and %d were refused", l.Displaced(), l.Rejected())
+		}
+		release()
+		synctest.Wait()
+		for _, name := range []string{"c", "d", "e"} {
+			if !answered(open[name]) {
+				t.Errorf("%s has no answer", name)
+			}
+		}
+		if ended(other) {
+			t.Error("the connection of the other client is closed")
+		}
+	})
+}
+
+// With HTTP/2 a connection has several requests at a time. It stays until the
+// last of them ends, and then waits once.
+//
+// Task: TASK-0726 AC-02
+func TestAConnectionStaysUntilItsLastRequestEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		held := make(chan struct{})
+		release := sync.OnceFunc(func() { close(held) })
+		defer release()
+		inner, l := bubbleServer(t, 1, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/held" {
+				<-held
+			}
+			_, _ = io.WriteString(w, "ok")
+		}))
+		protocols := new(http.Protocols)
+		protocols.SetUnencryptedHTTP2(true)
+		dials := 0
+		transport := &http.Transport{Protocols: protocols, DialContext: func(context.Context, string, string) (net.Conn, error) {
+			dials++
+			return inner.dialFrom("192.0.2.1"), nil
+		}}
+		defer transport.CloseIdleConnections()
+		get := func(path string) error {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://node"+path, nil)
+			if err != nil {
+				return err
+			}
+			res, err := transport.RoundTrip(req)
+			if err != nil {
+				return err
+			}
+			_, err = io.Copy(io.Discard, res.Body)
+			_ = res.Body.Close()
+			return err
+		}
+		if err := get("/"); err != nil {
+			t.Fatal(err)
+		}
+		results := make(chan error, 3)
+		for range cap(results) {
+			go func() { results <- get("/held") }()
+		}
+		synctest.Wait()
+		if err := get("/"); err != nil || dials != 1 {
+			t.Fatalf("a request next to the others: %v, %d connections", err, dials)
+		}
+		if over := inner.dialFrom("192.0.2.1"); !ended(over) {
+			t.Error("a connection beyond the bound is open")
+		}
+		release()
+		for range cap(results) {
+			if err := <-results; err != nil {
+				t.Error(err)
+			}
+		}
+		synctest.Wait()
+		l.keysMu.Lock()
+		waiting := l.keys["192.0.2.1"].waiting.Len()
+		l.keysMu.Unlock()
+		if waiting != 1 {
+			t.Errorf("%d connections wait, want the one", waiting)
+		}
+		next := inner.dialFrom("192.0.2.1")
+		defer func() { _ = next.Close() }()
+		synctest.Wait()
+		if ended(next) || l.Open() != 1 || l.Displaced() != 1 {
+			t.Errorf("%d connections are open, %d made room", l.Open(), l.Displaced())
+		}
+	})
+}
+
+// A request that arrives while its connection is being closed is not served:
+// its client would not learn what it did.
+//
+// Task: TASK-0726
+func TestNoRequestOnAConnectionThatMadeRoom(t *testing.T) {
+	inner := newPipeListener()
+	l := New(inner, Options{Cap: 2, PerKey: 1})
+	defer func() { _ = l.Close() }()
+	served := false
+	handler := l.InProgress(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { served = true }))
+	accepted := accept(t, l)
+	client := inner.dialFrom("192.0.2.1")
+	defer func() { _ = client.Close() }()
+	c := <-accepted
+	defer func() { _ = c.Close() }()
+	r := httptest.NewRequestWithContext(context.WithValue(t.Context(), http.LocalAddrContextKey, c.LocalAddr()), http.MethodPost, "/", nil)
+
+	if _, victim := l.count("192.0.2.1", 1); victim != c {
+		t.Fatalf("%v makes room", victim)
+	}
+	func() {
+		defer func() {
+			if e := recover(); e != http.ErrAbortHandler { //nolint:errorlint // a recovered value
+				t.Errorf("recovered %v", e)
+			}
+		}()
+		handler.ServeHTTP(httptest.NewRecorder(), r)
+	}()
+	if served {
+		t.Error("the request was served")
+	}
+}
+
+// A closed connection is nowhere counted any more, also when it closes during a
+// request or while it waits.
+//
+// Task: TASK-0726 AC-03
+func TestClosedConnectionsLeaveNothingBehind(t *testing.T) {
+	inner := newPipeListener()
+	l := New(inner, Options{Cap: 2, PerKey: 2})
+	defer func() { _ = l.Close() }()
+	during := l.InProgress(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		if a, ok := r.Context().Value(http.LocalAddrContextKey).(localAddr); ok {
+			_ = a.conn.Close()
+		}
+	}))
+	for _, request := range []bool{true, false} {
+		accepted := accept(t, l)
+		client := inner.dialFrom("192.0.2.1")
+		defer func() { _ = client.Close() }()
+		c := <-accepted
+		owner := l.keys["192.0.2.1"]
+		if owner == nil || owner.conns != 1 || owner.waiting.Len() != 1 {
+			t.Fatalf("an open connection: %+v", owner)
+		}
+		if request {
+			during.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(context.WithValue(t.Context(), http.LocalAddrContextKey, c.LocalAddr()), http.MethodGet, "/", nil))
+		} else {
+			_ = c.Close()
+		}
+		if len(l.keys) != 0 || owner.conns != 0 || owner.waiting.Len() != 0 || l.Open() != 0 {
+			t.Errorf("a closed connection (during a request: %t): %d clients, %+v, %d open", request, len(l.keys), owner, l.Open())
+		}
+	}
+}
+
+// Without InProgress nobody knows which connections have a request, so none
+// makes room (TestPerClientBound), and the local address is the one of the
+// connection.
+//
+// Task: TASK-0726 AC-03
+func TestLocalAddrWithoutInProgress(t *testing.T) {
+	inner := newPipeListener()
+	l := New(inner, Options{Cap: 2, PerKey: 1})
+	defer func() { _ = l.Close() }()
+	accepted := accept(t, l)
+	client := inner.dialFrom("192.0.2.1")
+	defer func() { _ = client.Close() }()
+	c := <-accepted
+	defer func() { _ = c.Close() }()
+	if _, wrapped := c.LocalAddr().(localAddr); wrapped {
+		t.Error("the address is wrapped")
+	}
+	l.InProgress(http.NotFoundHandler())
+	if a, wrapped := c.LocalAddr().(localAddr); !wrapped || a.String() != client.LocalAddr().String() {
+		t.Errorf("the address is %v", c.LocalAddr())
+	}
 }

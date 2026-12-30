@@ -234,3 +234,44 @@ func TestErrorNamesTheDuplicate(t *testing.T) {
 		t.Fatalf("message %q does not name the member", err)
 	}
 }
+
+// MaxValues is exact, for tokens and for whole values, and holds wherever the
+// document comes from. Without it nothing is counted.
+//
+// Task: TASK-0756 AC-01
+// Task: TASK-0756 AC-03
+func TestMaxValues(t *testing.T) {
+	for _, tc := range []struct {
+		in     string
+		values int
+	}{
+		{`1`, 1},
+		{`"x"`, 1},
+		{`[]`, 1},
+		{`{}`, 8},
+		{`[1,"x",true,false,null]`, 6},
+		{`[[],[1],{}]`, 12},
+		{`{"a":1}`, 11},
+		{`{"a":"b","c":["d",{"e":null}]}`, 26},
+	} {
+		for _, limit := range []int{0, tc.values, tc.values - 1} {
+			if limit == 0 && tc.values == 1 {
+				continue // one less is no limit here
+			}
+			var want error
+			if limit == tc.values-1 {
+				want = strictjson.ErrTooMany
+			}
+			same(t, tc.in, tc.in, strictjson.Limits{MaxDepth: 5, MaxValues: limit})
+			for _, values := range []bool{false, true} {
+				d, err := strictjson.NewDecoder([]byte(tc.in), strictjson.Limits{MaxDepth: 5, MaxValues: limit})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := walk(d, values); !errors.Is(err, want) || (want == nil) != (err == nil) {
+					t.Errorf("%s with a limit of %d, whole values %v: %v, want %v", tc.in, limit, values, err, want)
+				}
+			}
+		}
+	}
+}

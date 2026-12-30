@@ -17,6 +17,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/hook"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
 	"github.com/halvo/halvo/internal/shared/clientip"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
@@ -33,6 +34,8 @@ type Handlers struct {
 	export ExportSources
 	// avatars fills the avatar fields of Account (SPEC-0009 D102).
 	avatars Avatars
+	// uploads reads the font of an account (account.go).
+	uploads *upload.Reader
 }
 
 // New returns the auth handlers.

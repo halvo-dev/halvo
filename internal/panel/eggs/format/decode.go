@@ -309,7 +309,7 @@ func (d *decoder) variable(ptr string, v any) Variable {
 // duplicate members and trailing data are errors). It is the path of a
 // halvo.egg/v1 import and of tests.
 func DecodeJSON(data []byte) (Definition, []problem.FieldError, error) {
-	obj, err := jsonbody.Parse(data)
+	obj, err := jsonbody.ParseUpTo(data, MaxValues)
 	if err != nil {
 		return Definition{}, nil, fmt.Errorf("format: %w", err)
 	}

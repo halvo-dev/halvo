@@ -114,12 +114,6 @@ type Delivery struct {
 	Payload       string     `json:"payload"`
 }
 
-// DeliveryList is WebhookDeliveryList.
-type DeliveryList struct {
-	Data       []Delivery `json:"data"`
-	NextCursor *string    `json:"next_cursor"`
-}
-
 // row is one webhooks.webhooks row as the service and the deliverer read it.
 type row struct {
 	ID                string

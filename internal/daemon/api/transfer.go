@@ -13,6 +13,7 @@ import (
 	"github.com/halvo/halvo/gen/datapath"
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/daemon/transfer"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 	"github.com/halvo/halvo/internal/shared/httpserver"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/tokens"
@@ -86,6 +87,7 @@ func (f *Files) streamTransfer(w http.ResponseWriter, r *http.Request) {
 	if f.Hook != nil {
 		f.Hook("verified")
 	}
+	connlimit.KeepForNode(r.Context()) // one stream for each transfer
 	// The attempt's deadline or a cancel ends a stalled read. The transfer
 	// route re-arms its read deadline before every read, so the abort keeps
 	// setting the deadline to now until Receive has returned (L3).

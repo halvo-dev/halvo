@@ -44,6 +44,8 @@ type Call struct {
 	// optional says that a relationship is loading which the answer to a write
 	// can do without, and bare that there was no room for one: see Relate.
 	optional, bare bool
+	// place is the one of a large answer.
+	place place
 }
 
 // Reply is the answer of a handler. Body has the type that the contract names

@@ -26,12 +26,14 @@ func (h *Handlers) UploadEggIcon(w http.ResponseWriter, r *http.Request, eggID o
 	if !h.allow(w, r, permissions.AdminEggsManage) {
 		return
 	}
-	body, err := icon.ReadBody(r)
+	subj := authz.SubjectFrom(r.Context())
+	body, done, err := h.svc.Icons.ReadBody(r, subj.UserID)
+	defer done()
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	i, err := h.svc.SetIcon(r.Context(), authz.SubjectFrom(r.Context()), eggID, body)
+	i, err := h.svc.SetIcon(r.Context(), subj, eggID, body)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return

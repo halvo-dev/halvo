@@ -64,6 +64,9 @@ type IO struct {
 	DefaultCredentialsDir string
 	// logLevel is the level of Main's logger (HALVO_LOG_LEVEL, app.debug).
 	logLevel *slog.LevelVar
+	// openFiles raises the limit for open files and returns it; it defaults to
+	// connlimit.RaiseNoFile (tests inject a limit).
+	openFiles func() (uint64, error)
 }
 
 const usage = `usage:
@@ -687,7 +690,10 @@ func runServe(ctx context.Context, args []string, std IO, _ *slog.Logger) error 
 	// SPEC-0014 D3 (TASK-0135): RLIMIT_NOFILE soft to hard; the HTTP
 	// listeners together are capped at 40 % of it (review M1: the
 	// ACME/redirect listener takes its share of the same cap).
-	nofile, err := connlimit.RaiseNoFile()
+	if std.openFiles == nil {
+		std.openFiles = connlimit.RaiseNoFile
+	}
+	nofile, err := std.openFiles()
 	if err != nil {
 		return fmt.Errorf("serve: RLIMIT_NOFILE: %w", err)
 	}
@@ -695,17 +701,14 @@ func runServe(ctx context.Context, args []string, std IO, _ *slog.Logger) error 
 	if tlsConfig == nil && autoTLSOn(std) {
 		mainCap, redirectCap = splitCap(mainCap)
 	}
+	trusted := trustedProxies(ctx, a.Settings, std.Clock)
 	if tlsConfig == nil {
-		auto, stopAuto, err := autoTLS(ctx, a, std, logger, cfg.PublicURL, cfg.Listen, redirectCap)
+		auto, stopAuto, err := autoTLS(ctx, a, std, logger, cfg.PublicURL, cfg.Listen, redirectCap, trusted.has)
 		if err != nil {
 			return fmt.Errorf("serve: automatic TLS: %w", err)
 		}
 		defer stopAuto()
 		tlsConfig = auto
-	}
-	srv, err := httpserver.New(httpserver.Config{Handler: a.Handler, TLSConfig: tlsConfig, Dev: cfg.Dev, Logger: logger})
-	if err != nil {
-		return err
 	}
 	if err := a.Jobs.Start(ctx); err != nil {
 		return fmt.Errorf("serve: start jobs: %w", err)
@@ -721,11 +724,14 @@ func runServe(ctx context.Context, args []string, std IO, _ *slog.Logger) error 
 	if err != nil {
 		return err
 	}
-	// Over the cap accepts wait 1 s, then 503 (D3).
-	ln := newLimitListener(raw, mainCap, tlsConfig)
+	srv, ln, err := panelServer(raw, mainCap, trusted.has, httpserver.Config{Handler: a.Handler, TLSConfig: tlsConfig, Dev: cfg.Dev, Logger: logger,
+		RequestBuffer: httpserver.PanelRequestBuffer, ConnectionBuffer: httpserver.PanelConnectionBuffer})
+	if err != nil {
+		return err
+	}
 	defer func() { _ = ln.Close() }()
 	logger.Info("panel connection cap", "rlimit_nofile", nofile, "https_connections", ln.Cap(), "redirect_connections", redirectCap,
-		"per_source", ln.PerKey())
+		"per_source", ln.PerKey(), "per_trusted_proxy", perProxy(ln.Cap()))
 	// Bind first so an ephemeral listener is protected by its actual port.
 	protectionConfig := databases.ProtectedConfig{Listeners: []string{ln.Addr().String()}, PublicURL: cfg.PublicURL, DSNEndpoints: []databases.Endpoint{{Host: pool.Config().ConnConfig.Host, Port: pool.Config().ConnConfig.Port}}}
 	for _, fallback := range pool.Config().ConnConfig.Fallbacks {

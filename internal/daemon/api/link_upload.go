@@ -66,7 +66,7 @@ func (f *Files) linkUpload(req *request, t *store.LinkToken, query url.Values) (
 	if f.WriteFenced != nil && f.WriteFenced(req.ctx, req.serverID) {
 		return refuse(apierrors.ServerRestoring)
 	}
-	release, ok := f.slot(f.writes, &f.writesAll, req.serverID, WritesPerServer, WritesPerNode)
+	release, ok := f.slot(&f.writes, req.serverID, req.claims.UserID)
 	if !ok {
 		f.limited(req)
 		return nil, nil, false

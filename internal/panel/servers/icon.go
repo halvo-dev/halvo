@@ -91,6 +91,12 @@ func (s *Service) iconReaders(ctx context.Context, subj authz.Subject, rows []st
 	return out, nil
 }
 
+// CheckIconChange decides whether subj may change the server's icon now, so
+// that nobody else sends a picture. SetIcon decides again.
+func (s *Service) CheckIconChange(ctx context.Context, subj authz.Subject, serverID string) error {
+	return s.iconChange(ctx, subj, serverID)
+}
+
 // SetIcon stores the picture body as the server's icon
 // (server.settings.change_icon).
 func (s *Service) SetIcon(ctx context.Context, subj authz.Subject, serverID string, body []byte) (icon.Icon, error) {

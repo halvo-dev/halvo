@@ -22,6 +22,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
 )
 
 const (
@@ -84,7 +85,7 @@ func newFetchEnv(t *testing.T) *fetchEnv {
 	e.web.PublicHost()
 	e.pool = paneltest.PoolFor(t, paneltest.DatabaseURL(t))
 	var err error
-	if e.svc, err = icon.New(icon.Config{Pool: e.pool, Clock: e.clock, Logger: slog.New(slog.NewTextHandler(e.logs, nil)), Public: e.web.Config,
+	if e.svc, err = icon.New(icon.Config{Pool: e.pool, Uploads: upload.NewReader(), Clock: e.clock, Logger: slog.New(slog.NewTextHandler(e.logs, nil)), Public: e.web.Config,
 		OwnAddresses: func(context.Context) ([]netip.Addr, error) { return e.own, e.ownErr }}); err != nil {
 		t.Fatal(err)
 	}

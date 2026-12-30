@@ -24,10 +24,9 @@ func (h *Handlers) ListBackups(w http.ResponseWriter, r *http.Request, server op
 	if !h.client(w, r, server, permissions.ServerBackupsRead) {
 		return
 	}
-	out, err := h.svc.List(r.Context(), authz.SubjectFrom(r.Context()), server)
-	if !h.fail(w, r, err) {
-		jsonbody.Write(w, 200, out)
-	}
+	jsonbody.List(w, r, h.logger, func(each func(openapi.Backup) error) error {
+		return h.svc.List(r.Context(), authz.SubjectFrom(r.Context()), server, each)
+	}, func(err error) { h.fail(w, r, err) })
 }
 
 // CreateBackup accepts only public fields; rotation remains an internal API.

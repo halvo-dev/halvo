@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -168,26 +169,42 @@ func (s *Service) Get(ctx context.Context, sub authz.Subject, server, id string)
 	return scanBackup(s.Pool.QueryRow(ctx, backupSelect+`WHERE b.id=$1 AND b.server_id=$2 AND b.deleted_at IS NULL`, id, server))
 }
 
-// List is bounded and newest first; an older rotation victim remains readable
-// by ID when the frozen contract's 1000-entry page is full.
-func (s *Service) List(ctx context.Context, sub authz.Subject, server string) (openapi.BackupList, error) {
-	out := openapi.BackupList{Data: []openapi.Backup{}}
+// listBatch is how many backups List has in memory.
+const listBatch = 10
+
+// List calls each with the backups of the server, newest first. It is bounded:
+// an older rotation victim remains readable by ID when the frozen contract's
+// 1000-entry page is full. The patterns of a backup can be large, so it reads a
+// few backups at a time. It holds no connection while each runs, which may wait
+// for a slow client. A backup that is deleted meanwhile is left out.
+func (s *Service) List(ctx context.Context, sub authz.Subject, server string, each func(openapi.Backup) error) error {
 	if err := s.CheckClient(ctx, sub, server, permissions.ServerBackupsRead); err != nil {
-		return out, err
+		return err
 	}
-	rows, err := s.Pool.Query(ctx, backupSelect+`WHERE b.server_id=$1 AND b.deleted_at IS NULL ORDER BY b.created_at DESC,b.id DESC LIMIT 1000`, server)
+	rows, err := s.Pool.Query(ctx, `SELECT id FROM backups.backups WHERE server_id=$1 AND deleted_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 1000`, server)
 	if err != nil {
-		return out, err
+		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		b, err := scanBackup(rows)
+	all, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for batch := range slices.Chunk(all, listBatch) {
+		rows, err := s.Pool.Query(ctx, backupSelect+`WHERE b.server_id=$1 AND b.id=ANY($2) AND b.deleted_at IS NULL ORDER BY b.created_at DESC,b.id DESC`, server, batch)
 		if err != nil {
-			return out, err
+			return err
 		}
-		out.Data = append(out.Data, b)
+		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (openapi.Backup, error) { return scanBackup(row) })
+		if err != nil {
+			return err
+		}
+		for _, b := range list {
+			if err := each(b); err != nil {
+				return err
+			}
+		}
 	}
-	return out, rows.Err()
+	return nil
 }
 
 func validCreate(in CreateInput) error {

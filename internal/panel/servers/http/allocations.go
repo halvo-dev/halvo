@@ -300,6 +300,9 @@ func writeCreated(w http.ResponseWriter, body []byte) {
 
 // UpdateServerAllocation implements PATCH /api/client/servers/{server_id}/allocations/{allocation_id}.
 func (h *Handlers) UpdateServerAllocation(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID, allocationID openapi.AllocationID) {
+	if !h.clientFirst(w, r, serverID, permissions.ServerAllocationsUpdate) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)

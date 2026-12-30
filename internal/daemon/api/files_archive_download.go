@@ -12,6 +12,7 @@ import (
 	gen "github.com/halvo/halvo/gen/activity"
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/daemon/archive"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 )
 
 // Archive download bounds (SPEC-0014 D47).
@@ -60,7 +61,7 @@ func (f *Files) downloadArchive(req *request) {
 		}
 		full = append(full, joined)
 	}
-	release, ok := f.slot(f.archives, &f.archivesAll, req.serverID, ArchiveDownloadsPerServer, ArchiveDownloadsPerNode)
+	release, ok := f.slot(&f.archives, req.serverID, req.claims.UserID)
 	if !ok {
 		req.w.Header().Set("Retry-After", "1")
 		f.problem(req.w, req.r, apierrors.RateLimited, nil, true)
@@ -90,6 +91,7 @@ func (f *Files) downloadArchive(req *request) {
 	}, sent: func() { f.record(req, gen.ServerFileDownload, full...) }}
 	_, err := archive.StreamEntries(req.ctx, root, out, full, f.archiveLimits())
 	if err == nil {
+		connlimit.Answered(req.ctx, req.w)
 		return
 	}
 	if !out.started {

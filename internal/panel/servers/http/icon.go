@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
@@ -22,12 +23,18 @@ func (h *Handlers) GetServerIcon(w http.ResponseWriter, r *http.Request, serverI
 
 // UploadServerIcon implements PUT /api/client/servers/{server_id}/icon.
 func (h *Handlers) UploadServerIcon(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
-	body, err := icon.ReadBody(r)
+	subj := authz.SubjectFrom(r.Context())
+	if err := h.svc.CheckIconChange(r.Context(), subj, serverID); err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	body, done, err := h.svc.Icons.ReadBody(r, subj.UserID)
+	defer done()
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	i, err := h.svc.SetIcon(r.Context(), authz.SubjectFrom(r.Context()), serverID, body)
+	i, err := h.svc.SetIcon(r.Context(), subj, serverID, body)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
@@ -47,6 +54,9 @@ func (h *Handlers) DeleteServerIcon(w http.ResponseWriter, r *http.Request, serv
 
 // FetchServerIcon implements POST /api/client/servers/{server_id}/icon/fetch.
 func (h *Handlers) FetchServerIcon(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
+	if !h.clientFirst(w, r, serverID, permissions.ServerSettingsChangeIcon) {
+		return
+	}
 	u, err := icon.ReadURL(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)

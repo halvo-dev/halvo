@@ -20,3 +20,6 @@ func DecodeInto(call *Call, target any) error {
 
 // WithoutIncludes is withoutIncludes.
 var WithoutIncludes = withoutIncludes
+
+// Paths is paths.
+var Paths = paths

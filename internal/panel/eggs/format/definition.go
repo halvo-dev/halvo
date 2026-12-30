@@ -74,6 +74,9 @@ const (
 	// MaxEditKeyDepth bounds the segments of an edit key that is a dot path
 	// (SPEC-0014 D17, D35; the daemon's depth of a config file).
 	MaxEditKeyDepth = 64
+	// MaxValues bounds the values of a JSON document with one definition, as
+	// strictjson counts them. The largest valid one has about 35 000.
+	MaxValues = 50_000
 	// MaxSafeInteger is 2^53 − 1, the bound of every integer of the format.
 	MaxSafeInteger = 1<<53 - 1
 )

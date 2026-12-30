@@ -169,53 +169,57 @@ func TestForgedHeadersDoNotChangeTheLimitsOfAnAddress(t *testing.T) {
 	h.write("a.txt", "content")
 	h.behind(proxies{trusted: []string{"10.0.0.0/8"}})
 	const full, fullBlock = "203.0.113.9", "2001:db8::/64"
-	h.files.mu.Lock()
-	for _, key := range []string{full, fullBlock} {
-		h.files.ipActive[key], h.files.preIP[key] = RequestsPerIP, PreParsePerIP
-	}
-	h.files.mu.Unlock()
-	entries := func(peer, forwarded string) int {
-		res, _ := h.do(http.MethodGet, "/entries?path=.", readToken(h), nil, header(peerHeader, peer), header("X-Forwarded-For", forwarded))
-		return res.StatusCode
-	}
-	download := func(peer, forwarded string) int {
+	// Both addresses have as many forms as they may. A download from one of
+	// them takes the place of its oldest form.
+	download := func(peer, forwarded string) (took bool) {
+		h.files.mu.Lock()
+		h.files.forms = nil
+		var oldest []*waitingForm
+		for _, address := range []string{full, fullBlock} {
+			for i := range PreParsePerIP {
+				form := &waitingForm{address: address, lost: make(chan struct{})}
+				if h.files.forms = append(h.files.forms, form); i == 0 {
+					oldest = append(oldest, form)
+				}
+			}
+		}
+		h.files.mu.Unlock()
 		res, _ := h.do(http.MethodPost, "/download", "", strings.NewReader(url.Values{"token": {readToken(h)}, "path": {"a.txt"}}.Encode()), header("Content-Type", formContent), header(peerHeader, peer), header("X-Forwarded-For", forwarded))
-		return res.StatusCode
+		if res.StatusCode != http.StatusOK {
+			t.Errorf("the download: %d", res.StatusCode)
+		}
+		for _, form := range oldest {
+			select {
+			case <-form.lost:
+				took = true
+			default:
+			}
+		}
+		return took
 	}
 	for _, tc := range []struct {
 		name, peer, forwarded string
-		want                  int
+		want                  bool // the client is one of the two addresses
 	}{
-		{"its own address", full + ":4000", "", http.StatusTooManyRequests},
-		{"a forged address", full + ":4000", "198.51.100.7", http.StatusTooManyRequests},
-		{"another forged address", full + ":4000", "198.51.100.8, 10.0.0.2", http.StatusTooManyRequests},
-		{"the address in IPv6", "[::ffff:" + full + "]:4000", "198.51.100.7", http.StatusTooManyRequests},
-		{"another address of the /64", "[2001:db8::1234]:4000", "198.51.100.7", http.StatusTooManyRequests},
-		{"behind the proxy", "10.0.0.2:4000", full, http.StatusTooManyRequests},
-		{"behind the proxy with a forged hop", "10.0.0.2:4000", "198.51.100.7, " + full, http.StatusTooManyRequests},
-		{"the /64 behind the proxy", "10.0.0.2:4000", "2001:db8::99", http.StatusTooManyRequests},
-		{"another client behind the proxy", "10.0.0.2:4000", "198.51.100.7", http.StatusOK},
-		{"another client that names the full one", "198.51.100.7:4000", full, http.StatusOK},
+		{"its own address", full + ":4000", "", true},
+		{"a forged address", full + ":4000", "198.51.100.7", true},
+		{"another forged address", full + ":4000", "198.51.100.8, 10.0.0.2", true},
+		{"the address in IPv6", "[::ffff:" + full + "]:4000", "198.51.100.7", true},
+		{"another address of the /64", "[2001:db8::1234]:4000", "198.51.100.7", true},
+		{"behind the proxy", "10.0.0.2:4000", full, true},
+		{"behind the proxy with a forged hop", "10.0.0.2:4000", "198.51.100.7, " + full, true},
+		{"the /64 behind the proxy", "10.0.0.2:4000", "2001:db8::99", true},
+		{"another client behind the proxy", "10.0.0.2:4000", "198.51.100.7", false},
+		{"another client that names the full one", "198.51.100.7:4000", full, false},
 	} {
-		set := func(peer, forwarded string) (int, int) {
-			if forwarded == "" {
-				forwarded = "ignored"
-			}
-			return entries(peer, forwarded), download(peer, forwarded)
+		forwarded := tc.forwarded
+		if forwarded == "" {
+			forwarded = "ignored"
 		}
-		if a, b := set(tc.peer, tc.forwarded); a != tc.want || b != tc.want {
-			t.Errorf("%s: entries %d, download %d, want %d", tc.name, a, b, tc.want)
+		if got := download(tc.peer, forwarded); got != tc.want {
+			t.Errorf("%s: counts for a full address: %t, want %t", tc.name, got, tc.want)
 		}
 	}
-	// A download session takes the slot of the same client.
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
-	r.RemoteAddr = "10.0.0.2:4000"
-	r.Header.Set("X-Forwarded-For", full)
-	RealIP(proxies{trusted: []string{"10.0.0.0/8"}}, h.files.Logger, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		if _, ok := h.files.ipSlot(r); ok {
-			t.Error("a download session of the full address got a slot")
-		}
-	})).ServeHTTP(httptest.NewRecorder(), r)
 }
 
 // A list of proxies that trusts too much cannot lift the limit of a token.

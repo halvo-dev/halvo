@@ -1,14 +1,18 @@
 package http_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/image/font/gofont/gomono"
 
@@ -16,6 +20,8 @@ import (
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/auth/authfake"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
+	"github.com/halvo/halvo/internal/panel/profile"
 	"github.com/halvo/halvo/internal/panel/settings"
 )
 
@@ -163,6 +169,57 @@ func TestAccountConsoleFontHTTP(t *testing.T) {
 	check(do(http.MethodGet, fontPath, owner, nil), http.StatusNotFound, "not_found")
 	checkPreferences(do(http.MethodGet, account, owner, nil), false, false, "fira_code")
 	checkFont(do(http.MethodGet, fontPath, other, nil), "font/ttf", gomono.TTF)
+}
+
+// The upload of a font takes a place like a picture: a stored one gives it back,
+// and of five that stop before their last byte, one is told at once to come
+// back. Another user can still upload.
+//
+// Task: TASK-0751 AC-06 (S-07, S-09)
+func TestAttackSlowFonts(t *testing.T) {
+	t.Parallel()
+	p := paneltest.New(t, paneltest.Options{})
+	const path = "/api/client/account/console-font"
+	owner, other := p.Login(p.CreateUser("font-owner", false)), p.Login(p.CreateUser("font-other", false))
+	store := func(cookie string) {
+		t.Helper()
+		if res := p.Do(paneltest.Request{Method: http.MethodPut, Path: path, Cookie: cookie, Body: gomono.TTF}); res.Status != http.StatusNoContent {
+			t.Errorf("%d %s", res.Status, res.Body)
+		}
+	}
+	for range 3 {
+		store(owner)
+	}
+	// Of a body that is nearly there, the server would read the rest before it
+	// answers, so these are as large as a font may be.
+	part := make([]byte, profile.ConsoleFontLimit-1)
+	const slow = upload.PerUser + upload.Queue + 1
+	first := make(chan *http.Response, slow)
+	for range slow {
+		var dialer net.Dialer
+		conn, err := dialer.DialContext(t.Context(), "tcp", strings.TrimPrefix(p.URL, "http://"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
+		go func() { // the panel may answer before it has read all of it
+			_, _ = fmt.Fprintf(conn, "PUT %s HTTP/1.1\r\nHost: panel\r\nCookie: __Host-halvo_session=%s\r\nContent-Length: %d\r\n\r\n", path, owner, profile.ConsoleFontLimit)
+			_, _ = conn.Write(part)
+		}()
+		go func() {
+			res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			if err != nil {
+				res = &http.Response{Status: err.Error(), Body: http.NoBody}
+			}
+			_ = res.Body.Close()
+			first <- res
+		}()
+	}
+	if res := <-first; res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") == "" {
+		t.Errorf("one more: %s, Retry-After %q", res.Status, res.Header.Get("Retry-After"))
+	}
+	store(other)
 }
 
 // SPEC-0009 AC-11, AC-25, D25, D26, D33, D34, D46, D63, D80 over HTTP

@@ -18,6 +18,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 )
 
@@ -52,6 +53,8 @@ type Config struct {
 	// OwnAddresses returns the addresses of the panel and of every node; no
 	// fetch may reach them, on any port. An error refuses the fetch.
 	OwnAddresses func(ctx context.Context) ([]netip.Addr, error)
+	// Uploads reads the uploaded pictures, those of the branding, too.
+	Uploads *upload.Reader
 }
 
 // Service processes pictures and fetches them from https URLs. The eggs and
@@ -66,7 +69,7 @@ type Service struct {
 
 // New returns the service.
 func New(cfg Config) (*Service, error) {
-	if cfg.Pool == nil || cfg.Clock == nil || cfg.OwnAddresses == nil {
+	if cfg.Pool == nil || cfg.Clock == nil || cfg.OwnAddresses == nil || cfg.Uploads == nil {
 		return nil, errors.New("icon: missing dependency")
 	}
 	if cfg.Logger == nil {

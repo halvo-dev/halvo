@@ -2,7 +2,10 @@ package client_test
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -160,6 +163,53 @@ func TestDatabasesAsRecorded(t *testing.T) {
 		}
 		activitytest.AssertOne(t, w.Pool, genactivity.ServerDatabaseDelete, by...)
 		w.replay(t, "C24/empty", w.owner, nil) // the deletion is still running
+	})
+}
+
+// A request for the passwords leaves one event when it is answered, and none
+// when it is refused because its user reads nothing of two large answers.
+//
+// Task: TASK-0733 AC-01, TASK-0740 AC-01 (S-07)
+func TestAttackPasswordEventsWithoutAPlace(t *testing.T) {
+	both(t, func(t *testing.T, d compat.Dialect) {
+		w := newDatabaseWorld(t, d)
+		w.pause = w.succeed("first-password")
+		databases := w.path("Alpha") + "/databases"
+		if res := w.send(t, w.owner, http.MethodPost, databases, map[string]string{"database": "world", "remote": "%"}); res.Status != http.StatusOK {
+			t.Fatalf("create: %d %s", res.Status, res.Body)
+		}
+		// 34 MiB: the kernel takes some MiB of an answer (Linux up to 4, more on a
+		// tuned host) also when its client does not read, and an answer that is
+		// written holds no place.
+		for range 40 {
+			w.large(`(SELECT array_agg(repeat(chr(1), 500)) FROM generate_series(1, 30))`)
+		}
+		var slow []net.Conn
+		for range 2 {
+			var dialer net.Dialer
+			c, err := dialer.DialContext(t.Context(), "tcp", strings.TrimPrefix(w.URL, "http://"))
+			w.must(err)
+			defer func() { _ = c.Close() }()
+			w.must(c.(*net.TCPConn).SetReadBuffer(4 << 10)) //nolint:forcetypeassert // dialed as TCP
+			w.must(c.SetReadDeadline(time.Now().Add(20 * time.Second)))
+			_, err = fmt.Fprintf(c, "GET %s/schedules HTTP/1.1\r\nHost: panel\r\nAuthorization: Bearer %s\r\n\r\n", w.path("Alpha"), w.keys["owner"])
+			w.must(err)
+			status := make([]byte, len("HTTP/1.1 200"))
+			if _, err := io.ReadFull(c, status); err != nil || string(status) != "HTTP/1.1 200" {
+				t.Fatalf("schedules: %s, %v", status, err)
+			}
+			slow = append(slow, c)
+		}
+		before := activitytest.Count(t, w.Pool, genactivity.ServerDatabaseViewPassword)
+		for i, want := range []int{http.StatusTooManyRequests, http.StatusOK} {
+			res := w.send(t, w.owner, http.MethodGet, databases+"?include=password", nil)
+			if n := activitytest.Count(t, w.Pool, genactivity.ServerDatabaseViewPassword) - before; res.Status != want || n != i {
+				t.Errorf("%d with %d events, want %d with %d", res.Status, n, want, i)
+			}
+			for _, c := range slow {
+				_ = c.Close()
+			}
+		}
 	})
 }
 

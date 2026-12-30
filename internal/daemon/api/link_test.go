@@ -87,6 +87,15 @@ func (h *linkHarness) mint(op daemonv1.LinkTokenOperation, path string, changes 
 	return token.Reveal()
 }
 
+// slowBackup answers when end is closed.
+type slowBackup struct{ started, end chan struct{} }
+
+func (b slowBackup) Download(ctx context.Context, server, backup, jti string, w io.Writer, header func(string), sent func()) error {
+	close(b.started)
+	<-b.end
+	return linkBackups{}.Download(ctx, server, backup, jti, w, header, sent)
+}
+
 type formPart struct{ field, name, content string }
 
 func file(name, content string) formPart { return formPart{"files", name, content} }
@@ -181,6 +190,25 @@ func (h *linkHarness) unused(name, token string) {
 	}
 	if l, err := h.db.LinkToken(context.Background(), hash, h.files.now()); err != nil || l == nil {
 		h.t.Errorf("%s: the token is used up (%v)", name, err)
+	}
+}
+
+// linksOf gives address as many links whose tokens are being checked as it may
+// have, until done.
+func (h *linkHarness) linksOf(address string) (done func()) {
+	h.t.Helper()
+	var all []func()
+	for range PreParsePerIP {
+		one, ok := h.files.linkPlace(address)
+		if !ok {
+			h.t.Fatal("no place for a link of", address)
+		}
+		all = append(all, one)
+	}
+	return func() {
+		for _, one := range all {
+			one()
+		}
 	}
 }
 
@@ -543,10 +571,14 @@ func TestTASK0615LinkLimitsKeepTheToken(t *testing.T) {
 		}
 	}
 	const ip = "127.0.0.1"
-	check("downloads", linkGet, http.StatusTooManyRequests, "rate_limited", set(h.files.downs, h.serverID, DownloadsPerServer))
-	check("writes", linkPut, http.StatusTooManyRequests, "rate_limited", set(h.files.writes, h.serverID, WritesPerServer))
-	check("requests of an address", linkBackup, http.StatusTooManyRequests, "rate_limited", set(h.files.ipActive, ip, RequestsPerIP))
-	check("unauthorized requests of an address", linkGet, http.StatusTooManyRequests, "rate_limited", set(h.files.preIP, ip, PreParsePerIP))
+	check("downloads", linkGet, http.StatusTooManyRequests, "rate_limited", set(h.files.downs.servers, h.serverID, DownloadsPerServer))
+	check("writes", linkPut, http.StatusTooManyRequests, "rate_limited", set(h.files.writes.servers, h.serverID, WritesPerServer))
+	check("downloads of a user", linkGet, http.StatusTooManyRequests, "rate_limited", set(h.files.downs.users, h.userID, DownloadsPerNode/2))
+	check("writes of a user", linkPut, http.StatusTooManyRequests, "rate_limited", set(h.files.writes.users, h.userID, WritesPerNode/2))
+	for name, op := range linkOperations {
+		check("requests of a user, "+name, op, http.StatusTooManyRequests, "rate_limited", set(h.files.active, h.userID, RequestsPerUser))
+	}
+	check("unauthorized requests of an address", linkGet, http.StatusTooManyRequests, "rate_limited", h.linksOf(ip))
 	if pre, active, writes, downs := h.files.Active(); pre+active+writes+downs != 0 {
 		t.Error("slots left", pre, active, writes, downs)
 	}
@@ -561,35 +593,80 @@ func TestAttackLinkClientBehindAProxy(t *testing.T) {
 	h.behind(proxies{trusted: []string{"10.0.0.0/8"}})
 	h.write("a.txt", "a")
 	const full, free, proxy = "198.51.100.7", "198.51.100.8", "10.0.0.2"
-	for counter, limit := range map[*map[string]int]int{&h.files.preIP: PreParsePerIP, &h.files.ipActive: RequestsPerIP} {
-		h.files.mu.Lock()
-		(*counter)[full] = limit
-		h.files.mu.Unlock()
-		for _, c := range []struct {
-			name, peer, forwarded string
-			status                int
-		}{
-			{"the client at its limit", proxy, full, http.StatusTooManyRequests},
-			{"another client of the proxy", proxy, free, http.StatusOK},
-			{"a client that names another one", full, free, http.StatusTooManyRequests},
-		} {
-			token := h.mint(linkGet, "a.txt")
-			r := h.request(context.Background(), linkGet, h.start().URL, "token="+token)
-			r.Header.Set(peerHeader, c.peer+":4000")
-			r.Header.Set("X-Forwarded-For", c.forwarded)
-			res, body := h.send(r)
-			h.want(c.name, res, body, c.status, "")
-			if c.status != http.StatusOK {
-				h.unused(c.name, token)
-			}
+	h.linksOf(full)
+	for _, c := range []struct {
+		name, peer, forwarded string
+		status                int
+	}{
+		{"the client at its limit", proxy, full, http.StatusTooManyRequests},
+		{"another client of the proxy", proxy, free, http.StatusOK},
+		{"a client that names another one", full, free, http.StatusTooManyRequests},
+	} {
+		token := h.mint(linkGet, "a.txt")
+		r := h.request(context.Background(), linkGet, h.start().URL, "token="+token)
+		r.Header.Set(peerHeader, c.peer+":4000")
+		r.Header.Set("X-Forwarded-For", c.forwarded)
+		res, body := h.send(r)
+		h.want(c.name, res, body, c.status, "")
+		if c.status != http.StatusOK {
+			h.unused(c.name, token)
 		}
-		h.files.mu.Lock()
-		delete(*counter, full)
-		h.files.mu.Unlock()
 	}
 	events := drainActivity(t, h.db)
-	if len(events) != 2 || events[0].GetIp() != free || events[1].GetIp() != free {
+	if len(events) != 1 || events[0].GetIp() != free {
 		t.Errorf("events %v", events)
+	}
+}
+
+// A link counts for the user it was made for, like the tokens and the download
+// sessions of that user: whatever address opens it, and nobody else waits.
+//
+// Task: TASK-0727 AC-01, AC-02 (S-08, S-09)
+func TestAttackLinksOfOneUser(t *testing.T) {
+	h := newLinkHarness(t)
+	h.behind(proxies{trusted: []string{"10.0.0.0/8"}})
+	h.write("a.txt", "a")
+	open := func(token, client string) (response, string) {
+		r := h.request(context.Background(), linkGet, h.start().URL, "token="+token)
+		r.Header.Set(peerHeader, "10.0.0.2:4000")
+		r.Header.Set("X-Forwarded-For", client)
+		return h.send(r)
+	}
+	slow := slowBackup{started: make(chan struct{}), end: make(chan struct{})}
+	h.files.Backups = slow
+	backup, answered := h.mint(linkBackup, ""), make(chan response, 1)
+	go func() {
+		res, _ := h.open(linkBackup, backup, "")
+		answered <- res
+	}()
+	select {
+	case <-slow.started:
+	case res := <-answered:
+		t.Fatalf("the backup: %d", res.StatusCode)
+	}
+	for i := 1; i < RequestsPerUser; i++ {
+		release, ok := h.files.userSlot(h.userID)
+		if !ok {
+			t.Fatal("request", i+1, "refused")
+		}
+		defer release()
+	}
+	for _, client := range []string{"198.51.100.7", "198.51.100.8"} {
+		token := h.mint(linkGet, "a.txt")
+		res, b := open(token, client)
+		h.want("the user from "+client, res, b, http.StatusTooManyRequests, "rate_limited")
+		h.unused(client, token)
+		other := h.mint(linkGet, "a.txt", func(l *store.LinkToken) { l.UserID = ids.New(ids.User) })
+		res, b = open(other, client)
+		h.want("another user from "+client, res, b, http.StatusOK, "")
+	}
+	close(slow.end)
+	if res := <-answered; res.StatusCode != http.StatusOK {
+		t.Errorf("the backup: %d", res.StatusCode)
+	}
+	h.start().Close() // waits for the handler
+	if got := h.files.activeOf(h.userID); got != RequestsPerUser-1 {
+		t.Errorf("%d requests of the user are counted after the backup, want %d", got, RequestsPerUser-1)
 	}
 }
 

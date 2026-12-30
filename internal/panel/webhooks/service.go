@@ -26,6 +26,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/hook"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
+	"github.com/halvo/halvo/internal/panel/platform/page"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -1041,60 +1042,86 @@ func (s *Service) RotateSecret(ctx context.Context, sub authz.Subject, sc Scope,
 	return out, err
 }
 
-// Deliveries is the delivery log of one webhook (D27), newest first.
-func (s *Service) Deliveries(ctx context.Context, sub authz.Subject, sc Scope, id string, pg Page) (DeliveryList, error) {
+// deliveryBatch is how many deliveries Deliveries has in memory.
+const deliveryBatch = 10
+
+// Deliveries calls each with one page of the delivery log of one webhook (D27),
+// newest first, and returns the cursor of the next page. A payload can be
+// large, so it reads a few deliveries at a time. It holds no connection while
+// each runs, which may wait for a slow client. A delivery that is deleted
+// meanwhile is left out.
+func (s *Service) Deliveries(ctx context.Context, sub authz.Subject, sc Scope, id string, pg Page, each func(Delivery) error) (next *string, err error) {
 	if _, err := s.access(ctx, s.Pool, sub, sc, readPermission(sc), false); err != nil {
-		return DeliveryList{}, err
+		return nil, err
 	}
 	if _, err := load(ctx, s.Pool, sc, id, ""); err != nil {
-		return DeliveryList{}, err
+		return nil, err
 	}
 	limit, at, after, err := pg.parse()
 	if err != nil {
-		return DeliveryList{}, err
+		return nil, err
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT id, event, state, status_code, attempts, secret_version, created_at, last_attempt_at, payload
+	rows, err := s.Pool.Query(ctx, `SELECT created_at, id
 		FROM webhooks.deliveries WHERE webhook_id = $1 AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::text))
 		ORDER BY created_at DESC, id DESC LIMIT $4`, id, at, after, limit+1)
 	if err != nil {
-		return DeliveryList{}, fmt.Errorf("webhooks: deliveries: %w", err)
+		return nil, fmt.Errorf("webhooks: deliveries: %w", err)
 	}
-	defer rows.Close()
-	out := DeliveryList{Data: []Delivery{}}
-	for rows.Next() {
-		var d Delivery
-		var status, version *int32
-		var attempts int32
-		var payload []byte
-		if err := rows.Scan(&d.ID, &d.Event, &d.State, &status, &attempts, &version, &d.CreatedAt, &d.LastAttemptAt, &payload); err != nil {
-			return DeliveryList{}, fmt.Errorf("webhooks: deliveries: %w", err)
-		}
-		d.Attempts = int64(attempts)
-		if status != nil {
-			v := int64(*status)
-			d.StatusCode = &v
-		}
-		if version != nil {
-			v := int64(*version)
-			d.SecretVersion = &v
-		}
-		d.CreatedAt = d.CreatedAt.UTC()
-		if d.LastAttemptAt != nil {
-			t := d.LastAttemptAt.UTC()
-			d.LastAttemptAt = &t
-		}
-		d.Payload = string(payload)
-		out.Data = append(out.Data, d)
+	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[page.Keyset])
+	if err != nil {
+		return nil, fmt.Errorf("webhooks: deliveries: %w", err)
 	}
-	if err := rows.Err(); err != nil {
-		return DeliveryList{}, fmt.Errorf("webhooks: deliveries: %w", err)
+	if len(all) > limit {
+		all = all[:limit]
+		next = encodeCursor(all[limit-1].At.UTC(), all[limit-1].ID)
 	}
-	if len(out.Data) > limit {
-		out.Data = out.Data[:limit]
-		last := out.Data[limit-1]
-		out.NextCursor = encodeCursor(last.CreatedAt, last.ID)
+	for batch := range slices.Chunk(all, deliveryBatch) {
+		var few []string
+		for _, k := range batch {
+			few = append(few, k.ID)
+		}
+		rows, err := s.Pool.Query(ctx, `SELECT id, event, state, status_code, attempts, secret_version, created_at, last_attempt_at, payload
+			FROM webhooks.deliveries WHERE webhook_id = $1 AND id = ANY($2) ORDER BY created_at DESC, id DESC`, id, few)
+		if err != nil {
+			return nil, fmt.Errorf("webhooks: deliveries: %w", err)
+		}
+		list, err := pgx.CollectRows(rows, scanDelivery)
+		if err != nil {
+			return nil, fmt.Errorf("webhooks: deliveries: %w", err)
+		}
+		for _, d := range list {
+			if err := each(d); err != nil {
+				return nil, err
+			}
+		}
 	}
-	return out, nil
+	return next, nil
+}
+
+func scanDelivery(row pgx.CollectableRow) (Delivery, error) {
+	var d Delivery
+	var status, version *int32
+	var attempts int32
+	var payload []byte
+	if err := row.Scan(&d.ID, &d.Event, &d.State, &status, &attempts, &version, &d.CreatedAt, &d.LastAttemptAt, &payload); err != nil {
+		return d, err
+	}
+	d.Attempts = int64(attempts)
+	if status != nil {
+		v := int64(*status)
+		d.StatusCode = &v
+	}
+	if version != nil {
+		v := int64(*version)
+		d.SecretVersion = &v
+	}
+	d.CreatedAt = d.CreatedAt.UTC()
+	if d.LastAttemptAt != nil {
+		t := d.LastAttemptAt.UTC()
+		d.LastAttemptAt = &t
+	}
+	d.Payload = string(payload)
+	return d, nil
 }
 
 // Test sends the halvo:webhook.test sample synchronously (D26): same rules

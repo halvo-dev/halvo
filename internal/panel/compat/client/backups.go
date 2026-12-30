@@ -25,28 +25,48 @@ const (
 // ListBackups is C60, GET /api/client/servers/{server}/backups: newest first,
 // as the native list.
 func (h *Handler) ListBackups(ctx context.Context, call *core.Call) (core.Reply, error) {
-	list, err := h.Backups.List(ctx, call.Subject, call.Server.ID)
-	if err != nil {
-		return core.Reply{}, err
-	}
 	out := compat.BackupPage{Data: []compat.BackupItem{}}
-	var shown []int
-	for i, b := range list.Data {
+	first := (call.Query.Page - 1) * call.Query.PerPage
+	var shown []openapi.Backup // with the patterns of those on the page
+	var texts int              // the size of the patterns
+	err := h.Backups.List(ctx, call.Subject, call.Server.ID, func(b openapi.Backup) error {
 		if deleting(b) {
-			continue
+			return nil
 		}
-		shown = append(shown, i)
 		if b.State != openapi.BackupStateFailed { // the others take a place of the limit
 			out.Meta.BackupCount++
 		}
+		if n := len(shown); n >= first && n-first < call.Query.PerPage {
+			size := 0
+			for _, pattern := range b.Ignored {
+				size += len(pattern)
+			}
+			if texts += size; texts > maxTexts {
+				return core.Fail(problem.New(apierrors.BadRequest, ""), compat.ConditionListTooLarge, compat.ErrorValues{})
+			}
+			if err := call.Count(size); err != nil {
+				return err
+			}
+		} else {
+			b.Ignored = nil
+		}
+		shown = append(shown, b)
+		return nil
+	})
+	if err != nil {
+		return core.Reply{}, err
 	}
-	page, meta, err := core.Paginate(ctx, call, shown, func(i int) int64 { return int64(i) }, nil)
+	order := make([]int, len(shown))
+	for i := range order {
+		order[i] = i
+	}
+	page, meta, err := core.Paginate(ctx, call, order, func(i int) int64 { return int64(i) }, nil)
 	if err != nil {
 		return core.Reply{}, err
 	}
 	out.Meta.Pagination = meta.Pagination
 	for _, i := range page {
-		item, err := backupItem(list.Data[i])
+		item, err := backupItem(shown[i])
 		if err != nil {
 			return core.Reply{}, err
 		}

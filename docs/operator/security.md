@@ -138,6 +138,8 @@ With Cloudflare, `security.trusted_proxies` depends on who connects to the panel
 - **Cloudflare connects directly:** list Cloudflare's ranges. `security.edge` alone does nothing here, and the panel sees every visitor as Cloudflare. Cloudflare publishes the current ranges on its page `www.cloudflare.com/ips`; Halvo does not update your entries. All customers of Cloudflare share these ranges ([what that means](nodes.md#cloudflare)).
 - **A proxy of your own stands between Cloudflare and the panel:** list only that proxy and set `security.edge` to `cloudflare`.
 
+Each address in the list may have half of the connections of the panel, any other address a tenth. With the usual limit for open files, that is 104857 connections for a proxy; without the entry, all of its visitors share 20971. [Connections to the panel](configuration.md#connections-to-the-panel) has the numbers and how to raise the limit.
+
 List the single addresses of proxies you control, not a whole private network such as `10.0.0.0/8`. Whoever connects from an address in the list can name any client address. In a private network that includes the game servers on your nodes: they could get past the login lockout and the limits per address, and put false addresses into the activity. The proxy connects to the panel over HTTPS (the panel does not serve cleartext in production) and must keep the `Host` header.
 
 ## Client IP addresses and account privacy

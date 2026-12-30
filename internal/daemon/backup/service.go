@@ -95,10 +95,10 @@ type Service struct {
 	readers      map[string]int
 	exclusive    map[string]bool
 	// transferHolds are the repositories a transfer streams or waits for
-	// (HoldTransferRepository); slotFreed is closed when a command leaves its
-	// repository. Both under mu.
+	// (HoldTransferRepository). Under mu.
 	transferHolds  map[string]bool
-	slotFreed      chan struct{}
+	slotFreed      chan struct{} // under mu; closed when a command leaves its repository
+	reserve        reserveWatch  // S-06 while a backup writes (reserve.go)
 	downloads      map[string]*downloadGrant
 	downloadFenced map[string]bool
 	paces          map[string]*Pace // per server with a running or prepared download
@@ -159,6 +159,7 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	s.restoreLocks = map[string]*sync.Mutex{}
 	s.readers, s.exclusive = map[string]int{}, map[string]bool{}
 	s.transferHolds, s.slotFreed = map[string]bool{}, make(chan struct{})
+	s.reserve = reserveWatch{free: s.freeBytes, staleLocks: map[string][]string{}}
 	s.downloads, s.downloadFenced, s.paces = map[string]*downloadGrant{}, map[string]bool{}, map[string]*Pace{}
 	if o.Factory == nil {
 		if err := binaries.Verify("restic", o.ResticPath); err != nil {
@@ -344,15 +345,17 @@ func (s *Service) Execute(ctx context.Context, c *store.Command, b *daemonv1.Bac
 			return nil, err
 		}
 		var last time.Time
-		summary, err := r.Backup(ctx, repo, restic.BackupOptions{Paths: []string{"/data", "/meta/.halvo/server.json"}, Tags: []string{"halvo:server=" + b.GetServerId(), "halvo:backup=" + b.GetBackupId(), "halvo:repository=" + b.GetRepository().GetRepositoryId()}, AttemptTag: "halvo:attempt=" + b.GetAttemptId(), ExcludeFile: "/meta/excludes", UploadLimitKiB: s.uploadLimit(ctx, b.GetUploadLimitKib())}, func(p restic.Progress) {
-			now := time.Now()
-			if now.Sub(last) < time.Second {
-				return
-			}
-			last = now
-			s.mu.Lock()
-			s.progress[c.ID] = &daemonv1.BackupProgress{ServerId: b.GetServerId(), OperationId: b.GetBackupId(), Kind: daemonv1.ProgressKind_PROGRESS_KIND_BACKUP, BytesDone: min(p.BytesDone, math.MaxInt64), Epoch: s.o.Store.Epoch(), AttemptId: c.Backup.ID}
-			s.mu.Unlock()
+		summary, err := s.withinReserve(ctx, c, b.GetRepository(), func(ctx context.Context) (restic.Summary, error) {
+			return r.Backup(ctx, repo, restic.BackupOptions{Paths: []string{"/data", "/meta/.halvo/server.json"}, Tags: []string{"halvo:server=" + b.GetServerId(), "halvo:backup=" + b.GetBackupId(), "halvo:repository=" + b.GetRepository().GetRepositoryId()}, AttemptTag: "halvo:attempt=" + b.GetAttemptId(), ExcludeFile: "/meta/excludes", UploadLimitKiB: s.uploadLimit(ctx, b.GetUploadLimitKib())}, func(p restic.Progress) {
+				now := time.Now()
+				if now.Sub(last) < time.Second {
+					return
+				}
+				last = now
+				s.mu.Lock()
+				s.progress[c.ID] = &daemonv1.BackupProgress{ServerId: b.GetServerId(), OperationId: b.GetBackupId(), Kind: daemonv1.ProgressKind_PROGRESS_KIND_BACKUP, BytesDone: min(p.BytesDone, math.MaxInt64), Epoch: s.o.Store.Epoch(), AttemptId: c.Backup.ID}
+				s.mu.Unlock()
+			})
 		})
 		recordBackupExit(c, r, summary, err)
 		if err != nil {
@@ -437,6 +440,7 @@ func (s *Service) execute(parent context.Context, c *store.Command, access *daem
 			delete(s.exclusive, c.Backup.RepositoryID)
 		}
 		delete(s.progress, c.ID)
+		s.dropStaleLocks(c.Backup.RepositoryID)
 		close(s.slotFreed)
 		s.slotFreed = make(chan struct{})
 		s.mu.Unlock()

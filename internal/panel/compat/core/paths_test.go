@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/halvo/halvo/gen/compat"
 	"github.com/halvo/halvo/internal/panel/compat/core"
@@ -152,6 +153,63 @@ func TestAttackNamesOfFilesAreTakenAsTheyAre(t *testing.T) {
 	for _, body := range []string{`{"root":"","files":[""]}`, `{"root":"/","files":[]}`} {
 		if _, res := decoded[compat.FilesDeleteRequest](t, "C36", jsonType, body, compat.Pterodactyl); res.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s: %d %s", body, res.Code, res.Body)
+		}
+	}
+}
+
+// Text that is not UTF-8 is refused in the query and in a form, as it is in
+// JSON: with another character in its place it is the name of another file. No
+// handler sees it. The routes for files are checked with each of their names,
+// and one other route with a name that is a key.
+//
+// Task: TASK-0733 AC-01 (D22, S-12)
+func TestAttackTextThatIsNotUTF8(t *testing.T) {
+	t.Parallel()
+	refused := func(route, media, query, body, field string) {
+		t.Helper()
+		for _, kind := range []compat.Dialect{compat.Pterodactyl, compat.Pelican} {
+			res := ask{t: t, route: route, query: query, media: media, body: strings.NewReader(body), kind: kind}.answer(func(context.Context, *core.Call) (core.Reply, error) {
+				t.Errorf("%s ?%s %s: the handler was called", route, query, body)
+				return core.Reply{}, core.NotImplemented()
+			})
+			if code, _, halvo := errorOf(t, res); res.Code != http.StatusUnprocessableEntity || code != "ValidationException" || halvo != "validation_failed" ||
+				!strings.Contains(res.Body.String(), `"source_field":"`+field+`"`) || !utf8.Valid(res.Body.Bytes()) {
+				t.Errorf("%s ?%s %s: %d %s", route, query, body, res.Code, res.Body)
+			}
+		}
+	}
+	checked := 0
+	for id, names := range core.Paths {
+		for _, name := range names {
+			if slices.Contains([]string{"C28", "C29", "C30", "C33"}, id) { // in the query
+				refused(id, "text/plain", name+"=a%FF", "", name)
+				refused(id, "text/plain", name+"=a\xff", "", name)
+			} else {
+				key, below, _ := strings.Cut(strings.ReplaceAll(name, "*", "0"), ".")
+				if below != "" {
+					key += "[" + strings.ReplaceAll(below, ".", "][") + "]"
+				}
+				for _, broken := range []string{"a%FF", "%C3", "a%ED%A0%80", "a\xff"} {
+					refused(id, formType, "", key+"="+broken, strings.ReplaceAll(name, "*", "0"))
+				}
+			}
+			checked++
+		}
+	}
+	if checked < 18 {
+		t.Errorf("only %d names", checked)
+	}
+	refused("C36", formType, "", "root=/&files[]=a&files[]=a%FF", "files.1")
+	refused("C36", formType, "", "root=/&files[]=a&nobody%FF=knows", "nobody\uFFFD")
+	refused("C23", formType, "", "signal=start&x[%FF]=1", "x.\uFFFD")
+	refused("C01", "", "filter[name]=a%FF", "", "filter.name")
+	refused("C01", "", "page%FF=1", "", "page\uFFFD")
+	refused("C36", formType, "", strings.Repeat("k", 1<<19)+"=%FF", strings.Repeat("k", 64)) // no answer as large as the request
+	// Every other odd name is for the node to judge, and U+FFFD is a character.
+	for _, name := range []string{"a\x00b", "a\r\nb", "..", "../a", "a\uFFFD", "%zz"} {
+		got, res := decoded[compat.FilesDeleteRequest](t, "C36", formType, "root=/&files[]="+url.QueryEscape(name), compat.Pterodactyl)
+		if res.Code != http.StatusNotImplemented || !slices.Equal(got.Files.Value, []string{name}) {
+			t.Errorf("%q: %d %q", name, res.Code, got.Files.Value)
 		}
 	}
 }

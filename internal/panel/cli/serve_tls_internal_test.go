@@ -23,7 +23,7 @@ func TestAutoTLSListenerCapped(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	env := map[string]string{envTLSAuto: "true", envTLSDir: t.TempDir(), envACMEDir: t.TempDir(), envHTTPListen: "127.0.0.1:0"}
-	_, stop, err := autoTLS(t.Context(), p.App, IO{Env: mapEnv(env), Clock: p.Clock}, logger, nil, "127.0.0.1:8443", minCap)
+	_, stop, err := autoTLS(t.Context(), p.App, IO{Env: mapEnv(env), Clock: p.Clock}, logger, nil, "127.0.0.1:8443", minCap, noProxy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestAutoTLSListenerCapped(t *testing.T) {
 		t.Fatalf("no listen address in %s", logs.String())
 	}
 	var d net.Dialer
-	share := max(minPerSource, minCap*perSourcePercent/100)
+	share := perSource(minCap)
 	for range share {
 		c, err := d.DialContext(t.Context(), "tcp", addr)
 		if err != nil {
@@ -71,7 +71,7 @@ func TestAutoTLSSelfSignedHasThePublicHost(t *testing.T) {
 			}
 			tlsDir := t.TempDir()
 			env := map[string]string{envTLSAuto: "true", envTLSDir: tlsDir, envACMEDir: t.TempDir(), envHTTPListen: "127.0.0.1:0"}
-			_, stop, err := autoTLS(t.Context(), p.App, IO{Env: mapEnv(env), Clock: p.Clock}, slog.New(slog.DiscardHandler), public, "127.0.0.1:8443", minCap)
+			_, stop, err := autoTLS(t.Context(), p.App, IO{Env: mapEnv(env), Clock: p.Clock}, slog.New(slog.DiscardHandler), public, "127.0.0.1:8443", minCap, noProxy)
 			if err != nil {
 				t.Fatal(err)
 			}

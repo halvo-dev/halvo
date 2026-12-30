@@ -61,6 +61,25 @@ func (s *Service) operable(ctx context.Context, subj authz.Subject, serverID str
 	return srv, nil
 }
 
+// Admit decides before the body of a client operation is read (S-01, S-07): the
+// server is visible and subj holds one of anyOf there. The operation itself
+// decides again.
+func (s *Service) Admit(ctx context.Context, subj authz.Subject, serverID string, anyOf ...permissions.Permission) error {
+	srv, err := s.visible(ctx, subj, serverID)
+	if err != nil {
+		return err
+	}
+	if srv.SuspendedAt != nil && !subj.RootAdmin { // who may still stop the server
+		return errSuspended
+	}
+	for _, p := range anyOf {
+		if err = s.require(ctx, subj, srv, p); problem.CodeOf(err) != apierrors.Forbidden {
+			return err // nil, or the check itself failed
+		}
+	}
+	return err
+}
+
 // HookClientChecked runs after a client operation's pre-lock checks, before
 // its transaction (the paused-request race tests of the locked re-checks).
 const HookClientChecked = "servers.client.checked"

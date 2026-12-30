@@ -6,6 +6,8 @@ content.
 `generate.sh` writes the zip and tar archives from one tree of synthetic files,
 `7z/generate.sh` writes the 7z archives from the same tree with 7-Zip 25.01.
 The password of the encrypted ones is "secret".
+`xz/generate.sh` and `zip/generate.sh` write the archives next to them from
+content of their own.
 
 No free tool writes rar. The files in `rar/` come unchanged from the test suite
 of [libarchive](https://github.com/libarchive/libarchive) v3.8.12

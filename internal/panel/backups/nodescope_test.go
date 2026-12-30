@@ -52,7 +52,7 @@ func TestAdminBackupListNodeFilterRows(t *testing.T) {
 		t.Helper()
 		var out []string
 		for {
-			page, err := w.s.ListAdminBackups(ctx, s, p)
+			page, err := w.adminPage(ctx, s, p)
 			if err != nil {
 				t.Fatal(err)
 			}

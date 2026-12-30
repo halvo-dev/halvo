@@ -1,7 +1,7 @@
 // The SPEC-0010 role handlers (TASK-0091, D1, D4, D5, D48): they replace
-// the roles stubs and decide nothing themselves — every permission, the
-// grant rule, the node rules, the limits and the revocation are
-// authz.Roles' (S-01).
+// the roles stubs. They check admin.roles.manage before they read a body and
+// decide nothing else themselves: every permission, the grant rule, the node
+// rules, the limits and the revocation are authz.Roles' (S-01).
 
 package http
 
@@ -10,6 +10,7 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/page"
@@ -62,7 +63,7 @@ func (h *Handlers) ListRoles(w http.ResponseWriter, r *http.Request, params open
 // CreateRole implements POST /api/application/roles (admin.roles.manage).
 func (h *Handlers) CreateRole(w http.ResponseWriter, r *http.Request) {
 	svc := h.roles(w, r)
-	if svc == nil {
+	if svc == nil || !h.allow(w, r, permissions.AdminRolesManage) {
 		return
 	}
 	obj, err := jsonbody.Read(r)
@@ -102,7 +103,7 @@ func (h *Handlers) GetRole(w http.ResponseWriter, r *http.Request, roleID openap
 // (admin.roles.manage).
 func (h *Handlers) UpdateRole(w http.ResponseWriter, r *http.Request, roleID openapi.RoleID) {
 	svc := h.roles(w, r)
-	if svc == nil {
+	if svc == nil || !h.allow(w, r, permissions.AdminRolesManage) {
 		return
 	}
 	obj, err := jsonbody.Read(r)

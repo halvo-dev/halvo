@@ -24,6 +24,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/platform/slots"
 	"github.com/halvo/halvo/internal/shared/httpserver"
 )
 
@@ -61,7 +62,8 @@ type Settings interface {
 type API struct {
 	cfg    Config
 	router *Router
-	bodies *bodies
+
+	bodies, answers *slots.Places
 }
 
 // New checks that every mapped route has exactly one handler and that
@@ -96,7 +98,11 @@ func New(cfg Config) (*API, error) {
 		}
 	}
 	cfg.MaxAnswerBytes = cmp.Or(cfg.MaxAnswerBytes, maxAnswerBytes)
-	return &API{cfg: cfg, router: router, bodies: newBodies()}, nil
+	return &API{
+		cfg: cfg, router: router,
+		bodies:  slots.NewPlaces(bodiesPerUser, bodiesOfPanel, placeWait).WithQueue(bodiesInQueue),
+		answers: slots.NewPlaces(answersPerUser, answersOfPanel, placeWait),
+	}, nil
 }
 
 // Wrap puts the dispatcher in front of the native API (D1): a request under
@@ -155,14 +161,25 @@ func limitsOf(route *compat.Route) httpserver.RouteLimits {
 	if route == nil {
 		return limits
 	}
-	switch route.ID {
-	case "C33": // files/write
+	if route.ID == "C33" { // files/write
 		limits.MaxBodyBytes = maxWriteBody
-	case "C34", "C35": // files/compress, files/decompress
+	}
+	if archives(route) {
 		limits.Deadline = archiveDeadline
 	}
 	return limits
 }
+
+// archives reports whether the request waits for an archive: files/compress
+// and files/decompress.
+func archives(route *compat.Route) bool { return route.ID == "C34" || route.ID == "C35" }
+
+// largeWrites are the writes whose answer can be large without a large body:
+// it has the patterns and commands that a schedule or a backup had before. They
+// have their place before they change anything, since a change that was carried
+// out cannot be refused. A task has only what its request sent, and a large
+// body has a place of its own until the answer is out.
+var largeWrites = []string{"C44", "C64", "C65"}
 
 // answer writes the answer of a request and returns its status, or returns
 // why there is none. The order is the one of the upstream panels: the form of
@@ -204,16 +221,42 @@ func (a *API) answer(ctx context.Context, w http.ResponseWriter, r *http.Request
 	if err := a.authorize(ctx, call); err != nil {
 		return 0, err
 	}
-	body := a.bodies.body(ctx, call.Subject.UserID, r.Body)
-	defer body.close()
+	body := a.bodies.Body(ctx, call.Subject.UserID, r.Body)
+	defer body.Close()
 	if err := call.readRequest(ctx, r, body); err != nil {
 		return 0, err
 	}
-	reply, err := a.cfg.Handlers[match.Route.ID](ctx, call)
-	if err != nil {
-		return 0, err
+	if archives(match.Route) {
+		body.Close() // it is decoded, and the archive takes minutes
 	}
-	return match.Route.Status, a.reply(w, call, reply)
+	call.place = place{places: a.answers, userID: call.Subject.UserID}
+	defer call.place.close()
+	if slices.Contains(largeWrites, match.Route.ID) {
+		if err := call.place.wait(ctx); err != nil {
+			return 0, err
+		}
+	}
+	for {
+		err := a.handle(ctx, w, call)
+		if !call.place.missing {
+			return match.Route.Status, err
+		}
+		// A read without a place wrote nothing and changed nothing: one that
+		// stores an event has its place before, see recorded. It waits without
+		// what it has loaded, and starts again.
+		if err := call.place.wait(ctx); err != nil {
+			return 0, err
+		}
+		call.loaded = 0
+	}
+}
+
+func (a *API) handle(ctx context.Context, w http.ResponseWriter, call *Call) error {
+	reply, err := a.cfg.Handlers[call.Route.ID](ctx, call)
+	if err != nil {
+		return err
+	}
+	return a.reply(ctx, w, call, reply)
 }
 
 // noRoute is the answer to a path that the dialect does not have, or not with
@@ -233,7 +276,7 @@ func noRoute(w http.ResponseWriter, r *http.Request, match Match) error {
 
 // reply writes what a handler answered, in the shape that the contract gives
 // the route.
-func (a *API) reply(w http.ResponseWriter, call *Call, reply Reply) error {
+func (a *API) reply(ctx context.Context, w http.ResponseWriter, call *Call, reply Reply) error {
 	route := call.Route
 	if reply.Raw != nil {
 		if body, ok := reply.Raw.Body.(io.Closer); ok {
@@ -244,14 +287,14 @@ func (a *API) reply(w http.ResponseWriter, call *Call, reply Reply) error {
 		defer func() { _ = reply.List.From.Close() }()
 	}
 	if reply.List != nil && reply.Raw == nil && reply.Body == nil {
-		return a.replyList(w, call, reply.List)
+		return a.replyList(ctx, w, call, reply.List)
 	}
 	if reply.List != nil || (reply.Raw != nil) != (len(route.RawResponse) > 0) || reflect.TypeOf(reply.Body) != reflect.TypeOf(route.Response) {
 		return fmt.Errorf("compat: the answer of route %s is %T", route.ID, reply.Body)
 	}
 	switch {
 	case reply.Raw != nil:
-		return a.replyRaw(w, call, reply.Raw)
+		return a.replyRaw(ctx, w, call, reply.Raw)
 	case reply.Body == nil:
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(route.Status)
@@ -263,15 +306,27 @@ func (a *API) reply(w http.ResponseWriter, call *Call, reply Reply) error {
 		}
 		reply.Body = withoutIncludes(route.Resource, reply.Body)
 	}
-	raw, err := compat.Encode(call.Dialect, reply.Body)
-	if err != nil {
-		return err
+	large := !answerFits(call.Dialect, reply.Body, early)
+	if large && !call.takePlace(ctx) {
+		return errNoPlace
 	}
-	write(w, route.Status, raw)
-	return nil
+	raw, err := compat.Encode(call.Dialect, reply.Body)
+	reply.Body = nil // not in memory while a slow client reads
+	switch {
+	case err != nil:
+		return err
+	case !large:
+		call.place.close() // one that was only for an event
+		write(w, route.Status, raw)
+		return nil
+	}
+	return a.stream(ctx, w, call, "application/json", int64(len(raw)), true, func(out io.Writer) error {
+		_, err := out.Write(raw)
+		return err
+	})
 }
 
-func (a *API) replyRaw(w http.ResponseWriter, call *Call, raw *Raw) error {
+func (a *API) replyRaw(ctx context.Context, w http.ResponseWriter, call *Call, raw *Raw) error {
 	route := call.Route
 	media, _, _ := strings.Cut(raw.MediaType, ";")
 	switch {
@@ -280,7 +335,9 @@ func (a *API) replyRaw(w http.ResponseWriter, call *Call, raw *Raw) error {
 	case raw.Length < 0:
 		return fmt.Errorf("compat: an answer of route %s has no length", route.ID)
 	}
-	return a.stream(w, call, raw.MediaType, raw.Length, func(out io.Writer) error {
+	// The content of a file comes from its node bit by bit, and has a slot there.
+	_, passed := raw.Body.(io.Closer)
+	return a.stream(ctx, w, call, raw.MediaType, raw.Length, !passed, func(out io.Writer) error {
 		n, err := io.Copy(out, io.LimitReader(raw.Body, raw.Length+1))
 		if err == nil && n != raw.Length {
 			err = fmt.Errorf("compat: an answer of route %s has another length than it says", route.ID)
@@ -290,7 +347,7 @@ func (a *API) replyRaw(w http.ResponseWriter, call *Call, raw *Raw) error {
 }
 
 // replyList writes a list as compat.Encode writes the whole one.
-func (a *API) replyList(w http.ResponseWriter, call *Call, list *List) error {
+func (a *API) replyList(ctx context.Context, w http.ResponseWriter, call *Call, list *List) error {
 	route := call.Route
 	item, err := itemOf(route)
 	if err != nil {
@@ -304,7 +361,7 @@ func (a *API) replyList(w http.ResponseWriter, call *Call, list *List) error {
 	if !ok {
 		return fmt.Errorf("compat: the answer of route %s does not end with its items", route.ID)
 	}
-	return a.stream(w, call, "application/json", -1, func(out io.Writer) error {
+	return a.stream(ctx, w, call, "application/json", -1, list.From == nil, func(out io.Writer) error {
 		if _, err := out.Write(head); err != nil {
 			return err
 		}
@@ -342,15 +399,22 @@ func itemOf(route *compat.Route) (reflect.Type, error) {
 	return nil, fmt.Errorf("compat: the answer of route %s is no list without pages", route.ID)
 }
 
-// early is how much of an answer is ready before its status goes out.
-const early = 32 << 10
+// early is how much of an answer is ready before its status goes out. With
+// more an answer is large and needs a place.
+const early = 64 << 10
 
 // stream writes an answer while it is made, of length bytes or, with -1, of an
 // unknown size. An error before the status is out is returned and answered as
 // any other. After that the connection breaks off, so that the client never
-// takes a part for the whole.
-func (a *API) stream(w http.ResponseWriter, call *Call, media string, length int64, body func(io.Writer) error) error {
+// takes a part for the whole. With held, the panel has the answer or parts of
+// it in memory: a large one needs a place, and the client has to read it in
+// time.
+func (a *API) stream(ctx context.Context, w http.ResponseWriter, call *Call, media string, length int64, held bool, body func(io.Writer) error) error {
 	route := call.Route
+	send := w.Write
+	if held {
+		send = paced(ctx, w)
+	}
 	started := false
 	start := func(length int64) {
 		started, call.sent = true, route.Status
@@ -364,9 +428,12 @@ func (a *API) stream(w http.ResponseWriter, call *Call, media string, length int
 	}
 	out := bufio.NewWriterSize(writerFunc(func(p []byte) (int, error) {
 		if !started {
+			if held && !call.takePlace(ctx) {
+				return 0, errNoPlace
+			}
 			start(length)
 		}
-		return w.Write(p)
+		return send(p)
 	}), early)
 	err := body(out)
 	if err == nil {
@@ -380,6 +447,35 @@ func (a *API) stream(w http.ResponseWriter, call *Call, media string, length int
 		panic(http.ErrAbortHandler)
 	}
 	return err
+}
+
+// The time that a client has for a large answer: slack, and one second for
+// every pace bytes. So who reads slowly, or not at all, gives the place back
+// long before the deadline of the request.
+const (
+	slack = 5 * time.Second
+	pace  = 1 << 20
+)
+
+// paced returns the Write of w for a client that has to keep the pace. Only
+// the time in which the panel waits for the client counts.
+func paced(ctx context.Context, w http.ResponseWriter) writerFunc {
+	control := http.NewResponseController(w)
+	left := slack
+	return func(p []byte) (int, error) {
+		start := time.Now()
+		left += time.Duration(len(p)) * time.Second / pace
+		end := start.Add(left)
+		if last, ok := ctx.Deadline(); ok && last.Before(end) {
+			end = last
+		}
+		if err := control.SetWriteDeadline(end); err != nil {
+			return 0, err
+		}
+		n, err := w.Write(p)
+		left -= time.Since(start)
+		return n, err
+	}
 }
 
 type writerFunc func([]byte) (int, error)

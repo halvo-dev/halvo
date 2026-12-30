@@ -27,6 +27,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/revocation"
 	"github.com/halvo/halvo/internal/daemon/store"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 	"github.com/halvo/halvo/internal/shared/httpserver"
 	"github.com/halvo/halvo/internal/shared/secret"
 	"github.com/halvo/halvo/internal/shared/tokens"
@@ -41,7 +42,12 @@ const (
 	PreParseTimeout = 2 * time.Second
 	PreParsePerIP   = 8
 	PreParsePerNode = 64
-	RequestsPerIP   = 64
+	// RequestsPerUser is how many requests a user has at a time, over all
+	// tokens, download sessions, servers and addresses (S-08): the panel makes
+	// the calls of all its users from one address, and none of them may take
+	// the places of the others (S-09). One address is bounded by its share of
+	// the listener (internal/daemon/connlimit).
+	RequestsPerUser = 64
 	TokenRate       = 20
 	TokenBurst      = 40
 	// MaxLiveTokensPerServer bounds the per-jti buckets one server holds at
@@ -172,24 +178,30 @@ type Files struct {
 
 	sessions sessionTable
 
-	mu       sync.Mutex
-	preIP    map[string]int
-	preNode  int
-	ipActive map[string]int
-	buckets  map[string]*jtiBucket
+	mu      sync.Mutex
+	forms   []*waitingForm // and links, the oldest one first
+	active  map[string]int // requests per user
+	buckets map[string]*jtiBucket
 	// expiry orders buckets by expiry for bounded pruning; serverTokens
 	// counts the buckets per server (DAEMON-04).
 	expiry       jtiHeap
 	serverTokens map[string]int
-	writes       map[string]int
-	writesAll    int
-	downs        map[string]int
-	downsAll     int
-	reads        map[string]int
-	readsAll     int
-	// SPEC-0014 D47: archive downloads per server and node.
-	archives    map[string]int
-	archivesAll int
+	writes       places
+	downs        places
+	reads        places
+	archives     places // SPEC-0014 D47
+}
+
+// places counts the transfers of one kind that run at the moment: content
+// reads and writes, downloads or archive downloads.
+type places struct {
+	perServer, perNode int
+	node               int
+	servers, users     map[string]int
+}
+
+func newPlaces(perServer, perNode int) places {
+	return places{perServer: perServer, perNode: perNode, servers: map[string]int{}, users: map[string]int{}}
 }
 
 type jtiBucket struct {
@@ -228,10 +240,11 @@ func (f *Files) logger() *slog.Logger {
 func (f *Files) init() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.preIP == nil {
-		f.preIP, f.ipActive, f.buckets = map[string]int{}, map[string]int{}, map[string]*jtiBucket{}
+	if f.active == nil {
+		f.active, f.buckets = map[string]int{}, map[string]*jtiBucket{}
 		f.serverTokens = map[string]int{}
-		f.writes, f.downs, f.reads, f.archives = map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+		f.writes, f.downs = newPlaces(WritesPerServer, WritesPerNode), newPlaces(DownloadsPerServer, DownloadsPerNode)
+		f.reads, f.archives = newPlaces(ContentReadsPerServer, ContentReadsPerNode), newPlaces(ArchiveDownloadsPerServer, ArchiveDownloadsPerNode)
 	}
 }
 
@@ -495,14 +508,16 @@ func (f *Files) serve(w http.ResponseWriter, r *http.Request, ep datapath.Endpoi
 		f.problem(w, r, apierrors.ServerRestoring, nil, true)
 		return
 	}
-	release, ok := f.admit(claims, ip)
+	release, ok := f.admit(claims)
 	if !ok {
 		w.Header().Set("Retry-After", "1")
 		f.problem(w, r, apierrors.RateLimited, nil, true)
 		return
 	}
 	defer release()
+	connlimit.KeepForUser(ctx, claims.UserID)
 	h(req)
+	connlimit.Answered(ctx, w) // still one of the requests of the user
 }
 
 // DownloadTokenLifetime bounds the issued lifetime of a single-use form
@@ -575,15 +590,15 @@ func (f *Files) checkPerms(req *request) apierrors.Code {
 	return ""
 }
 
-// admit takes the per-jti rate and the per-IP concurrency slot (D19). Its
+// admit takes the per-jti rate and one of the requests of the user (D19). Its
 // work is bounded: at most jtiPruneBudget expired buckets are pruned, and a
 // server holds at most MaxLiveTokensPerServer buckets (DAEMON-04).
-func (f *Files) admit(claims tokens.DataPathClaims, ip string) (func(), bool) {
+func (f *Files) admit(claims tokens.DataPathClaims) (func(), bool) {
 	now := time.Now()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pruneBucketsLocked(now)
-	if f.ipActive[ip] >= RequestsPerIP {
+	if f.active[claims.UserID] >= RequestsPerUser {
 		return nil, false
 	}
 	b := f.buckets[claims.ID]
@@ -599,13 +614,27 @@ func (f *Files) admit(claims tokens.DataPathClaims, ip string) (func(), bool) {
 	if !b.bucket.Allow(now) {
 		return nil, false
 	}
-	f.ipActive[ip]++
+	return f.userSlotLocked(claims.UserID)
+}
+
+// userSlot takes one of the RequestsPerUser requests of a user.
+func (f *Files) userSlot(user string) (func(), bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.userSlotLocked(user)
+}
+
+func (f *Files) userSlotLocked(user string) (func(), bool) {
+	if f.active[user] >= RequestsPerUser {
+		return nil, false
+	}
+	f.active[user]++
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			decrement(f.ipActive, ip)
+			decrement(f.active, user)
 		})
 	}, true
 }
@@ -622,22 +651,27 @@ func (f *Files) pruneBucketsLocked(now time.Time) {
 	}
 }
 
-// slot takes a per-server and per-node cap (content reads and writes, downloads).
-func (f *Files) slot(perServer map[string]int, node *int, server string, maxServer, maxNode int) (func(), bool) {
+// slot takes one of the places p for a transfer. A server and the node have
+// their caps, and one user has at most half of the node's places, over all
+// servers, tokens, download sessions and addresses. The other half is there for
+// everybody else, however long the transfers of that user take (S-08, S-09).
+func (f *Files) slot(p *places, server, user string) (func(), bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if perServer[server] >= maxServer || *node >= maxNode {
+	if p.servers[server] >= p.perServer || p.node >= p.perNode || p.users[user] >= p.perNode/2 {
 		return nil, false
 	}
-	perServer[server]++
-	*node++
+	p.servers[server]++
+	p.users[user]++
+	p.node++
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			decrement(perServer, server)
-			*node--
+			decrement(p.servers, server)
+			decrement(p.users, user)
+			p.node--
 		})
 	}, true
 }
@@ -646,37 +680,87 @@ func (f *Files) slot(perServer map[string]int, node *int, server string, maxServ
 func (f *Files) Active() (preparse, requests, writes, downloads int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, n := range f.ipActive {
+	for _, n := range f.active {
 		requests += n
 	}
-	return f.preNode, requests, f.writesAll, f.downsAll
+	return len(f.forms), requests, f.writes.node, f.downs.node
+}
+
+// waitingForm is a request that has one of the places from before the check of
+// its token: a download form whose body the node still reads, or a link whose
+// token it looks up. lost is closed when a newer request has the place. It is nil
+// for a link: that one does not wait for its client, so it keeps its place.
+type waitingForm struct {
+	address string
+	lost    chan struct{}
+}
+
+// formPlace takes one of the PreParsePerIP places of an address and the
+// PreParsePerNode of the node for a form, until done runs. If none is free, the
+// new form takes the place of the oldest one of the address that has most of
+// them: a form shows its token at once, and nobody needs an identity to leave
+// one open (S-08). So no address keeps the forms of others out (S-09), unless it
+// sends new ones faster than theirs arrive. ok is false when only links have the
+// places.
+func (f *Files) formPlace(address string) (lost <-chan struct{}, done func(), ok bool) {
+	form := &waitingForm{address: address, lost: make(chan struct{})}
+	done, ok = f.preAuthPlace(form)
+	return form.lost, done, ok
+}
+
+// linkPlace is formPlace for a link. It takes the place of a form in the same
+// way, but no newer request takes its own.
+func (f *Files) linkPlace(address string) (done func(), ok bool) {
+	return f.preAuthPlace(&waitingForm{address: address})
+}
+
+func (f *Files) preAuthPlace(form *waitingForm) (done func(), ok bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	count := map[string]int{}
+	for _, w := range f.forms {
+		count[w.address]++
+	}
+	if own := count[form.address] >= PreParsePerIP; own || len(f.forms) >= PreParsePerNode {
+		from := -1
+		for i, w := range f.forms { // the oldest one first
+			if w.lost == nil || own && w.address != form.address {
+				continue
+			}
+			if from < 0 || count[w.address] > count[f.forms[from].address] {
+				from = i
+			}
+		}
+		if from < 0 {
+			return nil, false
+		}
+		close(f.forms[from].lost)
+		f.forms = slices.Delete(f.forms, from, from+1)
+	}
+	f.forms = append(f.forms, form)
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.forms = slices.DeleteFunc(f.forms, func(w *waitingForm) bool { return w == form })
+	}, true
 }
 
 // preparse reads the download form before verification (D30): at most
 // 32 KiB within the pre-parse deadline, under its own pre-auth limits of 8
-// per client IP (IPv6 /64) and 64 per node; token exactly once, plus path
+// per client IP (IPv6 /64) and 64 per node (formPlace); token exactly once, plus path
 // exactly once for downloadFile and createDownloadSession, root exactly once
 // and paths 1 to 100 times for downloadArchive (SPEC-0014 D34, D47).
 // downloadBackup accepts token only.
 func (f *Files) preparse(w http.ResponseWriter, r *http.Request, ip, operationID string) (url.Values, apierrors.Code) {
-	f.mu.Lock()
-	if f.preIP[ip] >= PreParsePerIP || f.preNode >= PreParsePerNode {
-		f.mu.Unlock()
+	lost, done, ok := f.formPlace(ip)
+	if !ok {
 		w.Header().Set("Retry-After", "1")
 		return nil, apierrors.RateLimited
 	}
-	f.preIP[ip]++
-	f.preNode++
-	f.mu.Unlock()
+	defer done()
 	if f.Hook != nil {
 		f.Hook("preparse")
 	}
-	defer func() {
-		f.mu.Lock()
-		decrement(f.preIP, ip)
-		f.preNode--
-		f.mu.Unlock()
-	}()
 	if mt := strings.TrimSpace(strings.SplitN(r.Header.Get("Content-Type"), ";", 2)[0]); !strings.EqualFold(mt, "application/x-www-form-urlencoded") {
 		return nil, apierrors.BadRequest
 	}
@@ -691,7 +775,7 @@ func (f *Files) preparse(w http.ResponseWriter, r *http.Request, ip, operationID
 		body []byte
 		err  error
 	}
-	done := make(chan result, 1)
+	read := make(chan result, 1)
 	go func() {
 		buf := make([]byte, 0, 4096)
 		chunk := make([]byte, 4096)
@@ -699,14 +783,14 @@ func (f *Files) preparse(w http.ResponseWriter, r *http.Request, ip, operationID
 			n, err := r.Body.Read(chunk)
 			buf = append(buf, chunk[:n]...)
 			if len(buf) > FormBodyLimit {
-				done <- result{err: errFormTooLarge}
+				read <- result{err: errFormTooLarge}
 				return
 			}
 			if err != nil {
 				if errors.Is(err, errEOF) {
 					err = nil
 				}
-				done <- result{body: buf, err: err}
+				read <- result{body: buf, err: err}
 				return
 			}
 		}
@@ -715,7 +799,11 @@ func (f *Files) preparse(w http.ResponseWriter, r *http.Request, ip, operationID
 	defer timer.Stop()
 	var res result
 	select {
-	case res = <-done:
+	case res = <-read:
+	case <-lost:
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+		w.Header().Set("Retry-After", "1")
+		return nil, apierrors.RateLimited
 	case <-timer.C:
 		// Unblock the reader; the connection closes after the answer.
 		_ = http.NewResponseController(w).SetReadDeadline(time.Now())

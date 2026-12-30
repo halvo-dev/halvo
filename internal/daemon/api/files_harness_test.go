@@ -316,9 +316,15 @@ type pipeHarness struct {
 }
 
 func (h *filesHarness) pipe() *pipeHarness {
+	return h.pipeBehind(func(inner net.Listener) (net.Listener, http.Handler) { return inner, h.handler })
+}
+
+// pipeBehind is pipe with a listener and a handler of the test.
+func (h *filesHarness) pipeBehind(behind func(inner net.Listener) (net.Listener, http.Handler)) *pipeHarness {
 	p := &pipeHarness{bubble: true, listener: &memoryListener{connections: make(chan net.Conn), done: make(chan struct{})}, done: make(chan struct{})}
-	p.server = &http.Server{Handler: h.handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
-	go func() { defer close(p.done); _ = p.server.Serve(p.listener) }()
+	listener, handler := behind(p.listener)
+	p.server = &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
+	go func() { defer close(p.done); _ = p.server.Serve(listener) }()
 	p.transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return p.raw(nil), nil }}
 	h.t.Cleanup(p.close)
 	return p

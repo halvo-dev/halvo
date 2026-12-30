@@ -14,6 +14,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/revocation"
 	"github.com/halvo/halvo/internal/daemon/store"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 	"github.com/halvo/halvo/internal/shared/httpserver"
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
@@ -102,7 +103,7 @@ func (f *Files) serveLink(w http.ResponseWriter, r *http.Request, ep datapath.En
 		return
 	}
 	req := &request{w: w, r: r, ep: ep, serverID: r.PathValue("server_id"), ip: ip}
-	checked, ok := f.preAuthSlot(ip)
+	checked, ok := f.linkPlace(ip)
 	if !ok {
 		f.limited(req)
 		return
@@ -132,12 +133,12 @@ func (f *Files) serveLink(w http.ResponseWriter, r *http.Request, ep datapath.En
 		f.revoked(w, r, err)
 		return
 	}
-	releaseIP, ok := f.ipSlot(r)
+	releaseUser, ok := f.userSlot(token.UserID)
 	if !ok {
 		f.limited(req)
 		return
 	}
-	defer releaseIP()
+	defer releaseUser()
 	work, release, ok := route.prepare(f, req, token, query)
 	if !ok {
 		return
@@ -153,7 +154,9 @@ func (f *Files) serveLink(w http.ResponseWriter, r *http.Request, ep datapath.En
 		return
 	}
 	checked()
+	connlimit.KeepForUser(req.ctx, token.UserID)
 	work()
+	connlimit.Answered(req.ctx, w) // still one of the requests of the user
 }
 
 // linkSession registers the request with the revocation authority and then
@@ -173,28 +176,6 @@ func (f *Files) linkSession(req *request) (done func(), err error) {
 	return func() { stopAbort(); unregister(); cancel(nil) }, f.Authority.Check(session)
 }
 
-// preAuthSlot takes one of the slots for requests that are not authorized yet
-// (PreParsePerIP, PreParsePerNode), which the download forms share.
-func (f *Files) preAuthSlot(ip string) (func(), bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.preIP[ip] >= PreParsePerIP || f.preNode >= PreParsePerNode {
-		return nil, false
-	}
-	f.preIP[ip]++
-	f.preNode++
-	released := false
-	return func() {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		if !released {
-			released = true
-			decrement(f.preIP, ip)
-			f.preNode--
-		}
-	}, true
-}
-
 func (f *Files) limited(req *request) {
 	req.w.Header().Set("Retry-After", "1")
 	f.problem(req.w, req.r, apierrors.RateLimited, nil, true)
@@ -207,7 +188,7 @@ func (f *Files) linkFailed(req *request, err error) {
 
 // linkFile downloads the one file of the token; the query names none.
 func (f *Files) linkFile(req *request, t *store.LinkToken, _ url.Values) (func(), func(), bool) {
-	release, ok := f.slot(f.downs, &f.downsAll, req.serverID, DownloadsPerServer, DownloadsPerNode)
+	release, ok := f.slot(&f.downs, req.serverID, req.claims.UserID)
 	if !ok {
 		f.limited(req)
 		return nil, nil, false

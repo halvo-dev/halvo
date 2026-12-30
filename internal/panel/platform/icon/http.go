@@ -3,8 +3,6 @@ package icon
 import (
 	"bytes"
 	"encoding/hex"
-	"errors"
-	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -13,20 +11,16 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
-	"github.com/halvo/halvo/internal/panel/platform/problem"
 )
 
-// ReadBody reads an uploaded picture into a bounded buffer. A body over
-// MaxSourceBytes is ErrInvalid.
-func ReadBody(r *http.Request) ([]byte, error) {
-	b, err := io.ReadAll(io.LimitReader(r.Body, MaxSourceBytes+1))
-	if _, over := errors.AsType[*http.MaxBytesError](err); over || len(b) > MaxSourceBytes {
-		return nil, ErrInvalid
+// ReadBody reads the picture that userID uploads. A body over MaxSourceBytes
+// is ErrInvalid. The caller has checked the permission before, and calls done
+// when the icon is stored.
+func (s *Service) ReadBody(r *http.Request, userID string) (body []byte, done func(), err error) {
+	if s == nil {
+		return nil, func() {}, errNotWired
 	}
-	if err != nil {
-		return nil, problem.New(apierrors.BadRequest, "The request body could not be read.")
-	}
-	return b, nil
+	return s.cfg.Uploads.Read(r, userID, MaxSourceBytes, ErrInvalid)
 }
 
 var urlPattern = regexp.MustCompile(`^https://[!-~]+$`)

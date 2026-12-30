@@ -1,7 +1,8 @@
 // Package jsonbody decodes request bodies strictly (S-07, SPEC-0001
 // § Error cases): the content type must be application/json, the body must
 // fit the route limit and be exactly one JSON value without duplicate
-// member names or trailing data, nested at most MaxDepth deep. Unknown
+// member names or trailing data, nested at most MaxDepth deep and with at
+// most MaxValues values. Unknown
 // members, wrong types and range violations become validation_failed with a
 // JSON Pointer per field; everything else is bad_request.
 package jsonbody
@@ -10,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"slices"
@@ -24,29 +26,46 @@ import (
 // MaxDepth bounds the nesting of objects and arrays in a request body.
 const MaxDepth = 8
 
+// MaxValues bounds the values of a request body as strictjson counts them. At
+// this limit they hold less than 1 MiB beside their text. The largest valid
+// bodies apart from an egg have about 2000, and 64 KiB of texts of one character
+// do not reach it.
+const MaxValues = 20_000
+
 // Object is a decoded JSON object.
 type Object map[string]any
 
 // Read checks the content type and reads the whole body of r (the route's
-// MaxBytesReader bounds it) and parses it as one JSON object.
-func Read(r *http.Request) (Object, error) {
+// MaxBytesReader bounds it) and parses it as one JSON object. A body over
+// slots.FreeBody waits for a place, see Places.
+func Read(r *http.Request) (Object, error) { return ReadUpTo(r, MaxValues) }
+
+// ReadUpTo is Read with another limit than MaxValues, for a route whose valid
+// bodies need it.
+func ReadUpTo(r *http.Request, maxValues int) (Object, error) {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "application/json" {
 		return nil, problem.New(apierrors.BadRequest, "Content-Type must be application/json.")
 	}
-	data, err := io.ReadAll(r.Body)
+	data, err := io.ReadAll(bodyOf(r))
 	if err != nil {
 		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 			return nil, problem.New(apierrors.BadRequest, "The request body is too large.")
 		}
+		if refused, ok := errors.AsType[*problem.Error](err); ok {
+			return nil, refused
+		}
 		return nil, problem.New(apierrors.BadRequest, "The request body could not be read.")
 	}
-	return Parse(data)
+	return ParseUpTo(data, maxValues)
 }
 
 // Parse parses data as exactly one JSON object.
-func Parse(data []byte) (Object, error) {
-	dec, err := strictjson.NewDecoder(data, strictjson.Limits{MaxDepth: MaxDepth})
+func Parse(data []byte) (Object, error) { return ParseUpTo(data, MaxValues) }
+
+// ParseUpTo is Parse with another limit than MaxValues.
+func ParseUpTo(data []byte, maxValues int) (Object, error) {
+	dec, err := strictjson.NewDecoder(data, strictjson.Limits{MaxDepth: MaxDepth, MaxValues: maxValues})
 	if err != nil {
 		return nil, malformed()
 	}
@@ -58,6 +77,8 @@ func Parse(data []byte) (Object, error) {
 	case err == nil:
 	case errors.Is(err, strictjson.ErrTooDeep):
 		return nil, problem.New(apierrors.BadRequest, "The request body is nested too deeply.")
+	case errors.Is(err, strictjson.ErrTooMany):
+		return nil, problem.New(apierrors.BadRequest, "The request body has too many values.")
 	case errors.Is(err, strictjson.ErrDuplicate):
 		return nil, problem.New(apierrors.BadRequest, "The request body has a duplicate member.")
 	default:
@@ -205,4 +226,73 @@ func Write(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// List answers {"data": [...]} with the items that list calls each with. It
+// writes one after the other, so that a long list is never in memory as a
+// whole. fail answers an error up to the encoding of the first item. After it
+// the status is sent, so a later error ends the connection without the end of
+// the array: a cut list must not look complete. No client learns that error,
+// so logger gets it, with the pattern of the route and not the path of r.
+func List[T any](w http.ResponseWriter, r *http.Request, logger *slog.Logger, list func(each func(T) error) error, fail func(error)) {
+	write(w, r, logger, func(each func(T) error) (string, error) { return "", list(each) }, fail)
+}
+
+// Page is List for one page of a longer list. list also returns the cursor of
+// the next page, nil after the last one.
+func Page[T any](w http.ResponseWriter, r *http.Request, logger *slog.Logger, list func(each func(T) error) (next *string, err error), fail func(error)) {
+	write(w, r, logger, func(each func(T) error) (string, error) {
+		next, err := list(each)
+		if err != nil {
+			return "", err
+		}
+		cursor, err := json.Marshal(next)
+		return `,"next_cursor":` + string(cursor), err
+	}, fail)
+}
+
+// write writes the items and then what list returns, the fields after them.
+func write[T any](w http.ResponseWriter, r *http.Request, logger *slog.Logger, list func(each func(T) error) (after string, err error), fail func(error)) {
+	var started bool
+	var broken error // also when list goes on after it
+	each := func(v T) error {
+		if broken != nil {
+			return broken
+		}
+		var item []byte
+		if item, broken = json.Marshal(v); broken != nil {
+			return broken
+		}
+		sep := ","
+		if !started {
+			startList(w)
+			started, sep = true, `{"data":[`
+		}
+		if _, broken = io.WriteString(w, sep); broken == nil {
+			_, broken = w.Write(item)
+		}
+		return broken
+	}
+	after, err := list(each)
+	if err == nil {
+		err = broken
+	}
+	switch {
+	case err != nil && started:
+		logger.LogAttrs(r.Context(), slog.LevelWarn, "answer cut", slog.String("route", r.Pattern), slog.String("error", err.Error()))
+		panic(http.ErrAbortHandler)
+	case err != nil:
+		fail(err)
+	case started:
+		_, _ = io.WriteString(w, "]"+after+"}\n")
+	default:
+		startList(w)
+		_, _ = io.WriteString(w, `{"data":[]`+after+"}\n")
+	}
+}
+
+func startList(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
 }

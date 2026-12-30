@@ -29,6 +29,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/revocation"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 	"github.com/halvo/halvo/internal/shared/strictjson"
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
@@ -335,15 +336,15 @@ func (f *Files) contentReadLimit() int64 {
 }
 
 // readContent streams the file through the small buffer of io.CopyN, so a read
-// never holds the file in memory; the slot bounds what one server's reads take
-// from the others (S-08).
+// never holds the file in memory; the slot bounds what the reads of one server
+// or one user take from the others (S-08).
 func (f *Files) readContent(req *request) {
 	p := req.r.URL.Query().Get("path")
 	if !validPath(p, false) {
 		f.validation(req.w, req.r, "/path")
 		return
 	}
-	free, ok := f.slot(f.reads, &f.readsAll, req.serverID, ContentReadsPerServer, ContentReadsPerNode)
+	free, ok := f.slot(&f.reads, req.serverID, req.claims.UserID)
 	if !ok {
 		req.w.Header().Set("Retry-After", "1")
 		f.problem(req.w, req.r, apierrors.RateLimited, nil, false)
@@ -390,6 +391,7 @@ func (f *Files) readContent(req *request) {
 	if _, err = io.CopyN(req.w, reader, st.Size); err != nil {
 		panic(http.ErrAbortHandler) // reset: a partial body must not look complete
 	}
+	connlimit.Answered(req.ctx, req.w)
 }
 
 // --- 3.3 Write content ---
@@ -471,7 +473,7 @@ func (f *Files) writeContent(req *request) {
 			return
 		}
 	}
-	release, ok := f.slot(f.writes, &f.writesAll, req.serverID, WritesPerServer, WritesPerNode)
+	release, ok := f.slot(&f.writes, req.serverID, req.claims.UserID)
 	if !ok {
 		req.w.Header().Set("Retry-After", "1")
 		f.problem(req.w, req.r, apierrors.RateLimited, nil, true)
@@ -535,7 +537,7 @@ func (f *Files) downloadFile(req *request) {
 		f.validation(req.w, req.r, "/path")
 		return
 	}
-	release, ok := f.slot(f.downs, &f.downsAll, req.serverID, DownloadsPerServer, DownloadsPerNode)
+	release, ok := f.slot(&f.downs, req.serverID, req.claims.UserID)
 	if !ok {
 		req.w.Header().Set("Retry-After", "1")
 		f.problem(req.w, req.r, apierrors.RateLimited, nil, true)
@@ -584,6 +586,7 @@ func (f *Files) sendFile(req *request, p string) {
 		panic(http.ErrAbortHandler) // reset the stream: never a short "complete" file
 	}
 	out.done() // an empty file has no first byte
+	connlimit.Answered(req.ctx, req.w)
 }
 
 // firstByte calls sent once, after the first byte reached the response.

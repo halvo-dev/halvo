@@ -6,6 +6,7 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/page"
@@ -215,6 +216,9 @@ func (h *Handlers) GetServerTransfer(w http.ResponseWriter, r *http.Request, ser
 
 // StartServerTransfer implements POST /api/application/servers/{server_id}/transfer.
 func (h *Handlers) StartServerTransfer(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID, params openapi.StartServerTransferParams) {
+	if !h.adminFirst(w, r, permissions.AdminServersTransfer) {
+		return
+	}
 	if params.IdempotencyKey != nil && !validIdempotencyKey(*params.IdempotencyKey) {
 		problem.Write(w, r, h.logger, problem.Validation(problem.Field("/Idempotency-Key", apierrors.ValidationFailed)))
 		return
@@ -322,6 +326,9 @@ func (h *Handlers) ListTransfers(w http.ResponseWriter, r *http.Request, params 
 
 // CreateTransferBatch implements POST /api/application/transfers/batch.
 func (h *Handlers) CreateTransferBatch(w http.ResponseWriter, r *http.Request, params openapi.CreateTransferBatchParams) {
+	if !h.adminFirst(w, r, permissions.AdminServersTransfer) {
+		return
+	}
 	if params.IdempotencyKey != nil && !validIdempotencyKey(*params.IdempotencyKey) {
 		problem.Write(w, r, h.logger, problem.Validation(problem.Field("/Idempotency-Key", apierrors.ValidationFailed)))
 		return

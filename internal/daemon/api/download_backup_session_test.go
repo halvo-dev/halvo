@@ -459,10 +459,10 @@ func TestBackupSessionLimits(t *testing.T) {
 			_ = body.Close()
 		}
 		synctest.Sleep(time.Minute)
-		// The server's and the address's limits hold for sessions too.
+		// The limits of the server and of the user hold for sessions too.
 		var held []func()
 		for range DownloadsPerServer {
-			release, ok := h.files.slot(h.files.downs, &h.files.downsAll, h.serverID, DownloadsPerServer, DownloadsPerNode)
+			release, ok := h.files.slot(&h.files.downs, h.serverID, h.userID)
 			if !ok {
 				t.Fatal("a finished response kept its slot")
 			}
@@ -472,13 +472,12 @@ func TestBackupSessionLimits(t *testing.T) {
 		for _, release := range held {
 			release()
 		}
-		const ip = "127.0.0.1" // of an addressedConn
 		h.files.mu.Lock()
-		h.files.ipActive[ip] = RequestsPerIP
+		h.files.active[h.userID] = RequestsPerUser
 		h.files.mu.Unlock()
-		limited("address")
+		limited("user")
 		h.files.mu.Lock()
-		delete(h.files.ipActive, ip)
+		delete(h.files.active, h.userID)
 		h.files.mu.Unlock()
 		res, body := get(http.MethodGet)
 		got, err := io.ReadAll(body)

@@ -196,7 +196,7 @@ func (h *Handlers) CreateEgg(w http.ResponseWriter, r *http.Request) {
 	if !h.allow(w, r, permissions.AdminEggsManage) {
 		return
 	}
-	obj, err := jsonbody.Read(r)
+	obj, err := jsonbody.ReadUpTo(r, format.MaxValues)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
@@ -231,7 +231,7 @@ func (h *Handlers) UpdateEgg(w http.ResponseWriter, r *http.Request, eggID opena
 	if !h.allow(w, r, permissions.AdminEggsManage) {
 		return
 	}
-	obj, err := jsonbody.Read(r)
+	obj, err := jsonbody.ReadUpTo(r, format.MaxValues)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
@@ -455,7 +455,7 @@ func (h *Handlers) ConfirmEggImport(w http.ResponseWriter, r *http.Request, impo
 	if !h.allow(w, r, permissions.AdminEggsManage) {
 		return
 	}
-	obj, err := jsonbody.Read(r)
+	obj, err := jsonbody.ReadUpTo(r, format.MaxValues)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return

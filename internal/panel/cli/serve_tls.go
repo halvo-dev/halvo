@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"time"
 
@@ -32,13 +33,14 @@ func (t doerTransport) RoundTrip(r *http.Request) (*http.Response, error) { retu
 // listener on HALVO_HTTP_LISTEN (default :80) and the renewal loop. It
 // returns nil without HALVO_TLS_AUTO; stop ends the listener and the loop.
 // The listener holds at most connCap connections (SPEC-0014 D3, review
-// M1), with plain-text 503 over the cap. The self-signed certificate is
+// M1), with plain-text 503 over the cap; trusted tells the trusted proxies.
+// The self-signed certificate is
 // valid for localhost and the host of publicURL (HALVO_PUBLIC_URL), which
 // nodes verify (node.sh trusts the pinned certificate, halvod checks the
 // public host against it). A later public host gets an additional
 // self-signed certificate; the one nodes pinned is never replaced for it
 // (TASK-0323).
-func autoTLS(ctx context.Context, a *app.App, std IO, logger *slog.Logger, publicURL *url.URL, listen string, connCap int) (cfg *tls.Config, stop func(), err error) {
+func autoTLS(ctx context.Context, a *app.App, std IO, logger *slog.Logger, publicURL *url.URL, listen string, connCap int, trusted func(netip.Addr) bool) (cfg *tls.Config, stop func(), err error) {
 	if !autoTLSOn(std) {
 		return nil, func() {}, nil
 	}
@@ -69,7 +71,7 @@ func autoTLS(ctx context.Context, a *app.App, std IO, logger *slog.Logger, publi
 	if err != nil {
 		return nil, nil, err
 	}
-	ln := newLimitListener(raw, max(minCap, connCap), nil)
+	ln := newLimitListener(raw, max(minCap, connCap), nil, trusted)
 	plain := &http.Server{Handler: m.HTTPHandler(nil), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8 << 10}
 	go func() {

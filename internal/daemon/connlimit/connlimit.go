@@ -68,7 +68,10 @@ func HTTPPerProxy(cap int) int { return max(HTTPPerKey(cap), cap/2) }
 // waiting, then 503; one client (IPv4 address or IPv6 /64) holds at most
 // HTTPPerKey(cap) connections, and an address that trusted reports
 // HTTPPerProxy(cap); while the cap is full, connections idle for HTTPIdle are
-// closed. trusted is asked for each new connection; nil trusts none. With
+// closed. trusted is asked for each new connection; nil trusts none. The panel
+// and the other nodes share their address with the game servers on their hosts:
+// the handler belongs into InProgress of the result, so that those do not keep
+// them out with connections that they leave open (TASK-0726). With
 // tlsConfig the 503 is sent over TLS (HTTP/1.1 only); nil answers in cleartext
 // (--dev on loopback).
 func HTTP(inner net.Listener, cap int, tlsConfig *tls.Config, trusted func(peer netip.Addr) bool) *Listener {

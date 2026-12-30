@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/compat/application"
 	"github.com/halvo/halvo/internal/panel/compat/core"
 	"github.com/halvo/halvo/internal/panel/compat/core/coretest"
 	"github.com/halvo/halvo/internal/panel/compat/identity"
@@ -309,6 +312,104 @@ func TestReplayDatabaseHosts(t *testing.T) {
 	w.exec(`INSERT INTO databases.databases (id, host_id, schema, username, state, host_credential_version, created_at)
 		VALUES ('db_01hzzzzzzzzzzzzzzzzzzzzzzz', $1, 'sabcdefgh_shop', 'uabcdefgh_shop', 'orphaned', 1, now())`, first.ID)
 	refused(t, w.send("A57/delete", w.root, func(f *coretest.Fixture) { f.Request.Path = "/api/application/database-hosts/1" }), http.StatusBadRequest, "DisplayException", "")
+}
+
+// unread is a client that takes nothing of its answer until read is closed.
+type unread struct {
+	*httptest.ResponseRecorder
+	started, read chan struct{}
+	once          sync.Once
+}
+
+func (u *unread) SetReadDeadline(time.Time) error  { return nil }
+func (u *unread) SetWriteDeadline(time.Time) error { return nil }
+
+func (u *unread) Write(p []byte) (int, error) {
+	u.once.Do(func() { close(u.started) })
+	<-u.read
+	return u.ResponseRecorder.Write(p)
+}
+
+// An answer with passwords leaves one event, also if its request had to wait
+// for a place, and a request that got no place leaves none. So it is for every
+// list that can have the passwords, however large it is.
+//
+// Task: TASK-0733 AC-01, TASK-0740 AC-01 (S-07)
+func TestAttackPasswordEventsWithoutAPlace(t *testing.T) {
+	both(t, func(t *testing.T, d compat.Dialect) {
+		w := newWorld(t, d).seed()
+		w.databaseHost()
+		w.jobs(w.succeed)
+		answer(t, w.call("A40", http.MethodPost, "/servers/1/databases", map[string]any{"database": "shop", "remote": "%", "host": 1}), http.StatusCreated)
+		// The others have no password yet. They make the answers large, but not
+		// so large that a read ends before its passwords. The list of one server
+		// has the oldest 100.
+		w.exec(`INSERT INTO databases.databases (id, host_id, server_id, schema, username, remote, state, host_credential_version, created_at)
+			SELECT left(id, length(id) - 4) || lpad(i::text, 4, '0'), host_id, server_id, schema || i, username || i, remote, 'creating', host_credential_version, created_at + interval '1 hour'
+			FROM databases.databases, generate_series(1, 215) i`)
+		const large = "/servers?include=databases.password"
+		lists := []string{large, "/servers/1/databases?include=password"}
+		if d == compat.Pelican {
+			lists = append(lists, "/database-hosts?include=databases.password")
+		}
+		for _, path := range lists {
+			before := activitytest.Count(t, w.Pool, genactivity.ServerDatabaseViewPassword)
+			events := func(when string, want int) {
+				t.Helper()
+				if n := activitytest.Count(t, w.Pool, genactivity.ServerDatabaseViewPassword) - before; n != want {
+					t.Errorf("%s: %d events %s, want %d", path, n, when, want)
+				}
+			}
+			ran := make(chan struct{}, 10)
+			c := coretest.NewWorld()
+			w.hold(c, w.root, permissions.All())
+			for route, handler := range application.New(w.services).Routes() {
+				c.Config.Handlers[route] = func(ctx context.Context, call *core.Call) (core.Reply, error) {
+					defer func() { ran <- struct{}{} }()
+					return handler(ctx, call)
+				}
+			}
+			inner, err := core.New(c.Config)
+			w.must(err)
+			api := inner.Wrap(http.NotFoundHandler())
+			// send returns when the handler has run once.
+			send := func(path string, res http.ResponseWriter) (done chan struct{}) {
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/application"+path, nil)
+				r.Header.Set("Authorization", "Bearer "+coretest.Fixture{Panel: d.String()}.Key())
+				done = make(chan struct{})
+				go func() { defer close(done); api.ServeHTTP(res, r) }()
+				<-ran
+				return done
+			}
+			var slow [2]*unread
+			for i := range slow {
+				slow[i] = &unread{ResponseRecorder: httptest.NewRecorder(), started: make(chan struct{}), read: make(chan struct{})}
+				done := send(large, slow[i])
+				select {
+				case <-slow[i].started:
+				case <-done:
+					t.Fatalf("%s: %d %.300s", large, slow[i].Code, slow[i].Body)
+				}
+			}
+			events("for two answers", 2)
+
+			third := coretest.NewRecorder()
+			<-send(path, third)
+			if third.Code != http.StatusTooManyRequests {
+				t.Errorf("%s without a place: %d with %d bytes", path, third.Code, third.Body.Len())
+			}
+			events("for two answers and a refusal", 2)
+
+			fourth := coretest.NewRecorder()
+			done := send(path, fourth)
+			close(slow[0].read)
+			if <-done; fourth.Code != http.StatusOK || strings.Count(fourth.Body.String(), databasePassword) != 1 {
+				t.Errorf("%s with a place at last: %d with %d bytes", path, fourth.Code, fourth.Body.Len())
+			}
+			events("for three answers and a refusal", 3)
+			close(slow[1].read)
+		}
+	})
 }
 
 // A database, a server or a host that the key may not see looks like none,

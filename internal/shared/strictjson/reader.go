@@ -35,7 +35,7 @@ func NewReader(source io.Reader, maxValue int, l Limits) (*Decoder, error) {
 		return nil, errors.New("strictjson: MaxDepth and maxValue must be at least 1")
 	}
 	in := &stream{from: source, maxValue: maxValue, maxBytes: l.MaxBytes}
-	return &Decoder{dec: jsontext.NewDecoder(in), maxDepth: l.MaxDepth, in: in}, nil
+	return &Decoder{dec: jsontext.NewDecoder(in), maxDepth: l.MaxDepth, maxValues: l.MaxValues, in: in}, nil
 }
 
 // stream gives a jsontext.Decoder no more than the next token or value may

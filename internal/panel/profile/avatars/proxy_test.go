@@ -19,6 +19,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/icon/icontest"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
 	"github.com/halvo/halvo/internal/panel/profile/avatars/store"
 	"github.com/halvo/halvo/internal/shared/safehttp/safehttptest"
 )
@@ -42,7 +43,7 @@ func newFetchWorld(t *testing.T, h http.HandlerFunc) *fetchWorld {
 	w := &fetchWorld{T: t, clock: clock.NewManual(time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)), logs: &bytes.Buffer{}}
 	w.hosts = safehttptest.New(t, map[string]http.Handler{"gravatar.com": h, "ui-avatars.com": h, "elsewhere.example": h})
 	logger := slog.New(slog.NewTextHandler(w.logs, nil))
-	icons, err := icon.New(icon.Config{Pool: struct{ db.DBTX }{}, Clock: w.clock, Logger: logger, Public: w.hosts.Config(),
+	icons, err := icon.New(icon.Config{Pool: struct{ db.DBTX }{}, Clock: w.clock, Logger: logger, Public: w.hosts.Config(), Uploads: upload.NewReader(),
 		OwnAddresses: func(context.Context) ([]netip.Addr, error) { return nil, nil }})
 	if err != nil {
 		t.Fatal(err)

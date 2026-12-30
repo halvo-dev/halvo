@@ -211,10 +211,9 @@ func (h *Handlers) ListAdminBackups(w http.ResponseWriter, r *http.Request, f op
 	if !h.admin(w, r, permissions.AdminBackupsRead) {
 		return
 	}
-	out, err := h.svc.ListAdminBackups(r.Context(), authz.SubjectFrom(r.Context()), f)
-	if !h.fail(w, r, err) {
-		jsonbody.Write(w, 200, out)
-	}
+	jsonbody.Page(w, r, h.logger, func(each func(openapi.AdminBackup) error) (*string, error) {
+		return h.svc.ListAdminBackups(r.Context(), authz.SubjectFrom(r.Context()), f, each)
+	}, func(err error) { h.fail(w, r, err) })
 }
 
 // ListSuspiciousBackups lists both snapshot and path evidence.
