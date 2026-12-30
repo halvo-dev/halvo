@@ -54,10 +54,15 @@ const (
 	DownloadsPerServer     = 8
 	DownloadsPerNode       = 64
 	ListLimit              = 5000
-	ContentReadLimit       = 4 << 20
-	BatchLimit             = 100
-	DeleteDeadline         = 30 * time.Second
-	restDeadline           = 45 * time.Second
+	// ContentReadLimit is the largest file readContent returns without
+	// NodeSettings.editor_max_bytes, MaxContentReadLimit with any (TASK-0691).
+	ContentReadLimit      = 4 << 20
+	MaxContentReadLimit   = 16 << 20
+	ContentReadsPerServer = 8
+	ContentReadsPerNode   = 64
+	BatchLimit            = 100
+	DeleteDeadline        = 30 * time.Second
+	restDeadline          = 45 * time.Second
 )
 
 // FileRoots is the root registry (internal/daemon/roots).
@@ -134,6 +139,9 @@ type Files struct {
 	// (NodeSettings.upload_limit_mib, TASK-0578); an error refuses the write.
 	// Nil is no limit.
 	UploadLimit func(context.Context) (int64, error)
+	// EditorMaxBytes is NodeSettings.editor_max_bytes, 0 when the panel sent
+	// none (TASK-0691); nil is always 0.
+	EditorMaxBytes func() uint32
 	// PullHTTP reports whether a pull URL may use plain http now: with the
 	// node's setting (D78) or the test origins of a halvo_e2e build (D76).
 	// The pull client checks every request again; nil refuses http.
@@ -177,6 +185,8 @@ type Files struct {
 	writesAll    int
 	downs        map[string]int
 	downsAll     int
+	reads        map[string]int
+	readsAll     int
 	// SPEC-0014 D47: archive downloads per server and node.
 	archives    map[string]int
 	archivesAll int
@@ -221,7 +231,7 @@ func (f *Files) init() {
 	if f.preIP == nil {
 		f.preIP, f.ipActive, f.buckets = map[string]int{}, map[string]int{}, map[string]*jtiBucket{}
 		f.serverTokens = map[string]int{}
-		f.writes, f.downs, f.archives = map[string]int{}, map[string]int{}, map[string]int{}
+		f.writes, f.downs, f.reads, f.archives = map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 	}
 }
 
@@ -612,7 +622,7 @@ func (f *Files) pruneBucketsLocked(now time.Time) {
 	}
 }
 
-// slot takes a per-server and per-node cap (content writes, downloads).
+// slot takes a per-server and per-node cap (content reads and writes, downloads).
 func (f *Files) slot(perServer map[string]int, node *int, server string, maxServer, maxNode int) (func(), bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

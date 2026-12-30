@@ -16,6 +16,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
+	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -425,6 +426,77 @@ func TestPullDisabledSetting(t *testing.T) {
 	hello := w.d.MustHello(t)
 	if !hello.GetNodeSettings().GetPullDisabled() {
 		t.Fatal("a v1.10 Hello lost pull_disabled")
+	}
+}
+
+// files.editor_max_bytes reaches a connected node as a push and every other
+// v1.13 node with its next Hello; a node below v1.13 gets the rest of the
+// snapshot without it. The default is not sent, so a reset takes it back.
+//
+// Task: TASK-0691 AC-01 AC-02
+func TestEditorMaxBytesReachesTheNodes(t *testing.T) {
+	negotiateV113(t)
+	w := newRW(t, nil, paneltest.Options{})
+	ctx := context.Background()
+	away, old := w.p.EnrollNode("away"), w.p.EnrollNode("old")
+	old.Contract = "v1.12"
+	for _, d := range []*paneltest.Daemon{w.d, away} {
+		d.Contract = "v1.13"
+	}
+	hello := func(d *paneltest.Daemon) *daemonv1.NodeSettings { return d.MustHello(t).GetNodeSettings() }
+	before := map[*paneltest.Daemon]uint64{}
+	for _, d := range []*paneltest.Daemon{w.d, away, old} {
+		s := hello(d)
+		if s.EditorMaxBytes != nil {
+			t.Fatalf("the default is sent: %v", s)
+		}
+		before[d] = s.GetSettingsRevision()
+	}
+	registry, ok := w.p.App.Registry.(*nodelink.MemRegistry)
+	if !ok {
+		t.Fatal("unexpected registry")
+	}
+	conn := registry.Attach(w.d.NodeID, 1)
+	defer registry.Detach(conn)
+	sudo := w.p.SudoLogin(w.root)
+	set := func(value any) paneltest.Response {
+		return w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/settings", Cookie: sudo,
+			Body: map[string]any{"values": map[string]any{"files.editor_max_bytes": value}}})
+	}
+	pushed := func() *daemonv1.NodeSettings {
+		t.Helper()
+		if err := w.p.App.NodeSettings.Sync(ctx); err != nil {
+			t.Logf("other nodes are not connected: %v", err)
+		}
+		select {
+		case cmd := <-conn.Out():
+			return cmd.GetApplyNodeSettings().GetNodeSettings()
+		default:
+			t.Fatal("no push to the connected node")
+			return nil
+		}
+	}
+	for _, value := range []any{0, 16<<20 + 1, 1.5, "8 MiB"} {
+		wantStatus(t, "out of bounds", set(value), http.StatusUnprocessableEntity, "setting_invalid")
+	}
+
+	wantStatus(t, "8 MiB", set(8<<20), http.StatusOK, "")
+	if s := pushed(); s.GetEditorMaxBytes() != 8<<20 || s.GetSettingsRevision() <= before[w.d] {
+		t.Errorf("push: %v", s)
+	}
+	if s := hello(away); s.GetEditorMaxBytes() != 8<<20 || s.GetSettingsRevision() <= before[away] {
+		t.Errorf("next Hello: %v", s)
+	}
+	if s := hello(old); s.EditorMaxBytes != nil || s.GetSettingsRevision() <= before[old] {
+		t.Errorf("a v1.12 node: %v", s)
+	}
+
+	wantStatus(t, "reset", set(nil), http.StatusOK, "")
+	if s := pushed(); s == nil || s.EditorMaxBytes != nil {
+		t.Errorf("push after the reset: %v", s)
+	}
+	if s := hello(away); s.EditorMaxBytes != nil {
+		t.Errorf("Hello after the reset: %v", s)
 	}
 }
 

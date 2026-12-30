@@ -12193,8 +12193,8 @@ msgid "Large uploads are faster over SFTP. The address and your user name are in
 msgstr "Große Uploads gehen per SFTP schneller. Adresse und Benutzername finden Sie in den Einstellungen jedes Servers unter „Über diesen Server“, etwa von {0}."
 
 #: src/features/admin-settings/settings-text.ts
-msgid "Larger files cannot be opened or saved in the editor. Download them instead."
-msgstr "Größere Dateien lassen sich im Editor weder öffnen noch speichern. Laden Sie sie stattdessen herunter."
+msgid "Larger files cannot be opened or saved in the editor. Download them instead. Nodes with an older version of Halvo keep 4,194,304 bytes."
+msgstr "Größere Dateien lassen sich im Editor weder öffnen noch speichern. Laden Sie sie stattdessen herunter. Für Knoten mit einer älteren Halvo-Version bleibt es bei 4.194.304 Byte."
 
 #: src/features/files/file-browser.tsx
 msgid "Larger than the limit of {limitText} per file:"
@@ -26309,6 +26309,10 @@ msgstr "Der Test war erfolgreich: Das Gateway ist erreichbar und ein Repository 
 #: src/features/admin-settings/setting-notices.tsx
 msgid "The text an admin uploads, after seeing it in full: up to 1,000 lines of a panel log or the diagnostics of a node, without passwords and keys. It goes to the paste service below, which also sees the address of the panel. Whoever has the link can usually read it until it expires."
 msgstr "Der Text, den ein Admin hochlädt, nachdem er ihn vollständig gesehen hat: bis zu 1.000 Zeilen eines Panel-Protokolls oder die Diagnose eines Knotens, ohne Passwörter und Schlüssel. Er geht an den Paste-Dienst unten, der auch die Adresse des Panels sieht. Wer den Link hat, kann ihn in der Regel lesen, bis er abläuft."
+
+#: src/features/files/editor-page.tsx
+msgid "The text is larger than {limit}. The editor cannot save larger files."
+msgstr "Der Text ist größer als {limit}. Der Editor kann keine größeren Dateien speichern."
 
 #: src/features/files/draft-notice.tsx
 msgid "The text is too large for a copy in this browser. Save it so it is not lost."

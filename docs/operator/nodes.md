@@ -293,6 +293,14 @@ HALVOD_PULL_MAX_REDIRECTS=5
 
 A flag wins over the panel: the page then shows the field as locked, and a change answers 409 `remote_settings_disabled`. `--pull-private-allowlist` takes each target as `HOST PORT`; repeat a host for a second port. `none` is an empty list that the panel cannot change; an empty value counts as not set, so the list of the panel applies. The value needs quotes in `halvod.env`, because it has spaces. `--pull-plain-http` is `off`, `private` (only targets in the list) or `all`.
 
+## The size limit of the file editor
+
+The editor in the browser opens and saves files up to 4 MiB. Change the limit under **System → Settings → Servers**, **Maximum file editor size (bytes)** (setting `files.editor_max_bytes`, 1 byte to 16 MiB). Uploads, downloads and SFTP have their own limits and do not follow it.
+
+- A connected node gets a new value at once, any other node when it connects again. Reload an open file page to use it there.
+- A node whose version does not know the setting keeps 4 MiB, and so does the editor for its servers.
+- A node answers at most 8 editor reads at a time for one server and 64 for all servers together. Further ones get 429 `rate_limited`.
+
 ## Moving or removing a node
 
 Servers move between nodes with a transfer: **Move to another node** (**Auf anderen Knoten verschieben**) in the **Transfer** section of the server's admin page (**Servers & games → All servers**, then the server), or several at once under **Servers & games → Transfers** (**Server & Spiele → Übertragungen**). To retire a node, transfer or delete its servers, then [uninstall](uninstall.md#node) `halvod` and delete the node in the panel.
