@@ -122,3 +122,56 @@ ORDER BY n.id`, append([]any{tags, len(tags)}, args...)...)
 	}
 	return out, nil
 }
+
+// TagsOfNodes returns the tags of every node in scope, sorted; a node without
+// a tag has an empty list (TASK-0529).
+func (s *Service) TagsOfNodes(ctx context.Context, scope authz.NodeScope) (map[string][]string, error) {
+	filter, args := authz.NodeFilterSQL(scope, "n.id", 1)
+	rows, err := s.pool.Query(ctx, `SELECT n.id, ARRAY(SELECT t.tag FROM infra.node_tags t WHERE t.node_id = n.id ORDER BY t.tag)
+FROM infra.nodes n WHERE `+filter, args...)
+	if err != nil {
+		return nil, fmt.Errorf("infra: tags of nodes: %w", err)
+	}
+	out := map[string][]string{}
+	var id string
+	var tags []string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &tags}, func() error {
+		out[id] = slices.Clone(tags)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("infra: tags of nodes: %w", err)
+	}
+	return out, nil
+}
+
+// LockTagNames makes the callers that decide on the existence of a tag wait
+// for each other. It comes before every row lock.
+func (s *Service) LockTagNames(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('infra.node_tags.names', 0))`); err != nil {
+		return fmt.Errorf("infra: lock tag names: %w", err)
+	}
+	return nil
+}
+
+// NodesOfTag returns the IDs of all nodes that carry tag, in ID order. It
+// knows no scope: the caller decides on each of them.
+func (s *Service) NodesOfTag(ctx context.Context, dbtx db.DBTX, tag string) ([]string, error) {
+	rows, err := dbtx.Query(ctx, `SELECT node_id FROM infra.node_tags WHERE tag = $1 ORDER BY node_id`, tag)
+	if err != nil {
+		return nil, fmt.Errorf("infra: nodes of a tag: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("infra: nodes of a tag: %w", err)
+	}
+	return out, nil
+}
+
+// RenameTag gives the nodes, which the caller holds with LockNode, newTag
+// instead of tag.
+func (s *Service) RenameTag(ctx context.Context, tx pgx.Tx, nodeIDs []string, tag, newTag string) error {
+	if _, err := tx.Exec(ctx, `UPDATE infra.node_tags SET tag = $3 WHERE tag = $2 AND node_id = ANY($1::text[])`, nodeIDs, tag, newTag); err != nil {
+		return fmt.Errorf("infra: rename tag: %w", err)
+	}
+	return nil
+}

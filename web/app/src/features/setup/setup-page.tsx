@@ -897,7 +897,11 @@ function FinishStep({
         onNotice(t`A required step is not done yet. The setup shows it again.`);
         // Not awaited: the reason is on the page, so the next try may start.
         void queryClient.invalidateQueries({ queryKey: setupKeys.state });
-      } else if (isApiError(error, "token_invalid") || isApiError(error, "setup_completed")) {
+      } else if (isApiError(error, "token_invalid")) {
+        // Above the code form, as for the other steps.
+        onNotice(t`The setup session ended. Enter the setup code again to continue.`);
+        void queryClient.invalidateQueries({ queryKey: setupKeys.state });
+      } else if (isApiError(error, "setup_completed")) {
         await queryClient.invalidateQueries({ queryKey: setupKeys.state });
       } else {
         setFailure(failureText(i18n, error, t`Check your connection and try again.`));

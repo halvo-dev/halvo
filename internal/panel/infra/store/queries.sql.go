@@ -568,6 +568,66 @@ func (q *Queries) GetAllocation(ctx context.Context, id string) (GetAllocationRo
 	return i, err
 }
 
+const getAllocations = `-- name: GetAllocations :many
+SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
+       hold_container_id, hold_generation, kind, show_port, is_locked
+FROM infra.allocations WHERE id = ANY ($1::text[])
+`
+
+type GetAllocationsRow struct {
+	ID              string
+	NodeID          string
+	Ip              string
+	Port            int32
+	Alias           *string
+	ServerID        *string
+	Notes           *string
+	HoldServerID    *string
+	HoldState       *string
+	HoldCommandID   *string
+	HoldContainerID *string
+	HoldGeneration  *int64
+	Kind            string
+	ShowPort        bool
+	IsLocked        bool
+}
+
+func (q *Queries) GetAllocations(ctx context.Context, ids []string) ([]GetAllocationsRow, error) {
+	rows, err := q.db.Query(ctx, getAllocations, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetAllocationsRow{}
+	for rows.Next() {
+		var i GetAllocationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NodeID,
+			&i.Ip,
+			&i.Port,
+			&i.Alias,
+			&i.ServerID,
+			&i.Notes,
+			&i.HoldServerID,
+			&i.HoldState,
+			&i.HoldCommandID,
+			&i.HoldContainerID,
+			&i.HoldGeneration,
+			&i.Kind,
+			&i.ShowPort,
+			&i.IsLocked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getNode = `-- name: GetNode :one
 SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
 FROM infra.nodes WHERE id = $1

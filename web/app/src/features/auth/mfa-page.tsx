@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FingerprintIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { RetryButton } from "@/components/retry-button";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AuthCardPage, authLinkClass } from "@/features/auth/auth-card-page";
 import { AuthOutcome } from "@/features/auth/auth-outcome";
@@ -79,9 +80,7 @@ export function StepGate({
           <AuthOutcome tone="problem" title={t`The sign-in step could not be loaded`} focus={false}>
             <p>{failureText(i18n, probe.error, t`Check your connection and try again.`)}</p>
           </AuthOutcome>
-          <Button variant="outline" className="self-start" onClick={() => void probe.refetch()}>
-            <Trans>Try again</Trans>
-          </Button>
+          <RetryButton className="self-start" onRetry={() => probe.refetch()} />
         </div>
       </AuthCardPage>
     );

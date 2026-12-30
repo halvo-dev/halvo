@@ -81,7 +81,8 @@ type Loaded =
   | { kind: "loading" }
   | { kind: "text"; text: string; etag: string | null; version: number }
   | { kind: "not_editable"; reason: NotEditableReason }
-  | { kind: "error"; error: unknown };
+  /** It stays while "Try again" reads the file once more (`retrying`). */
+  | { kind: "error"; error: unknown; retrying?: boolean };
 
 /**
  * The editor fills the screen below the header, the tabs and its toolbar, so
@@ -119,7 +120,7 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
   } else if (state.kind === "error") {
     body = (
       <div className="min-w-0 basis-full">
-        <FilesUnavailable error={state.error} onRetry={retry} />
+        <FilesUnavailable error={state.error} onRetry={retry} retrying={state.retrying} />
       </div>
     );
   } else {
@@ -283,6 +284,7 @@ function FileEditor({
   const focusEditor = useRef(false);
   const problemRef = useRef<HTMLDivElement>(null);
   const etagRef = useRef<string | null>(null);
+  const again = useRef(false);
   const [useShadow] = useState(supportsShadowEditor);
   const [choice, setChoice] = useState(() => ({
     path,
@@ -305,13 +307,21 @@ function FileEditor({
   useEffect(() => {
     void generation;
     const controller = new AbortController();
-    setLoaded({ kind: "loading" });
+    const retrying = again.current;
+    again.current = false;
+    setLoaded((current) =>
+      retrying && current.kind === "error" ? { ...current, retrying } : { kind: "loading" },
+    );
     markDirty(false);
     api
       .readContent(path, controller.signal)
       .then((content) => {
         const decoded = decodeEditable(content.bytes);
         etagRef.current = content.etag;
+        // From "Try again" into the text, not to the buttons above it.
+        if (retrying && problemRef.current?.contains(document.activeElement)) {
+          focusEditor.current = true;
+        }
         draftOpened(decoded.kind === "text" ? decoded.text : undefined);
         setLoaded(
           decoded.kind === "text"
@@ -330,6 +340,11 @@ function FileEditor({
       });
     return () => controller.abort();
   }, [api, path, generation, markDirty, draftOpened]);
+
+  function readAgain() {
+    again.current = true;
+    setGeneration((value) => value + 1);
+  }
 
   // Unsaved changes are guarded on navigation and on leaving the page (§ 7.6).
   useBlocker({
@@ -448,10 +463,11 @@ function FileEditor({
   if (loaded.kind === "error") {
     if (isNodeCertificateError(loaded.error)) {
       return (
-        <div className="min-w-0 basis-full">
+        <div ref={problemRef} className="min-w-0 basis-full">
           <NodeTrustHint
             origin={loaded.error.origin}
-            onRetry={() => setGeneration((value) => value + 1)}
+            onRetry={readAgain}
+            retrying={loaded.retrying ?? false}
           />
         </div>
       );
@@ -477,7 +493,7 @@ function FileEditor({
               ? t`The server's egg lists this file as protected, so it cannot be opened, changed or downloaded here. An admin can change the egg's file denylist.`
               : fileErrorMessage(i18n, loaded.error)
           }
-          {...(denied ? {} : { onRetry: () => setGeneration((value) => value + 1) })}
+          {...(denied ? {} : { onRetry: readAgain, retrying: loaded.retrying })}
         />
       </div>
     );

@@ -666,6 +666,12 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
+  -pull-max-redirects int
+        redirects one pull from a URL follows (0–10) (default 5)
+  -pull-plain-http string
+        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
+  -pull-private-allowlist value
+        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -registry-auth-file string
@@ -741,6 +747,9 @@ flags:
 | `--no-remote-settings` | bool | `false` | keep the operator-tunable node settings at their local values; the panel cannot change them |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
+| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
+| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
+| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
 | `--release-url` | string | `https://get.halvo.dev` | release source of the self-update (https; the panel never supplies it) |
@@ -835,6 +844,12 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
+  -pull-max-redirects int
+        redirects one pull from a URL follows (0–10) (default 5)
+  -pull-plain-http string
+        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
+  -pull-private-allowlist value
+        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -quick
@@ -914,6 +929,9 @@ flags:
 | `--probe` | bool | `false` | run the quota enforcement probe (writes a probe directory) |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
+| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
+| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
+| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--quick` | bool | `false` | only the checks a freshly updated daemon must pass (SPEC-0012 D16) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
@@ -1008,6 +1026,12 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
+  -pull-max-redirects int
+        redirects one pull from a URL follows (0–10) (default 5)
+  -pull-plain-http string
+        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
+  -pull-private-allowlist value
+        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -registry-auth-file string
@@ -1084,6 +1108,9 @@ flags:
 | `--no-remote-settings` | bool | `false` | keep the operator-tunable node settings at their local values; the panel cannot change them |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
+| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
+| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
+| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
 | `--release-url` | string | `https://get.halvo.dev` | release source of the self-update (https; the panel never supplies it) |
@@ -1175,6 +1202,12 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
+  -pull-max-redirects int
+        redirects one pull from a URL follows (0–10) (default 5)
+  -pull-plain-http string
+        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
+  -pull-private-allowlist value
+        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -registry-auth-file string
@@ -1250,6 +1283,9 @@ flags:
 | `--no-remote-settings` | bool | `false` | keep the operator-tunable node settings at their local values; the panel cannot change them |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
+| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
+| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
+| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
 | `--release-url` | string | `https://get.halvo.dev` | release source of the self-update (https; the panel never supplies it) |
@@ -1379,6 +1415,12 @@ flags:
         project quota IDs A-B (B is reserved for the probe) (default "1000000-1999999")
   -pull-max-bytes string
         largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) (default "10GiB")
+  -pull-max-redirects int
+        redirects one pull from a URL follows (0–10) (default 5)
+  -pull-plain-http string
+        whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all (default "off")
+  -pull-private-allowlist value
+        private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel
   -pull-timeout duration
         overall deadline of one pull from a URL (1m–24h) (default 1h0m0s)
   -purge
@@ -1456,6 +1498,9 @@ flags:
 | `--no-remote-settings` | bool | `false` | keep the operator-tunable node settings at their local values; the panel cannot change them |
 | `--project-id-range` | string | `1000000-1999999` | project quota IDs A-B (B is reserved for the probe) |
 | `--pull-max-bytes` | string | `10GiB` | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
+| `--pull-max-redirects` | int | `5` | redirects one pull from a URL follows (0–10) |
+| `--pull-plain-http` | string | `off` | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
+| `--pull-private-allowlist` | value | – | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `--pull-timeout` | duration | `1h0m0s` | overall deadline of one pull from a URL (1m–24h) |
 | `--purge` | bool | `false` | also delete every server, backup and state directory (asks for a typed confirmation) |
 | `--registry-auth-file` | string | – | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |

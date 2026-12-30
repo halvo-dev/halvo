@@ -16,6 +16,12 @@ SELECT id, version, definition, source_format, source_uuid, source_update_url, s
        created_at, updated_at
 FROM eggs.eggs WHERE id = $1;
 
+-- name: GetEggs :many
+-- One statement for a page of eggs (TASK-0529).
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at
+FROM eggs.eggs WHERE id = ANY (sqlc.arg(ids)::text[]);
+
 -- name: LockEgg :one
 -- Every change of an egg holds this row lock (Service.lock). It excludes every
 -- other LockEgg and every FOR SHARE, but not the FOR KEY SHARE of a foreign
@@ -116,6 +122,9 @@ FOR UPDATE;
 
 -- name: DeletePreview :exec
 DELETE FROM eggs.import_previews WHERE id = $1;
+
+-- name: DiscardPreview :exec
+DELETE FROM eggs.import_previews WHERE id = sqlc.arg(id) AND created_by = sqlc.arg(created_by);
 
 -- name: PrunePreviews :execrows
 DELETE FROM eggs.import_previews WHERE expires_at <= $1;

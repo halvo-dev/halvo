@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 
-	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/fileops"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 )
@@ -21,14 +20,14 @@ const PullTestOriginsEnv = "HALVO_PULL_TEST_ORIGINS"
 // through safehttp.NewTestOriginClient (its 1 MiB and 60 s bounds apply)
 // when HALVO_PULL_TEST_ORIGINS is set, plain http included; otherwise it
 // is the release client.
-func pullClient(own func() []uint16, settings func(context.Context) (*daemonv1.NodeSettings, error)) (fileops.Doer, bool, error) {
+func pullClient(release *publicPulls) (fileops.Doer, func(context.Context) bool, error) {
 	origins := os.Getenv(PullTestOriginsEnv)
 	if origins == "" {
-		return &publicPulls{own: own, settings: settings}, false, nil
+		return release, release.PlainHTTP, nil
 	}
 	c, err := safehttp.NewTestOriginClient(strings.Split(origins, ","), safehttp.PolicyClientOptions{MaxRedirects: 5})
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
-	return c, true, nil
+	return c, func(context.Context) bool { return true }, nil
 }

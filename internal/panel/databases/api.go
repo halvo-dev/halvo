@@ -64,6 +64,27 @@ func (s *Service) ListDatabases(ctx context.Context, sub authz.Subject, server s
 	return out, nil
 }
 
+// MayManageServer decides on the admin routes for the databases of a server
+// (admin.servers.databases), for a caller that reads a request before it
+// changes one. A server outside the grant is the 404 of one that does not
+// exist.
+func (s *Service) MayManageServer(ctx context.Context, sub authz.Subject, server string) error {
+	return s.checkDatabase(ctx, s.Pool, sub, server, permissions.ServerDatabasesRead, true, false)
+}
+
+// HostTakesServer decides like MayManageServer and reports whether the
+// databases of the server can be on a host: it exists, and it is for every node
+// or for the one of the server.
+func (s *Service) HostTakesServer(ctx context.Context, sub authz.Subject, server, host string) (takes bool, err error) {
+	if err := s.MayManageServer(ctx, sub, server); err != nil {
+		return false, err
+	}
+	err = s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM databases.hosts h JOIN servers.servers s ON s.id=$2 WHERE h.id=$1
+		AND (NOT EXISTS(SELECT 1 FROM databases.host_nodes n WHERE n.host_id=h.id)
+			OR EXISTS(SELECT 1 FROM databases.host_nodes n WHERE n.host_id=h.id AND n.node_id=s.node_id)))`, host, server).Scan(&takes)
+	return takes, domain(err)
+}
+
 // ListHostDatabases returns a stable ID page of the host's visible databases.
 // Detached rows have no node, so only an unrestricted server-read scope sees them.
 func (s *Service) ListHostDatabases(ctx context.Context, sub authz.Subject, host, after string, limit int) ([]Database, bool, error) {

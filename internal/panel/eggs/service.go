@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -457,6 +458,43 @@ func (s *Service) Get(ctx context.Context, subj authz.Subject, eggID string) (Eg
 		return Egg{}, err
 	}
 	return s.withCount(ctx, s.Pool, e)
+}
+
+// MaxEggsPerRead bounds GetMany: a definition can be large.
+const MaxEggsPerRead = 100
+
+// GetMany reads eggs with their definitions (admin.eggs.read), by ID, in one
+// statement; at most MaxEggsPerRead at once, else 422 (TASK-0529). An egg that
+// does not exist is left out. The warnings, the picture and the update marker of Get
+// are not read.
+func (s *Service) GetMany(ctx context.Context, subj authz.Subject, eggIDs []string) (map[string]Egg, error) {
+	if err := s.check(ctx, subj, permissions.AdminEggsRead); err != nil {
+		return nil, err
+	}
+	eggIDs = slices.Compact(slices.Sorted(slices.Values(eggIDs)))
+	if len(eggIDs) > MaxEggsPerRead {
+		return nil, problem.Validation(problem.Field("/egg_ids", apierrors.ValidationFailed))
+	}
+	rows, err := store.New(s.Pool).GetEggs(ctx, eggIDs)
+	if err != nil {
+		return nil, fmt.Errorf("eggs: read eggs: %w", err)
+	}
+	counts := map[string]int64{}
+	if s.servers != nil && len(rows) > 0 {
+		if counts, err = s.servers.CountServers(ctx, s.Pool, eggIDs); err != nil {
+			return nil, err
+		}
+	}
+	out := make(map[string]Egg, len(rows))
+	for _, r := range rows {
+		e, err := fromGetRow(store.GetEggRow(r))
+		if err != nil {
+			return nil, err
+		}
+		e.ServerCount = counts[e.ID]
+		out[e.ID] = e
+	}
+	return out, nil
 }
 
 // invalid is the 422 of a definition that fails the validator.
@@ -1109,6 +1147,19 @@ func (s *Service) GetImport(ctx context.Context, subj authz.Subject, id string) 
 		return Preview{}, err
 	}
 	return previewFromRow(r)
+}
+
+// DiscardImport deletes a preview of the caller that nobody will confirm, so
+// that it does not count against MaxOpenPreviews until it expires. One that
+// does not exist is no error.
+func (s *Service) DiscardImport(ctx context.Context, subj authz.Subject, id string) error {
+	if err := s.check(ctx, subj, permissions.AdminEggsManage); err != nil {
+		return err
+	}
+	if err := store.New(s.Pool).DiscardPreview(ctx, store.DiscardPreviewParams{ID: id, CreatedBy: subj.UserID}); err != nil {
+		return fmt.Errorf("eggs: discard import: %w", err)
+	}
+	return nil
 }
 
 // ConfirmInput is a validated EggImportConfirmRequest.

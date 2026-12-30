@@ -34,13 +34,16 @@ type CoreView struct {
 // Allocation is NodeAllocation (admission's view: max of desired, running
 // and pending per server, D54).
 type Allocation struct {
-	DiskAllocatedBytes   int64
-	DiskAllowedBytes     *int64
-	DiskUsedBytes        *int64
-	MemoryAllocatedMiB   int64
-	MemoryAllowedMiB     *int64
-	MemoryReserveMiB     int32
-	MemoryTotalMiB       *int64
+	DiskAllocatedBytes int64
+	DiskAllowedBytes   *int64
+	DiskUsedBytes      *int64
+	MemoryAllocatedMiB int64
+	MemoryAllowedMiB   *int64
+	MemoryReserveMiB   int32
+	MemoryTotalMiB     *int64
+	// CPUAllocatedPercent is the sum of the CPU limits of the servers with
+	// shared cores and a limit.
+	CPUAllocatedPercent  int64
 	UnlimitedDiskServers int
 	OverAllowed          bool
 }
@@ -60,6 +63,8 @@ type NodeView struct {
 	Container nodesettings.Container
 	// BackupExports are the settings for backup exports (TASK-0637).
 	BackupExports nodesettings.BackupExports
+	// Pull is what remote pulls may reach (SPEC-0014 D78).
+	Pull nodesettings.Pull
 	// Macvlan is the node's macvlan pool, nil without one (SPEC-0013 D1).
 	Macvlan *infra.MacvlanPool
 	// MaintenanceMode is Node.maintenance_mode (SPEC-0014 D70).
@@ -98,6 +103,9 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 	}
 	if v.BackupExports, err = nodesettings.ReadBackupExports(ctx, dbtx, nodeID); err != nil {
 		return NodeView{}, dbErr("node backup exports", err)
+	}
+	if v.Pull, err = nodesettings.ReadPull(ctx, dbtx, nodeID); err != nil {
+		return NodeView{}, dbErr("node pull settings", err)
 	}
 	if v.UploadSFTP, err = nodesettings.ReadUploadSFTP(ctx, dbtx, nodeID); err != nil {
 		return NodeView{}, err
@@ -150,6 +158,7 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 	}
 	a := Allocation{MemoryAllocatedMiB: sumMemory(claims), DiskAllocatedBytes: sumDisk(claims) << 20, MemoryReserveMiB: r.Settings.MemoryReserveMiB}
 	for _, c := range claims {
+		a.CPUAllocatedPercent += c.sharedCPU
 		if c.unlimitedD {
 			a.UnlimitedDiskServers++
 		}
@@ -174,6 +183,7 @@ type SettingsUpdate struct {
 	UploadSFTP                  nodesettings.UploadSFTPUpdate
 	Container                   nodesettings.ContainerUpdate
 	BackupExports               nodesettings.BackupExportsUpdate
+	Pull                        nodesettings.PullUpdate
 	BackupUploadLimitKiB        *int64
 	BackupDownloadLimitKiB      *int64
 	BackupLocalMaxBytes         *int64
@@ -203,6 +213,10 @@ type SettingsUpdate struct {
 	// DefaultNetwork is SPEC-0017 D5; nil keeps it. It is panel data: only a
 	// new server reads it.
 	DefaultNetwork *infra.DefaultNetwork
+	// Daemon changes the daemon settings (SPEC-0017 D9) in the same
+	// transaction, so that a refused request changes nothing; nil keeps them.
+	// The rules of UpdateNodeDaemonSettings apply (TASK-0529).
+	Daemon *nodesettings.DaemonUpdate
 }
 
 // tunableChanges returns the operator-tunable fields (SPEC-0014 D59) that upd
@@ -234,10 +248,11 @@ func tunableChanges(upd SettingsUpdate, r infra.Resources, macvlan *infra.Macvla
 // onlyMaintenance reports whether upd changes nothing but panel-only
 // fields: the maintenance mode (SPEC-0014 D70), the tags (D20), the
 // operator's fields (TASK-0536), the crash defaults and the default network
-// (SPEC-0017 D2, D5), so nothing is revalidated or pushed to the node.
+// (SPEC-0017 D2, D5), so nothing is revalidated or pushed to the node. The
+// daemon settings have their own checks and their own push.
 func (upd SettingsUpdate) onlyMaintenance() bool {
 	rest := upd
-	rest.MaintenanceMode, rest.Tags, rest.Profile, rest.CrashDefaults, rest.DefaultNetwork = nil, nil, infra.NodeProfileUpdate{}, nil, nil
+	rest.MaintenanceMode, rest.Tags, rest.Profile, rest.CrashDefaults, rest.DefaultNetwork, rest.Daemon = nil, nil, infra.NodeProfileUpdate{}, nil, nil, nil
 	return upd != (SettingsUpdate{}) && rest == (SettingsUpdate{})
 }
 
@@ -250,6 +265,7 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 	if err := s.adminNodeCheck(ctx, subj, permissions.AdminNodesManage, nodeID); err != nil {
 		return NodeView{}, err
 	}
+	var daemon daemonChange
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
 			return err
@@ -266,9 +282,9 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 				return dbErr("lock servers of node defaults", err)
 			}
 		}
-		var moreChanged []string
+		var moreChanged, pullChanged []string
 		if upd.UploadSFTP != (nodesettings.UploadSFTPUpdate{}) || upd.Container != (nodesettings.ContainerUpdate{}) ||
-			upd.BackupExports != (nodesettings.BackupExportsUpdate{}) {
+			upd.BackupExports != (nodesettings.BackupExportsUpdate{}) || upd.Pull != (nodesettings.PullUpdate{}) {
 			node, err := s.Infra.GetNode(ctx, tx, nodeID)
 			if err != nil {
 				return err
@@ -293,6 +309,10 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 				return err
 			}
 			moreChanged = append(moreChanged, exports...)
+			pullChanged, err = nodesettings.SetPullTx(ctx, tx, nodeID, upd.Pull, node.SupportsPullSettings(), unsupported)
+			if err != nil {
+				return err
+			}
 			if slices.Contains(container, nodesettings.PidsField) {
 				if err := store.New(tx).BumpGenerationOfInheritedPids(ctx, nodeID); err != nil {
 					return dbErr("bump generation of inherited pids", err)
@@ -314,7 +334,7 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 			if err != nil {
 				return err
 			}
-			if err := nodesettings.RefuseLocked(append(tunableChanges(upd, r, pool), moreChanged...), rt.LockedFields); err != nil {
+			if err := nodesettings.RefuseLocked(slices.Concat(tunableChanges(upd, r, pool), moreChanged, pullChanged), rt.LockedFields); err != nil {
 				return err
 			}
 		}
@@ -441,8 +461,10 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 			activity.Field("macvlan", macvlanChanged),
 			activity.Field("tags", tagsChanged),
 			activity.Field("maintenance_mode", maintenanceChanged))
-		// The contract lists at most 20 names (contracts/activity.yaml).
-		changed = append(changed, moreChanged...)
+		// The contract lists at most 20 names (contracts/activity.yaml). The
+		// pull settings come first: they open the node's network to its servers
+		// (S-15), so a request with many changes must not hide one of them.
+		changed = slices.Concat(pullChanged, changed, moreChanged)
 		changed = changed[:min(len(changed), 20)]
 		if len(changed) > 0 {
 			p, err := activity.Properties(genactivity.AdminNodeUpdateProperties{Changed: changed})
@@ -450,6 +472,11 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 				return err
 			}
 			if err := s.recordAdmin(ctx, tx, subj, "", genactivity.AdminNodeUpdate, p, subject("node", nodeID)); err != nil {
+				return err
+			}
+		}
+		if upd.Daemon != nil {
+			if daemon, err = s.changeDaemonSettings(ctx, tx, subj, nodeID, *upd.Daemon); err != nil {
 				return err
 			}
 		}
@@ -461,7 +488,10 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 	if err != nil {
 		return NodeView{}, err
 	}
-	if s.PushNodeSettings != nil && !upd.onlyMaintenance() {
+	if daemon.moved {
+		s.Infra.NodeAddressChanged()
+	}
+	if s.PushNodeSettings != nil && (!upd.onlyMaintenance() || len(daemon.fields) > 0) {
 		s.PushNodeSettings(ctx, nodeID)
 	}
 	return s.NodeView(ctx, nodeID)

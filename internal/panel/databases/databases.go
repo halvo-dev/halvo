@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
@@ -480,11 +481,60 @@ func (s *Service) GetDatabase(ctx context.Context, sub authz.Subject, server, id
 	return d, domain(err)
 }
 
+// MaxDatabasesPerRead bounds AdminDatabases.
+const MaxDatabasesPerRead = 1000
+
+// AdminDatabases reads databases by ID for an admin, without credentials, at
+// most MaxDatabasesPerRead at once: those of the servers on whose nodes sub
+// holds admin.servers.databases (TASK-0529). The others, and those without a
+// server, are left out.
+func (s *Service) AdminDatabases(ctx context.Context, sub authz.Subject, databaseIDs []string) (map[string]Database, error) {
+	a := s.authorizer(s.Pool)
+	if a == nil {
+		return nil, problem.New(apierrors.Forbidden, "")
+	}
+	scope, err := nodescope.Scope(uncached{ctx}, a, sub, permissions.AdminServersDatabases)
+	if errors.Is(err, nodescope.ErrDenied) {
+		return nil, problem.New(apierrors.Forbidden, "")
+	}
+	if err != nil {
+		return nil, err
+	}
+	databaseIDs = slices.Compact(slices.Sorted(slices.Values(databaseIDs)))
+	if len(databaseIDs) > MaxDatabasesPerRead {
+		return nil, problem.Validation(problem.Field("/database_ids", apierrors.ValidationFailed))
+	}
+	filter, args := authz.NodeFilterSQL(scope, "srv.node_id", 2)
+	rows, err := s.Pool.Query(ctx, `SELECT `+databaseColumns+databaseFrom+`JOIN servers.servers srv ON srv.id=d.server_id
+		WHERE d.id=ANY($1) AND srv.deletion_state IS NULL AND `+filter, append([]any{databaseIDs}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]Database, len(databaseIDs))
+	var d Database
+	if _, err := pgx.ForEachRow(rows, d.publicDestinations(), func() error { out[d.ID] = d; return nil }); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // DatabasePassword returns only the committed password of a ready database.
 func (s *Service) DatabasePassword(ctx context.Context, sub authz.Subject, server, id string) (secret.Secret, error) {
+	return s.databasePassword(ctx, sub, server, id, false)
+}
+
+// AdminDatabasePassword is DatabasePassword for an admin with
+// admin.servers.databases on the node of the server (TASK-0529). No native
+// operation offers it; an admin with that permission can already set a new
+// password.
+func (s *Service) AdminDatabasePassword(ctx context.Context, sub authz.Subject, server, id string) (secret.Secret, error) {
+	return s.databasePassword(ctx, sub, server, id, true)
+}
+
+func (s *Service) databasePassword(ctx context.Context, sub authz.Subject, server, id string, admin bool) (secret.Secret, error) {
 	var result secret.Secret
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if err := s.checkDatabase(ctx, tx, sub, server, permissions.ServerDatabasesViewPassword, false, true); err != nil {
+		if err := s.checkDatabase(ctx, tx, sub, server, permissions.ServerDatabasesViewPassword, admin, true); err != nil {
 			return err
 		}
 		d, err := readDatabase(ctx, tx, id, true)

@@ -246,9 +246,52 @@ All customers of Cloudflare share these networks. Somebody who knows the address
 
 Users can let the node download a file into a server from a URL.
 
-- **https only**: plain `http://` URLs are refused with 422 `pull_target_forbidden`, as are private, loopback and link-local targets and the node's own ports. TLS is verified, redirects stay on https and are checked again (SPEC-0014 D76; Wings allows http, Halvo deliberately does not).
+- **Public https targets only** by default: plain `http://` URLs are refused with 422 `pull_target_forbidden`, as are private, loopback and link-local targets and the node's own ports. TLS is verified, and every redirect is checked again (SPEC-0014 D76, D78).
 - Limits: `--pull-timeout` (default 1 h), 60 s without bytes, and the smaller of the server's free quota and `--pull-max-bytes` (default 10 GiB).
 - Off for the whole instance with the setting `files.pull_enabled`, or on one node with `--no-remote-download`; then pulls answer 409 `pull_disabled`.
+
+### A mirror in your own network
+
+Three settings open more, for the whole node. An admin who may manage the node sets them on the node page under **Downloads from a URL** (**Downloads von einer URL**). They need no restart:
+
+- **Private addresses allowed for downloads** (**Für Downloads erlaubte private Adressen**) lists the private targets that pulls may reach, each with its ports. An address is a single address, a range (IPv4 from `/8`, IPv6 from `/48`) or a DNS name without a wildcard; up to 32 entries with up to 16 ports each. Addresses must be private: RFC 1918, RFC 6598 (carrier-grade NAT, Tailscale) or IPv6 `fc00::/7`. The page names the entry that the panel refuses.
+- An entry with an address or a prefix counts for URLs that contain the address. For a URL with a name, list that name. All its addresses must then be private.
+- **Downloads over http://** (**Downloads über http://**) allows `http://`: only if every target on the way, redirects included, is in the list, or also for public targets. Anybody on the way can change a file that comes over `http://`. A redirect from `https://` to `http://` is always refused.
+- **Redirects per download** (**Weiterleitungen pro Download**) is the number of redirects a pull follows, from 0 to 10.
+
+**Every tenant of the node reaches what you list.** List single addresses and ports instead of whole networks, and nothing that trusts its network instead of asking for a password.
+
+Some addresses stay refused whatever the list says:
+
+- loopback, link-local and metadata addresses,
+- every address on an interface of the node, on every port,
+- the addresses that the name of the panel has on the node,
+- the protected addresses of the node settings,
+- the networks of Docker with all containers. With a macvlan pool, this is the whole subnet of the pool, so a mirror cannot be in it.
+
+The node looks up the address of the panel at the start of such a pull, and its interfaces and Docker networks again before every hop. If the panel or Docker does not answer, the pull ends with `pull_disabled`. If the panel is behind a CDN, other sites on the same addresses of the CDN are refused too while the list or `http://` is in use.
+
+**The node does not know every address that leads to it or to the panel.** It cannot refuse these:
+
+- its own public address, if it is behind NAT or a load balancer,
+- further addresses of the panel, for example a private one while the name of the panel has the public one,
+- other addresses that no interface has, for example one that a router forwards to the node.
+
+A private one of these is reachable only if the list covers it, so list single addresses and ports instead of broad ranges. A public one is reachable over `https://` like any other public address, and over `http://` too if you allow that for public targets, so allow `http://` only for the addresses in the list if your mirror is one of them.
+
+**Every tenant can find out which of the listed targets answer.** A pull from a target that answers ends differently from one that does not. A range with a port is therefore a way to search that range for this port.
+
+The node applies the values of the panel from daemon protocol version 1.13 on. For an older node, the panel saves only the default values and refuses everything else with `feature_unavailable`. If a node with stored values goes back to an older version, it does not apply them, and the page says so at each of them.
+
+The same settings are flags of `halvod run`. Set them in `halvod.env` and restart `halvod`:
+
+```bash
+HALVOD_PULL_PRIVATE_ALLOWLIST="10.0.0.5 443,mirror.lan 443,192.168.20.0/24 8443"
+HALVOD_PULL_PLAIN_HTTP=off
+HALVOD_PULL_MAX_REDIRECTS=5
+```
+
+A flag wins over the panel: the page then shows the field as locked, and a change answers 409 `remote_settings_disabled`. `--pull-private-allowlist` takes each target as `HOST PORT`; repeat a host for a second port. `none` is an empty list that the panel cannot change; an empty value counts as not set, so the list of the panel applies. The value needs quotes in `halvod.env`, because it has spaces. `--pull-plain-http` is `off`, `private` (only targets in the list) or `all`.
 
 ## Moving or removing a node
 

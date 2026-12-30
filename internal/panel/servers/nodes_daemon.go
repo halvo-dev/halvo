@@ -32,48 +32,58 @@ func (s *Service) UpdateNodeDaemonSettings(ctx context.Context, subj authz.Subje
 	if err := s.adminNodeCheck(ctx, subj, permissions.AdminNodesManage, nodeID); err != nil {
 		return nodesettings.DaemonView{}, err
 	}
-	var changed []string
-	moved := false
+	var change daemonChange
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
 			return err
 		}
-		node, err := s.Infra.GetNode(ctx, tx, nodeID)
-		if err != nil {
+		var err error
+		if change, err = s.changeDaemonSettings(ctx, tx, subj, nodeID, update); err != nil || len(change.fields) == 0 {
 			return err
 		}
-		r, err := s.Infra.NodeResources(ctx, tx, nodeID)
-		if err != nil {
-			return err
-		}
-		unsupported, _ := s.Infra.UnsupportedNodeSettings(node)
-		changed, moved, err = nodesettings.SetDaemonTx(ctx, tx, nodeID, update, nodesettings.DaemonNode{
-			Supported: node.SupportsDaemonSettings(), Unsupported: unsupported, MemoryMiB: r.MemoryMiB(),
-		}, s.Clock.Now())
-		if err != nil || len(changed) == 0 {
-			return err
-		}
-		// The names only, never a value.
-		p, err := activity.Properties(genactivity.AdminNodeDaemonSettingsUpdateProperties{Changed: changed})
-		if err != nil {
-			return err
-		}
-		if err := s.recordAdmin(ctx, tx, subj, "", genactivity.AdminNodeDaemonSettingsUpdate, p, subject("node", nodeID)); err != nil {
-			return err
-		}
-		if fn := s.beforeCommit.Load(); fn != nil && *fn != nil {
-			return (*fn)(ctx, tx)
-		}
-		return nil
+		return s.runBeforeCommit(ctx, tx)
 	})
 	if err != nil {
 		return nodesettings.DaemonView{}, err
 	}
-	if moved {
+	if change.moved {
 		s.Infra.NodeAddressChanged()
 	}
-	if s.PushNodeSettings != nil && len(changed) > 0 {
+	if s.PushNodeSettings != nil && len(change.fields) > 0 {
 		s.PushNodeSettings(ctx, nodeID)
 	}
 	return s.NodeDaemonSettings(ctx, nodeID)
+}
+
+// daemonChange is what a change of the daemon settings did.
+type daemonChange struct {
+	fields []string
+	moved  bool // the public address of the node
+}
+
+// changeDaemonSettings changes the daemon settings of a node in the caller's
+// transaction, which holds the node row, and records it.
+func (s *Service) changeDaemonSettings(ctx context.Context, tx pgx.Tx, subj authz.Subject, nodeID string, update nodesettings.DaemonUpdate) (daemonChange, error) {
+	node, err := s.Infra.GetNode(ctx, tx, nodeID)
+	if err != nil {
+		return daemonChange{}, err
+	}
+	r, err := s.Infra.NodeResources(ctx, tx, nodeID)
+	if err != nil {
+		return daemonChange{}, err
+	}
+	unsupported, _ := s.Infra.UnsupportedNodeSettings(node)
+	var out daemonChange
+	out.fields, out.moved, err = nodesettings.SetDaemonTx(ctx, tx, nodeID, update, nodesettings.DaemonNode{
+		Supported: node.SupportsDaemonSettings(), Unsupported: unsupported, MemoryMiB: r.MemoryMiB(),
+	}, s.Clock.Now())
+	if err != nil || len(out.fields) == 0 {
+		return daemonChange{}, err
+	}
+	// The names only, never a value.
+	p, err := activity.Properties(genactivity.AdminNodeDaemonSettingsUpdateProperties{Changed: out.fields})
+	if err != nil {
+		return daemonChange{}, err
+	}
+	return out, s.recordAdmin(ctx, tx, subj, "", genactivity.AdminNodeDaemonSettingsUpdate, p, subject("node", nodeID))
 }

@@ -162,8 +162,15 @@ const RULES: Rule[] = [
     fix: "Use SectionTabs (components/layout/section-tabs.tsx) as PageHeader's `tabs`.",
   },
   {
-    name: "load errors use LoadError",
+    // TASK-0760: it keeps the focus while the next try runs.
+    name: "Try again is the shared button",
     pattern: /<Trans>Try again<\/Trans>|t`Try again`/,
+    allow: { "components/retry-button.tsx": "the shared button" },
+    fix: "Use LoadError, or RetryButton (components/retry-button.tsx) in a message of its own shape.",
+  },
+  {
+    name: "load errors use LoadError",
+    pattern: /<RetryButton\b/,
     allow: {
       "components/load-error.tsx": "the shared load error",
       "features/auth/mfa-page.tsx": "the sign-in card's AuthOutcome before the app shell exists",

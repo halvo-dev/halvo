@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	apierrors "github.com/halvo/halvo/gen/errors"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
@@ -54,6 +55,17 @@ func TestMountTargetsOfTheNode(t *testing.T) {
 				t.Errorf("%s: a user enabled %v", what, got)
 			}
 			wantStatus(t, what+", none again", w.setMounts(srv), http.StatusOK, "")
+			// The mount enabled on the server from its own side (TASK-0529).
+			err := w.p.App.Servers.AddMountServers(t.Context(), paneltest.Subject(w.root), id, []string{srv})
+			if ok && err != nil {
+				t.Errorf("%s, from the mount: %v", what, err)
+			} else if !ok {
+				wantProblem(t, what+", from the mount", err, apierrors.MountNotAllowed)
+			}
+			if got := w.enabled(srv); !slices.Equal(got, wantSet) {
+				t.Errorf("%s: the mount is enabled on %v", what, got)
+			}
+			wantStatus(t, what+", none at the end", w.setMounts(srv), http.StatusOK, "")
 		}
 	}
 	check("an older node", map[string]bool{below: true, outside: false, data: false})

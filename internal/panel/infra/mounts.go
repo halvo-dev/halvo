@@ -408,73 +408,153 @@ func (s *Service) UpdateMount(ctx context.Context, subj authz.Subject, id string
 		if err != nil {
 			return err
 		}
-		next := cur
-		set := func(dst *string, v *string) {
-			if v != nil {
-				*dst = *v
-			}
-		}
-		set(&next.Name, in.Name)
-		set(&next.Description, in.Description)
-		set(&next.SourcePath, in.SourcePath)
-		set(&next.TargetPath, in.TargetPath)
-		if in.ReadOnly != nil {
-			next.ReadOnly = *in.ReadOnly
-		}
-		if in.UserMountable != nil {
-			next.UserMountable = *in.UserMountable
-		}
-		if in.NodeIDs != nil {
-			next.NodeIDs = sortedIDs(*in.NodeIDs)
-		}
-		if in.EggIDs != nil {
-			next.EggIDs = sortedIDs(*in.EggIDs)
-		}
-		nodesChanged, eggsChanged := !slices.Equal(next.NodeIDs, cur.NodeIDs), !slices.Equal(next.EggIDs, cur.EggIDs)
-		changed := activity.Changed(activity.Field("name", next.Name != cur.Name), activity.Field("description", next.Description != cur.Description),
-			activity.Field("source_path", next.SourcePath != cur.SourcePath), activity.Field("target_path", next.TargetPath != cur.TargetPath),
-			activity.Field("read_only", next.ReadOnly != cur.ReadOnly), activity.Field("user_mountable", next.UserMountable != cur.UserMountable),
-			activity.Field("node_ids", nodesChanged), activity.Field("egg_ids", eggsChanged))
-		out = next
-		if len(changed) == 0 {
-			return nil
-		}
-		if next.Name != cur.Name {
-			var taken bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM infra.mounts WHERE name = $1 AND id <> $2)`, next.Name, cur.ID).Scan(&taken); err != nil {
-				return mountErr("name", err)
-			}
-			if taken {
-				return problem.New(apierrors.Conflict, "A mount with this name exists.")
-			}
-		}
-		if _, err := tx.Exec(ctx, `UPDATE infra.mounts SET name = $2, description = $3, source_path = $4, target_path = $5, read_only = $6,
- user_mountable = $7 WHERE id = $1`, cur.ID, next.Name, next.Description, next.SourcePath, next.TargetPath, next.ReadOnly, next.UserMountable); err != nil {
-			if db.IsUniqueViolation(err) {
-				return problem.New(apierrors.Conflict, "A mount with this name exists.")
-			}
-			return mountErr("update", err)
-		}
-		// Review F4: an egg ID the mount already holds may name a deleted egg
-		// (decision 2); keeping it must not force the admin to widen.
-		if err := writeRestrictions(ctx, tx, cur.ID, next.NodeIDs, next.EggIDs, cur.EggIDs, nodesChanged, eggsChanged); err != nil {
-			return err
-		}
-		if hooks != nil {
-			if err := hooks.MountChanged(ctx, tx, cur, next); err != nil {
-				return err
-			}
-		}
-		p, err := activity.Properties(genactivity.AdminMountUpdateProperties{Changed: changed})
-		if err != nil {
-			return err
-		}
-		return s.record(ctx, tx, activity.With(activity.Origin(ctx, subj), genactivity.AdminMountUpdate, p, genactivity.Subject{Type: "mount", ID: cur.ID}))
+		out, err = s.changeMount(ctx, tx, subj, cur, in, hooks)
+		return err
 	})
 	if err != nil {
 		return Mount{}, err
 	}
 	return out, nil
+}
+
+// changeMount is UpdateMount on the locked mount cur.
+func (s *Service) changeMount(ctx context.Context, tx pgx.Tx, subj authz.Subject, cur Mount, in MountInput, hooks MountHooks) (Mount, error) {
+	next := cur
+	set := func(dst *string, v *string) {
+		if v != nil {
+			*dst = *v
+		}
+	}
+	set(&next.Name, in.Name)
+	set(&next.Description, in.Description)
+	set(&next.SourcePath, in.SourcePath)
+	set(&next.TargetPath, in.TargetPath)
+	if in.ReadOnly != nil {
+		next.ReadOnly = *in.ReadOnly
+	}
+	if in.UserMountable != nil {
+		next.UserMountable = *in.UserMountable
+	}
+	if in.NodeIDs != nil {
+		next.NodeIDs = sortedIDs(*in.NodeIDs)
+	}
+	if in.EggIDs != nil {
+		next.EggIDs = sortedIDs(*in.EggIDs)
+	}
+	nodesChanged, eggsChanged := !slices.Equal(next.NodeIDs, cur.NodeIDs), !slices.Equal(next.EggIDs, cur.EggIDs)
+	changed := activity.Changed(activity.Field("name", next.Name != cur.Name), activity.Field("description", next.Description != cur.Description),
+		activity.Field("source_path", next.SourcePath != cur.SourcePath), activity.Field("target_path", next.TargetPath != cur.TargetPath),
+		activity.Field("read_only", next.ReadOnly != cur.ReadOnly), activity.Field("user_mountable", next.UserMountable != cur.UserMountable),
+		activity.Field("node_ids", nodesChanged), activity.Field("egg_ids", eggsChanged))
+	if len(changed) == 0 {
+		return next, nil
+	}
+	if next.Name != cur.Name {
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM infra.mounts WHERE name = $1 AND id <> $2)`, next.Name, cur.ID).Scan(&taken); err != nil {
+			return Mount{}, mountErr("name", err)
+		}
+		if taken {
+			return Mount{}, problem.New(apierrors.Conflict, "A mount with this name exists.")
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE infra.mounts SET name = $2, description = $3, source_path = $4, target_path = $5, read_only = $6,
+ user_mountable = $7 WHERE id = $1`, cur.ID, next.Name, next.Description, next.SourcePath, next.TargetPath, next.ReadOnly, next.UserMountable); err != nil {
+		if db.IsUniqueViolation(err) {
+			return Mount{}, problem.New(apierrors.Conflict, "A mount with this name exists.")
+		}
+		return Mount{}, mountErr("update", err)
+	}
+	// Review F4: an egg ID the mount already holds may name a deleted egg
+	// (decision 2); keeping it must not force the admin to widen.
+	if err := writeRestrictions(ctx, tx, cur.ID, next.NodeIDs, next.EggIDs, cur.EggIDs, nodesChanged, eggsChanged); err != nil {
+		return Mount{}, err
+	}
+	if hooks != nil {
+		if err := hooks.MountChanged(ctx, tx, cur, next); err != nil {
+			return Mount{}, err
+		}
+	}
+	p, err := activity.Properties(genactivity.AdminMountUpdateProperties{Changed: changed})
+	if err != nil {
+		return Mount{}, err
+	}
+	return next, s.record(ctx, tx, activity.With(activity.Origin(ctx, subj), genactivity.AdminMountUpdate, p, genactivity.Subject{Type: "mount", ID: cur.ID}))
+}
+
+// MountLinks adds and removes single nodes and eggs of a mount's restrictions.
+type MountLinks struct {
+	AddNodes, RemoveNodes, AddEggs, RemoveEggs []string
+}
+
+// normalized returns l with sorted lists without duplicates, each of at most
+// MaxMountRestrictions IDs.
+func (l MountLinks) normalized() (MountLinks, error) {
+	var fields []problem.FieldError
+	for _, f := range []struct {
+		ptr  string
+		list *[]string
+	}{{"/node_ids", &l.AddNodes}, {"/node_ids", &l.RemoveNodes}, {"/egg_ids", &l.AddEggs}, {"/egg_ids", &l.RemoveEggs}} {
+		if *f.list = sortedIDs(*f.list); len(*f.list) > MaxMountRestrictions {
+			fields = append(fields, problem.Field(f.ptr, apierrors.ValidationFailed))
+		}
+	}
+	if len(fields) > 0 {
+		return MountLinks{}, problem.Validation(fields...)
+	}
+	return l, nil
+}
+
+// errLastLink: an empty restriction allows every node or egg, so taking the
+// last entry away would open the mount to all of them.
+var errLastLink = problem.New(apierrors.Conflict, "The last node or egg of a mount cannot be removed, because the mount would then be allowed on every one.")
+
+// ChangeMountLinks changes the restrictions of a mount entry by entry
+// (admin.mounts.manage, decided by the caller; TASK-0529). Unlike UpdateMount
+// it reads the lists under the lock of the mount, so two changes at the same
+// time both count. The first entry of an empty list restricts the mount to it.
+func (s *Service) ChangeMountLinks(ctx context.Context, subj authz.Subject, id string, links MountLinks, hooks MountHooks) (Mount, error) {
+	links, err := links.normalized()
+	if err != nil {
+		return Mount{}, err
+	}
+	var out Mount
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockMountNodes(ctx, tx, links.AddNodes); err != nil {
+			return err
+		}
+		cur, err := s.GetMount(ctx, tx, id, "FOR NO KEY UPDATE")
+		if err != nil {
+			return err
+		}
+		nodes, nodesOK := linked(cur.NodeIDs, links.AddNodes, links.RemoveNodes)
+		eggs, eggsOK := linked(cur.EggIDs, links.AddEggs, links.RemoveEggs)
+		if !nodesOK || !eggsOK {
+			return errLastLink
+		}
+		in := MountInput{NodeIDs: &nodes, EggIDs: &eggs}
+		if err := validateMount(in); err != nil {
+			return err
+		}
+		out, err = s.changeMount(ctx, tx, subj, cur, in, hooks)
+		return err
+	})
+	if err != nil {
+		return Mount{}, err
+	}
+	return out, nil
+}
+
+// linked returns cur with the added and without the removed IDs; ok is false
+// if a restriction would become empty.
+func linked(cur, add, remove []string) (out []string, ok bool) {
+	out = slices.DeleteFunc(slices.Clone(cur), func(id string) bool { return slices.Contains(remove, id) })
+	for _, id := range add {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, len(out) > 0 || len(cur) == 0
 }
 
 // DeleteMount removes a mount from every server and deletes it

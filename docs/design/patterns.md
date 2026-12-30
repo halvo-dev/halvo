@@ -568,6 +568,14 @@ hold forms is in `src/test/patterns.test.ts`.
   `NoAccess` (no retry), 404 a `Notice`. Reference:
   `features/servers/server-frame.tsx` (with a link back),
   `features/nodes/nodes-rail.tsx` (compact).
+- Trying again (TASK-0760): the message stays until the answer is there, also
+  while the page reloads in the background. A failed query that loads again
+  stays `isError` (`keepFailures`, `lib/query-client.ts`), so `isPending` is the
+  first load only; a load outside the query client keeps its error and passes
+  `retrying`, a console socket uses `ConnectionTrustHint`. The button
+  (`components/retry-button.tsx`) waits as described under
+  [Keyboard and focus](#keyboard-and-focus). If the try succeeds, the focus
+  moves from the button to the heading or the region of the content.
 
 ## Notices
 
@@ -851,11 +859,14 @@ it on hover and on keyboard focus. The text stays the accessible name.
   trigger or `finalFocus` (the row's menu button). The first field of a form
   dialog takes focus (`initialFocus`).
 - Menus (`RowMenu`): Enter/Space/ArrowDown open, arrows move, Escape closes.
-- A button whose action is pending stays focusable with `aria-disabled`
-  where it remains on screen (load more, save bar, the power group, TASK-0433);
-  an action that is unavailable (not pending) is `disabled` and, if it would
-  be the primary, drawn neutral (outline). The action button of a
-  confirmation follows the same rule, so an error leaves the focus on it.
+- A button that waits for the answer to its own press is `aria-busy` and
+  `aria-disabled`, never `disabled`, and its handler ignores a second press: a
+  browser takes the focus away from a `disabled` button, so after an error
+  Enter would do nothing. The action button of a confirmation follows the same
+  rule. An action that is unavailable (not pending) is `disabled` and, if it
+  would be the primary, drawn neutral (outline).
+  `components/ui/pending-buttons.test.ts` reads the source and fails for a
+  button that is `disabled` by its own wait.
 - After an action the focus never falls to the page (`lib/action-focus.ts`):
   the trigger while it exists, the next or previous row after a removal
   (`useRemovalFocus`), else the add button or the heading; `useFocusKeeper`
@@ -945,7 +956,7 @@ are.
 | `features/transfers/transfer-dialog.tsx` | A field's option source shows its failure in the field hint | The hint is where the field speaks; "Try again" sits under it |
 | `features/console/console-panel.tsx` (`ConsoleToolbar`) | Find field outside `SearchField`, live as you type | It finds in the rendered console output (like a browser's find), filters no list and sends no request |
 | `components/command-palette/command-palette.tsx` | Base UI Dialog with its own frame, not `Dialog` sizes | A navigation surface anchored under the header (mockup 05), not a form; full-height sheet on phones |
-| `components/node-trust-hint.tsx`, `components/layout/error-page.tsx` | Own "Try again" | A trust check inside a Callout (rule 10); the route error page |
+| `components/node-trust-hint.tsx`, `components/layout/error-page.tsx` | `RetryButton` outside `LoadError` | A trust check inside a Callout (rule 10); the route error page |
 
 ## Guards
 
@@ -968,7 +979,8 @@ are.
 - a feature with a filter toolbar (`<search>` or `FilterChip`) keeps a filter
   in `useState` (`filter`, `query`, `level`, `tags`, `text`, …) instead of the
   URL;
-- a "Try again" sits outside `LoadError` (and the four exceptions above);
+- a "Try again" is not the shared `RetryButton`, or a `RetryButton` sits outside
+  `LoadError` (and the four exceptions above);
 - a `<nav>` labelled "… sections" sits outside `SectionTabs` (and the server
   tabs);
 - the English catalog holds a retired label ("Clear filters", "Reset the

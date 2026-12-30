@@ -264,6 +264,11 @@ describe("ConsoleSocket: self-signed node certificate (audit J-03, SPEC-0012 D52
     expect(FakeWebSocket.instances).toHaveLength(PROBE_AFTER_FAILURES + 4);
     expect(states.some((state) => state.kind === "closed")).toBe(false);
     expect(probeNode).toHaveBeenCalledTimes(1);
+    // TASK-0760: only the waits after the probe say that the certificate is fine.
+    const waits = states.filter((state) => state.kind === "reconnecting");
+    expect(waits.map((state) => state.nodeAnswered ?? false)).toEqual(
+      waits.map((_, index) => index >= PROBE_AFTER_FAILURES - 1),
+    );
     socket.dispose();
   });
 

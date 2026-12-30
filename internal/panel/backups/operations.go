@@ -131,13 +131,20 @@ func operationGate(v serverRow) error {
 	return nil
 }
 
-const backupSelect = `SELECT b.id,b.server_id,b.name,b.state,b.error_code,b.locked,b.scheduled,b.ignored,b.snapshot_id,b.bytes_added,b.total_bytes,b.files,b.incomplete,b.unreadable_files,b.deletion_state,b.progress,b.created_at,b.started_at,b.finished_at,t.kind,b.attempts,b.entries,b.restorable_entry_ceiling,b.pre_restore_of,b.content_digest,b.archive_sha256,b.archive_sha256_at FROM backups.backups b JOIN backups.repositories r ON r.id=b.repository_id JOIN backups.targets t ON t.id=r.target_id `
+// takesSlot is the one rule for which backups b count toward the limit of their
+// server: createTx refuses by it, and every answer reports it as
+// counts_toward_limit. A rotation whose deletion failed for good
+// (markDeletionFailed) has its successor already. It takes no slot, or one
+// damaged snapshot would end the scheduled backups.
+const takesSlot = `(b.server_id IS NOT NULL AND b.state IN ('pending','running','uncertain','succeeded') AND b.deleted_at IS NULL AND (b.deletion_reason='rotation' AND b.deletion_state='failed') IS NOT TRUE)`
+
+const backupSelect = `SELECT b.id,b.server_id,b.name,b.state,b.error_code,b.locked,b.scheduled,b.ignored,b.snapshot_id,b.bytes_added,b.total_bytes,b.files,b.incomplete,b.unreadable_files,b.deletion_state,b.progress,b.created_at,b.started_at,b.finished_at,t.kind,b.attempts,b.entries,b.restorable_entry_ceiling,b.pre_restore_of,b.content_digest,b.archive_sha256,b.archive_sha256_at,` + takesSlot + ` FROM backups.backups b JOIN backups.repositories r ON r.id=b.repository_id JOIN backups.targets t ON t.id=r.target_id `
 
 func scanBackup(row pgx.Row) (openapi.Backup, error) {
 	var b openapi.Backup
 	var code *string
 	var progress []byte
-	err := row.Scan(&b.Id, &b.ServerId, &b.Name, &b.State, &code, &b.Locked, &b.Scheduled, &b.Ignored, &b.SnapshotId, &b.BytesAdded, &b.TotalBytes, &b.Files, &b.Incomplete, &b.UnreadableFiles, &b.DeletionState, &progress, &b.CreatedAt, &b.StartedAt, &b.FinishedAt, &b.TargetKind, &b.Attempts, &b.Entries, &b.RestorableEntryCeiling, &b.PreRestoreOf, &b.ContentDigest, &b.ArchiveSha256, &b.ArchiveSha256At)
+	err := row.Scan(&b.Id, &b.ServerId, &b.Name, &b.State, &code, &b.Locked, &b.Scheduled, &b.Ignored, &b.SnapshotId, &b.BytesAdded, &b.TotalBytes, &b.Files, &b.Incomplete, &b.UnreadableFiles, &b.DeletionState, &progress, &b.CreatedAt, &b.StartedAt, &b.FinishedAt, &b.TargetKind, &b.Attempts, &b.Entries, &b.RestorableEntryCeiling, &b.PreRestoreOf, &b.ContentDigest, &b.ArchiveSha256, &b.ArchiveSha256At, &b.CountsTowardLimit)
 	if err != nil {
 		return b, domainError(err)
 	}
@@ -435,10 +442,7 @@ func (s *Service) createTx(ctx context.Context, tx pgx.Tx, sub authz.Subject, v 
 	}
 	var count int64
 	var rotating bool
-	// A rotation whose deletion failed for good (markDeletionFailed) has its
-	// successor already. It takes no slot, or one damaged snapshot would end the
-	// scheduled backups.
-	if err := tx.QueryRow(ctx, `SELECT count(*),coalesce(bool_or(deletion_reason='rotation'),false) FROM backups.backups WHERE server_id=$1 AND state IN ('pending','running','uncertain','succeeded') AND deleted_at IS NULL AND (deletion_reason='rotation' AND deletion_state='failed') IS NOT TRUE`, server).Scan(&count, &rotating); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*),coalesce(bool_or(b.deletion_reason='rotation'),false) FROM backups.backups b WHERE b.server_id=$1 AND `+takesSlot, server).Scan(&count, &rotating); err != nil {
 		return out, err
 	}
 	if v.limit == 0 || count > v.limit || count == v.limit && (!opts.Rotate || rotating) {

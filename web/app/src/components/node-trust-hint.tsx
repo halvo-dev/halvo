@@ -1,7 +1,8 @@
 import { Trans } from "@lingui/react/macro";
 import { ExternalLinkIcon, RotateCwIcon, ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { RetryButton } from "@/components/retry-button";
+import { buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import {
   type NodeTrustBrowser,
@@ -10,6 +11,7 @@ import {
   nodeTrustStepsOpen,
   rememberNodeTrustSteps,
 } from "@/lib/node-trust";
+import type { ConnectionState } from "@/lib/ws";
 
 const KEYCHAIN_COMMAND =
   "security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db <file>";
@@ -79,17 +81,11 @@ export function NodeTrustHint({
               </Trans>
             </span>
           </a>
-          <Button
-            variant="outline"
-            aria-busy={retrying}
-            aria-disabled={retrying}
-            onClick={() => {
-              if (!retrying) onRetry();
-            }}
-          >
-            <RotateCwIcon aria-hidden="true" />
-            {retrying ? <Trans>Trying again…</Trans> : <Trans>Try again</Trans>}
-          </Button>
+          <RetryButton
+            icon={<RotateCwIcon aria-hidden="true" />}
+            onRetry={onRetry}
+            retrying={retrying}
+          />
         </>
       }
       detailsLabel={<Trans>How to fix this</Trans>}
@@ -156,6 +152,30 @@ export function NodeTrustHint({
       }
     />
   );
+}
+
+/**
+ * The same for a console socket. "Try again" connects anew; the hint stays
+ * until the browser has reached the node or failed again.
+ */
+export function ConnectionTrustHint({
+  connection,
+  onRetry,
+}: {
+  connection: ConnectionState;
+  onRetry: () => void;
+}) {
+  const [shown, setShown] = useState<string | undefined>(undefined);
+  const trying =
+    connection.kind === "connecting" ||
+    (connection.kind === "reconnecting" &&
+      connection.cause === undefined &&
+      connection.nodeAnswered !== true);
+  const untrusted = connection.kind === "closed" ? connection.untrustedNode?.origin : undefined;
+  const origin = trying ? shown : untrusted;
+  if (origin !== shown) setShown(origin);
+  if (origin === undefined) return null;
+  return <NodeTrustHint origin={origin} onRetry={onRetry} retrying={trying} />;
 }
 
 /** The one sentence that stays visible: the next step, or the split cause. */

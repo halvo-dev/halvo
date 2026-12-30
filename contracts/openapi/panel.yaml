@@ -16135,6 +16135,9 @@ components:
           oneOf:
             - $ref: "#/components/schemas/BackupDeletionState"
             - type: "null"
+        counts_toward_limit:
+          description: "SPEC-0006 D89: whether the backup takes a slot of its server's backup_limit, by the rule createBackup counts with. False for a failed backup, for one whose server is gone and for a rotated backup whose deletion failed. Absent from an older panel."
+          type: "boolean"
         entries:
           description: Files plus directories in the snapshot, as counted by the node at backup time (SPEC-0006 D111). Absent/null for older outcomes or before the backup succeeded.
           type: ["integer", "null"]
@@ -16864,6 +16867,9 @@ components:
           oneOf:
             - $ref: "#/components/schemas/BackupDeletionState"
             - type: "null"
+        counts_toward_limit:
+          description: "SPEC-0006 D89: whether the backup takes a slot of its server's backup_limit, by the rule createBackup counts with. False for a failed backup, for one whose server is gone and for a rotated backup whose deletion failed. Absent from an older panel."
+          type: "boolean"
         repository_id:
           $ref: "#/components/schemas/BackupRepositoryID"
         origin_server_id:
@@ -18311,7 +18317,7 @@ components:
       properties:
         data:
           type: "array"
-          maxItems: 64
+          maxItems: 128
           items:
             $ref: "#/components/schemas/Setting"
     SettingsUpdate:
