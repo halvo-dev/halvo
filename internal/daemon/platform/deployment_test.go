@@ -444,7 +444,7 @@ func TestAttackImageRefusesTheCommandsOfTheService(t *testing.T) {
 	for _, purge := range []bool{false, true} {
 		c.Purge = purge
 		var out bytes.Buffer
-		o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: containers, PanelInstalled: noPanel,
+		o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: containers, PanelInstalled: noPanel,
 			EnvFile: filepath.Join(base, "halvod.env"), TLSDir: filepath.Join(base, "tls")}
 		mounted.attach(&o)
 		if code := Uninstall(t.Context(), o); code != 1 || !strings.Contains(out.String(), "Nothing was changed") || !strings.Contains(out.String(), "Remove the node") {
