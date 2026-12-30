@@ -139,7 +139,7 @@ func (a *App) registerAdminJobs(workers *river.Workers, periodic *[]*river.Perio
 // users and branding (TASK-0092) and health, logs and dashboards
 // (TASK-0093).
 func (a *App) adminHandlers(o Options) (*adminhttp.Handlers, error) {
-	h := adminhttp.New(o.Logger).WithRoles(a.Roles).WithUsers(a.AdminUsers).WithBranding(a.Branding, a.Authz)
+	h := adminhttp.New(o.Logger).WithRoles(a.Roles).WithUsers(a.AdminUsers).WithBranding(a.Branding, a.Authz, a.uploads)
 	return adminhttp.WithServices(h, adminhttp.Services{
 		Pool: o.Pool, Clock: o.Clock, Authz: a.Authz, Recorder: a.Recorder,
 		Health: a.Admin.Health, Dashboard: a.Admin.Dashboard, Logs: a.Admin.LogFiles, LogRetention: a.logRetention,

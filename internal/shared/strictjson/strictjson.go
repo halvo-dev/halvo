@@ -7,6 +7,7 @@
 //   - is not valid UTF-8 or contains a lone surrogate escape ("\ud800"),
 //   - has a duplicate object member name (anywhere),
 //   - nests objects and arrays deeper than Limits.MaxDepth,
+//   - has more values than Limits.MaxValues,
 //   - is not exactly one JSON value (trailing data).
 //
 // Decoder hands out the tokens of encoding/json's Decoder (json.Delim,
@@ -30,6 +31,7 @@ import (
 var (
 	ErrTooLarge  = errors.New("strictjson: document too large")
 	ErrTooDeep   = errors.New("strictjson: nested too deeply")
+	ErrTooMany   = errors.New("strictjson: too many values")
 	ErrDuplicate = errors.New("strictjson: duplicate object member name")
 	ErrSyntax    = errors.New("strictjson: invalid JSON")
 	ErrTrailing  = errors.New("strictjson: data after the JSON value")
@@ -74,14 +76,26 @@ type Limits struct {
 	// MaxDepth bounds the nesting of objects and arrays: a top-level
 	// object is depth 1, an array inside it depth 2. It must be ≥ 1.
 	MaxDepth int
+	// MaxValues bounds the values, because a tree of tiny ones needs many
+	// times the size of the document: 0 is no bound. A value counts as one, a
+	// member name as nameValues and an object as objectValues, so that each
+	// stands for about 40 bytes of a map[string]any or []any beside the text.
+	MaxValues int
 }
+
+const (
+	nameValues   = 2
+	objectValues = 8
+)
 
 // Decoder reads exactly one JSON value token by token.
 type Decoder struct {
-	dec      *jsontext.Decoder
-	maxDepth int
-	err      error
-	in       *stream // nil for NewDecoder
+	dec       *jsontext.Decoder
+	maxDepth  int
+	maxValues int
+	values    int // read so far, only with maxValues
+	err       error
+	in        *stream // nil for NewDecoder
 }
 
 // NewDecoder starts reading data.
@@ -92,7 +106,7 @@ func NewDecoder(data []byte, l Limits) (*Decoder, error) {
 	if l.MaxBytes > 0 && len(data) > l.MaxBytes {
 		return nil, reject(ErrTooLarge, fmt.Sprintf("more than %d bytes", l.MaxBytes))
 	}
-	return &Decoder{dec: jsontext.NewDecoder(bytes.NewReader(data)), maxDepth: l.MaxDepth}, nil
+	return &Decoder{dec: jsontext.NewDecoder(bytes.NewReader(data)), maxDepth: l.MaxDepth, maxValues: l.MaxValues}, nil
 }
 
 func (d *Decoder) fail(err error) error {
@@ -122,11 +136,15 @@ func (d *Decoder) Token() (any, error) {
 		return nil, d.err
 	}
 	at := d.in.begin(d.dec)
+	name := d.atName()
 	tok, err := d.dec.ReadToken()
 	if err != nil {
 		return nil, d.fail(d.in.classify(err))
 	}
 	if err := d.in.token(d.dec, at, tok); err != nil {
+		return nil, d.fail(err)
+	}
+	if err := d.count(tok.Kind(), name); err != nil {
 		return nil, d.fail(err)
 	}
 	switch k := tok.Kind(); k {
@@ -150,6 +168,32 @@ func (d *Decoder) Token() (any, error) {
 	}
 }
 
+// atName reports whether a string here is the name of a member.
+func (d *Decoder) atName() bool {
+	kind, n := d.dec.StackIndex(d.dec.StackDepth())
+	return kind == '{' && n%2 == 0
+}
+
+// count counts a token that was read against MaxValues.
+func (d *Decoder) count(k jsontext.Kind, name bool) error {
+	if d.maxValues == 0 {
+		return nil
+	}
+	switch {
+	case k == '}' || k == ']':
+	case k == '{':
+		d.values += objectValues
+	case name:
+		d.values += nameValues
+	default:
+		d.values++
+	}
+	if d.values > d.maxValues {
+		return &Error{Class: ErrTooMany, Pointer: d.dec.StackPointer(), detail: fmt.Sprintf("more than %d", d.maxValues)}
+	}
+	return nil
+}
+
 // More reports whether the current object or array has another member or
 // element. It is false after an error; the next Token returns it.
 func (d *Decoder) More() bool {
@@ -162,12 +206,13 @@ func (d *Decoder) More() bool {
 }
 
 // Value reads the next whole value and returns its raw text; its nesting
-// counts against MaxDepth from the current depth.
+// counts against MaxDepth from the current depth, and its values against
+// MaxValues.
 func (d *Decoder) Value() (json.RawMessage, error) {
 	if d.err != nil {
 		return nil, d.err
 	}
-	depth := d.dec.StackDepth()
+	depth, name := d.dec.StackDepth(), d.atName()
 	at := d.in.begin(d.dec)
 	v, err := d.dec.ReadValue()
 	if err != nil {
@@ -177,10 +222,13 @@ func (d *Decoder) Value() (json.RawMessage, error) {
 		return nil, d.fail(err)
 	}
 	if k := v.Kind(); k == '{' || k == '[' {
-		sub := &Decoder{dec: jsontext.NewDecoder(bytes.NewReader(v)), maxDepth: d.maxDepth - depth}
+		sub := &Decoder{dec: jsontext.NewDecoder(bytes.NewReader(v)), maxDepth: d.maxDepth - depth, maxValues: d.maxValues, values: d.values}
 		if err := sub.skip(); err != nil {
 			return nil, d.fail(err)
 		}
+		d.values = sub.values
+	} else if err := d.count(k, name); err != nil {
+		return nil, d.fail(err)
 	}
 	return bytes.Clone(v), nil
 }

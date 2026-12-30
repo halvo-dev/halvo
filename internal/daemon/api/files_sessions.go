@@ -21,6 +21,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/revocation"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 	"github.com/halvo/halvo/internal/shared/httpserver"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
@@ -298,7 +299,8 @@ func (f *Files) lookupSession(r *http.Request) *downloadSession {
 	return s
 }
 
-// openSession authorizes a request of a download session. Its context ends
+// openSession authorizes a request of a download session and counts it for the
+// user of the session (RequestsPerUser). Its context ends
 // with the session's revocation, which also unblocks a running transfer
 // (S-03), as in Files.serve. A refusal was answered when s is nil; else the
 // caller runs done.
@@ -332,7 +334,16 @@ func (f *Files) openSession(w http.ResponseWriter, r *http.Request) (ctx context
 		f.problem(w, r, apierrors.DownloadSessionInvalid, nil, true)
 		return nil, nil, nil
 	}
-	return ctx, s, done
+	release, ok := f.userSlot(s.userID)
+	if !ok {
+		done()
+		w.Header().Set("Retry-After", "1")
+		f.problem(w, r, apierrors.RateLimited, nil, true)
+		return nil, nil, nil
+	}
+	connlimit.KeepForUser(ctx, s.userID)
+	end := done
+	return ctx, s, func() { release(); end() }
 }
 
 // serveSession answers getDownloadSession and headDownloadSession: the
@@ -351,7 +362,7 @@ func (f *Files) serveSession(w http.ResponseWriter, r *http.Request) {
 	}
 	head := r.Method == http.MethodHead
 	if !head {
-		release, ok := f.slot(f.downs, &f.downsAll, s.serverID, DownloadsPerServer, DownloadsPerNode)
+		release, ok := f.slot(&f.downs, s.serverID, s.userID)
 		if !ok {
 			w.Header().Set("Retry-After", "1")
 			f.problem(w, r, apierrors.RateLimited, nil, true)
@@ -488,6 +499,7 @@ func writeRanged(ctx context.Context, w http.ResponseWriter, r *http.Request, sr
 		panic(http.ErrAbortHandler)
 	}
 	out.done()
+	connlimit.Answered(ctx, w)
 }
 
 func (f *Files) recordSession(ctx context.Context, s *downloadSession) {

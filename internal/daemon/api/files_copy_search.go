@@ -25,7 +25,7 @@ func (f *Files) copyFile(req *request) {
 		f.validation(req.w, req.r, "/path")
 		return
 	}
-	release, ok := f.slot(f.writes, &f.writesAll, req.serverID, WritesPerServer, WritesPerNode)
+	release, ok := f.slot(&f.writes, req.serverID, req.claims.UserID)
 	if !ok {
 		req.w.Header().Set("Retry-After", "1")
 		f.problem(req.w, req.r, apierrors.RateLimited, nil, true)

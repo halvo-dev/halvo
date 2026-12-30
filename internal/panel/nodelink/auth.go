@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/netip"
 	"strings"
-	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -17,12 +16,9 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/nodelink/store"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
-
-// PreAuthPerIP bounds concurrent unauthenticated NodeLink and EnrollLink
-// requests per client IP (SPEC-0001 § Limits).
-const PreAuthPerIP = 16
 
 // linkError is a Connect error with the catalog code as ErrorDetail.
 func linkError(code connect.Code, apiCode apierrors.Code, msg string) error {
@@ -56,37 +52,6 @@ func (r replayStore) Record(ctx context.Context, nodeID, jti string, retainUntil
 // JTIPruneGrace: jti rows are kept until retain_until (exp + 30 s skew) and
 // pruned only 30 s later, i.e. no earlier than exp + 60 s.
 const JTIPruneGrace = 30 * time.Second
-
-// preAuth limits concurrent unauthenticated requests per IP. The counts are
-// in-flight request accounting of this process, like the connection
-// registry, not domain state.
-type preAuth struct {
-	mu       sync.Mutex
-	inflight map[string]int
-	limit    int
-}
-
-func newPreAuth(limit int) *preAuth { return &preAuth{inflight: map[string]int{}, limit: limit} }
-
-// acquire takes a slot for ip; release must be called on every path.
-func (p *preAuth) acquire(ip string) (release func(), ok bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.inflight[ip] >= p.limit {
-		return nil, false
-	}
-	p.inflight[ip]++
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			p.mu.Lock()
-			defer p.mu.Unlock()
-			if p.inflight[ip]--; p.inflight[ip] <= 0 {
-				delete(p.inflight, ip)
-			}
-		})
-	}, true
-}
 
 // peerIP returns the client IP of a Connect call (IPv6 per /64, like the
 // login lockout).
@@ -129,10 +94,12 @@ func identityFrom(ctx context.Context) (Identity, bool) {
 }
 
 // preAuthInterceptor bounds concurrent unauthenticated calls per IP for
-// EnrollLink; the slot is held for the whole (short, unary) call.
+// EnrollLink; the slot is held for the whole (short, unary) call. The call reads
+// a body, which a client can draw out, so these slots are not the ones that a
+// node behind the same address needs for its assertion (TASK-0738).
 func (h *Handler) preAuthInterceptor(next connect.ServerFunc) connect.ServerFunc {
 	return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-		release, ok := h.preauth.acquire(peerIP(ctx))
+		release, ok := h.preauth.acquire("enroll " + peerIP(ctx))
 		if !ok {
 			return linkError(connect.CodeResourceExhausted, apierrors.RateLimited, "too many concurrent requests")
 		}
@@ -143,21 +110,24 @@ func (h *Handler) preAuthInterceptor(next connect.ServerFunc) connect.ServerFunc
 
 // authInterceptor verifies the node assertion of every NodeLink call before
 // any message is read (the interceptor surrounds the call; the body is read
-// only by the handler's Receive). The pre-auth slot is released as soon as
-// the assertion is decided, on every path.
+// only by the handler's Receive). The call waits for a pre-auth slot if it has
+// to, and the slot is released as soon as the assertion is decided, on every
+// path. From then on the connection stays until the call ends, whatever else has
+// the address of the node (TASK-0738).
 func (h *Handler) authInterceptor(next connect.ServerFunc) connect.ServerFunc {
 	return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-		release, ok := h.preauth.acquire(peerIP(ctx))
-		if !ok {
+		id, err := h.verifyAssertion(ctx)
+		if errors.Is(err, errNoSlot) {
 			return linkError(connect.CodeResourceExhausted, apierrors.RateLimited, "too many concurrent unauthenticated requests")
 		}
-		id, err := h.verifyAssertion(ctx)
-		release()
 		if err != nil {
 			if !errors.Is(err, tokens.ErrInvalid) {
 				h.Logger.WarnContext(ctx, "node assertion check failed", "error", err.Error())
 			}
 			return errNodeAuth()
+		}
+		if !connlimit.KeepForNode(ctx) {
+			return linkError(connect.CodeUnavailable, apierrors.Internal, "the connection is closed")
 		}
 		return next(context.WithValue(ctx, identityKey{}, id), spec, stream)
 	}
@@ -177,9 +147,19 @@ func (h *Handler) verifyAssertion(ctx context.Context) (Identity, error) {
 		return Identity{}, tokens.ErrInvalid
 	}
 	// One verifier per call, so the key lookup can hand back the epoch of
-	// exactly the key that verified the signature.
+	// exactly the key that verified the signature. The slot is for the lookup and
+	// what follows it: before, only the form of the assertion has been checked,
+	// and nodeID is what it claims.
 	var keyEpoch int64
+	release, slot := func() {}, true
+	defer func() { release() }()
 	lookup := func(ctx context.Context, nodeID string) (ed25519.PublicKey, error) {
+		free, ok := h.preauth.turn(ctx, peerIP(ctx), preAuthCaller{conn: info.PeerAddr, claim: nodeID, known: connlimit.SeenNode(ctx)})
+		if !ok {
+			slot = false
+			return nil, errNoSlot
+		}
+		release = free
 		key, epoch, err := h.Infra.NodeKey(ctx, nodeID)
 		keyEpoch = epoch
 		return key, err
@@ -189,6 +169,9 @@ func (h *Handler) verifyAssertion(ctx context.Context) (Identity, error) {
 		return Identity{}, err
 	}
 	claims, err := v.Verify(ctx, raw)
+	if !slot {
+		return Identity{}, errNoSlot
+	}
 	if err != nil {
 		return Identity{}, err
 	}

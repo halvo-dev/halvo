@@ -23,6 +23,20 @@ import (
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
 
+// How many downloads a node prepares, builds or streams at a time. One user
+// gets at most half of them, over all servers, sessions and API keys: such a
+// download can take hours, and the others need the rest (S-08, S-09). The bytes
+// of a finished export have the limits of the node (internal/daemon/api).
+const (
+	downloadsPerServer = 2
+	downloadsPerUser   = downloadsPerNode / 2
+	downloadsPerNode   = 4
+)
+
+// downloadTakesNodePlace holds for an open download d, unless it is a canceled
+// build.
+const downloadTakesNodePlace = `(d.state IS DISTINCT FROM 'failed' OR d.error_code IS DISTINCT FROM 'operation_canceled' OR d.resumable IS FALSE)`
+
 // lockIssuer locks and re-validates the request's credential (a session,
 // or an account key, SPEC-0009 D18, D41, AC-13) for a download token of
 // userID and returns the auth_version to stamp (servers.LockIssuer).
@@ -112,14 +126,17 @@ func (s *Service) createDownload(ctx context.Context, sub authz.Subject, server,
 		// when its build slots are taken. A canceled stream counts, because the
 		// node may still send it. A digest build is nobody's download and takes no
 		// place, also after it was given up (for_digest); the running build of a
-		// deleted account keeps its own. No lease outlives the expiry of its
-		// command by more than maxLeaseDuration, so older commands need no look
-		// (their number grows with the history of the node).
-		var serverCount, nodeCount int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE c.server_id=$1),count(*) FILTER(WHERE d.state IS DISTINCT FROM 'failed' OR d.error_code IS DISTINCT FROM 'operation_canceled' OR d.resumable IS FALSE) FROM backups.operation_commands c LEFT JOIN backups.downloads d ON d.id=c.operation_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.node_id=$2 AND c.expires_at>$4 AND c.operation='download' AND NOT c.for_digest AND ((c.lease_id IS NULL AND c.state='pending' AND c.expires_at>$3) OR (l.ended_at IS NULL AND $3<=coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes'))`, server, v.node, s.Clock.Now(), s.Clock.Now().Add(-maxLeaseDuration-ClockAllowance)).Scan(&serverCount, &nodeCount); err != nil {
+		// deleted account keeps its own. The user has their share of the places
+		// of the node, so the same downloads count for both. The row of the node
+		// is locked, so nobody else counts before this download is stored. No
+		// lease outlives the expiry of its command by more than maxLeaseDuration,
+		// so older commands need no look (their number grows with the history of
+		// the node).
+		var serverCount, userCount, nodeCount int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE c.server_id=$1),count(*) FILTER(WHERE d.user_id=$5 AND `+downloadTakesNodePlace+`),count(*) FILTER(WHERE `+downloadTakesNodePlace+`) FROM backups.operation_commands c LEFT JOIN backups.downloads d ON d.id=c.operation_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.node_id=$2 AND c.expires_at>$4 AND c.operation='download' AND NOT c.for_digest AND ((c.lease_id IS NULL AND c.state='pending' AND c.expires_at>$3) OR (l.ended_at IS NULL AND $3<=coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes'))`, server, v.node, s.Clock.Now(), s.Clock.Now().Add(-maxLeaseDuration-ClockAllowance), sub.UserID).Scan(&serverCount, &userCount, &nodeCount); err != nil {
 			return err
 		}
-		if serverCount >= 2 || nodeCount >= 4 {
+		if serverCount >= downloadsPerServer || userCount >= downloadsPerUser || nodeCount >= downloadsPerNode {
 			return problem.RateLimited(time.Second)
 		}
 		if err := s.checkExportTokensTx(ctx, tx, server); err != nil {

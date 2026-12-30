@@ -40,3 +40,7 @@ func New(services *core.Services, console *bridge.Bridge, updating func() bool) 
 // ServeLink answers a link of another panel into its web interface (D36) and
 // reports whether it did; the web interface answers the others.
 func (Unimplemented) ServeLink(http.ResponseWriter, *http.Request) bool { return false }
+
+// maxTexts bounds the patterns on one page of backups (S-07). An answer has them
+// up to six times as large, and is in memory more than once while it is made.
+const maxTexts = 2 << 20

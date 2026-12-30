@@ -1,6 +1,7 @@
 package avatars_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/md5" //nolint:gosec // the test looks for it in what leaves the panel
@@ -30,6 +31,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/icon/icontest"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
 	"github.com/halvo/halvo/internal/panel/profile/avatars"
 	"github.com/halvo/halvo/internal/panel/settings"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -417,6 +419,66 @@ func TestAttackUploadLimit(t *testing.T) {
 	w.upload("stranger", icontest.WebP(16, 16))
 	w.p.Clock.Advance(icon.UploadWindow)
 	w.upload("owner", icontest.WebP(16, 16))
+}
+
+// An avatar has one of the places of the pictures while it is read and stored.
+// Of the uploads of one user that stop before their last byte, two have a place,
+// two wait for one, and the next one is told at once to come back. They count
+// together with the icons of servers. Another user can still upload.
+//
+// Task: TASK-0751 AC-02 (S-07, S-09)
+func TestAttackSlowAvatars(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.set(avatars.Initials, true)
+	picture := icontest.PNG(t, icontest.Noise(300, 200))
+	for range upload.PerUser + 1 {
+		w.upload("owner", picture)
+	}
+	icons := "/api/client/servers/" + w.server + "/icon"
+	const slow = upload.PerUser + upload.Queue + 1
+	part := make([]byte, icon.MaxSourceBytes-1)
+	type answer struct {
+		status int
+		retry  string
+	}
+	answers := map[string]chan answer{}
+	for user, paths := range map[string][slow]string{"stranger": {ownPath, ownPath, ownPath, ownPath, ownPath}, "owner": {icons, ownPath, icons, ownPath, ownPath}} {
+		answers[user] = make(chan answer, slow)
+		for _, path := range paths {
+			var dialer net.Dialer
+			conn, err := dialer.DialContext(t.Context(), "tcp", strings.TrimPrefix(w.p.URL, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = conn.Close() })
+			_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
+			go func() { // the panel may answer before it has read all of it
+				_, _ = fmt.Fprintf(conn, "PUT %s HTTP/1.1\r\nHost: panel\r\nCookie: __Host-halvo_session=%s\r\nContent-Length: %d\r\n\r\n", path, w.cookies[user], icon.MaxSourceBytes)
+				_, _ = conn.Write(part)
+			}()
+			go func() {
+				res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+				if err != nil {
+					answers[user] <- answer{retry: err.Error()}
+					return
+				}
+				_ = res.Body.Close()
+				answers[user] <- answer{res.StatusCode, res.Header.Get("Retry-After")}
+			}()
+		}
+	}
+	for user, got := range answers {
+		for i := range slow - upload.PerUser {
+			if a := <-got; a.status != http.StatusTooManyRequests || a.retry == "" {
+				t.Errorf("%s, answer %d: %+v", user, i+1, a)
+			}
+		}
+		if len(got) != 0 {
+			t.Errorf("%s: an upload that has a place was answered: %+v", user, <-got)
+		}
+	}
+	w.upload("member.one", picture)
 }
 
 // While uploads are off nobody uploads, and nobody sees an uploaded picture; it

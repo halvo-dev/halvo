@@ -2,7 +2,6 @@ package http
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
 	"github.com/halvo/halvo/internal/panel/profile"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
@@ -268,20 +268,31 @@ func (h *Handlers) GetAccountConsoleFont(w http.ResponseWriter, r *http.Request)
 	_, _ = w.Write(data)
 }
 
+// WithUploads wires the reader of the font upload, which the panel shares with
+// its pictures.
+func (h *Handlers) WithUploads(u *upload.Reader) *Handlers {
+	h.uploads = u
+	return h
+}
+
 // UploadAccountConsoleFont accepts a bounded raw font for the session owner.
+// A body over 16 KiB takes a place (package upload) and has it until the font
+// is stored.
 func (h *Handlers) UploadAccountConsoleFont(w http.ResponseWriter, r *http.Request) {
 	sess, ok := SessionFrom(r.Context())
 	if !ok {
 		problem.Write(w, r, h.logger, auth.ErrUnauthorized)
 		return
 	}
+	tooLarge := problem.Validation(problem.Field("", apierrors.ValidationFailed))
 	if r.ContentLength > profile.ConsoleFontLimit {
-		problem.Write(w, r, h.logger, problem.Validation(problem.Field("", apierrors.ValidationFailed)))
+		problem.Write(w, r, h.logger, tooLarge)
 		return
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, profile.ConsoleFontLimit))
+	data, done, err := h.uploads.Read(r, sess.User.ID, profile.ConsoleFontLimit, tooLarge)
+	defer done()
 	if err != nil {
-		problem.Write(w, r, h.logger, problem.Validation(problem.Field("", apierrors.ValidationFailed)))
+		problem.Write(w, r, h.logger, err)
 		return
 	}
 	if err := h.svc.UploadAccountConsoleFont(r.Context(), sess, data); err != nil {

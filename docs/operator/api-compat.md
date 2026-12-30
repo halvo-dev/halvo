@@ -174,6 +174,7 @@ The errors have the shape and the class names of the other panel. The field `met
 | Body of a request | 1 MiB; 4 MiB for the content of a file |
 | Large bodies at the same time | 4 for each user, 32 for the panel. A request without a place after a short wait answers 429. |
 | Size of an answer | 32 MiB; 400 beyond that, so ask for a smaller page |
+| Large answers (over 64 KiB) and reads of database passwords at the same time | 2 for each user, 16 for the panel. A request without a place after a short wait answers 429 with `Retry-After`. |
 | Requests that wait for a database task at the same time | 16 for each user; beyond them 429 with `Retry-After` |
 | Entries on a page | 100 on the client API, 50 for backups, 10,000 on the application API |
 | `include` | 10 names, two levels deep |

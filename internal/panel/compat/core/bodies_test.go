@@ -136,6 +136,47 @@ func TestAttackLargeBodiesHavePlaces(t *testing.T) {
 	}
 }
 
+// Two large bodies of a user wait for a place, and the next one is refused at
+// once with the same answer.
+//
+// Task: TASK-0751 AC-02 (S-07, S-09)
+func TestAttackFewLargeBodiesWait(t *testing.T) {
+	t.Parallel()
+	for _, dialect := range []compat.Dialect{compat.Pterodactyl, compat.Pelican} {
+		synctest.Test(t, func(t *testing.T) {
+			api, first := ask{t: t, route: "C36", media: jsonType, kind: dialect}.request(nil)
+			rest := make(chan struct{})
+			send := func() chan *httptest.ResponseRecorder {
+				r := first.Clone(t.Context())
+				r.Body = io.NopCloser(&slowBody{first: strings.NewReader(`{"root":"/","files":["` + strings.Repeat("a", 200<<10)), last: strings.NewReader(`"]}`), rest: rest})
+				done := make(chan *httptest.ResponseRecorder, 1)
+				go func() {
+					res := coretest.NewRecorder()
+					api.ServeHTTP(res, r)
+					done <- res.ResponseRecorder
+				}()
+				synctest.Wait()
+				return done
+			}
+			var sent []chan *httptest.ResponseRecorder
+			for range 4 + 2 {
+				sent = append(sent, send())
+			}
+			start := time.Now()
+			res := <-send()
+			if code, _, halvo := errorOf(t, res); res.Code != http.StatusTooManyRequests || code != "ThrottleRequestsException" || halvo != "rate_limited" || res.Header().Get("Retry-After") == "" || time.Since(start) != 0 {
+				t.Errorf("the third that waits: %d %s after %s", res.Code, res.Body, time.Since(start))
+			}
+			close(rest)
+			for i, done := range sent {
+				if res := <-done; res.Code == http.StatusTooManyRequests {
+					t.Errorf("%d: %d %s", i, res.Code, res.Body)
+				}
+			}
+		})
+	}
+}
+
 // Nothing of the body is read for a request that is refused anyway: without a
 // permission, or in a state in which the server takes no request.
 //

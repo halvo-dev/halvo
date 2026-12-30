@@ -30,11 +30,7 @@ func TestCountsTowardLimitIsTheRuleOfCreate(t *testing.T) {
 				t.Fatal(err)
 			}
 			out["get"] = one.CountsTowardLimit
-			list, err := w.s.List(t.Context(), w.subj, w.server)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, b := range list.Data {
+			for _, b := range mustList(t, w) {
 				if b.Id == id {
 					out["list"] = b.CountsTowardLimit
 				}
@@ -45,7 +41,7 @@ func TestCountsTowardLimitIsTheRuleOfCreate(t *testing.T) {
 			t.Fatal(err)
 		}
 		out["admin get"] = one.CountsTowardLimit
-		list, err := w.s.ListAdminBackups(t.Context(), w.subj, openapi.ListAdminBackupsParams{})
+		list, err := w.adminPage(t.Context(), w.subj, openapi.ListAdminBackupsParams{})
 		if err != nil {
 			t.Fatal(err)
 		}

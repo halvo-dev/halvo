@@ -1,6 +1,7 @@
 package backups_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -477,8 +478,8 @@ func TestCancelBackupDownload(t *testing.T) {
 // Task: TASK-0551 AC-02 (S-09, S-11)
 func TestCanceledBuildsLeaveTheNodeToOthers(t *testing.T) {
 	w := newExportWorld(t)
-	// Every row moves to a server of its own on the same node, so the limit
-	// of a server does not hide the one of the node.
+	// Every row moves to a server and a user of its own on the same node, so
+	// the limits of a server and of a user do not hide the one of the node.
 	fill := func(n int, cancel bool) []string {
 		var grants []string
 		for range n {
@@ -490,6 +491,7 @@ func TestCanceledBuildsLeaveTheNodeToOthers(t *testing.T) {
 				}
 			}
 			w.exec(t, `UPDATE backups.operation_commands SET server_id=NULL WHERE operation_id=$1`, id)
+			w.exec(t, `UPDATE backups.downloads SET user_id=$2 WHERE id=$1`, id, w.p.CreateUser(fmt.Sprintf("other%d", len(grants)), false).ID)
 		}
 		return grants
 	}

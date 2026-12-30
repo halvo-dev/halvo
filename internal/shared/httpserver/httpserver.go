@@ -66,6 +66,20 @@ const (
 	TransferWriteDeadline = 30 * time.Second
 )
 
+// The receive buffers of the panel (Config.RequestBuffer, ConnectionBuffer).
+// Over HTTP/2 the server takes that much of a body before a handler reads any
+// of it, so it is what a request holds that waits or is refused. It is also
+// what a client can send per round trip. PanelRequestBuffer is the smallest
+// value at which neither a message of a node nor the largest body of the API
+// needs more than a third of its limit at a delay of 300 ms (TASK-0752): 1 MiB
+// takes 2.7 s and 4 MiB take 9.6 s, of DefaultDeadline. With 64 KiB it is 5.1 s
+// and 19.2 s. A connection has room for eight requests, so that a few bodies
+// that wait do not hold up the others.
+const (
+	PanelRequestBuffer    = 128 << 10
+	PanelConnectionBuffer = 1 << 20
+)
+
 // Config configures a Server.
 type Config struct {
 	Handler http.Handler
@@ -74,6 +88,11 @@ type Config struct {
 	// loopback listener.
 	TLSConfig *tls.Config
 	Dev       bool
+	// RequestBuffer and ConnectionBuffer limit what the server takes over
+	// HTTP/2 before a handler reads it, for one request and for all requests of
+	// a connection. 0 is the default of net/http, 1 MiB for each. Less than
+	// 64 KiB breaks clients, which send that much before they know the limit.
+	RequestBuffer, ConnectionBuffer int
 	// Logger receives server errors (handshake failures, panics). Nil uses
 	// slog.Default.
 	Logger *slog.Logger
@@ -123,6 +142,7 @@ func New(cfg Config) (*Server, error) {
 			WriteTimeout:      WriteTimeout,
 			IdleTimeout:       IdleTimeout,
 			Protocols:         protocols,
+			HTTP2:             &http.HTTP2Config{MaxReceiveBufferPerStream: cfg.RequestBuffer, MaxReceiveBufferPerConnection: cfg.ConnectionBuffer},
 			ErrorLog:          log.New(slogWriter{logger}, "", 0),
 		},
 		tls: tlsConfig,

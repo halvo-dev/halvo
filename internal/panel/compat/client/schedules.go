@@ -30,14 +30,23 @@ const (
 	taskBackup  = "backup"
 )
 
-// ListSchedules is C41, GET /api/client/servers/{server}/schedules.
+// ListSchedules is C41, GET /api/client/servers/{server}/schedules. It has no
+// pages, so it is written as it is read: the native limits allow a list that
+// no answer could hold.
 func (h *Handler) ListSchedules(ctx context.Context, call *core.Call) (core.Reply, error) {
-	list, err := h.Schedules.List(ctx, call.Subject, call.Server.ID)
+	running, err := h.running(ctx, call)
 	if err != nil {
 		return core.Reply{}, err
 	}
-	items, err := h.scheduleItems(ctx, call, list...)
-	return core.Reply{Body: compat.ScheduleList{Data: items}}, err
+	return core.Reply{List: &core.List{Each: func(write func(any) error) error {
+		return h.Schedules.List(ctx, call.Subject, call.Server.ID, func(s schedules.Schedule) error {
+			item, err := h.scheduleItem(ctx, s, running)
+			if err != nil {
+				return err
+			}
+			return write(item)
+		})
+	}}}, nil
 }
 
 // CreateSchedule is C42, POST /api/client/servers/{server}/schedules.
@@ -267,65 +276,64 @@ func (h *Handler) schedule(ctx context.Context, call *core.Call, s schedules.Sch
 	if err != nil {
 		return core.Reply{}, scheduleRefused(err)
 	}
-	items, err := h.scheduleItems(ctx, call, s)
+	for _, t := range s.Tasks {
+		if err := call.Count(len(t.Payload)); err != nil {
+			return core.Reply{}, err
+		}
+	}
+	running, err := h.running(ctx, call)
 	if err != nil {
 		return core.Reply{}, err
 	}
-	return core.Reply{Body: items[0]}, nil
+	item, err := h.scheduleItem(ctx, s, running)
+	return core.Reply{Body: item}, err
 }
 
-func (h *Handler) scheduleItems(ctx context.Context, call *core.Call, list ...schedules.Schedule) ([]compat.ScheduleItem, error) {
-	out := []compat.ScheduleItem{}
-	if len(list) == 0 {
-		return out, nil
+// running are the schedules of the server that run now. A key that may only
+// change schedules does not learn what runs.
+func (h *Handler) running(ctx context.Context, call *core.Call) ([]string, error) {
+	err := call.Require(ctx, permissions.ServerSchedulesRead)
+	switch {
+	case err == nil:
+		return h.Schedules.Processing(ctx, call.Subject, call.Server.ID)
+	case problem.CodeOf(err) == apierrors.Forbidden:
+		return nil, nil
 	}
-	var nativeIDs, taskIDs []string
-	for _, s := range list {
-		nativeIDs = append(nativeIDs, s.ID)
-		for _, t := range s.Tasks {
-			if err := call.Count(len(t.Payload)); err != nil {
-				return nil, err
-			}
-			taskIDs = append(taskIDs, t.ID)
-		}
-	}
-	numbers, err := h.Identity.Assign(ctx, identity.Schedule, nativeIDs...)
+	return nil, err
+}
+
+func (h *Handler) scheduleItem(ctx context.Context, s schedules.Schedule, running []string) (compat.ScheduleItem, error) {
+	var out compat.ScheduleItem
+	numbers, err := h.Identity.Assign(ctx, identity.Schedule, s.ID)
 	if err != nil {
-		return nil, err
+		return out, err
+	}
+	var taskIDs []string
+	for _, t := range s.Tasks {
+		taskIDs = append(taskIDs, t.ID)
 	}
 	taskNumbers, err := h.Identity.Assign(ctx, identity.Task, taskIDs...)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
-	// A key that may only change schedules does not learn what runs.
-	var running []string
-	if err := call.Require(ctx, permissions.ServerSchedulesRead); err == nil {
-		if running, err = h.Schedules.Processing(ctx, call.Subject, call.Server.ID); err != nil {
-			return nil, err
-		}
-	} else if problem.CodeOf(err) != apierrors.Forbidden {
-		return nil, err
+	fields := cron.Fields(s.Cron)
+	if len(fields) != 5 {
+		return out, fmt.Errorf("compat: cron of schedule %s has %d fields", s.ID, len(fields))
 	}
-	for _, s := range list {
-		fields := cron.Fields(s.Cron)
-		if len(fields) != 5 {
-			return nil, fmt.Errorf("compat: cron of schedule %s has %d fields", s.ID, len(fields))
+	tasks := compat.ScheduleTaskList{Data: []compat.ScheduleTaskItem{}}
+	for _, t := range s.Tasks {
+		item, err := taskItem(s, t, taskNumbers[t.ID])
+		if err != nil {
+			return out, err
 		}
-		tasks := compat.ScheduleTaskList{Data: []compat.ScheduleTaskItem{}}
-		for _, t := range s.Tasks {
-			item, err := taskItem(s, t, taskNumbers[t.ID])
-			if err != nil {
-				return nil, err
-			}
-			tasks.Data = append(tasks.Data, item)
-		}
-		out = append(out, compat.ScheduleItem{Attributes: compat.Schedule{
-			ID: numbers[s.ID].Number, Name: s.Name,
-			Cron:     compat.ScheduleCron{Minute: fields[0], Hour: fields[1], DayOfMonth: fields[2], Month: fields[3], DayOfWeek: fields[4]},
-			IsActive: s.Active, IsProcessing: slices.Contains(running, s.ID), OnlyWhenOnline: s.OnlyOnline,
-			LastRunAt: s.Last, NextRunAt: s.Next, CreatedAt: s.Created, UpdatedAt: s.Updated,
-			Relationships: compat.ScheduleRelationships{Tasks: tasks},
-		}})
+		tasks.Data = append(tasks.Data, item)
+	}
+	out.Attributes = compat.Schedule{
+		ID: numbers[s.ID].Number, Name: s.Name,
+		Cron:     compat.ScheduleCron{Minute: fields[0], Hour: fields[1], DayOfMonth: fields[2], Month: fields[3], DayOfWeek: fields[4]},
+		IsActive: s.Active, IsProcessing: slices.Contains(running, s.ID), OnlyWhenOnline: s.OnlyOnline,
+		LastRunAt: s.Last, NextRunAt: s.Next, CreatedAt: s.Created, UpdatedAt: s.Updated,
+		Relationships: compat.ScheduleRelationships{Tasks: tasks},
 	}
 	return out, nil
 }

@@ -73,6 +73,22 @@ The **database owner URL** is special: it is read only from the credential `data
 
 The panel opens at most **37** PostgreSQL connections, independent of the CPU count: a pool of 36, and one more on which it learns of revoked access at once. The pool has one connection for each of the 26 background job workers (20 general, four for revoked access, one each for node settings and webhooks), six for HTTP requests and node connections, and four for job coordination and headroom. Pool connections are opened on demand. The installer and the Compose deployment write a database URL without a pool size, so this default applies; PostgreSQL's default `max_connections` of 100 leaves room for `halvo` commands and migrations next to the running panel. To change the size of the pool, add `pool_max_conns` to the database URL in the `database-url` credential, for example `postgres://halvo:…@127.0.0.1:5432/halvo?pool_max_conns=48`. A value below 26 makes background jobs wait for connections. The panel uses PostgreSQL's `LISTEN`, which does not work through a connection pooler in transaction mode. Point the URL at PostgreSQL itself or at a pooler in session mode.
 
+### Connections to the panel
+
+The panel counts open connections by the address that connects. All visitors behind one reverse proxy therefore share the connections of that proxy, and a node shares them with the game servers on its host.
+
+| Open files of `halvo` | Connections in all | Any address (IPv6: a /64 network) | Each address in [Trusted proxies](security.md#trusted-proxies) |
+|---|---|---|---|
+| 524288, the usual limit of systemd | 209715 | 20971 | 104857 |
+| 1024 | 409 | 40 | 204 |
+
+- With a certificate from Let's Encrypt, one eighth of the connections is for port 80. On port 443 an address then has 18350 or 35, and a trusted proxy 91750 or 179. The panel logs the numbers when it starts, in the line `panel connection cap`.
+- When an address or a proxy has used up its share, a new connection takes the place of the oldest one without a request of a node or of a user who is signed in. An API key counts as its user. If there is none, the panel answers 503. Other addresses are not affected.
+- When all connections are in use, the panel closes those without traffic for 10 seconds, unless they serve a request of a node or of a user who is signed in.
+- One user keeps at most 16 connections of an address this way, and all users together keep half of its share. Further requests are served as well, but their connections make room first.
+- A change of the trusted proxies applies to new connections, without a restart. Open ones stay open.
+- Keep the limit for open files high, above all with a reverse proxy: with a small one, few connections are enough to disturb others behind the same address. To raise it, run `sudo systemctl edit halvo.service`, add `LimitNOFILE=524288` below `[Service]`, and restart the service. If a proxy needs more connections, use a larger number, up to 1048576 on a usual Linux system.
+
 ## Running halvo commands from a shell
 
 `halvo.service` gets the database URL and the master key from systemd (`LoadCredential=`). A command started from a shell has no `$CREDENTIALS_DIRECTORY`, and `halvo.env` holds no database URL. Every `halvo` command that reads configuration then uses the installer's credential directory `/etc/halvo/credentials` itself, if it can open it: that is root on a package install, so run these commands with `sudo`:

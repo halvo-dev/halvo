@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -42,19 +43,22 @@ func (s *Service) AdminBackup(ctx context.Context, sub authz.Subject, id string)
 	return out, err
 }
 
-// ListAdminBackups includes kept repositories whose server has been deleted.
-func (s *Service) ListAdminBackups(ctx context.Context, subj authz.Subject, f openapi.ListAdminBackupsParams) (openapi.AdminBackupList, error) {
-	out := openapi.AdminBackupList{Data: []openapi.AdminBackup{}}
+// ListAdminBackups calls each with one page of the backups, newest first, and
+// returns the cursor of the next page. It includes kept repositories whose
+// server has been deleted. It reads a few backups at a time, as List does, and
+// checks the filters for each of them again: a backup that no longer fits
+// them is left out.
+func (s *Service) ListAdminBackups(ctx context.Context, subj authz.Subject, f openapi.ListAdminBackupsParams, each func(openapi.AdminBackup) error) (next *string, err error) {
 	// SPEC-0010 D4, D27 (TASK-0092): only the repositories of the nodes
 	// the caller holds admin.backups.read on, filtered in SQL.
 	scope, err := nodescope.Scope(ctx, s.Authz, subj, permissions.AdminBackupsRead)
 	if err != nil {
-		return out, scopeErr(err)
+		return nil, scopeErr(err)
 	}
 	nodeFilter, nodeArgs := authz.NodeFilterSQL(scope, "r.node_id", 8)
 	after, n, err := page.Params(f.Limit, f.Cursor, ids.Backup)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
 	for _, v := range []struct {
 		v    *string
@@ -62,42 +66,58 @@ func (s *Service) ListAdminBackups(ctx context.Context, subj authz.Subject, f op
 		name string
 	}{{f.ServerId, ids.Server, "server_id"}, {f.NodeId, ids.Node, "node_id"}, {f.TargetId, ids.BackupTarget, "target_id"}} {
 		if v.v != nil && !ids.Valid(v.p, *v.v) {
-			return out, validation("/" + v.name)
+			return nil, validation("/" + v.name)
 		}
 	}
 	if f.State != nil && !f.State.Valid() {
-		return out, validation("/state")
+		return nil, validation("/state")
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT jsonb_build_object(
+	from := ` FROM backups.backups b JOIN backups.repositories r ON r.id=b.repository_id JOIN backups.targets t ON t.id=r.target_id
+ WHERE b.deleted_at IS NULL AND ($1::text='' OR b.id<$1) AND ($2::text IS NULL OR r.origin_server_id=$2) AND ($3::text IS NULL OR r.node_id=$3)
+ AND ($4::text IS NULL OR r.target_id=$4) AND ($5::text IS NULL OR b.state=$5) AND ($6::boolean IS NULL OR (r.server_id IS NULL)=$6)
+ AND ` + nodeFilter
+	// args are the ones of from; $7 is for the rest of the query.
+	args := func(own any) []any {
+		return append([]any{after, f.ServerId, f.NodeId, f.TargetId, f.State, f.Orphaned, own}, nodeArgs...)
+	}
+	rows, err := s.Pool.Query(ctx, `SELECT b.id`+from+` ORDER BY b.id DESC LIMIT $7`, args(n+1)...)
+	if err != nil {
+		return nil, err
+	}
+	all, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	if len(all) > n {
+		all = all[:n]
+		next = page.Cursor(all[n-1])
+	}
+	for batch := range slices.Chunk(all, listBatch) {
+		rows, err := s.Pool.Query(ctx, `SELECT jsonb_build_object(
  'id',b.id,'server_id',b.server_id,'name',b.name,'state',b.state,'error_type',CASE WHEN b.error_code IS NULL THEN NULL ELSE 'urn:halvo:problem:'||b.error_code END,
  'locked',b.locked,'scheduled',b.scheduled,'ignored',b.ignored,'bytes_added',b.bytes_added,'total_bytes',b.total_bytes,'files',b.files,'snapshot_id',b.snapshot_id,
  'incomplete',b.incomplete,'unreadable_files',b.unreadable_files,'attempts',b.attempts,'target_kind',t.kind,'created_at',b.created_at,'started_at',b.started_at,'finished_at',b.finished_at,
- 'deletion_state',b.deletion_state,'counts_toward_limit',`+takesSlot+`,'repository_id',r.id,'origin_server_id',r.origin_server_id,'origin_server_name',r.origin_server_name,'orphaned',r.server_id IS NULL,'node_id',r.node_id)
- FROM backups.backups b JOIN backups.repositories r ON r.id=b.repository_id JOIN backups.targets t ON t.id=r.target_id
- WHERE b.deleted_at IS NULL AND ($1::text='' OR b.id<$1) AND ($2::text IS NULL OR r.origin_server_id=$2) AND ($3::text IS NULL OR r.node_id=$3)
- AND ($4::text IS NULL OR r.target_id=$4) AND ($5::text IS NULL OR b.state=$5) AND ($6::boolean IS NULL OR (r.server_id IS NULL)=$6)
- AND `+nodeFilter+`
- ORDER BY b.id DESC LIMIT $7`, append([]any{after, f.ServerId, f.NodeId, f.TargetId, f.State, f.Orphaned, n + 1}, nodeArgs...)...)
-	if err != nil {
-		return out, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var data []byte
-		var b openapi.AdminBackup
-		if err := rows.Scan(&data); err != nil {
-			return out, err
+ 'deletion_state',b.deletion_state,'counts_toward_limit',`+takesSlot+`,'repository_id',r.id,'origin_server_id',r.origin_server_id,'origin_server_name',r.origin_server_name,'orphaned',r.server_id IS NULL,'node_id',r.node_id)`+from+` AND b.id=ANY($7) ORDER BY b.id DESC`, args(batch)...)
+		if err != nil {
+			return nil, err
 		}
-		if err := json.Unmarshal(data, &b); err != nil {
-			return out, err
+		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (b openapi.AdminBackup, err error) {
+			var data []byte
+			if err = row.Scan(&data); err == nil {
+				err = json.Unmarshal(data, &b)
+			}
+			return b, err
+		})
+		if err != nil {
+			return nil, err
 		}
-		out.Data = append(out.Data, b)
+		for _, b := range list {
+			if err := each(b); err != nil {
+				return nil, err
+			}
+		}
 	}
-	if len(out.Data) > n {
-		out.Data = out.Data[:n]
-		out.NextCursor = page.Cursor(out.Data[n-1].Id)
-	}
-	return out, rows.Err()
+	return next, nil
 }
 
 func opaque(s string) *string { v := base64.RawURLEncoding.EncodeToString([]byte(s)); return &v }

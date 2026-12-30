@@ -153,19 +153,13 @@ func (f *Files) serveBackupSession(w http.ResponseWriter, r *http.Request) {
 		f.problem(w, r, apierrors.BadRequest, nil, true)
 		return
 	}
-	release, ok := f.ipSlot(r)
-	if !ok {
-		limited()
-		return
-	}
-	defer release()
 	if r.Method != http.MethodHead {
 		if !s.start(BackupSessionDownloads) {
 			limited()
 			return
 		}
 		defer s.stop()
-		release, ok := f.slot(f.downs, &f.downsAll, s.serverID, DownloadsPerServer, DownloadsPerNode)
+		release, ok := f.slot(&f.downs, s.serverID, s.userID)
 		if !ok {
 			limited()
 			return
@@ -223,25 +217,6 @@ func (s *downloadSession) stop() {
 	s.mu.Lock()
 	s.running--
 	s.mu.Unlock()
-}
-
-// ipSlot takes one of the address's concurrent requests (RequestsPerIP).
-func (f *Files) ipSlot(r *http.Request) (func(), bool) {
-	ip, err := limitKey(requestOrigin(r).Client)
-	if err != nil {
-		return nil, false
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.ipActive[ip] >= RequestsPerIP {
-		return nil, false
-	}
-	f.ipActive[ip]++
-	return func() {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		decrement(f.ipActive, ip)
-	}, true
 }
 
 // pacedReader reads an export at the pace of its server, which all backup

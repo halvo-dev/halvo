@@ -55,10 +55,9 @@ func validID(w http.ResponseWriter, r *http.Request, h *Handlers, p ids.Prefix, 
 
 // ListSchedules lists the schedules of a visible server.
 func (h *Handlers) ListSchedules(w http.ResponseWriter, r *http.Request, server openapi.ServerID) {
-	out, err := h.svc.List(r.Context(), authz.SubjectFrom(r.Context()), server)
-	if !h.fail(w, r, err) {
-		jsonbody.Write(w, 200, map[string]any{"data": out})
-	}
+	jsonbody.List(w, r, h.logger, func(each func(schedules.Schedule) error) error {
+		return h.svc.List(r.Context(), authz.SubjectFrom(r.Context()), server, each)
+	}, func(err error) { h.fail(w, r, err) })
 }
 
 // CreateSchedule creates the complete validated task set atomically.

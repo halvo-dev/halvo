@@ -9,6 +9,7 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -179,6 +180,9 @@ func (h *Handlers) CreateSubuser(w http.ResponseWriter, r *http.Request, serverI
 
 // UpdateSubuser implements PATCH /api/client/servers/{server_id}/subusers/{subuser_id}.
 func (h *Handlers) UpdateSubuser(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID, subuserID openapi.SubuserID) {
+	if !h.clientFirst(w, r, serverID, permissions.ServerSubusersUpdate) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)

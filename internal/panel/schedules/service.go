@@ -182,25 +182,41 @@ func (s *Service) Get(ctx context.Context, sub authz.Subject, server, id string)
 	return get(ctx, s.Pool, server, id, false)
 }
 
-// List returns the bounded server schedule set.
-func (s *Service) List(ctx context.Context, sub authz.Subject, server string) ([]Schedule, error) {
+// listBatch is how many schedules List has in memory.
+const listBatch = 2
+
+// List calls each with the schedules of the server, oldest first. The patterns
+// of their tasks can be large, so it reads a few schedules at a time. It holds
+// no connection while each runs, which may wait for a slow client. A schedule
+// that is deleted meanwhile is left out.
+func (s *Service) List(ctx context.Context, sub authz.Subject, server string, each func(Schedule) error) error {
 	if err := s.CheckClient(ctx, sub, server, permissions.ServerSchedulesRead); err != nil {
-		return nil, err
+		return err
 	}
-	rows, err := s.Pool.Query(ctx, scheduleSelect+`WHERE s.server_id=$1 ORDER BY s.created_at,s.id`, server)
+	rows, err := s.Pool.Query(ctx, `SELECT id FROM schedules.schedules WHERE server_id=$1 ORDER BY created_at,id`, server)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer rows.Close()
-	out := []Schedule{}
-	for rows.Next() {
-		v, err := scanSchedule(rows)
+	all, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for batch := range slices.Chunk(all, listBatch) {
+		rows, err := s.Pool.Query(ctx, scheduleSelect+`WHERE s.server_id=$1 AND s.id=ANY($2) ORDER BY s.created_at,s.id`, server, batch)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		out = append(out, v)
+		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Schedule, error) { return scanSchedule(row) })
+		if err != nil {
+			return err
+		}
+		for _, v := range list {
+			if err := each(v); err != nil {
+				return err
+			}
+		}
 	}
-	return out, rows.Err()
+	return nil
 }
 
 func (s *Service) actionChecks(ctx context.Context, tx pgx.Tx, sub authz.Subject, server string, tasks []Task) error {
@@ -421,7 +437,23 @@ func cronInvalid() error {
 	return &problem.Error{Code: apierrors.CronInvalid, Fields: []problem.FieldError{problem.Field("/cron", apierrors.CronInvalid)}}
 }
 
-func storeTasks(ctx context.Context, tx pgx.Tx, id string, tasks []Task) error {
+// maxPayloads bounds the payloads of all tasks of a schedule (S-07): it is in
+// memory as a whole for every change and every run. Ten tasks that each fill a
+// request body of the native API stay below it.
+const maxPayloads = 1 << 20
+
+// storeTasks replaces the tasks of a schedule. One that has more than
+// maxPayloads already can still be changed, as long as it does not grow; field
+// is named otherwise.
+func storeTasks(ctx context.Context, tx pgx.Tx, id string, tasks []Task, field string) error {
+	size := func() (n int64, err error) {
+		err = tx.QueryRow(ctx, `SELECT coalesce(sum(octet_length(payload::text)),0) FROM schedules.tasks WHERE schedule_id=$1`, id).Scan(&n)
+		return n, err
+	}
+	before, err := size()
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM schedules.tasks WHERE schedule_id=$1`, id); err != nil {
 		return err
 	}
@@ -430,7 +462,11 @@ func storeTasks(ctx context.Context, tx pgx.Tx, id string, tasks []Task) error {
 			return domain(err)
 		}
 	}
-	return nil
+	after, err := size()
+	if err == nil && after > max(before, maxPayloads) {
+		err = invalid(field)
+	}
+	return err
 }
 
 // Save atomically replaces the effective schedule after all action checks.
@@ -532,7 +568,7 @@ func (s *Service) save(ctx context.Context, sub authz.Subject, server, id string
 			return err
 		}
 		if replaceTasks {
-			if err := storeTasks(ctx, tx, id, v.Tasks); err != nil {
+			if err := storeTasks(ctx, tx, id, v.Tasks, "/tasks"); err != nil {
 				return err
 			}
 		}
@@ -674,7 +710,7 @@ func (s *Service) changeTask(ctx context.Context, sub authz.Subject, server, id,
 		if err := s.actionChecks(ctx, tx, sub, server, v.Tasks); err != nil {
 			return err
 		}
-		if err := storeTasks(ctx, tx, id, v.Tasks); err != nil {
+		if err := storeTasks(ctx, tx, id, v.Tasks, "/payload"); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE schedules.schedules SET authority_user_id=$2,version=version+1,paused_reason=NULL,updated_at=$3 WHERE id=$1`, id, sub.UserID, s.Clock.Now())

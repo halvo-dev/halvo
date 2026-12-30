@@ -5,6 +5,7 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
@@ -118,6 +119,9 @@ func (h *Handlers) ListMounts(w http.ResponseWriter, r *http.Request, params ope
 
 // CreateMount implements POST /api/application/mounts.
 func (h *Handlers) CreateMount(w http.ResponseWriter, r *http.Request) {
+	if !h.adminFirst(w, r, permissions.AdminMountsManage) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
@@ -148,6 +152,9 @@ func (h *Handlers) GetMount(w http.ResponseWriter, r *http.Request, mountID open
 
 // UpdateMount implements PATCH /api/application/mounts/{mount_id}.
 func (h *Handlers) UpdateMount(w http.ResponseWriter, r *http.Request, mountID openapi.MountID) {
+	if !h.adminFirst(w, r, permissions.AdminMountsManage) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
@@ -187,6 +194,9 @@ func (h *Handlers) ListAdminServerMounts(w http.ResponseWriter, r *http.Request,
 
 // SetServerMounts implements PUT /api/application/servers/{server_id}/mounts.
 func (h *Handlers) SetServerMounts(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
+	if !h.adminFirst(w, r, permissions.AdminMountsManage) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
@@ -234,6 +244,9 @@ func (h *Handlers) ListServerMounts(w http.ResponseWriter, r *http.Request, serv
 
 // SetServerMount implements PUT /api/client/servers/{server_id}/mounts/{mount_id}.
 func (h *Handlers) SetServerMount(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID, mountID openapi.MountID) {
+	if !h.clientFirst(w, r, serverID, permissions.ServerMountsUpdate) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)

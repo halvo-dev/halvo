@@ -203,6 +203,7 @@ func TestBrokenRules(t *testing.T) {
 // before the handler runs, and within them they are not.
 //
 // Task: TASK-0527 AC-07, negative case 2 (D22, S-07)
+// Task: TASK-0733 AC-01 (S-07)
 func TestRequestLimits(t *testing.T) {
 	t.Parallel()
 	nested := func(depth int) string {
@@ -216,6 +217,10 @@ func TestRequestLimits(t *testing.T) {
 		}
 		return b.String() + "}"
 	}
+	// values is a list of n elements next to three other values.
+	values := func(n int, element string) string {
+		return `{"root":"/","files":["a"],"x":[` + element + strings.Repeat(","+element, n-1) + "]}"
+	}
 	brackets := func(depth int) string { return "root=/&files[]=a&x" + strings.Repeat("[a]", depth-1) + "=1" }
 	pairs := func(n int) string { return "root=/&files[]=a" + strings.Repeat("&x[]=1", n-2) }
 	padded := func(size int) string { return `{"root":"/","files":["a"]` + strings.Repeat(" ", size-26) + "}" }
@@ -227,6 +232,9 @@ func TestRequestLimits(t *testing.T) {
 		"33 levels":               {jsonType, nested(33), 400},
 		"1000 keys":               {jsonType, keys(1000), 501},
 		"1001 keys":               {jsonType, keys(1001), 400},
+		"10000 values":            {jsonType, values(9996, "1"), 501},
+		"10001 values":            {jsonType, values(9997, "1"), 400},
+		"10001 empty lists":       {jsonType, values(9997, "[]"), 400},
 		"32 brackets of a form":   {formType, brackets(32), 501},
 		"33 brackets of a form":   {formType, brackets(33), 400},
 		"1000 fields of a form":   {formType, pairs(1000), 501},

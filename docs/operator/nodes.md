@@ -325,7 +325,7 @@ Browsers connect to a node directly for the console and the files. If a reverse 
 - **Provider in front of the node** (**Anbieter vor dem Knoten**): for a proxy of your own that has Cloudflare in front of it. With **Cloudflare**, the node takes the client from `CF-Connecting-IP` when the hop in front of your trusted proxies is a Cloudflare address. It does not make the node trust Cloudflare's own connections ([Cloudflare](#cloudflare)).
 - **Additional browser addresses** (**Weitere Browseradressen**): up to 16 addresses such as `https://games.example.com` whose pages may use the console and the files next to the panel, with a token of the panel. They get no cookies, so download sessions and backup downloads work only from the panel. A path, a wildcard or `http://` is refused.
 
-The client address is what the limits per address of the console and the files count, and what the activity shows. The log has both, `client_ip` and `peer_ip`. The limits per token stay as they are, whatever the proxy sends.
+The client address is what the limits per address count, for example for a console without a token or the form of a download, and what the activity shows. The log has both, `client_ip` and `peer_ip`. The limits per user and per token stay as they are, whatever the proxy sends.
 
 - List the single addresses of proxies you control, not a whole private network such as `10.0.0.0/8`. Whoever connects from an address in the list can name any client address. In a private network that includes the game servers on your other nodes: they could get past the limits per address and put false addresses into the activity.
 - The proxy must send exactly one `X-Forwarded-For` header with addresses only, at most 20 entries and 2048 bytes. Otherwise the node answers 400 `bad_request`, and its log names the proxy at most once a minute.
@@ -341,9 +341,10 @@ The node counts open connections by the address that connects, before it can rea
 | each address in **Trusted proxies** | half of the node's HTTP connections, but at least 64 |
 
 - The node's HTTP connections are 40 % of the open files that `halvod` may have. `sudo halvod doctor` shows both numbers in `connection_limits`. With 524288 open files, these are 209715 connections: 2097 for an address and 104857 for a trusted proxy. With 1024 open files, they are 409, 64 and 204.
-- When a proxy has used up its share, the node closes each further connection from it at once and without an answer. The proxy then usually reports 502 to the visitor. Open connections stay, and other addresses are not affected.
-- When all HTTP connections of the node are in use, the node closes those without traffic for 10 seconds. A new one waits up to one second for a free place and then gets 503.
+- When an address or a proxy has used up its share, a new connection takes the place of the one that has been without a request for the longest time. If every one of them is serving a request, such as an open console, the node closes the new connection at once and without an answer. A proxy then usually reports 502 to the visitor. Other addresses are not affected.
+- When all HTTP connections of the node are in use, the node closes those without traffic for 10 seconds. A console, an upload or a download of a user stays, and so does a transfer from another node. A new connection waits up to one second for a free place and then gets 503.
 - If one proxy needs more, raise the limit: run `sudo systemctl edit halvod.service`, add `LimitNOFILE=` with a larger number below `[Service]` (up to 1048576 counts), and restart the service. Let the proxy reuse its connections to the node as well.
+- Do not set `LimitNOFILE=` below 24000. An address then has fewer connections than one user may have requests at a time, and a single user can use them up for everybody behind the same address, such as the panel.
 - A change of the trusted proxies applies to new connections. Open ones stay open.
 
 ### Cloudflare
@@ -371,6 +372,24 @@ In the file manager, users can unpack and create archives. The node does the wor
 - Archives with a password and archives in several volumes are refused.
 
 The node unpacks `7z` and `rar` in a separate process without access to the network or to files. It has at most 512 MiB of memory, and a node runs two of them at the same time. If a node cannot start this process, it refuses both formats with `host_requirement_failed` and writes the reason to its log (`journalctl -u halvod.service`). The other formats keep working.
+
+## Limits for file requests
+
+A node runs only so many uploads and downloads at a time. These limits are fixed:
+
+| At a time | One server | One user | Whole node |
+|---|---|---|---|
+| uploads and copies | 4 | 16 | 32 |
+| downloads of files and of finished backup archives | 8 | 32 | 64 |
+| backup archives that the node builds or streams for a download | 2 | 2 | 4 |
+| downloads as an archive | 1 | 1 | 2 |
+| file requests of any kind | – | 64 | – |
+
+- A user counts over all servers, browsers and addresses on that node, also through an API client.
+- The next request gets 429 `rate_limited`. It works again as soon as one of the others has ended.
+- For the download of a backup the node first builds its archive as a file. If it cannot, for example for lack of room, it streams the archive. A build that the user cancels goes on and keeps its place only for the server, not for the user and the node.
+- An upload that sends nothing for 30 seconds ends by itself.
+- SFTP has limits of its own.
 
 ## Pulling files from a URL
 
@@ -429,7 +448,7 @@ The editor in the browser opens and saves files up to 4 MiB. Change the limit un
 
 - A connected node gets a new value at once, any other node when it connects again. Reload an open file page to use it there.
 - A node whose version does not know the setting keeps 4 MiB, and so does the editor for its servers.
-- A node answers at most 8 editor reads at a time for one server and 64 for all servers together. Further ones get 429 `rate_limited`.
+- A node answers at most 8 editor reads at a time for one server, 32 for one user and 64 in all. Further ones get 429 `rate_limited`.
 
 ## Moving or removing a node
 

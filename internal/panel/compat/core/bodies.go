@@ -2,83 +2,60 @@ package core
 
 import (
 	"context"
-	"io"
 
-	"github.com/halvo/halvo/internal/panel/compat/slots"
+	"github.com/halvo/halvo/internal/panel/platform/slots"
 )
 
-// The large bodies that the panel holds at the same time (S-07). A key may
-// send hundreds of requests in a minute, and each of them can take its time.
+// The large bodies and answers that the panel holds at the same time (S-07). A
+// key may send hundreds of requests in a minute, and each of them can take its
+// time.
 const (
-	// freeBody is what every request may send without a place, about as much as
-	// its connection takes anyway.
-	freeBody = 16 << 10
 	// bodiesPerUser are the places of one user with all keys, and bodiesOfPanel
 	// those of all users. Who sends slowly keeps a place until the deadline of
 	// the request, but one user never has more than an eighth of them (S-09).
+	// Only a few more of a user wait for one, and the next one is refused at
+	// once: over HTTP/2 the server has a part of a body that waits in memory.
 	bodiesPerUser = 4
 	bodiesOfPanel = 32
+	bodiesInQueue = 2
+	// The same for answers with more than early. There are fewer: an answer has
+	// up to maxAnswerBytes, and what it is made of is in memory as well. Who
+	// reads slowly has a place for a short time only, see paced.
+	answersPerUser = 2
+	answersOfPanel = 16
 )
 
-// bodies are the places for large bodies.
-type bodies struct{ users, panel *slots.Slots }
-
-func newBodies() *bodies {
-	return &bodies{users: slots.New(bodiesPerUser, placeWait), panel: slots.New(bodiesOfPanel, placeWait)}
-}
-
-// take waits for a place of a user. First the one of the user: who waits for
-// it takes none of the others.
-func (b *bodies) take(ctx context.Context, userID string) (leave func(), err error) {
-	leaveUser, err := b.users.Take(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	leavePanel, err := b.panel.Take(ctx, "")
-	if err != nil {
-		leaveUser()
-		return nil, err
-	}
-	return func() { leavePanel(); leaveUser() }, nil
-}
-
-// body is the body of a request that may be answered. It takes a place when
-// somebody reads more than freeBody of it, and has it until close: what was
-// read is in memory as long as the request runs. A handler that reads it has
-// checked the permissions before.
-type body struct {
-	ctx    context.Context //nolint:containedctx // of the one request that sends the body
-	from   io.Reader
-	places *bodies
+// place is the one for the answer of a request.
+type place struct {
+	places *slots.Places
 	userID string
 
-	free  int // what is left of freeBody
-	leave func()
-	err   error // there was no place
+	leave   func() // nil without a place
+	missing bool   // the answer to a read needs one, and none was free
 }
 
-func (b *bodies) body(ctx context.Context, userID string, from io.Reader) *body {
-	return &body{ctx: ctx, from: from, places: b, userID: userID, free: freeBody}
+// now takes a place if one is free. After the first refusal there is none
+// until wait: the read starts again, and what goes on until then loads nothing
+// more, also if a place comes free.
+func (p *place) now() bool {
+	if p.leave == nil && !p.missing {
+		p.leave, _ = p.places.Try(p.userID)
+	}
+	p.missing = p.leave == nil
+	return !p.missing
 }
 
-func (b *body) Read(p []byte) (int, error) {
-	if b.leave == nil && b.free == 0 && b.err == nil {
-		b.leave, b.err = b.places.take(b.ctx, b.userID)
+// wait takes a place as soon as one is free.
+func (p *place) wait(ctx context.Context) (err error) {
+	if p.leave == nil {
+		p.leave, err = p.places.Take(ctx, p.userID)
 	}
-	if b.err != nil {
-		return 0, b.err
-	}
-	if b.leave != nil {
-		return b.from.Read(p)
-	}
-	n, err := b.from.Read(p[:min(len(p), b.free)])
-	b.free -= n
-	return n, err
+	p.missing = false
+	return err
 }
 
-// close gives the place back.
-func (b *body) close() {
-	if b.leave != nil {
-		b.leave()
+func (p *place) close() {
+	if p.leave != nil {
+		p.leave()
 	}
 }

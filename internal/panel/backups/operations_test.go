@@ -212,11 +212,14 @@ func TestBackupLimitConcurrencyThrottleAndValidation(t *testing.T) {
 }
 func mustList(t *testing.T, w *world) []openapi.Backup {
 	t.Helper()
-	out, err := w.s.List(t.Context(), w.subj, w.server)
-	if err != nil {
+	var out []openapi.Backup
+	if err := w.s.List(t.Context(), w.subj, w.server, func(b openapi.Backup) error {
+		out = append(out, b)
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
-	return out.Data
+	return out
 }
 
 // A malformed ID costs its progress sample, never the stream.

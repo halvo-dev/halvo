@@ -123,10 +123,9 @@ func (h *Handlers) rotate(w http.ResponseWriter, r *http.Request, sc webhooks.Sc
 }
 
 func (h *Handlers) deliveries(w http.ResponseWriter, r *http.Request, sc webhooks.Scope, id string, pg webhooks.Page) {
-	out, err := h.svc.Deliveries(r.Context(), subject(r), sc, id, pg)
-	if !h.fail(w, r, err) {
-		jsonbody.Write(w, http.StatusOK, out)
-	}
+	jsonbody.Page(w, r, h.logger, func(each func(webhooks.Delivery) error) (*string, error) {
+		return h.svc.Deliveries(r.Context(), subject(r), sc, id, pg, each)
+	}, func(err error) { h.fail(w, r, err) })
 }
 
 func (h *Handlers) redeliver(w http.ResponseWriter, r *http.Request, sc webhooks.Scope, webhookID, deliveryID string, key *string) {

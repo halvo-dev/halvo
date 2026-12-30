@@ -15,6 +15,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/admin"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
 )
 
 // Handlers implements the SPEC-0010 admin operations of openapi.ServerInterface.
@@ -22,11 +23,13 @@ type Handlers struct {
 	logger *slog.Logger
 	// TASK-0091: the role writer (WithRoles).
 	rolesSvc *authz.Roles
-	// TASK-0092: the admin user management, the branding images and the
-	// authorizer of the branding routes (WithUsers, WithBranding).
+	// TASK-0092: the admin user management, the branding images, the
+	// authorizer of the branding routes and the reader of their uploads
+	// (WithUsers, WithBranding).
 	users    *admin.Users
 	branding *admin.Branding
 	authz    *authz.Authorizer
+	uploads  *upload.Reader
 }
 
 // New returns the admin handlers; a nil logger uses slog.Default.

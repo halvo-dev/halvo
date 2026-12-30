@@ -5,6 +5,7 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -27,6 +28,9 @@ func ParseFilesToken(obj jsonbody.Object) (string, error) {
 // (SPEC-0003 § Behavior 2). The service checks server.details.read (404),
 // server.files.read and the write rule of D18 (403).
 func (h *Handlers) CreateFilesToken(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
+	if !h.clientFirst(w, r, serverID, permissions.ServerFilesRead) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)

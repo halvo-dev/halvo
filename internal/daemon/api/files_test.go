@@ -85,7 +85,8 @@ func TestDownloadPreParseLimitsAndLongPath(t *testing.T) {
 	_ = conn.Close()
 	h.files.PreParseTimeout = time.Hour
 
-	// Pre-auth caps: 8 per client IP, 64 per node.
+	// Pre-auth caps: 8 per client IP, 64 per node. One more form ends the oldest
+	// one of the address that has most of them.
 	p := h.pipe()
 	p.bubble = false
 	entered := make(chan struct{}, 128)
@@ -96,28 +97,28 @@ func TestDownloadPreParseLimitsAndLongPath(t *testing.T) {
 	}
 	stall := rawRequest("POST", target, map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Content-Length": "100"}, "")
 	var open []net.Conn
-	ip := net.IPv4(198, 51, 100, 7)
-	for range PreParsePerIP {
+	stalled := func(ip net.IP) {
 		c := p.raw(ip)
 		open = append(open, c)
 		go func() { _, _ = c.Write([]byte(stall)) }()
 		<-entered
 	}
-	ninth := p.raw(ip)
-	go func() { _, _ = ninth.Write([]byte(stall)) }()
-	if r := readRaw(t, ninth); r.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("9th pre-parse per IP: %d", r.StatusCode)
+	ip := net.IPv4(198, 51, 100, 7)
+	for range PreParsePerIP + 1 {
+		stalled(ip)
+	}
+	if r := readRaw(t, open[0]); r.StatusCode != http.StatusTooManyRequests || r.Header.Get("Retry-After") == "" {
+		t.Fatalf("the oldest of 9 pre-parses per IP: %d", r.StatusCode)
 	}
 	for i := PreParsePerIP; i < PreParsePerNode; i++ {
-		c := p.raw(net.IPv4(198, 51, 101, byte(i)))
-		open = append(open, c)
-		go func() { _, _ = c.Write([]byte(stall)) }()
-		<-entered
+		stalled(net.IPv4(198, 51, 101, byte(i)))
 	}
-	extra := p.raw(net.IPv4(203, 0, 113, 9))
-	go func() { _, _ = extra.Write([]byte(stall)) }()
-	if r := readRaw(t, extra); r.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("65th pre-parse per node: %d", r.StatusCode)
+	stalled(net.IPv4(203, 0, 113, 9))
+	if r := readRaw(t, open[1]); r.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("the oldest of 65 pre-parses per node: %d", r.StatusCode)
+	}
+	if n, _, _, _ := h.files.Active(); n != PreParsePerNode {
+		t.Fatalf("%d pre-parses, want %d", n, PreParsePerNode)
 	}
 	for _, c := range open {
 		_ = c.Close()

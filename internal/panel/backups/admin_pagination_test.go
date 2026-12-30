@@ -91,14 +91,14 @@ func TestGlobalOrphanListAndNodeTombstonePagination(t *testing.T) {
 	}
 	onlyOrphans := true
 	limit := 1
-	first, err := w.s.ListAdminBackups(ctx, w.subj, openapi.ListAdminBackupsParams{Orphaned: &onlyOrphans, Limit: &limit, NodeId: &w.node})
+	first, err := w.adminPage(ctx, w.subj, openapi.ListAdminBackupsParams{Orphaned: &onlyOrphans, Limit: &limit, NodeId: &w.node})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(first.Data) != 1 || !first.Data[0].Orphaned || first.Data[0].ServerId != nil || first.NextCursor == nil {
 		t.Fatal("orphan projection or first page")
 	}
-	next, err := w.s.ListAdminBackups(ctx, w.subj, openapi.ListAdminBackupsParams{Orphaned: &onlyOrphans, Limit: &limit, NodeId: &w.node, Cursor: first.NextCursor})
+	next, err := w.adminPage(ctx, w.subj, openapi.ListAdminBackupsParams{Orphaned: &onlyOrphans, Limit: &limit, NodeId: &w.node, Cursor: first.NextCursor})
 	if err != nil || len(next.Data) != 1 || next.NextCursor != nil || next.Data[0].Id == first.Data[0].Id {
 		t.Fatal("orphan continuation")
 	}

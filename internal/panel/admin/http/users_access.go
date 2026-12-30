@@ -10,6 +10,7 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/admin"
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
@@ -60,6 +61,9 @@ func (h *Handlers) userRead(w http.ResponseWriter, r *http.Request, read func(sv
 // UpdateAdminUserPreferences implements PATCH
 // /api/application/users/{user_id}/preferences (admin.users.preferences).
 func (h *Handlers) UpdateAdminUserPreferences(w http.ResponseWriter, r *http.Request, userID openapi.AdminUserID) {
+	if !h.allow(w, r, permissions.AdminUsersPreferences) {
+		return
+	}
 	h.userRead(w, r, func(svc *admin.Users, actor auth.AdminActor, subj authz.Subject) (any, error) {
 		obj, err := jsonbody.Read(r)
 		if err != nil {
@@ -183,6 +187,9 @@ func (h *Handlers) SendAdminUserPasswordReset(w http.ResponseWriter, r *http.Req
 // /api/application/users/{user_id}/servers/suspension
 // (admin.users.servers_suspension and admin.servers.suspend, sudo).
 func (h *Handlers) SetAdminUserServersSuspension(w http.ResponseWriter, r *http.Request, userID openapi.AdminUserID) {
+	if !h.allow(w, r, permissions.AdminUsersServersSuspension) {
+		return
+	}
 	h.userAction(w, r, http.StatusNoContent, func(svc *admin.Users, actor auth.AdminActor, subj authz.Subject) error {
 		obj, err := jsonbody.Read(r)
 		if err != nil {

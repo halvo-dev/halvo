@@ -351,8 +351,11 @@ func scanRun(row pgx.Row) (Run, error) {
 	r.ScheduledFor, r.Started, r.Finished = utc(r.ScheduledFor), utc(r.Started), utc(r.Finished)
 	return r, err
 }
-func steps(ctx context.Context, q db.DBTX, id string) ([]Step, error) {
-	rows, err := q.Query(ctx, `SELECT sequence,state,started_at,finished_at,error_code,action,payload,offset_seconds,continue_on_failure,effect_id,effect_linked,ready_at,deadline FROM schedules.run_steps WHERE run_id=$1 ORDER BY sequence`, id)
+
+// steps reads the steps of a run, for a list without their payloads, which can
+// be large.
+func steps(ctx context.Context, q db.DBTX, id string, payloads bool) ([]Step, error) {
+	rows, err := q.Query(ctx, `SELECT sequence,state,started_at,finished_at,error_code,action,CASE WHEN $2 THEN payload END,offset_seconds,continue_on_failure,effect_id,effect_linked,ready_at,deadline FROM schedules.run_steps WHERE run_id=$1 ORDER BY sequence`, id, payloads)
 	if err != nil {
 		return nil, err
 	}
@@ -391,8 +394,15 @@ func (s *Service) Processing(ctx context.Context, sub authz.Subject, server stri
 
 // Runs lists the latest fifty runs and their public status, in one snapshot.
 func (s *Service) Runs(ctx context.Context, sub authz.Subject, server, id string) ([]Run, error) {
-	if _, err := s.Get(ctx, sub, server, id); err != nil {
+	if err := s.CheckClient(ctx, sub, server, permissions.ServerSchedulesRead); err != nil {
 		return nil, err
+	}
+	var there bool
+	if err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM schedules.schedules WHERE server_id=$1 AND id=$2)`, server, id).Scan(&there); err != nil {
+		return nil, err
+	}
+	if !there {
+		return nil, missing()
 	}
 	out := []Run{}
 	err := db.InReadSnapshot(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -414,7 +424,7 @@ func (s *Service) Runs(ctx context.Context, sub authz.Subject, server, id string
 			return err
 		}
 		for i := range out {
-			out[i].Steps, err = steps(ctx, tx, out[i].ID)
+			out[i].Steps, err = steps(ctx, tx, out[i].ID, false)
 			if err != nil {
 				return err
 			}
@@ -508,7 +518,7 @@ func (s *Service) Advance(ctx context.Context, id string) (time.Duration, error)
 		if terminalRun(run.State) {
 			return nil
 		}
-		all, err := steps(ctx, tx, id)
+		all, err := steps(ctx, tx, id, true)
 		if err != nil {
 			return err
 		}
@@ -770,7 +780,7 @@ func (s *Service) backupAtDeadline(ctx context.Context, tx pgx.Tx, step Step) (s
 // deletedEffects records already-linked outcomes without starting another
 // effect or changing the deleted run's terminal state (D66).
 func (s *Service) deletedEffects(ctx context.Context, tx pgx.Tx, r Run) (time.Duration, error) {
-	all, err := steps(ctx, tx, r.ID)
+	all, err := steps(ctx, tx, r.ID, true)
 	if err != nil {
 		return 0, err
 	}

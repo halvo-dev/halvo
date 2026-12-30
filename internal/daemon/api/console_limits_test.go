@@ -2,13 +2,17 @@ package api
 
 import (
 	"context"
+	"io"
+	"net"
 	"net/http"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/halvo/halvo/gen/ws"
+	"github.com/halvo/halvo/internal/daemon/connlimit"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
@@ -149,6 +153,96 @@ func TestAttackNeighbourOfThePanel(t *testing.T) {
 		h.handler.mu.Unlock()
 		if ended != 2*consolesPerAddress+1 || waiting != consolesPerAddress-1 || authenticated != 2 {
 			t.Errorf("%d connections ended, %d wait and %d have shown a token", ended, waiting, authenticated)
+		}
+	})
+}
+
+// A console that has lost its place for one without a token still gets its
+// code, 4408, and as much time as before to answer it. But from then on, and
+// not before, the listener closes its connection when the address needs one:
+// a client that does not answer keeps nobody out. Consoles that have a place
+// stay, with a token or still without one.
+//
+// Task: TASK-0726 AC-01, AC-02 (S-08, S-09)
+func TestAttackEndedConsolesMakeRoom(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newSocketHarness(t)
+		defer h.close()
+		inner := &memoryListener{connections: make(chan net.Conn), done: make(chan struct{})}
+		l := connlimit.HTTP(inner, 200, nil, nil)
+		server := &http.Server{Handler: l.InProgress(h.handler.Handler()), ReadHeaderTimeout: 5 * time.Second}
+		served := make(chan struct{})
+		go func() { defer close(served); _ = server.Serve(l) }()
+		defer func() { _ = server.Close(); <-served }()
+		raw := func() net.Conn {
+			client, conn := net.Pipe()
+			t.Cleanup(func() { _ = client.Close() })
+			inner.connections <- addressedConn{Conn: conn}
+			return client
+		}
+		h.httpClient.Transport = &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) { return raw(), nil }}
+		flood := func() {
+			for range l.PerKey() + 1 {
+				raw()
+			}
+			synctest.Wait()
+		}
+		open := func(c net.Conn) bool { // what it has received is dropped
+			_ = c.SetReadDeadline(time.Now().Add(time.Millisecond))
+			_, err := io.Copy(io.Discard, c)
+			return err != nil
+		}
+		silent := func() net.Conn { // a console that does not answer
+			c := raw()
+			_, err := io.WriteString(c, rawRequest(http.MethodGet, "/api/servers/"+h.serverID+"/console", map[string]string{"Origin": h.handler.Origin, "Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="}, ""))
+			if err != nil || !open(c) {
+				t.Fatal("no console", err)
+			}
+			return c
+		}
+
+		user := h.dial(t)
+		defer func() { _ = user.CloseNow() }()
+		auth(t, h, user, nil)
+		browser := h.dial(t)
+		defer func() { _ = browser.CloseNow() }()
+		code := make(chan websocket.StatusCode, 1)
+		go func() {
+			_, _, err := browser.Read(context.Background())
+			code <- websocket.CloseStatus(err)
+		}()
+		var waiting []net.Conn
+		for range consolesPerAddress - 1 {
+			waiting = append(waiting, silent())
+		}
+		flood()
+		select {
+		case got := <-code:
+			t.Fatalf("a console ends before it has lost its place: %d", got)
+		default:
+		}
+
+		waiting = append(waiting, silent()) // takes the place of the browser
+		if got := <-code; got != 4408 {
+			t.Errorf("the browser gets %d, want 4408", got)
+		}
+		waiting = append(waiting, silent()) // takes the place of the first silent one
+		synctest.Wait()
+		if !open(waiting[0]) {
+			t.Error("the connection ends without need")
+		}
+		flood()
+		for i, c := range waiting {
+			if got := open(c); got != (i > 0) {
+				t.Errorf("console %d is open: %t", i, got)
+			}
+		}
+		h.backend.pipeline.Line("still here")
+		if m, ok := read(t, user).(ws.ServerOutput); !ok || len(m.Lines) != 1 {
+			t.Errorf("the console with a token gets %v", m)
+		}
+		if l.Rejected() != 0 {
+			t.Errorf("%d connections were refused", l.Rejected())
 		}
 	})
 }

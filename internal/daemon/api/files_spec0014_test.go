@@ -417,7 +417,7 @@ func TestArchiveDownloadFormTokenBoundsAndEvent(t *testing.T) {
 		t.Fatal("overlap", res.StatusCode)
 	}
 	// D47: 1 per server and 2 per node at once.
-	release, ok := h.files.slot(h.files.archives, &h.files.archivesAll, h.serverID, ArchiveDownloadsPerServer, ArchiveDownloadsPerNode)
+	release, ok := h.files.slot(&h.files.archives, h.serverID, h.userID)
 	if !ok {
 		t.Fatal("slot")
 	}

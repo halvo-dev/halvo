@@ -23,9 +23,10 @@ import (
 
 // Server lifecycle operations (SPEC-0005 § Behavior 5 and 6, D22, D24–D32,
 // D53). Admin operations check their admin.* key before the body is read;
-// the client startup update checks server.startup.update and, for
-// image_label, server.startup.image before any field is read (S-01). Every
-// mutation answers its narrow result, never a variable value (D53).
+// the client operations check that the server is visible and their permission
+// (clientFirst), and the startup update for image_label server.startup.image
+// before any field is read (S-01). Every mutation answers its narrow result,
+// never a variable value (D53).
 
 // Body limits of the startup variables (SPEC-0002 § Limits).
 const (
@@ -44,6 +45,16 @@ var envNamePattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 func (h *Handlers) adminFirst(w http.ResponseWriter, r *http.Request, p permissions.Permission) bool {
 	if _, err := nodescope.Scope(r.Context(), h.authz, authz.SubjectFrom(r.Context()), p); err != nil {
 		problem.Write(w, r, h.logger, forbidden(err))
+		return false
+	}
+	return true
+}
+
+// clientFirst is adminFirst for one server of a client: the subject sees it and
+// holds one of anyOf there. The service decides again, also about the values.
+func (h *Handlers) clientFirst(w http.ResponseWriter, r *http.Request, serverID string, anyOf ...permissions.Permission) bool {
+	if err := h.svc.Admit(r.Context(), authz.SubjectFrom(r.Context()), serverID, anyOf...); err != nil {
+		problem.Write(w, r, h.logger, err)
 		return false
 	}
 	return true
@@ -495,6 +506,9 @@ func (h *Handlers) GetServerStartup(w http.ResponseWriter, r *http.Request, serv
 // the permissions (image_label needs server.startup.image) are checked
 // before any field of the body is read (S-01, D27).
 func (h *Handlers) UpdateServerStartup(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
+	if !h.clientFirst(w, r, serverID, permissions.ServerStartupUpdate) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
@@ -521,6 +535,9 @@ func (h *Handlers) UpdateServerStartup(w http.ResponseWriter, r *http.Request, s
 
 // UpdateServerSettings implements PATCH /api/client/servers/{server_id}/settings.
 func (h *Handlers) UpdateServerSettings(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
+	if !h.clientFirst(w, r, serverID, permissions.ServerSettingsRename) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
@@ -541,6 +558,9 @@ func (h *Handlers) UpdateServerSettings(w http.ResponseWriter, r *http.Request, 
 
 // UpdateServerDescription changes the description under the dedicated grant.
 func (h *Handlers) UpdateServerDescription(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
+	if !h.clientFirst(w, r, serverID, permissions.ServerSettingsDescription) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)

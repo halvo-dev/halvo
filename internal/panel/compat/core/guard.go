@@ -18,6 +18,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/nodescope"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 )
 
 // Keys checks a key (D5 to D11): *auth.Service.
@@ -90,7 +91,8 @@ func addressSubject(ip netip.Addr) string {
 // authenticate checks the key of a request on route: the lookup by its
 // identifier and the comparison of the hash, the address, the expiry, the
 // owner, the request limit that the key shares with its native requests, its
-// kind and the second factor of its owner, in this order (D5 to D11).
+// kind and the second factor of its owner, in this order (D5 to D11). With a
+// key that works the connection stays until the request ends (TASK-0738).
 func (a *API) authenticate(ctx context.Context, w http.ResponseWriter, r *http.Request, presented Presented, route *compat.Route) (auth.APIKey, error) {
 	client := auth.Client{IP: authhttp.ClientIP(r), UserAgent: r.UserAgent()}
 	class, wrongKind := permissions.ClassApplication, compat.ConditionAccountKeyOnApplication
@@ -113,6 +115,9 @@ func (a *API) authenticate(ctx context.Context, w http.ResponseWriter, r *http.R
 		if limit := a.showLimit(ctx, w, route); limit != nil {
 			return auth.APIKey{}, limit
 		}
+	}
+	if err == nil && !connlimit.KeepForUser(ctx, key.User.ID) {
+		panic(http.ErrAbortHandler) // the connection is closed: change nothing
 	}
 	return key, err
 }

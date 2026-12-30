@@ -47,7 +47,7 @@ var notVetted = []unvetted{
 	{globs{"internal/daemon/egg/configfile/race_test.go", "internal/panel/eggs/importer/race_on_test.go"}, "the Go shards test every package with -race"},
 	{globs{"tools/deps/m1.go"}, "holds modules in go.mod; go mod tidy reads it, nothing compiles it"},
 	{globs{"internal/daemon/fs/ioc_powerpc_mips_linux.go", "internal/daemon/quota/ioc_powerpc_mips_linux.go", "internal/daemon/backup/seccomp_call_other_linux.go"}, "Halvo ships amd64 and arm64 only"},
-	{globs{"internal/panel/admin/health/statfs_other.go", "internal/panel/admin/logs/owner_other.go", "internal/panel/cli/echo_other.go", "internal/panel/doctor/nofollow_other.go", "internal/shared/connlimit/rlimit_other.go", "tools/eggcatalog/toolpin_other.go", "tools/releasecheck/process_other.go"}, "stubs for platforms Halvo does not run on"},
+	{globs{"internal/panel/admin/health/statfs_other.go", "internal/panel/admin/logs/owner_other.go", "internal/panel/cli/echo_other.go", "internal/panel/doctor/nofollow_other.go", "internal/shared/connlimit/rlimit_other.go", "internal/shared/connlimit/sendqueue_other.go", "tools/eggcatalog/toolpin_other.go", "tools/releasecheck/process_other.go"}, "stubs for platforms Halvo does not run on"},
 }
 
 // goFiles are the tracked Go files that `./...` of the main module can reach.

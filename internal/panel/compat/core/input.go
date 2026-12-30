@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/halvo/halvo/gen/compat"
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -26,7 +27,8 @@ const (
 	maxWriteBody = 4 << 20 // the file of files/write, as natively
 	maxQuery     = 8 << 10
 	maxDepth     = 32
-	maxKeys      = 1000
+	maxKeys      = 1000   // the members of all objects
+	maxValues    = 10_000 // with the elements of all lists
 )
 
 // input is a body or a query as a tree of map[string]any, []any, string,
@@ -73,38 +75,73 @@ func readBody(header http.Header, body io.Reader) (input, error) {
 // parseJSON reads one JSON object. A list is the empty object of a client in
 // PHP, which cannot tell the two apart.
 func parseJSON(raw []byte) (input, error) {
-	if err := strictjson.Check(raw, strictjson.Limits{MaxBytes: maxWriteBody, MaxDepth: maxDepth}); err != nil {
+	decoder, err := strictjson.NewDecoder(raw, strictjson.Limits{MaxBytes: maxWriteBody, MaxDepth: maxDepth})
+	if err != nil {
 		return input{}, errMalformed
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	decoder.UseNumber()
-	var tree any
-	if err := decoder.Decode(&tree); err != nil {
+	t := treeReader{from: decoder}
+	tree, err := t.value()
+	if err != nil || decoder.End() != nil {
 		return input{}, errMalformed
 	}
 	if list, ok := tree.([]any); ok && len(list) == 0 {
 		tree = map[string]any{}
 	}
-	if _, ok := tree.(map[string]any); !ok || countKeys(tree) > maxKeys {
+	if _, ok := tree.(map[string]any); !ok {
 		return input{}, errMalformed
 	}
 	return input{tree}, nil
 }
 
-func countKeys(value any) int {
-	n := 0
-	switch v := value.(type) {
-	case map[string]any:
-		n = len(v)
-		for _, member := range v {
-			n += countKeys(member)
-		}
-	case []any:
-		for _, element := range v {
-			n += countKeys(element)
-		}
+// treeReader builds the tree of an input and counts what is in it: the value
+// "[]," needs many times its three bytes, so it stops at the limit and not
+// behind it.
+type treeReader struct {
+	from         *strictjson.Decoder
+	keys, values int
+}
+
+func (t *treeReader) value() (any, error) {
+	token, err := t.from.Token()
+	if err != nil {
+		return nil, err
 	}
-	return n
+	switch token {
+	case json.Delim('{'):
+		object := map[string]any{}
+		for t.from.More() {
+			key, err := t.from.Token()
+			if err != nil {
+				return nil, err
+			}
+			t.keys++
+			if object[key.(string)], err = t.member(); err != nil { //nolint:forcetypeassert // the decoder takes no other name
+				return nil, err
+			}
+		}
+		_, err = t.from.Token()
+		return object, err
+	case json.Delim('['):
+		list := []any{}
+		for t.from.More() {
+			element, err := t.member()
+			if err != nil {
+				return nil, err
+			}
+			list = append(list, element)
+		}
+		_, err = t.from.Token()
+		return list, err
+	}
+	return token, nil
+}
+
+// member reads the value of a member or an element.
+func (t *treeReader) member() (any, error) {
+	if t.values++; t.values > maxValues || t.keys > maxKeys {
+		return nil, errMalformed
+	}
+	return t.value()
 }
 
 // pair is one parameter of a query or a form: its name, the keys in brackets
@@ -148,15 +185,18 @@ func unescape(text string) string {
 
 // parseForm reads a form or a query as a tree. A key without a text in its
 // brackets is the next element of a list; a later value replaces an earlier
-// one with the same key.
+// one with the same key. Text that is not UTF-8 is refused, as in JSON: later
+// it would have another character instead, and be the name of another file.
 func parseForm(raw string) (map[string]any, error) {
 	pairs, err := parsePairs(raw)
 	if err != nil {
 		return nil, err
 	}
 	root := map[string]any{}
+	var invalid checker
 	for _, p := range pairs {
 		at, key := root, p.name
+		field := key
 		for _, next := range p.keys {
 			inner, ok := at[key].(map[string]any)
 			if !ok {
@@ -166,8 +206,15 @@ func parseForm(raw string) (map[string]any, error) {
 			if at, key = inner, next; key == "" {
 				key = nextIndex(inner)
 			}
+			field += "." + key
 		}
-		at[key] = p.value
+		if at[key] = p.value; !utf8.ValidString(field) || !utf8.ValidString(p.value) {
+			// The client chose the name, so no more of it than any field has.
+			invalid.refuse(strings.ToValidUTF8(field[:min(len(field), 64)], "\uFFFD"), "string", "{} must be a string.")
+		}
+	}
+	if len(invalid.invalid) > 0 {
+		return nil, Refuse(invalid.invalid...)
 	}
 	return root, nil
 }

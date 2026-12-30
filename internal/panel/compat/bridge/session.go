@@ -15,6 +15,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/compat/core"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
 
@@ -262,7 +263,8 @@ func (s *session) message(in received) error {
 }
 
 // authenticate opens the console with the first ticket. A later one for the
-// same key and server extends the connection (D29).
+// same key and server extends the connection (D29). With a ticket the connection
+// belongs to the user of the key and stays until it ends (TASK-0738).
 func (s *session) authenticate(ticket secret.Secret) error {
 	ctx, cancel := context.WithTimeout(s.ctx, openTimeout)
 	defer cancel()
@@ -280,6 +282,9 @@ func (s *session) authenticate(ticket secret.Secret) error {
 		return s.failed("use a ticket", err)
 	}
 	s.badTickets = 0
+	if !connlimit.KeepForUser(ctx, key.User.ID) {
+		return errGone
+	}
 	if s.console != nil {
 		s.extend(until)
 		return s.greet()

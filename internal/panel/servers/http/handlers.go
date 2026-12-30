@@ -571,8 +571,12 @@ func ParsePower(obj jsonbody.Object) (string, error) {
 }
 
 // PowerServer implements POST /api/client/servers/{server_id}/power; the
-// service checks the permission of the requested action (by field).
+// service checks the permission of the requested action (by field), and one of
+// them is needed before the body is read.
 func (h *Handlers) PowerServer(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
+	if !h.clientFirst(w, r, serverID, permissions.ServerPowerStart, permissions.ServerPowerStop, permissions.ServerPowerRestart) {
+		return
+	}
 	obj, err := jsonbody.Read(r)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)

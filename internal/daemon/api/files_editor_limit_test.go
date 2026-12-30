@@ -114,8 +114,8 @@ func TestContentReadsAreBounded(t *testing.T) {
 			_ = c.Close()
 		}
 		synctest.Wait()
-		if h.files.readsAll != 0 || len(h.files.reads) != 0 || h.roots.held.Load() != 0 {
-			t.Fatal("leak", h.files.readsAll, h.files.reads, h.roots.held.Load())
+		if held(&h.files.reads) != 0 || h.roots.held.Load() != 0 {
+			t.Fatal("leak", h.files.reads, h.roots.held.Load())
 		}
 	})
 }

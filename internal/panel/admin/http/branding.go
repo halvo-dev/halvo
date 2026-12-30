@@ -6,7 +6,6 @@ package http
 
 import (
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 
@@ -20,16 +19,17 @@ import (
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/platform/upload"
 )
 
 // BrandingCSP is the Content-Security-Policy of the served images.
 const BrandingCSP = "default-src 'none'"
 
-// WithBranding wires the branding images and the authorizer of their
-// admin routes (admin.settings.manage). Without it the branding
-// operations answer 501 not_implemented.
-func (h *Handlers) WithBranding(b *admin.Branding, a *authz.Authorizer) *Handlers {
-	h.branding, h.authz = b, a
+// WithBranding wires the branding images, the authorizer of their admin
+// routes (admin.settings.manage) and the reader of their uploads, which the
+// icons share. Without it the branding operations answer 501 not_implemented.
+func (h *Handlers) WithBranding(b *admin.Branding, a *authz.Authorizer, uploads *upload.Reader) *Handlers {
+	h.branding, h.authz, h.uploads = b, a, uploads
 	return h
 }
 
@@ -42,11 +42,16 @@ func (h *Handlers) brandingSvc(w http.ResponseWriter, r *http.Request) *admin.Br
 	return h.branding
 }
 
-// checkSettingsManage checks admin.settings.manage (node-independent).
-func (h *Handlers) checkSettingsManage(w http.ResponseWriter, r *http.Request) bool {
-	err := h.authz.CheckAdminNode(r.Context(), authz.SubjectFrom(r.Context()), permissions.AdminSettingsManage, "")
+// allow checks a node-independent admin permission before the body is read; the
+// service decides again.
+func (h *Handlers) allow(w http.ResponseWriter, r *http.Request, p permissions.Permission) bool {
+	if h.authz == nil {
+		h.spec0010Unavailable(w, r)
+		return false
+	}
+	err := h.authz.CheckAdminNode(r.Context(), authz.SubjectFrom(r.Context()), p, "")
 	if errors.Is(err, authz.ErrDenied) || errors.Is(err, authz.ErrOtherNode) {
-		err = problem.New(apierrors.Forbidden, "")
+		err = problem.New(apierrors.Forbidden, "You lack the permission for this action.")
 	}
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
@@ -68,12 +73,11 @@ func settingsEvent(r *http.Request) genactivity.Event {
 }
 
 // UploadBrandingAsset implements PUT /api/application/settings/branding/{asset}
-// (admin.settings.manage). The body is read into a buffer one byte over
-// the asset's bound; anything over it, like every decode failure, is 422
-// branding_invalid.
+// (admin.settings.manage). A body over the asset's bound, like every decode
+// failure, is 422 branding_invalid.
 func (h *Handlers) UploadBrandingAsset(w http.ResponseWriter, r *http.Request, asset openapi.BrandingAsset) {
 	svc := h.brandingSvc(w, r)
-	if svc == nil || !h.checkSettingsManage(w, r) {
+	if svc == nil || !h.allow(w, r, permissions.AdminSettingsManage) {
 		return
 	}
 	a := admin.Asset(asset)
@@ -82,14 +86,10 @@ func (h *Handlers) UploadBrandingAsset(w http.ResponseWriter, r *http.Request, a
 		problem.Write(w, r, h.logger, problem.Validation(problem.Field("/asset", apierrors.ValidationFailed)))
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, int64(maxBytes)+1))
-	var tooLarge *http.MaxBytesError
-	switch {
-	case errors.As(err, &tooLarge):
-		problem.Write(w, r, h.logger, admin.ErrBrandingInvalid)
-		return
-	case err != nil:
-		problem.Write(w, r, h.logger, problem.New(apierrors.BadRequest, "The request body could not be read."))
+	body, done, err := h.uploads.Read(r, authz.SubjectFrom(r.Context()).UserID, int64(maxBytes), admin.ErrBrandingInvalid)
+	defer done()
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
 		return
 	}
 	enc, updated, err := svc.Put(r.Context(), settingsEvent(r), a, body)
@@ -107,7 +107,7 @@ func (h *Handlers) UploadBrandingAsset(w http.ResponseWriter, r *http.Request, a
 // (admin.settings.manage; idempotent).
 func (h *Handlers) DeleteBrandingAsset(w http.ResponseWriter, r *http.Request, asset openapi.BrandingAsset) {
 	svc := h.brandingSvc(w, r)
-	if svc == nil || !h.checkSettingsManage(w, r) {
+	if svc == nil || !h.allow(w, r, permissions.AdminSettingsManage) {
 		return
 	}
 	if _, _, ok := admin.Asset(asset).Limits(); !ok {

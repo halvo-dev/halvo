@@ -1,7 +1,9 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"strconv"
@@ -34,7 +36,25 @@ func (c *Call) Count(bytes int) error {
 	if c.loaded += bytes; c.loaded > c.maxAnswer {
 		return errListTooLarge
 	}
+	if c.loaded > early && !c.writes() && !c.place.now() {
+		return errNoPlace
+	}
 	return nil
+}
+
+// errNoPlace ends a read whose answer needs a place while none is free. The
+// API waits for one and calls the handler again; no client sees it.
+var errNoPlace = errors.New("compat: no place for a large answer")
+
+// takePlace takes the place of a large answer. A read that gets none starts
+// again. A write has changed something, so it waits here, and is answered also
+// without a place.
+func (c *Call) takePlace(ctx context.Context) bool {
+	if c.writes() {
+		_ = c.place.wait(ctx)
+		return true
+	}
+	return c.place.now()
 }
 
 // CountItems is Count for n values of type T, without what they point to.

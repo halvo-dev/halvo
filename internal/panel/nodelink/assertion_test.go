@@ -194,7 +194,7 @@ func TestPreAuthLimit(t *testing.T) {
 	d.Assertion = nil
 
 	// Hold 16 requests in verification (the jti insert waits on a table
-	// lock); the 17th from the same IP is refused at once.
+	// lock); the 17th from the same IP waits for a second and is refused.
 	tx, err := p.Pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +216,18 @@ func TestPreAuthLimit(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeResourceExhausted || paneltest.ErrorCode(err) != "rate_limited" {
 		t.Fatalf("17th pre-auth request: %v", err)
 	}
+	// One that still waits when a slot is free goes on.
+	p.App.NodeLink.WaitForSlots(time.Minute)
+	next := make(chan error, 1)
+	go func() { _, err := d.Hello(nil, nil); next <- err }()
+	paneltest.Eventually(t, 10*time.Second, "the next request waiting", func() bool {
+		known, others := p.App.NodeLink.WaitingCalls()
+		return known+others == 1
+	})
 	_ = tx.Rollback(ctx)
+	if err := paneltest.Outcome(t, next); err != nil {
+		t.Fatalf("the request that waited: %v", err)
+	}
 	wg.Wait()
 	close(errs)
 	for err := range errs {

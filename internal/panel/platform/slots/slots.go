@@ -14,6 +14,7 @@ import (
 type Slots struct {
 	limit int
 	wait  time.Duration
+	queue int // how many of one name may wait, 0 for any number
 
 	mu    sync.Mutex
 	names map[string]*slot
@@ -37,26 +38,18 @@ func (s *Slots) Names() int {
 	return len(s.names)
 }
 
-// Take waits for a free slot of name; if there is none in time, the caller is
-// told to come back.
+// Take waits for a free slot of name; if there is none in time, or too many
+// wait already, the caller is told to come back.
 func (s *Slots) Take(ctx context.Context, name string) (release func(), err error) {
-	s.mu.Lock()
-	entry := s.names[name]
+	entry := s.join(name, s.queue)
 	if entry == nil {
-		entry = &slot{free: make(chan struct{}, s.limit)}
-		s.names[name] = entry
+		return nil, problem.RateLimited(s.wait)
 	}
-	entry.users++
-	s.mu.Unlock()
-
 	wait := time.NewTimer(s.wait)
 	defer wait.Stop()
 	select {
 	case entry.free <- struct{}{}:
-		return sync.OnceFunc(func() {
-			<-entry.free
-			s.leave(name, entry)
-		}), nil
+		return s.release(name, entry), nil
 	case <-ctx.Done():
 		s.leave(name, entry)
 		return nil, context.Cause(ctx)
@@ -64,6 +57,41 @@ func (s *Slots) Take(ctx context.Context, name string) (release func(), err erro
 		s.leave(name, entry)
 		return nil, problem.RateLimited(s.wait)
 	}
+}
+
+// Try takes a slot of name if one is free.
+func (s *Slots) Try(name string) (release func(), ok bool) {
+	entry := s.join(name, 0)
+	select {
+	case entry.free <- struct{}{}:
+		return s.release(name, entry), true
+	default:
+		s.leave(name, entry)
+		return nil, false
+	}
+}
+
+// join counts a call for name, or returns nil if queue calls wait already.
+func (s *Slots) join(name string, queue int) *slot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry := s.names[name]
+	if entry == nil {
+		entry = &slot{free: make(chan struct{}, s.limit)}
+		s.names[name] = entry
+	}
+	if queue > 0 && entry.users >= s.limit+queue {
+		return nil
+	}
+	entry.users++
+	return entry
+}
+
+func (s *Slots) release(name string, entry *slot) func() {
+	return sync.OnceFunc(func() {
+		<-entry.free
+		s.leave(name, entry)
+	})
 }
 
 func (s *Slots) leave(name string, entry *slot) {

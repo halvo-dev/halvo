@@ -45,7 +45,6 @@ import (
 	"github.com/halvo/halvo/internal/daemon/sftp"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/daemon/transfer"
-	"github.com/halvo/halvo/internal/shared/httpserver"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 	"github.com/halvo/halvo/internal/shared/tokens"
 	"golang.org/x/sys/unix"
@@ -631,7 +630,9 @@ func Run(ctx context.Context, c config.Config) error {
 		return e != nil || s.GetPullDisabled()
 	}
 	files.EditorMaxBytes = editorMaxBytes(ctx, db)
-	httpServer, err := httpserver.New(httpserver.Config{Handler: api.RealIP(proxyConfig{remote}, logger, api.Handler(console, files)), TLSConfig: tlsConfig, Dev: c.Dev})
+	// SPEC-0014 D3: the data path takes 40 % of the descriptor limit; over
+	// it a connection waits up to 1 s, then gets 503.
+	httpServer, apiListener, err := remote.dataServer(rp.limits.HTTP, tlsConfig, c.Dev, api.RealIP(proxyConfig{remote}, logger, api.Handler(console, files)))
 	if err != nil {
 		return err
 	}
@@ -660,9 +661,6 @@ func Run(ctx context.Context, c config.Config) error {
 		}
 	}()
 	slog.Info("halvod running", "node_id", state.NodeID, "panel", state.Panel, "listen", remote.config().Listen, "sftp_listen", remote.config().SftpListen, "dev", c.Dev, "disk_probe_path", probePath)
-	// SPEC-0014 D3: the data path takes 40 % of the descriptor limit; over
-	// it a connection waits up to 1 s, then gets 503.
-	apiListener := remote.limitedData(rp.limits.HTTP, tlsConfig)
 	go func() { defer close(done); errs <- httpServer.Serve(apiListener) }()
 	// TASK-0581: disk usage, image prune and diagnostics for the panel. Closed
 	// before the store, and after the link that submits to it.

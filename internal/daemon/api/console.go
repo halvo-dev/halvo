@@ -18,6 +18,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/install"
 	"github.com/halvo/halvo/internal/daemon/revocation"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/shared/connlimit"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
 	"github.com/halvo/halvo/internal/shared/tokens"
@@ -234,7 +235,12 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 		return
 	}
 	evicted := make(chan struct{})
-	authed, release := c.acquire(ip, id, func() { close(evicted) })
+	authed, release := c.acquire(ip, id, func() {
+		// Whatever the console waits for now, the answer to a close frame
+		// included, nobody counts it any more: so the listener may close it.
+		connlimit.LetGo(r.Context())
+		close(evicted)
+	})
 	defer release()
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{originPattern.Replace(r.Header.Get("Origin"))}, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
@@ -405,6 +411,7 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 					_ = conn.Close(4429, "connection limit")
 					return
 				}
+				connlimit.KeepForUser(r.Context(), verified.UserID)
 				if expiration != nil {
 					expiration.Stop()
 				}

@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -299,9 +300,9 @@ func initials(name string) string {
 	return string(letters[:min(len(letters), 2)])
 }
 
-// UploadError is the error of package icon as the avatar operations answer it:
+// uploadError is the error of package icon as the avatar operations answer it:
 // icon_invalid is avatar_invalid here.
-func UploadError(err error) error {
+func uploadError(err error) error {
 	if errors.Is(err, icon.ErrInvalid) {
 		return ErrInvalid
 	}
@@ -317,6 +318,14 @@ func (s *Service) CheckUpload(ctx context.Context) error {
 	return err
 }
 
+// ReadBody reads the picture that userID uploads. It shares the places of the
+// other pictures (icon.Service.ReadBody). The caller has checked CheckUpload
+// before, and calls done when the picture is stored.
+func (s *Service) ReadBody(r *http.Request, userID string) (body []byte, done func(), err error) {
+	body, done, err = s.cfg.Icons.ReadBody(r, userID)
+	return body, done, uploadError(err)
+}
+
 // Upload stores body as the picture of the session's user, records
 // account:avatar.update and returns the new address. The picture is decoded
 // outside the transaction, so no row is locked meanwhile.
@@ -326,7 +335,7 @@ func (s *Service) Upload(ctx context.Context, sess auth.Session, c auth.Client, 
 	}
 	i, err := s.cfg.Icons.Upload(ctx, sess.User.ID, body)
 	if err != nil {
-		return "", UploadError(err)
+		return "", uploadError(err)
 	}
 	version := newVersion()
 	var avatarID string

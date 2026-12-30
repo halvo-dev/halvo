@@ -299,7 +299,8 @@ func New(t testing.TB, o Options) *Panel {
 	if err := p.App.NodeSettings.RefreshProtection(ctx); err != nil {
 		t.Fatal(err)
 	}
-	srv, err := httpserver.New(httpserver.Config{Handler: p.App.Handler, Dev: true, Logger: logger})
+	srv, err := httpserver.New(httpserver.Config{Handler: p.App.Handler, Dev: true, Logger: logger,
+		RequestBuffer: httpserver.PanelRequestBuffer, ConnectionBuffer: httpserver.PanelConnectionBuffer})
 	if err != nil {
 		t.Fatal(err)
 	}
