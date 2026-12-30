@@ -238,6 +238,25 @@ func (s *Service) LatestRun(ctx context.Context, nodeID string, op NodeOperation
 // DownloadDiagnostics returns the latest bundle of the node and records the
 // download.
 func (s *Service) DownloadDiagnostics(ctx context.Context, nodeID string) (Diagnostics, error) {
+	bundle, err := s.latestDiagnostics(ctx, nodeID)
+	if err != nil {
+		return Diagnostics{}, err
+	}
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		return s.recordNodeRun(ctx, tx, nodeID, genactivity.AdminNodeDiagnosticsDownload,
+			genactivity.AdminNodeDiagnosticsDownloadProperties{Bytes: int64(len(bundle.Content))})
+	})
+	return bundle, err
+}
+
+// DiagnosticsText returns the text of the latest bundle of the node for the
+// preview and the upload to the paste target, which records its own event.
+func (s *Service) DiagnosticsText(ctx context.Context, nodeID string) (string, error) {
+	bundle, err := s.latestDiagnostics(ctx, nodeID)
+	return bundle.Content, err
+}
+
+func (s *Service) latestDiagnostics(ctx context.Context, nodeID string) (Diagnostics, error) {
 	node, err := s.GetNode(ctx, nil, nodeID)
 	if err != nil {
 		return Diagnostics{}, err
@@ -246,11 +265,7 @@ func (s *Service) DownloadDiagnostics(ctx context.Context, nodeID string) (Diagn
 	if !ok {
 		return Diagnostics{}, problem.New(apierrors.NotFound, "The panel holds no diagnostics bundle of this node.")
 	}
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return s.recordNodeRun(ctx, tx, nodeID, genactivity.AdminNodeDiagnosticsDownload,
-			genactivity.AdminNodeDiagnosticsDownloadProperties{Bytes: int64(len(bundle.Content))})
-	})
-	return bundle, err
+	return bundle, nil
 }
 
 // OwnsNodeCommand reports whether commandID belongs to the latest run of an

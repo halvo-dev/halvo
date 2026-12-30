@@ -20,6 +20,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/settings"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -40,13 +41,15 @@ type runsWorld struct {
 	link  *paneltest.Stream
 }
 
-func newRunsWorld(t *testing.T) *runsWorld {
+func newRunsWorld(t *testing.T) *runsWorld { return newRunsWorldWith(t, paneltest.Options{}) }
+
+func newRunsWorldWith(t *testing.T, o paneltest.Options) *runsWorld {
 	t.Helper()
 	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
 	infra.SupportedContractVersions = append([]string{infra.NodeOperationsContractVersion}, node...)
 	nodelink.SupportedContractVersions = infra.SupportedContractVersions
 	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
-	p := paneltest.New(t, paneltest.Options{})
+	p := paneltest.New(t, o)
 	w := &runsWorld{t: t, p: p, admin: p.SudoLogin(p.CreateUser("admin", true))}
 	w.node, w.link = w.connect("node", infra.NodeOperationsContractVersion)
 	return w
@@ -310,8 +313,35 @@ func TestNodeDiagnostics(t *testing.T) {
 	if run := w.get(diagnosticsPath); run["state"] != "failed" || run["error_type"] != "urn:halvo:problem:command_expired" {
 		t.Errorf("the run without an answer: %v", run)
 	}
-	// The upload to a paste service is another task (TASK-0543).
-	w.want(w.do(http.MethodGet, w.node.NodeID, "/diagnostics/upload-preview", nil), http.StatusNotImplemented, apierrors.NotImplemented)
+	w.want(w.do(http.MethodGet, w.node.NodeID, "/diagnostics/upload-preview", nil), http.StatusNotFound, apierrors.NotFound)
+}
+
+// The latest bundle of a node goes to the paste target as the preview shows it:
+// with a second redaction. The upload is no download.
+//
+// Task: TASK-0543 AC-02
+func TestNodeDiagnosticsUpload(t *testing.T) {
+	var sent []string
+	web := paneltest.NewFakeWeb(t, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.FormValue("c"))
+		_, _ = rw.Write([]byte(`{"url":"https://paste.example.com/p/1"}`))
+	}))
+	w := newRunsWorldWith(t, paneltest.Options{Integrations: web.Config})
+	if _, err := w.p.App.Settings.Update(t.Context(), genactivity.Event{Actor: genactivity.Actor{Kind: genactivity.SystemActor}}, map[string]settings.Change{
+		"integrations.paste.enabled": {Value: true}, "integrations.paste.url": {Value: "https://" + web.PublicHost()},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w.start(diagnosticsPath, map[string]any{})
+	w.sendBundle(w.command(), "== Versions ==\ndsn: postgres://halvo:planted-password@db/halvo\n")
+	w.ended(diagnosticsPath)
+	preview := w.get("/diagnostics/upload-preview")
+	res := w.do(http.MethodPost, w.node.NodeID, "/diagnostics/upload", map[string]any{"content_sha256": preview["sha256"]})
+	const want = "== Versions ==\ndsn: postgres://halvo:[redacted]@db/halvo\n"
+	if res.Status != http.StatusOK || preview["content"] != want || len(sent) != 1 || sent[0] != want {
+		t.Errorf("%d %s, preview %q, sent %q", res.Status, res.Body, preview["content"], sent)
+	}
+	activitytest.AssertNotRecorded(t, w.p.Pool, genactivity.AdminNodeDiagnosticsDownload)
 }
 
 // A run needs a node that is connected and speaks v1.13. A refused start

@@ -383,7 +383,8 @@
       "default": "",
       "secret": false,
       "env": "HALVO_INTEGRATIONS_PASTE_URL",
-      "max_len": 512,
+      "max_len": 2048,
+      "format": "https_url",
       "root_only": true
     },
     {
@@ -419,7 +420,8 @@
       "default": "",
       "secret": false,
       "env": "HALVO_INTEGRATIONS_TELEMETRY_URL",
-      "max_len": 512,
+      "max_len": 2048,
+      "format": "https_url",
       "root_only": true
     },
     {

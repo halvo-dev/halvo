@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/paneltest"
@@ -47,9 +48,12 @@ func (w *world) nodeOperationRequests() map[string]func(string, paneltest.User) 
 			if rule.Method == http.MethodPost {
 				req.Body = map[string]any{}
 			}
-			if op == "createNodeDiagnostics" && c != "" {
+			if class, _ := permissions.OperationClass(op); class == permissions.ClassAccountMutation && c != "" {
 				w.resetRates()
 				req.Cookie = w.mfaSudo(u)
+			}
+			if op == "uploadNodeDiagnostics" {
+				req.Body = map[string]any{"content_sha256": strings.Repeat("0", 64)}
 			}
 			return req
 		}

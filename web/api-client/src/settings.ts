@@ -381,10 +381,11 @@ export const settingsCatalog = [
     "key": "integrations.paste.url",
     "type": "string",
     "default": "",
-    "max_len": 512,
+    "max_len": 2048,
     "secret": false,
     "env": "HALVO_INTEGRATIONS_PASTE_URL",
-    "root_only": true
+    "root_only": true,
+    "format": "https_url"
   },
   {
     "key": "integrations.telemetry.allow_private_network",
@@ -417,10 +418,11 @@ export const settingsCatalog = [
     "key": "integrations.telemetry.url",
     "type": "string",
     "default": "",
-    "max_len": 512,
+    "max_len": 2048,
     "secret": false,
     "env": "HALVO_INTEGRATIONS_TELEMETRY_URL",
-    "root_only": true
+    "root_only": true,
+    "format": "https_url"
   },
   {
     "key": "logs.retention_days",

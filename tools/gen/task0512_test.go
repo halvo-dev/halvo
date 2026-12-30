@@ -602,7 +602,8 @@ func TestTASK0512IntegrationSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for value, ok := range map[string]bool{"": true, "https://paste.example.com/api": true, "https://": false, "http://169.254.169.254/latest": false, "file:///etc/passwd": false, "paste.example.com": false} {
+		for value, ok := range map[string]bool{"": true, "https://paste.example.com/api": true, "https://": false, "http://169.254.169.254/latest": false, "file:///etc/passwd": false, "paste.example.com": false,
+			"https://paste.example.com:8443/api?x=1": true, "https://user@paste.example.com": false, "https://paste.example.com/#a": false, "https://paste.example.com/a b": false} {
 			if re.MatchString(value) != ok {
 				t.Errorf("%s: %q accepted must be %v", key, value, ok)
 			}

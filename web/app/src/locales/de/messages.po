@@ -2550,6 +2550,10 @@ msgstr "1 Prüfung fehlgeschlagen"
 msgid "1 check passed"
 msgstr "1 Prüfung ohne Befund"
 
+#: src/features/admin/paste-upload.tsx
+msgid "1 day"
+msgstr "1 Tag"
+
 #: src/features/mounts/mount-pages.tsx
 msgid "1 egg"
 msgstr "1 Egg"
@@ -2569,6 +2573,10 @@ msgstr "1 h"
 #: src/features/nodes/node-card.tsx
 msgid "1 h: peak {highest}"
 msgstr "1 Std.: max. {highest}"
+
+#: src/features/admin/paste-upload.tsx
+msgid "1 hour"
+msgstr "1 Stunde"
 
 #: src/features/admin-health/health-model.ts
 msgid "1 job has been running for too long."
@@ -2664,6 +2672,10 @@ msgstr "1. Neues Image eintragen"
 #: src/features/setup/setup-page.tsx
 msgid "12 characters; spaces and hyphens are ignored."
 msgstr "12 Zeichen; Leerzeichen und Bindestriche werden ignoriert."
+
+#: src/features/admin/paste-upload.tsx
+msgid "14 days"
+msgstr "14 Tagen"
 
 #: src/features/nodes/node-image-update.tsx
 msgid "2. Replace the container"
@@ -6922,6 +6934,10 @@ msgstr "Kopieren Sie den Schlüssel jetzt und bewahren Sie ihn sicher auf. Er wi
 msgid "Copy the line"
 msgstr "Zeile kopieren"
 
+#: src/features/admin/paste-upload.tsx
+msgid "Copy the link of the upload"
+msgstr "Link des hochgeladenen Textes kopieren"
+
 #: src/features/webhooks/secret-panel.tsx
 msgid "Copy the secret now and store it with the receiver. It is shown only this once; Halvo keeps it encrypted and cannot show it again."
 msgstr "Kopieren Sie das Geheimnis jetzt und hinterlegen Sie es beim Empfänger. Es wird nur dieses eine Mal angezeigt; Halvo speichert es verschlüsselt und kann es nicht erneut anzeigen."
@@ -8869,6 +8885,10 @@ msgstr "Es werden entweder alle Server geändert oder keiner."
 #: src/features/subusers/subusers-page.tsx
 msgid "Email address"
 msgstr "E-Mail-Adresse"
+
+#: src/features/nodes/node-diagnostics.tsx
+msgid "Email addresses and names in log lines stay readable, as do names of images, also with the address of a private registry: read the text before you upload it."
+msgstr "E-Mail-Adressen und Namen in Protokollzeilen bleiben lesbar, ebenso Namen von Images, auch mit der Adresse einer privaten Registry: Lesen Sie den Text, bevor Sie ihn hochladen."
 
 #: src/features/activity/activity-sentences.ts
 msgid "email code"
@@ -13109,6 +13129,10 @@ msgstr "Unterbenutzer werden geladen …"
 #: src/features/admin-settings/telemetry-section.tsx
 msgid "Loading the telemetry payload…"
 msgstr "Telemetrie-Daten werden geladen …"
+
+#: src/features/admin/paste-upload.tsx
+msgid "Loading the text to upload…"
+msgstr "Text zum Hochladen wird geladen …"
 
 #: src/features/transfers/transfer-section.tsx
 msgid "Loading the transfer…"
@@ -21968,6 +21992,17 @@ msgstr "Text auf Deutsch"
 msgid "Text of the bundle"
 msgstr "Text des Pakets"
 
+#. placeholder {0}: n(data.lines)
+#. placeholder {1}: formatBytes(data.bytes, i18n.locale)
+#: src/features/admin/paste-upload.tsx
+msgid "Text to upload: {0} lines, {1}"
+msgstr "Text zum Hochladen: {0} Zeilen, {1}"
+
+#. placeholder {0}: formatBytes(data.bytes, i18n.locale)
+#: src/features/admin/paste-upload.tsx
+msgid "Text to upload: 1 line, {0}"
+msgstr "Text zum Hochladen: 1 Zeile, {0}"
+
 #: src/lib/problem-messages.ts
 msgid "The .halvoignore file of the server contains an invalid pattern."
 msgstr "Die .halvoignore-Datei des Servers enthält ein ungültiges Muster."
@@ -23750,6 +23785,10 @@ msgstr "Der Link konnte nicht angefordert werden. Prüfen Sie Ihre Verbindung un
 msgid "The link expired after 60 seconds or was already used. Enter the setup code from the terminal to continue."
 msgstr "Der Link ist nach 60 Sekunden abgelaufen oder wurde bereits verwendet. Geben Sie den Einrichtungscode aus dem Terminal ein, um fortzufahren."
 
+#: src/features/admin/paste-upload.tsx
+msgid "The link expires after"
+msgstr "Der Link läuft ab nach"
+
 #: src/features/account/email-confirm-page.tsx
 msgid "The link is incomplete, was already used or has expired, or the address can no longer be used. A confirmation link works once and for 24 hours. Request the change again in your account."
 msgstr "Der Link ist unvollständig, wurde bereits verwendet oder ist abgelaufen, oder die Adresse kann nicht mehr verwendet werden. Ein Bestätigungslink funktioniert einmal und 24 Stunden lang. Fordern Sie die Änderung in Ihrem Konto erneut an."
@@ -24871,9 +24910,13 @@ msgstr "Das Panel entfernt seinen Eintrag und hört auf, es zu versuchen. Die Da
 msgid "The panel runs every check every 5 minutes and keeps the last result."
 msgstr "Das Panel führt alle Prüfungen alle 5 Minuten aus und speichert das letzte Ergebnis."
 
+#: src/features/admin/paste-upload.tsx
+msgid "The panel sends exactly the text below to {target}. Whoever has the link can usually read it until it expires."
+msgstr "Das Panel sendet genau den folgenden Text an {target}. Wer den Link hat, kann ihn meist bis zum Ablauf lesen."
+
 #: src/features/nodes/node-diagnostics.tsx
-msgid "The panel sends the bundle nowhere. Every admin who may manage this node can read and download it here. Names of images stay readable, also with the address of a private registry. So check the text before you share it."
-msgstr "Das Panel sendet das Paket nirgendwohin. Alle Admins, die diesen Knoten verwalten dürfen, können es hier lesen und herunterladen. Namen von Images bleiben lesbar, auch mit der Adresse einer privaten Registry. Prüfen Sie den Text deshalb, bevor Sie ihn weitergeben."
+msgid "The panel sends the bundle nowhere by itself. Every admin who may manage this node can read and download it here. Names of images stay readable, also with the address of a private registry. So check the text before you share it."
+msgstr "Das Panel sendet das Paket nicht von sich aus. Alle Admins, die diesen Knoten verwalten dürfen, können es hier lesen und herunterladen. Namen von Images bleiben lesbar, auch mit der Adresse einer privaten Registry. Prüfen Sie den Text deshalb, bevor Sie ihn weitergeben."
 
 #: src/features/databases/database-list.tsx
 msgid "The panel sets a new random password. The old password stops working right away, so update every config that uses it."
@@ -26417,6 +26460,10 @@ msgstr "Der Text ist größer als {limit}. Der Editor kann keine größeren Date
 msgid "The text is too large for a copy in this browser. Save it so it is not lost."
 msgstr "Der Text ist zu groß für eine Kopie in diesem Browser. Speichern Sie ihn, damit er nicht verloren geht."
 
+#: src/features/admin/paste-upload.tsx
+msgid "The text to upload could not be loaded"
+msgstr "Der Text zum Hochladen konnte nicht geladen werden"
+
 #: src/features/schedules/cron-editor.tsx
 msgid "The time zone is not known to the panel."
 msgstr "Das Panel kennt diese Zeitzone nicht."
@@ -26897,6 +26944,10 @@ msgstr "Es gibt noch keinen Einrichtungscode. Führen Sie zuerst sudo halvo setu
 msgid "There is no source. Add one to browse eggs."
 msgstr "Es gibt keine Quelle. Fügen Sie eine hinzu, um Eggs zu durchsuchen."
 
+#: src/features/admin/paste-upload.tsx
+msgid "There is no text to upload."
+msgstr "Es gibt keinen Text zum Hochladen."
+
 #: src/lib/problem-messages.ts
 msgid "There is not enough free disk space to merge the backup into the current files."
 msgstr "Es ist nicht genug freier Speicherplatz vorhanden, um das Backup mit den aktuellen Dateien zusammenzuführen."
@@ -26904,6 +26955,10 @@ msgstr "Es ist nicht genug freier Speicherplatz vorhanden, um das Backup mit den
 #: src/features/files/file-notice.tsx
 msgid "There may be more."
 msgstr "Es können weitere sein."
+
+#: src/features/admin-logs/logs-page.tsx
+msgid "These are the last 1,000 lines at most. Passwords, tokens and keys are blacked out. Email addresses, IP addresses and names in the lines stay readable: read the text before you upload it."
+msgstr "Das sind höchstens die letzten 1.000 Zeilen. Passwörter, Tokens und Schlüssel sind geschwärzt. E-Mail-Adressen, IP-Adressen und Namen in den Zeilen bleiben lesbar: Lesen Sie den Text, bevor Sie ihn hochladen."
 
 #: src/features/backups/move-repository.tsx
 msgid "These backups of the deleted servers are safe on the backup gateway. Move a repository to another node, then restore its backups there or create a server from one of them."
@@ -28660,6 +28715,7 @@ msgstr "Wird aktualisiert …"
 msgid "Upgrade every enrolled daemon and wait for it to reconnect before changing the public panel URL."
 msgstr "Aktualisieren Sie jeden eingerichteten Daemon und warten Sie auf seine erneute Verbindung, bevor Sie die öffentliche Panel-URL ändern."
 
+#: src/features/admin/paste-upload.tsx
 #: src/features/files/file-browser.tsx
 msgid "Upload"
 msgstr "Hochladen"
@@ -28685,6 +28741,10 @@ msgstr "Logo hochladen"
 msgid "Upload a picture"
 msgstr "Bild hochladen"
 
+#: src/features/admin/paste-upload.tsx
+msgid "Upload as a link…"
+msgstr "Als Link hochladen …"
+
 #: src/features/files/file-browser.tsx
 msgid "Upload files or create a folder to get started."
 msgstr "Laden Sie Dateien hoch oder legen Sie einen Ordner an, um loszulegen."
@@ -28697,9 +28757,27 @@ msgstr "Upload-Limit ({rate})"
 msgid "Upload limit per file ({mib})"
 msgstr "Upload-Limit je Datei ({mib})"
 
+#: src/features/nodes/node-diagnostics.tsx
+msgid "Upload the diagnostics bundle?"
+msgstr "Diagnosepaket hochladen?"
+
+#. placeholder {0}: dayLabel(date)
+#: src/features/admin-logs/logs-page.tsx
+msgid "Upload the errors of {0}?"
+msgstr "Fehler vom {0} hochladen?"
+
+#. placeholder {0}: dayLabel(date)
+#: src/features/admin-logs/logs-page.tsx
+msgid "Upload the log of {0}?"
+msgstr "Protokoll vom {0} hochladen?"
+
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Uploaded"
 msgstr "Hochgeladen"
+
+#: src/features/admin/paste-upload.tsx
+msgid "Uploaded. Copy the link now: the panel does not keep it and does not show it again."
+msgstr "Hochgeladen. Kopieren Sie den Link jetzt: Das Panel speichert ihn nicht und zeigt ihn nicht noch einmal an."
 
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Uploading · {percent} %"
@@ -28717,6 +28795,7 @@ msgstr "Hochladen an {serverCount} Server"
 #: src/features/account/console-font-row.tsx
 #: src/features/account/picture-row.tsx
 #: src/features/admin-settings/branding-section.tsx
+#: src/features/admin/paste-upload.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Uploading…"
 msgstr "Wird hochgeladen …"
@@ -28752,6 +28831,10 @@ msgstr "Das Hochladen von Bildern ist auf diesem Panel ausgeschaltet, deshalb si
 #: src/components/upload-tray/leave-guard.tsx
 msgid "Uploads to {names} are still running"
 msgstr "Uploads nach {names} laufen noch"
+
+#: src/features/admin/paste-upload.tsx
+msgid "Uploads were turned off in the settings."
+msgstr "Das Hochladen wurde in den Einstellungen ausgeschaltet."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Uppercase letters, digits and underscores."

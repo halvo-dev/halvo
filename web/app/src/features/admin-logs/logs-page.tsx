@@ -1,8 +1,8 @@
 // `/admin/logs` (SPEC-0010 AC-06, D12, D13, D34; P-BASE-06; T-B07; TASK-0289,
 // page audit P-07): the panel's daily log files (newest first). The header
-// row holds the day, its size, the download of the whole day (nothing is
-// uploaded anywhere, D13) and the deletion of a past day
-// (`admin.settings.manage`; today is refused by the panel). Below it the
+// row holds the day, its size, the download of the whole day, the upload to the
+// paste service of the operator if there is one (D57) and the deletion of a past
+// day (`admin.settings.manage`; today is refused by the panel). Below it the
 // filters: the level as a segmented control with the count of each level
 // among the loaded lines, a text filter over the loaded lines, and "only
 // errors", which asks the panel for the errors of the whole day. The lines
@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { QueryFrame, SudoConfirmDialog } from "@/features/account/account-ui";
 import { FilterBar, FilterSelect, filterSearchClass } from "@/features/admin/admin-filters";
 import { AdminQueryFrame, LoadingFrame, useNumber } from "@/features/admin/admin-ui";
+import { PasteUpload } from "@/features/admin/paste-upload";
 import {
   filterRecords,
   type LevelFilter,
@@ -209,6 +210,12 @@ function LogBrowser({ days }: { days: LogDay[] }) {
     ...LOG_LEVELS.map((level) => ({ value: level, label: levelLabel(level) })),
   ];
 
+  // The upload takes what the panel filters: the whole day, or only its errors.
+  const uploadLevel = errorsOnly ? "error" : "debug";
+  const uploadOf = {
+    params: { path: { date }, query: { level: uploadLevel } },
+  } as const;
+
   if (day === undefined) return null;
   return (
     <>
@@ -254,6 +261,28 @@ function LogBrowser({ days }: { days: LogDay[] }) {
                 <DownloadIcon aria-hidden="true" />
                 <Trans>Download the day</Trans>
               </a>
+              <PasteUpload
+                key={`${date}-${uploadLevel}`}
+                name={["log", date, uploadLevel]}
+                title={
+                  errorsOnly
+                    ? t`Upload the errors of ${dayLabel(date)}?`
+                    : t`Upload the log of ${dayLabel(date)}?`
+                }
+                note={
+                  <Trans>
+                    These are the last 1,000 lines at most. Passwords, tokens and keys are blacked
+                    out. Email addresses, IP addresses and names in the lines stay readable: read
+                    the text before you upload it.
+                  </Trans>
+                }
+                load={() =>
+                  unwrap(api.GET("/api/application/logs/{date}/upload-preview", uploadOf))
+                }
+                send={(body) =>
+                  unwrap(api.POST("/api/application/logs/{date}/upload", { ...uploadOf, body }))
+                }
+              />
               {!today && canDelete && (
                 <Button variant="destructive" onClick={() => setRemoving(true)}>
                   <Trash2Icon aria-hidden="true" />

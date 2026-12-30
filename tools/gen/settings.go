@@ -25,7 +25,9 @@ type settingEntry struct {
 	RootOnly bool `yaml:"root_only,omitempty" json:"root_only,omitempty"`
 	// Format names a structured string value: cidr_list is a comma-separated
 	// list of at most MaxItems IPv4/IPv6 CIDRs (SPEC-0009 D84), origin_list one
-	// of at most MaxItems exact http or https origins (SPEC-0016 D37).
+	// of at most MaxItems exact http or https origins (SPEC-0016 D37); https_url
+	// is an absolute https URL that is empty by default, because Halvo ships no
+	// target of its own (SPEC-0010 D56, D60).
 	Format   string `yaml:"format,omitempty" json:"format,omitempty"`
 	MaxItems int    `yaml:"max_items,omitempty" json:"max_items,omitempty"`
 }
@@ -33,6 +35,9 @@ type settingEntry struct {
 // settingStringLimit bounds every string setting; a cidr_list of 64 IPv6
 // CIDRs needs about 2.8 KiB.
 const settingStringLimit = 4096
+
+// settingURLLimit bounds an https_url setting (SPEC-0010 D60).
+const settingURLLimit = 2048
 
 func parseSettings(r io.Reader) ([]settingEntry, error) {
 	var c struct {
@@ -59,6 +64,9 @@ func parseSettings(r io.Reader) ([]settingEntry, error) {
 		switch {
 		case e.Format == "" && e.MaxItems != 0:
 			return nil, fmt.Errorf("max_items requires a format")
+		case e.Format == "https_url" && (e.Type != "string" || e.Sensitive || e.Default != "" || e.MaxItems != 0 || e.MaxLen > settingURLLimit):
+			return nil, fmt.Errorf("invalid https_url setting")
+		case e.Format == "https_url":
 		case e.Format != "" && !slices.Contains([]string{"cidr_list", "origin_list"}, e.Format):
 			return nil, fmt.Errorf("unknown setting format")
 		case e.Format != "" && (e.Type != "string" || e.Sensitive || e.MaxItems < 1 || e.MaxItems > 256):
@@ -109,7 +117,7 @@ func renderSettingsGo(entries []settingEntry) ([]byte, error) {
 		w.line("%s Key = %q", identifier(e.Key), e.Key)
 	}
 	w.line(")")
-	w.line("// RootOnly settings change only in a human root session in sudo mode (SPEC-0009 D49, D84).\n// Format cidr_list is a comma-separated list of at most MaxItems CIDRs,\n// origin_list one of at most MaxItems exact http or https origins.")
+	w.line("// RootOnly settings change only in a human root session in sudo mode (SPEC-0009 D49, D84).\n// Format cidr_list is a comma-separated list of at most MaxItems CIDRs,\n// origin_list one of at most MaxItems exact http or https origins, https_url\n// an absolute https URL without user info and fragment, or empty.")
 	w.line("type Definition struct {Key Key; Type string; Default any; Min int64; Max int64; MaxLen int; Secret bool; Env string; Values []string; RootOnly bool; Format string; MaxItems int}")
 	w.line("func All() []Key {return []Key{")
 	for _, e := range entries {

@@ -286,7 +286,7 @@ func settingsTable(s *source, literals map[string][]keyUse) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString("\n## Instance settings set from the environment\n\n")
-	b.WriteString("Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or the process environment. A value there **locks** the setting: the admin area shows it read-only. A secret setting is never written into the file: set its `_FILE` form to a file (mode `0600`) or to `credential:<name>`.\n\n")
+	b.WriteString("Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or the process environment. A value there **locks** the setting: the admin area shows it read-only. A secret setting is never written into the file: set its `_FILE` form to a file (mode `0600`) or to `credential:<name>`. The format `cidr_list` is a comma-separated list of networks such as `10.0.0.0/8`, and `https_url` is an absolute `https` URL without a user name, a password or a fragment.\n\n")
 	b.WriteString("| Variable | Setting | Type | Default | Notes |\n|---|---|---|---|---|\n")
 	seen := map[string]bool{}
 	for _, c := range cases {
@@ -297,6 +297,9 @@ func settingsTable(s *source, literals map[string][]keyUse) (string, error) {
 		seen[env] = true
 		var notes []string
 		vals := s.fieldStrings(c, "Values")
+		if gensettings.Key(c.Value) == gensettings.IntegrationsTelemetryEnabled {
+			notes = append(notes, "only `false` has an effect: it forces telemetry off, `true` is ignored")
+		}
 		if len(vals) > 0 {
 			notes = append(notes, "one of "+strings.Join(quoteAll(vals), ", "))
 		}
@@ -307,8 +310,11 @@ func settingsTable(s *source, literals map[string][]keyUse) (string, error) {
 			notes = append(notes, "at most "+n+" characters")
 		}
 		if f := s.fieldString(c, "Format"); f != "" {
-			items := s.fieldString(c, "MaxItems")
-			notes = append(notes, "format `"+f+"` (at most "+items+" items)")
+			note := "format `" + f + "`"
+			if items := s.fieldString(c, "MaxItems"); items != "" && items != "0" {
+				note += " (at most " + items + " items)"
+			}
+			notes = append(notes, note)
 		}
 		if s.fieldBool(c, "Secret") {
 			notes = append(notes, "secret: set `"+env+"_FILE` instead")

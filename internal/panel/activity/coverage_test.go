@@ -23,15 +23,23 @@ import (
 // each with the decision that defers it. The list is closed: an entry that
 // gains an assertion fails the check, so it cannot go stale.
 var noCodePath = map[genactivity.Name]string{
-	genactivity.AdminLogsUpload:            "TASK-0543 (SPEC-0010 D57)",
-	genactivity.AdminNodeDiagnosticsUpload: "TASK-0543 (SPEC-0010 D58)",
-	genactivity.AdminTelemetrySend:         "TASK-0543 (SPEC-0010 D59)",
+
 	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
 	// their update, egg index and setup events.
 	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events
 	// (TASK-0133); TASK-0135 removed the panel's CLI maintenance.
 	genactivity.ServerFileCopy: "TASK-0133 (SPEC-0014 D10, D64)",
 	genactivity.ServerFilePull: "TASK-0133 (SPEC-0014 D13, D64)",
+}
+
+// codeElsewhere lists the events that another package records than their
+// emitted_by names: the uploads are next to the client they share, and
+// telemetry records its own run. Their assertion must be there. The list goes
+// once the catalog names that package.
+var codeElsewhere = map[genactivity.Name]string{
+	genactivity.AdminLogsUpload:            "panel/platform",
+	genactivity.AdminNodeDiagnosticsUpload: "panel/platform",
+	genactivity.AdminTelemetrySend:         "panel/telemetry",
 }
 
 func TestTASK0508ActivityOperations(t *testing.T) {
@@ -203,8 +211,15 @@ func TestTASK0512PanelActivityFixtures(t *testing.T) {
 			actor := genactivity.Actor{Kind: genactivity.UserActor, ID: "usr_01jd6x1q3hf8r9e3t5x4mbz703", IsAdmin: true}
 			if fixture.operation == "" {
 				actor = genactivity.Actor{Kind: genactivity.SystemActor}
-			} else if events := slices.Concat(activitytest.OperationEvents[fixture.operation], activitytest.ReadOperationEvents[fixture.operation]); !slices.Equal(events, []genactivity.Name{fixture.event}) {
-				t.Fatalf("operation maps to %v, want %s", events, fixture.event)
+			} else {
+				want := []genactivity.Name{fixture.event}
+				if fixture.operation == "enableTelemetry" || fixture.operation == "disableTelemetry" {
+					// The switch is a setting, so it comes on top of the settings event.
+					want = []genactivity.Name{genactivity.AdminSettingsUpdate, fixture.event}
+				}
+				if events := slices.Concat(activitytest.OperationEvents[fixture.operation], activitytest.ReadOperationEvents[fixture.operation]); !slices.Equal(events, want) {
+					t.Fatalf("operation maps to %v, want %v", events, want)
+				}
 			}
 			e := genactivity.Event{
 				Name: fixture.event, Actor: actor, Subjects: fixture.subjects, Properties: fixture.properties,
@@ -351,6 +366,9 @@ func TestCatalogCoverage(t *testing.T) {
 		d, _ := genactivity.Describe(name)
 		emitters[d.EmittedBy] = true
 	}
+	for _, emitter := range codeElsewhere {
+		emitters[emitter] = true
+	}
 	for emitter := range emitters {
 		switch {
 		case emitter == "daemon":
@@ -366,6 +384,12 @@ func TestCatalogCoverage(t *testing.T) {
 	missing := 0
 	for _, name := range genactivity.All() {
 		d, _ := genactivity.Describe(name)
+		if emitter, ok := codeElsewhere[name]; ok {
+			if emitter == d.EmittedBy {
+				t.Errorf("%s is emitted by %s; remove it from codeElsewhere", name, emitter)
+			}
+			d.EmittedBy = emitter
+		}
 		asserted := covered[d.EmittedBy][name]
 		_, deferred := noCodePath[name]
 		switch {

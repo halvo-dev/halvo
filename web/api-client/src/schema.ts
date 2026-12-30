@@ -306,7 +306,7 @@ export interface paths {
         };
         /**
          * Preview a node diagnostics upload
-         * @description SPEC-0010 D58. Exactly the text uploadNodeDiagnostics would send: the bundle of the latest succeeded createNodeDiagnostics run, at most 1 MiB, as the daemon and the panel redacted it (S-13), with its SHA-256; 404 until a run succeeded. It asks the node for nothing and nothing leaves the instance. Works without a configured paste target. API keys are refused, as for the bundle itself. Not recorded. Until implemented, returns 501.
+         * @description SPEC-0010 D58. Exactly the text uploadNodeDiagnostics would send: the bundle of the latest succeeded createNodeDiagnostics run, at most 1 MiB, as the daemon and the panel redacted it (S-13), with its SHA-256; 404 until a run succeeded. It asks the node for nothing and nothing leaves the instance. Works without a configured paste target. API keys are refused, as for the bundle itself. Not recorded.
          */
         get: operations["getNodeDiagnosticsUploadPreview"];
         put?: never;
@@ -328,7 +328,7 @@ export interface paths {
         put?: never;
         /**
          * Upload node diagnostics to the paste target
-         * @description SPEC-0010 D58, D60. Sends the previewed text to integrations.paste.url and returns the share URL once; the panel never stores it. The panel sends it, never the node. Needs admin.nodes.manage on the node and a sudo ticket; API keys are refused. 403 integration_disabled while integrations.paste.enabled is false, 422 integration_not_configured without a URL, 404 until a createNodeDiagnostics run succeeded, 409 preview_stale when content_sha256 is not the SHA-256 of the text it would send now, 502 integration_failed when the target refuses it or does not answer within 10 s (detail holds the status code only). At most 10 uploads per hour and admin, together with uploadPanelLog. Records admin:node.diagnostics-upload. Until implemented, returns 501.
+         * @description SPEC-0010 D58, D60. Sends the previewed text to integrations.paste.url and returns the share URL once; the panel never stores it. The panel sends it, never the node. Needs admin.nodes.manage on the node and a sudo ticket; API keys are refused. 403 integration_disabled while integrations.paste.enabled is false, 422 integration_not_configured without a URL, 404 until a createNodeDiagnostics run succeeded, 409 preview_stale when content_sha256 is not the SHA-256 of the text it would send now, 502 integration_failed when the target refuses it or does not answer within 10 s (detail holds the status code only). At most 10 uploads per hour and admin, together with uploadPanelLog. Records admin:node.diagnostics-upload.
          */
         post: operations["uploadNodeDiagnostics"];
         delete?: never;
@@ -4393,7 +4393,7 @@ export interface paths {
         };
         /**
          * Preview a panel log upload
-         * @description SPEC-0010 D57. Exactly the text uploadPanelLog would send: the last 1000 lines of the day's files at most, after the level filter and at most 1 MiB, redacted as written (S-13), with its SHA-256. Nothing leaves the instance. Works without a configured paste target. File names are built from the validated date only (S-12); a day without files is 404 logs_not_found. Not recorded. Until implemented, returns 501.
+         * @description SPEC-0010 D57. Exactly the text uploadPanelLog would send: the last 1000 lines of the day's files at most, after the level filter and at most 1 MiB, redacted as written (S-13), with its SHA-256. Nothing leaves the instance. Works without a configured paste target. File names are built from the validated date only (S-12); a day without files is 404 logs_not_found. Not recorded.
          */
         get: operations["getPanelLogUploadPreview"];
         put?: never;
@@ -4415,7 +4415,7 @@ export interface paths {
         put?: never;
         /**
          * Upload a panel log to the paste target
-         * @description SPEC-0010 D57, D60. Reads the previewed selection again (the same date and level), sends it to integrations.paste.url and returns the share URL once; the panel never stores it. Needs admin.logs.read and a sudo ticket; API keys are refused. 403 integration_disabled while integrations.paste.enabled is false, 422 integration_not_configured without a URL, 409 preview_stale when content_sha256 differs because the day's file grew, 502 integration_failed when the target refuses it or does not answer within 10 s (detail holds the status code only). At most 10 uploads per hour and admin, together with uploadNodeDiagnostics. Records admin:logs.upload without the content and the URL. Until implemented, returns 501.
+         * @description SPEC-0010 D57, D60. Reads the previewed selection again (the same date and level), sends it to integrations.paste.url and returns the share URL once; the panel never stores it. Needs admin.logs.read and a sudo ticket; API keys are refused. 403 integration_disabled while integrations.paste.enabled is false, 422 integration_not_configured without a URL, 409 preview_stale when content_sha256 differs because the day's file grew, 502 integration_failed when the target refuses it or does not answer within 10 s (detail holds the status code only). At most 10 uploads per hour and admin, together with uploadNodeDiagnostics. Records admin:logs.upload without the content and the URL.
          */
         post: operations["uploadPanelLog"];
         delete?: never;
@@ -4433,7 +4433,7 @@ export interface paths {
         };
         /**
          * Preview the telemetry payload
-         * @description SPEC-0010 D59. Exactly the next payload, whether telemetry is on or off, and its SHA-256. instance_id and sent_at are empty here and in the hashed form, because both are set when a payload is sent. The same data always gives the same payload and SHA-256. Nothing leaves the instance. Not recorded. Until implemented, returns 501.
+         * @description SPEC-0010 D59. Exactly the next payload, whether telemetry is on or off, and its SHA-256. instance_id and sent_at are empty here and in the hashed form, because both are set when a payload is sent. The same data always gives the same payload and SHA-256. Nothing leaves the instance. Not recorded.
          */
         get: operations["getTelemetryPreview"];
         put?: never;
@@ -4455,7 +4455,7 @@ export interface paths {
         put?: never;
         /**
          * Turn telemetry on
-         * @description SPEC-0010 D59. The only way to turn telemetry on, for a human root admin session in sudo mode (auth_trust). preview_sha256 must be the SHA-256 of a fresh payload (409 preview_stale otherwise); 422 integration_not_configured without integrations.telemetry.url. Every call draws a new random instance ID, so a pause cannot be linked. HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off: with false this is 409 setting_locked; true never starts sending without an enable stored here. The panel then sends one payload a day at a random minute and never retries in a loop. Records admin:integration.enable. Until implemented, returns 501.
+         * @description SPEC-0010 D59. The only way to turn telemetry on, for a human root admin session in sudo mode (auth_trust). preview_sha256 must be the SHA-256 of a fresh payload (409 preview_stale otherwise); 422 integration_not_configured without integrations.telemetry.url. Every call draws a new random instance ID, so a pause cannot be linked. HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off: with false this is 409 setting_locked; true never starts sending without an enable stored here. The panel then sends one payload a day at a random minute and never retries in a loop. Records admin:integration.enable.
          */
         post: operations["enableTelemetry"];
         delete?: never;
@@ -4475,7 +4475,7 @@ export interface paths {
         put?: never;
         /**
          * Turn telemetry off
-         * @description SPEC-0010 D59. For a human root admin session in sudo mode (auth_trust). Nothing is sent any more, and the next enable draws a new instance ID. Repeating it is safe. No environment variable locks it: HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off. Records admin:integration.disable when it was on. Until implemented, returns 501.
+         * @description SPEC-0010 D59. For a human root admin session in sudo mode (auth_trust). Nothing is sent any more, and the next enable draws a new instance ID. Repeating it is safe. No environment variable locks it: HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off. Records admin:integration.disable when it was on.
          */
         post: operations["disableTelemetry"];
         delete?: never;

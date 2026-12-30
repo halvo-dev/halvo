@@ -20,6 +20,10 @@ func matrixWeb(t *testing.T) http.Handler {
 			_, _ = w.Write(pic)
 			return
 		}
+		if r.URL.Path == "/paste" {
+			_, _ = w.Write([]byte(`{"url":"https://example.com/p/1"}`))
+			return
+		}
 		_, _ = w.Write(canon)
 	})
 }

@@ -2075,6 +2075,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       canRead: () => adminCan("admin.settings.read"),
       sudoActive: () => Date.parse(state.auth.sudoUntil ?? "") > Date.now(),
       settings,
+      panel: () => handlers,
     }),
     ...settings.handlers,
     ...captcha.handlers,

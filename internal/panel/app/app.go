@@ -54,6 +54,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
+	"github.com/halvo/halvo/internal/panel/platform/logupload"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
 	platformstore "github.com/halvo/halvo/internal/panel/platform/store"
 	"github.com/halvo/halvo/internal/panel/platform/updates"
@@ -65,6 +66,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/servers/jobs"
 	"github.com/halvo/halvo/internal/panel/settings"
 	"github.com/halvo/halvo/internal/panel/setup"
+	"github.com/halvo/halvo/internal/panel/telemetry"
 	"github.com/halvo/halvo/internal/panel/webhooks"
 	webhookshttp "github.com/halvo/halvo/internal/panel/webhooks/http"
 	"github.com/halvo/halvo/internal/shared/safehttp"
@@ -107,6 +109,14 @@ type Options struct {
 	// safehttp.NewPublic clients with at most 3 redirects (SPEC-0002 D27,
 	// TASK-0571).
 	EggFetch safehttp.PublicConfig
+	// Integrations configures the client of the paste target and of telemetry
+	// (tests inject a resolver, a dialer and root CAs). Its bounds and rules
+	// stay the same (SPEC-0010 D56, TASK-0543).
+	Integrations safehttp.PublicConfig
+	// StateDir is a directory of the panel that survives an update and is not
+	// part of a database dump (config.StateDir). Telemetry keeps its consent
+	// there and cannot be turned on without it.
+	StateDir string
 	// Resolver resolves allocation hostnames (SPEC-0005 D2; tests inject a
 	// fake); nil uses the system resolver.
 	Resolver infra.Resolver
@@ -193,6 +203,11 @@ type App struct {
 
 	// Updates is the SPEC-0012 self-update (TASK-0114).
 	Updates *updates.Service
+
+	// Uploads and Telemetry are the SPEC-0010 integrations that send data of
+	// the instance (TASK-0543, integrations.go).
+	Uploads   *logupload.Service
+	Telemetry *telemetry.Service
 
 	// InApp are the SPEC-0013 in-app notifications and banners (TASK-0123).
 	InApp *notifications.Service
@@ -717,7 +732,10 @@ func New(o Options) (*App, error) {
 		{Name: "notifications", Prune: a.InApp.Prune}, // SPEC-0013 D13 (TASK-0123)
 	}
 
-	a.wireAdmin(o) // SPEC-0010 (TASK-0093)
+	a.wireAdmin(o)                                // SPEC-0010 (TASK-0093)
+	if err := a.wireIntegrations(o); err != nil { // SPEC-0010 D56 (TASK-0543)
+		return nil, err
+	}
 	cfg := &river.Config{Logger: o.Logger}
 	if o.Workers > 0 {
 		workers := river.NewWorkers()
@@ -749,7 +767,8 @@ func New(o Options) (*App, error) {
 		a.registerAdminJobs(cfg.Workers, &cfg.PeriodicJobs) // SPEC-0010 (TASK-0093)
 		// SPEC-0012 (TASK-0114)
 		a.registerUpdateJobs(o, cfg.Workers, &cfg.PeriodicJobs)
-		a.registerInAppJobs(cfg.Workers, &cfg.PeriodicJobs) // SPEC-0013 (TASK-0123)
+		a.registerInAppJobs(cfg.Workers, &cfg.PeriodicJobs)       // SPEC-0013 (TASK-0123)
+		a.registerIntegrationJobs(cfg.Workers, &cfg.PeriodicJobs) // SPEC-0010 D59 (TASK-0543)
 	}
 	if a.River, err = river.NewClient(riverpgxv5.New(o.Pool), cfg); err != nil {
 		return nil, fmt.Errorf("app: river: %w", err)
@@ -829,6 +848,9 @@ func New(o Options) (*App, error) {
 		// admin.Branding. TASK-0093: the health, log and dashboard
 		// services (admin.go).
 		Admin: adminOps,
+		// SPEC-0010 D57 to D59 (TASK-0543).
+		Uploads:   logupload.NewHandlers(a.Uploads, a.Authz, o.Logger),
+		Telemetry: telemetry.NewHandlers(a.Telemetry, a.Authz, o.Logger),
 		// SPEC-0012 (TASK-0114): the update operations and maintenance.
 		Platform: platformOps, Maintenance: maintenanceGate{a},
 		// SPEC-0010 D28, D39 (TASK-0092): the settings-backed proxy

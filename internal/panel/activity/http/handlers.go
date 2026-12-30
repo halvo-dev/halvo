@@ -9,7 +9,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
@@ -214,20 +213,14 @@ func (h *Handlers) checkRootOnly(r *http.Request, changes map[string]settings.Ch
 	return auth.Admit(permissions.ClassAuthTrust, sess, now)
 }
 
-// checkIntegrations refuses every value for an integrations.* key, with one
-// field error per key: the panel cannot act on them yet (SPEC-0010 D56 to
-// D60). Nothing checks the target URLs before TASK-0543 implements the
-// integrations, so no value may be stored earlier. Clearing a key is always
-// possible: a secret that a newer version stored must not stay behind after a
-// rollback. Only integrations.telemetry.enabled is refused with
-// null too, also after TASK-0543 (D59): only enableTelemetry turns telemetry
-// on, with the SHA-256 of the payload preview the admin saw, and only
-// disableTelemetry turns it off.
+// checkIntegrations refuses what a settings update cannot set, with one field
+// error per key: integrations.telemetry.enabled, also with null (SPEC-0010 D59).
+// Only enableTelemetry turns telemetry on, with the SHA-256 of the payload
+// preview the admin saw, and only disableTelemetry turns it off.
 func checkIntegrations(changes map[string]settings.Change) error {
 	var refused []problem.FieldError
 	for _, key := range slices.Sorted(maps.Keys(changes)) {
-		change, k := changes[key], gensettings.Key(key)
-		if strings.HasPrefix(key, "integrations.") && (!change.Clear || k == gensettings.IntegrationsTelemetryEnabled) {
+		if gensettings.Key(key) == gensettings.IntegrationsTelemetryEnabled {
 			refused = append(refused, problem.Field("/values/"+key, apierrors.ValidationFailed))
 		}
 	}

@@ -17,8 +17,8 @@ import genactivity "github.com/halvo/halvo/gen/activity"
 var OperationEvents = map[string][]genactivity.Name{
 	"applyEggUpdates":                {genactivity.AdminEggUpdate},
 	"createNodeDiagnostics":          {genactivity.AdminNodeDiagnosticsCreate},
-	"disableTelemetry":               {genactivity.AdminIntegrationDisable},
-	"enableTelemetry":                {genactivity.AdminIntegrationEnable},
+	"disableTelemetry":               {genactivity.AdminSettingsUpdate, genactivity.AdminIntegrationDisable},
+	"enableTelemetry":                {genactivity.AdminSettingsUpdate, genactivity.AdminIntegrationEnable},
 	"startNodeImagePrune":            {genactivity.AdminNodeImagePrune},
 	"updateNodeDaemonSettings":       {genactivity.AdminNodeDaemonSettingsUpdate},
 	"uploadNodeDiagnostics":          {genactivity.AdminNodeDiagnosticsUpload},

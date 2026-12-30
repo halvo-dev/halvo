@@ -27,15 +27,12 @@ const NOT_SHOWN_YET: readonly SettingKey[] = [
   "compat.websocket.enabled",
   "daemon.connect_timeout",
   "daemon.request_timeout",
-  "integrations.paste.allow_private_network",
-  "integrations.paste.enabled",
+];
+
+/** An enum with a single value is no question. */
+const ONE_VALUE: readonly SettingKey[] = [
   "integrations.paste.preset",
-  "integrations.paste.token",
-  "integrations.paste.url",
-  "integrations.telemetry.allow_private_network",
-  "integrations.telemetry.enabled",
   "integrations.telemetry.preset",
-  "integrations.telemetry.url",
 ];
 
 const shownKeys = () => [...GENERAL_PAGE_SECTIONS, ...MAIL_PAGE_SECTIONS].flatMap(sectionKeys);
@@ -44,7 +41,7 @@ describe("settings sections", () => {
   it("place every other catalog key in exactly one section of one page", () => {
     const shown = shownKeys();
     expect(new Set(shown).size).toBe(shown.length);
-    expect([...shown, ...NOT_SHOWN_YET].sort()).toEqual(
+    expect([...shown, ...NOT_SHOWN_YET, ...ONE_VALUE].sort()).toEqual(
       settingsCatalog.map((entry) => entry.key).sort(),
     );
   });
@@ -63,11 +60,16 @@ describe("settings sections", () => {
       "data",
       "integrations",
     ]);
+    // Task: TASK-0543 AC-02
+    // Task: TASK-0543 AC-03
     // Task: TASK-0548 AC-02
-    expect(shownAreas().at(-1)?.sections).toEqual(["avatars"]);
+    expect(shownAreas().at(-1)).toEqual({
+      id: "integrations",
+      sections: ["avatars", "paste", "telemetry"],
+    });
     expect(areaOfHash("integrations")).toBe("integrations");
     expect(areaOfHash("settings-avatars")).toBe("integrations");
-    expect(areaOfHash("settings-telemetry")).toBe("general");
+    expect(areaOfHash("settings-telemetry")).toBe("integrations");
     expect(shownAreas().find((area) => area.id === "network")?.sections).toEqual([
       "proxies",
       "api",
@@ -87,7 +89,7 @@ describe("settings sections", () => {
       expect(new Set(shown).size).toBe(shown.length);
       expect(
         settingsCatalog.map((entry) => entry.key).filter((key) => !shown.includes(key)),
-      ).toEqual(["integrations.paste.preset", "integrations.telemetry.preset"]);
+      ).toEqual(ONE_VALUE);
       expect(shownAreas().at(-1)).toEqual({
         id: "integrations",
         sections: ["avatars", "paste", "telemetry"],

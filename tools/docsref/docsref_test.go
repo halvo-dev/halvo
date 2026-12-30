@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -175,6 +176,52 @@ func TestStaticReferencesRender(t *testing.T) {
 	}
 	if !strings.Contains(pages[OperatorDir+"/reference/errors.md"], "| `schema_too_new` | 503 | Database schema is newer than this version |") {
 		t.Error("errors.md lacks schema_too_new")
+	}
+}
+
+// The reference names the format of a structured value, and a number of items
+// only where the format has one.
+//
+// Task: TASK-0543 AC-01
+// Task: TASK-0543 AC-03
+func TestTASK0543ConfigNamesTheFormat(t *testing.T) {
+	s, err := loadSource("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := settingsTable(s, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"| `HALVO_INTEGRATIONS_PASTE_URL` | `integrations.paste.url` | string | – | at most 2048 characters; format `https_url`; root-only in the UI |",
+		"| `HALVO_INTEGRATIONS_TELEMETRY_URL` | `integrations.telemetry.url` | string | – | at most 2048 characters; format `https_url`; root-only in the UI |",
+		"format `cidr_list` (at most 64 items)",
+		"| `HALVO_INTEGRATIONS_TELEMETRY_ENABLED` | `integrations.telemetry.enabled` | bool | `false` | only `false` has an effect: it forces telemetry off, `true` is ignored; root-only in the UI |",
+	} {
+		if !strings.Contains(table, want) {
+			t.Errorf("the table lacks %q", want)
+		}
+	}
+}
+
+// Nothing on a node uploads a bundle: halvod doctor has no flag for it.
+//
+// Task: TASK-0543 AC-02
+func TestHalvodDoctorHasNoUpload(t *testing.T) {
+	page, err := os.ReadFile("../../docs/operator/reference/cli.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(string(page), "\n### halvod doctor\n")
+	section, _, _ = strings.Cut(section, "\n### ")
+	if !found || strings.Count(section, "\n  -") < 10 {
+		t.Fatalf("no flags of halvod doctor in\n%s", section)
+	}
+	for _, line := range strings.Split(section, "\n") {
+		if strings.HasPrefix(line, "  -") && regexp.MustCompile(`(?i)upload|paste|share`).MatchString(line) {
+			t.Errorf("a flag of halvod doctor: %s", line)
+		}
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,6 +67,8 @@ type Service struct {
 	// env holds the parsed values of the environment-locked keys.
 	env       map[gensettings.Key]any
 	envSecret map[gensettings.Key]secret.Secret
+	// ignoredEnv are the variables that are set and mean nothing.
+	ignoredEnv []string
 	// observe receives every secret value the store reads or writes
 	// (SPEC-0010 D34, TASK-0093: the log redactor); set once at startup.
 	observe      func(secret.Secret)
@@ -165,6 +169,12 @@ func New(pool *pgxpool.Pool, clk clock.Clock, master secret.Secret, env Env, rec
 		if err != nil {
 			return nil, fmt.Errorf("settings: %s: %w", d.Env, err)
 		}
+		// SPEC-0010 D59: the environment can only force telemetry off. Only
+		// SwitchTelemetryTx turns it on, for an admin who saw the payload.
+		if k == gensettings.IntegrationsTelemetryEnabled && v == true {
+			s.ignoredEnv = append(s.ignoredEnv, d.Env)
+			continue
+		}
 		s.env[k] = v
 	}
 	return s, nil
@@ -198,6 +208,10 @@ func parseEnv(d gensettings.Definition, raw string) (any, error) {
 		v = raw
 	}
 	if !valid(d, v) {
+		if d.Format == FormatHTTPSURL {
+			// Without the value, which may hold a password.
+			return nil, fmt.Errorf("not a valid address: it must begin with https:// and have a host, no user info (name or password before an @), no fragment (#) and at most %d characters", d.MaxLen)
+		}
 		return nil, errors.New("outside the key's bounds")
 	}
 	return v, nil
@@ -224,11 +238,13 @@ func valid(d gensettings.Definition, v any) bool {
 			_, err := parsePublicURL(s, false)
 			return err == nil
 		}
-		if d.Format == FormatCIDRList {
+		switch d.Format {
+		case FormatCIDRList:
 			_, err := ParseCIDRList(s, d.MaxItems)
 			return err == nil
-		}
-		if d.Format == FormatOriginList {
+		case FormatHTTPSURL:
+			return s == "" || validHTTPSURL(s)
+		case FormatOriginList:
 			_, err := ParseOriginList(s, d.MaxItems)
 			return err == nil
 		}
@@ -240,6 +256,28 @@ func valid(d gensettings.Definition, v any) bool {
 // FormatCIDRList is the catalog format of security.trusted_proxies
 // (SPEC-0010 D18, D28; TASK-0092).
 const FormatCIDRList = "cidr_list"
+
+// FormatHTTPSURL is the catalog format of the targets of the integrations
+// (SPEC-0010 D56, D60): empty, or an absolute https URL.
+const FormatHTTPSURL = "https_url"
+
+// httpsURL is the pattern of the contract (SettingsUpdate).
+var httpsURL = regexp.MustCompile(`^https://[^\x00-\x20\x7f/?#@\\]+([/?][^\x00-\x20\x7f#]*)?$`)
+
+// validHTTPSURL reports whether s is an https URL with a host and without
+// user info and fragment. Whether the panel may connect to that host is
+// decided when it does.
+func validHTTPSURL(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || !httpsURL.MatchString(s) || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.ParseUint(p, 10, 16)
+		return err == nil && n != 0
+	}
+	return true
+}
 
 // ParseCIDRList parses a cidr_list value: comma-separated CIDRs (spaces
 // around an entry are ignored, an empty value is the empty list), at most
@@ -678,6 +716,9 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, base *genactivity.Event,
 		return nil
 	}
 	if err := s.checkConfigured(ctx, tx, changed); err != nil {
+		return err
+	}
+	if err := s.checkTargets(ctx, tx, changed); err != nil {
 		return err
 	}
 	if fn := s.onChange.Load(); fn != nil {
