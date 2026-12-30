@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -308,6 +309,9 @@ func main() {
 	if err := copyTree(filepath.Join(repoRoot, "packaging"), filepath.Join(dir, "packaging")); err != nil {
 		t.Fatal(err)
 	}
+	// Small source packages instead of the 44 MB of Debian's (TASK-0684).
+	_, lock := fakeSourcePackages(t)
+	writeFile(t, filepath.Join(dir, "packaging/image-halvod", sourceLockName), lock)
 	// SPEC-0012 D54: the shipped runtime advisory list.
 	if err := copyTree(filepath.Join(repoRoot, "deploy", "advisories"), filepath.Join(dir, "deploy", "advisories")); err != nil {
 		t.Fatal(err)
@@ -343,6 +347,9 @@ func fakeBackupBinaries(t *testing.T, arches []string) (string, map[string]binar
 		p := binaries.Pin{Assets: map[string]binaries.Asset{}}
 		for _, a := range arches {
 			content := "#!/bin/sh\n# fake " + n + " " + a + "\n"
+			if n == "restic" {
+				content = fixtureRestic(t, a)
+			}
 			writeFile(t, filepath.Join(dir, "linux_"+a, n), content)
 			p.Assets["linux/"+a] = binaries.Asset{SHA256: sha256Hex([]byte(content))}
 		}
@@ -354,8 +361,42 @@ func fakeBackupBinaries(t *testing.T, arches []string) (string, map[string]binar
 	return dir, pins
 }
 
+var fixtureRestics struct {
+	sync.Mutex
+	byArch map[string]string
+}
+
+// fixtureRestic returns a Go program with the module path of restic: the
+// daemon image's SBOM lists what its build information says.
+func fixtureRestic(t *testing.T, arch string) string {
+	t.Helper()
+	fixtureRestics.Lock()
+	defer fixtureRestics.Unlock()
+	if s, ok := fixtureRestics.byArch[arch]; ok {
+		return s
+	}
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "go.mod"), "module github.com/restic/restic\n\ngo 1.26\n")
+	writeFile(t, filepath.Join(dir, "main.go"), "package main\n\nfunc main() {}\n")
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", "restic", ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+arch, "GOWORK=off", "GOFLAGS=")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "restic")) //nolint:gosec // test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fixtureRestics.byArch == nil {
+		fixtureRestics.byArch = map[string]string{}
+	}
+	fixtureRestics.byArch[arch] = string(data)
+	return string(data)
+}
+
 // buildFixtureRelease builds a release of src into a new output directory,
-// in the shape of release.yml's draft: with the panel images and, added
+// in the shape of release.yml's draft: with the images and, added
 // after the build as syft does, their SBOMs.
 func buildFixtureRelease(t *testing.T, src, version string, arches []string, backup string, pins map[string]binaries.Pin) string {
 	t.Helper()
@@ -369,9 +410,11 @@ func buildFixtureRelease(t *testing.T, src, version string, arches []string, bac
 	if err != nil {
 		t.Fatal(err)
 	}
+	sources, _ := fakeSourcePackages(t)
 	o := buildOptions{
-		buildSpec: buildSpec{Src: src, Version: version, Commit: commit, Epoch: epoch},
-		Out:       out, Arches: arches, Distros: []string{"noble", "trixie"},
+		buildSpec:      buildSpec{Src: src, Version: version, Commit: commit, Epoch: epoch},
+		SourcePackages: sources,
+		Out:            out, Arches: arches, Distros: []string{"noble", "trixie"},
 		BackupBinaries: backup, Pins: pins, Validity: 30 * 24 * time.Hour, Now: time.Now,
 		Images: true, buildImage: fixtureImage(t, true),
 	}
@@ -379,7 +422,7 @@ func buildFixtureRelease(t *testing.T, src, version string, arches []string, bac
 		t.Fatal(err)
 	}
 	for _, arch := range arches {
-		writeFixtureImageSBOM(t, releaseDir(out, version), version, arch)
+		writeFixtureImageSBOMs(t, releaseDir(out, version), version, arch)
 	}
 	reassemble(t, src, out, version)
 	return out

@@ -52,8 +52,9 @@ func marshal(t *testing.T, v any) []byte {
 // archiveChanges change one document of the archive before it is stored, so
 // every digest above it fits, and at the end the tar entries themselves.
 type archiveChanges struct {
-	Version     string // of the release, testVersion if empty
-	Docker29    bool   // the attestation as Docker 29 writes it, not 28
+	Image       *imageSpec // default: panelImage
+	Version     string     // of the release, testVersion if empty
+	Docker29    bool       // the attestation as Docker 29 writes it, not 28
 	Blob        func(i int, gz []byte) []byte
 	Config      func(object)
 	Manifest    func(*archiveImage, object)
@@ -77,6 +78,10 @@ func imageArchive(t *testing.T, config string, layers [][]byte, c *archiveChange
 	t.Helper()
 	if c == nil {
 		c = &archiveChanges{}
+	}
+	img := panelImage
+	if c.Image != nil {
+		img = *c.Image
 	}
 	version := c.Version
 	if version == "" {
@@ -147,12 +152,12 @@ func imageArchive(t *testing.T, config string, layers [][]byte, c *archiveChange
 		c.Nested(a, nested)
 	}
 	root := a.addJSON("application/vnd.oci.image.index.v1+json", nested)
-	root["annotations"] = object{"io.containerd.image.name": "docker.io/library/halvo-panel:" + tag, "org.opencontainers.image.ref.name": tag}
+	root["annotations"] = object{"io.containerd.image.name": "docker.io/library/" + img.Name + ":" + tag, "org.opencontainers.image.ref.name": tag}
 	index := object{"schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json", "manifests": []any{root}}
 	if c.Index != nil {
 		c.Index(a, index)
 	}
-	docker := object{"Config": blobPath(configDesc), "RepoTags": []any{"halvo-panel:" + tag}, "Layers": names}
+	docker := object{"Config": blobPath(configDesc), "RepoTags": []any{img.Name + ":" + tag}, "Layers": names}
 	if c.Docker != nil {
 		c.Docker(docker)
 	}
@@ -170,7 +175,7 @@ func imageArchive(t *testing.T, config string, layers [][]byte, c *archiveChange
 	if c.Tar != nil {
 		data = c.Tar(data)
 	}
-	p := filepath.Join(t.TempDir(), imageName(version, arch))
+	p := filepath.Join(t.TempDir(), img.archiveName(version, arch))
 	if err := os.WriteFile(p, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -463,10 +468,10 @@ func TestReadImageLimits(t *testing.T) {
 	layer := layerTar(t, tarFile{Name: "a", Mode: 0o644, Body: "a"})
 	p := imageArchive(t, testImageConfig, [][]byte{layer}, nil)
 	for name, want := range map[string]string{
-		"image.tar":                          "is not the name of a release image",
-		imageName(testVersion, "arm64"):      "image name",
-		imageName("1.2.4", "amd64"):          "image name",
-		imageName(testVersion+"-x", "amd64"): "image name",
+		"image.tar": "is not the name of a release image",
+		panelImage.archiveName(testVersion, "arm64"):      "image name",
+		panelImage.archiveName("1.2.4", "amd64"):          "image name",
+		panelImage.archiveName(testVersion+"-x", "amd64"): "image name",
 	} {
 		other := filepath.Join(t.TempDir(), name)
 		if err := os.Link(p, other); err != nil {
@@ -502,7 +507,7 @@ func replaceWithSecondImage(t *testing.T, version, p string) {
 	}
 	writeFile(t, p, string(data))
 	const want = "manifest.json describes another image than index.json"
-	mustContain(t, checkImageContent(p, release.Artifact{Name: filepath.Base(p), Arch: "amd64"}, "", repoRoot), want)
+	mustContain(t, checkImageContent(p, release.Artifact{Name: filepath.Base(p), Arch: "amd64"}, repoRoot, "", ""), want)
 	mustContain(t, runDigest([]string{"-file", p}, io.Discard), want)
 }
 

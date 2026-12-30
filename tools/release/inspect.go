@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -102,8 +103,8 @@ func readDebKeep(r io.Reader, keep func(string, int64) bool) (*debPackage, error
 // Selectors of the file bytes readTarStream keeps.
 func keepAll(string, int64) bool          { return true }
 func keepSmall(_ string, size int64) bool { return size <= maxSmallFile }
-func keepPath(want string) func(string, int64) bool {
-	return func(p string, size int64) bool { return p == want || size <= maxSmallFile }
+func keepPath(want ...string) func(string, int64) bool {
+	return func(p string, size int64) bool { return slices.Contains(want, p) || size <= maxSmallFile }
 }
 
 // readTarStream reads a tar (compressed as its name says) into entries

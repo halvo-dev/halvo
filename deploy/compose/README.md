@@ -1,15 +1,22 @@
 # Docker Compose deployment
 
 The documented second install path of the panel (SPEC-0012 D14, P-BASE-11).
-The one-command installer (`deploy/install/install.sh`) is the first; nodes
-always use `deploy/install/node.sh`, because halvod runs on the host.
+The one-command installer (`deploy/install/install.sh`) is the first.
+
+A node is not part of this composition. There are two ways to run one:
+
+1. `deploy/install/node.sh`, the recommended one. It installs halvod as a
+   service of the host, and the panel can update it.
+2. The Compose recipe in [`daemon/`](daemon/README.md), which runs halvod as
+   a container. The [operator guide](../../docs/operator/docker-daemon.md)
+   says what you do yourself then.
 
 ## Files
 
 | File | Purpose |
 |---|---|
 | `compose.yaml` | PostgreSQL 18 (pinned by digest), a one-shot `migrate`, the panel |
-| `init.sh` | generates `./secrets/` once (D45(4)); a re-run keeps every file |
+| `init.sh` | generates `./secrets/` once (D45(4)); a re-run keeps every secret and corrects the owners |
 | `postgres-init.sh` | creates the logins `halvo_owner` and `halvo` and the database on the first start (D43) |
 | `env.example` | the settings (HALVO_PUBLIC_URL required), copied to `.env`; no secrets (named without the leading dot so the repository's `.env.*` ignore rule keeps it tracked) |
 
@@ -31,15 +38,30 @@ credentials (`CREDENTIALS_DIRECTORY=/run/secrets`); only the `migrate`
 service gets the owner URL, the panel gets the runtime login and the master
 key. Nothing secret is in `compose.yaml`, `.env` or the environment.
 
+### Docker with userns-remap
+
+`init.sh` asks Docker whether it runs containers with `userns-remap`. If it
+does, the owners of the secret files are shifted by the first host ID of the
+range, for example UID 165532 instead of 65532. Leave the services in the
+remapped namespace: with `userns_mode: host` they cannot read their secrets.
+
+Turning `userns-remap` on or off later makes Docker use another data
+directory, in which the volumes of the panel do not exist. Move the data
+first, then run `sudo ./init.sh` again: it keeps every secret and corrects
+the owners.
+
 ## Updates
 
 The image sets `HALVO_DEPLOYMENT=compose`: the panel never updates itself
 and shows the update command instead:
 
 ```sh
-# .env: HALVO_IMAGE=<registry>/halvo-panel:<new version>@sha256:<digest from the signed manifest>
+# .env: HALVO_IMAGE=<registry>/halvo-panel:<new version>@sha256:<digest>
 docker compose pull && docker compose up -d
 ```
+
+[Docker Compose](../../docs/operator/updates.md#docker-compose) in the operator
+guide says where the digest comes from and how to check the image.
 
 Every start runs `halvo migrate --backup-dir /var/lib/halvo/backups/db`
 first: it writes a `pg_dump -Fc` of the database (`halvo-<schema

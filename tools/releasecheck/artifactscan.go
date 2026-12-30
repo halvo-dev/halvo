@@ -12,10 +12,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,7 +31,9 @@ import (
 // zstd, which the standard library cannot read). Private-key material
 // anywhere fails the criterion; the report names the file and the kind of
 // key, never its bytes. Anything that cannot be read is a failure too, so
-// an unscannable artifact never passes silently.
+// an unscannable artifact never passes silently. The only files accepted
+// without a look inside are the pinned ones of a source archive
+// (sourcescan.go).
 const (
 	scanMaxDepth   = 6
 	scanMaxEntries = 200000
@@ -94,12 +98,14 @@ type artifactScanner struct {
 }
 
 // scanArtifacts scans the release directory dir and returns every finding.
-func scanArtifacts(dir string, timeout time.Duration) error {
+// sources are the source archives it must hold, with their pinned files.
+func scanArtifacts(dir string, timeout time.Duration, sources pinnedArchives) error {
 	if timeout <= 0 {
 		timeout = 30 * time.Minute
 	}
 	s := &artifactScanner{timeout: timeout}
 	files := 0
+	missing := maps.Clone(sources)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -113,8 +119,15 @@ func scanArtifacts(dir string, timeout time.Duration) error {
 			return nil
 		}
 		files++
-		if err := s.scanFile(path, rel); err != nil {
-			s.problems = append(s.problems, err.Error())
+		var scanErr error
+		if pins, ok := sources[rel]; ok {
+			delete(missing, rel)
+			scanErr = s.scanSourceArchive(path, rel, pins)
+		} else {
+			scanErr = s.scanFile(path, rel)
+		}
+		if scanErr != nil {
+			s.problems = append(s.problems, scanErr.Error())
 		}
 		return nil
 	})
@@ -123,6 +136,9 @@ func scanArtifacts(dir string, timeout time.Duration) error {
 	}
 	if files == 0 {
 		return fmt.Errorf("artifact secret scan: no release artifacts in %s", dir)
+	}
+	for _, name := range slices.Sorted(maps.Keys(missing)) {
+		s.problems = append(s.problems, name+": missing; the release must carry the source packages")
 	}
 	return problemsError(s.problems)
 }

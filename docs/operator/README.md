@@ -17,6 +17,7 @@ The daemon connects outbound to the panel (ADR-0019); browsers talk to the node 
 | The setup wizard in the browser | [Setup wizard](setup-wizard.md) |
 | Panel certificates, domains and the node's data-path certificate | [TLS and domains](tls-and-domains.md) |
 | Nodes, data directory, quota modes, userns-remap, node maintenance | [Nodes and quota modes](nodes.md) |
+| Run `halvod` in a Docker container instead of as a service: recipe, updates, removal | [The node daemon in a container](docker-daemon.md) |
 | Admin mounts and the macvlan network mode, with the S-15 notes | [Mounts and macvlan](mounts-and-macvlan.md) |
 | A Velocity proxy with Paper backends from the default eggs | [Velocity networks](velocity-network.md) |
 | Backup targets, recovery words, the master key and restore drills | [Backups and recovery](backups.md) |

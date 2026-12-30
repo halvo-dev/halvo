@@ -159,9 +159,10 @@ To let the panel update the node again, re-run `node.sh` with `--panel URL --sel
 
 ## Docker Compose
 
-The Compose panel never updates itself; the update page shows the command. Pin the new image digest from the release's signed manifest in `.env`, then:
+The Compose panel never updates itself; the update page shows the command. Read the digest of the new image and check with `cosign verify` that the image has the signature of the release workflow ([the command](../release.md#verify-an-image)). Then pin the digest in `.env` and update:
 
 ```sh
+docker buildx imagetools inspect <registry>/halvo-panel:<new version>     # prints "Digest: sha256:…"
 # .env: HALVO_IMAGE=<registry>/halvo-panel:<new version>@sha256:<digest>
 docker compose pull && docker compose up -d
 ```

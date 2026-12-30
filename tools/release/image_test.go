@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path"
@@ -167,39 +168,80 @@ func TestCompareImages(t *testing.T) {
 	}
 }
 
-// The runtime expectations of verify's image check match the Dockerfile.
-func TestImageDockerfileMatchesExpectation(t *testing.T) {
-	t.Parallel()
-	data, err := os.ReadFile(filepath.Join(repoRoot, "packaging", "image", "Dockerfile"))
+func imageDockerfile(t *testing.T, img imageSpec) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(img.Dir), "Dockerfile"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := string(data)
+	return string(data)
+}
+
+// The runtime expectations of verify's image check match the Dockerfile, both
+// base images are pinned by digest, and every file of the image comes from the
+// context.
+// Task: TASK-0684 AC-01
+func TestImageDockerfileMatchesExpectation(t *testing.T) {
+	t.Parallel()
 	enc := func(v []string) string { b, _ := json.Marshal(v); return string(b) }
-	for _, want := range []string{
-		"ENTRYPOINT " + enc(imageEntrypoint), "CMD " + enc(imageCmd), "USER " + imageUser, "ENV " + imageEnv,
-	} {
-		if !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(want) + `$`).MatchString(strings.ReplaceAll(d, `", "`, `","`)) {
-			t.Errorf("Dockerfile lacks %q", want)
-		}
+	pinned := regexp.MustCompile(`(?m)^ARG [A-Z]+_IMAGE=\S+:\S+@sha256:[0-9a-f]{64}$`)
+	for _, img := range releaseImages {
+		t.Run(img.Name, func(t *testing.T) {
+			d := imageDockerfile(t, img)
+			for _, want := range []string{
+				"ENTRYPOINT " + enc([]string{img.binaryPath()}), "CMD " + enc(img.Cmd), "USER " + img.User, "ENV " + img.Env,
+			} {
+				if !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(want) + `$`).MatchString(strings.ReplaceAll(d, `", "`, `","`)) {
+					t.Errorf("Dockerfile lacks %q", want)
+				}
+			}
+			if froms := regexp.MustCompile(`(?m)^FROM \$\{[A-Z]+_IMAGE\}( AS [a-z]+)?$`).FindAllString(d, -1); len(froms) != 2 || strings.Count(d, "\nFROM ") != 2 || len(pinned.FindAllString(d, -1)) != 2 {
+				t.Errorf("want two base images, both pinned by digest; FROM lines %q", froms)
+			}
+			copied := map[string]bool{}
+			for line := range strings.Lines(d) {
+				f := strings.Fields(line)
+				if len(f) < 4 || f[0] != "COPY" || !strings.HasPrefix(f[1], "--chmod=") {
+					continue
+				}
+				dst := f[len(f)-1]
+				for _, src := range f[2 : len(f)-1] {
+					p := dst
+					if strings.HasSuffix(dst, "/") {
+						p += src
+					}
+					copied[strings.TrimPrefix(f[1], "--chmod=0")+" "+src+" "+p] = true
+				}
+			}
+			want := map[string]bool{}
+			for _, f := range img.files("src", "bins", "backup") {
+				want[fmt.Sprintf("%o %s %s", f.Mode, filepath.Base(f.Src), f.Dst)] = true
+			}
+			if !maps.Equal(copied, want) {
+				t.Errorf("copied files\n%v, want\n%v", slices.Sorted(maps.Keys(copied)), slices.Sorted(maps.Keys(want)))
+			}
+		})
+	}
+	base := regexp.MustCompile(`(?m)^ARG BASE_IMAGE=.*$`)
+	if p, d := base.FindString(imageDockerfile(t, panelImage)), base.FindString(imageDockerfile(t, daemonImage)); p == "" || p != d {
+		t.Errorf("the images have different bases:\n%s\n%s", p, d)
 	}
 }
 
 // Docker versions differ in the mode of a directory that COPY --chmod has to
 // create (28 uses 0755, 29 the given mode), and release:rebuild compares
 // directory modes: every target directory must come from an earlier step,
-// here the mkdir -p in /out that COPY --from=pg copies.
+// here the mkdir -p in /out that COPY --from copies.
 func TestImageDockerfileCreatesCopyTargets(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile(filepath.Join(repoRoot, "packaging", "image", "Dockerfile"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if missing, copies := missingCopyTargets(string(data)); copies == 0 || len(missing) > 0 {
-		t.Fatalf("%d COPY --chmod, target directories no earlier step creates: %q", copies, missing)
+	for _, img := range releaseImages {
+		d := imageDockerfile(t, img)
+		if missing, copies := missingCopyTargets(d); copies == 0 || len(missing) > 0 {
+			t.Fatalf("%s: %d COPY --chmod, target directories no earlier step creates: %q", img.Name, copies, missing)
+		}
 	}
 	// The Dockerfile without the directory, as it was.
-	old := strings.Replace(string(data), " /out/usr/share/doc/halvo;", ";", 1)
+	old := strings.Replace(imageDockerfile(t, panelImage), " /out/usr/share/doc/halvo;", ";", 1)
 	if missing, _ := missingCopyTargets(old); !slices.Equal(missing, []string{"/usr/share/doc/halvo", "/usr/share/doc/halvo"}) {
 		t.Fatalf("missing directory not found: %q", missing)
 	}
@@ -220,7 +262,7 @@ func missingCopyTargets(dockerfile string) (missing []string, copies int) {
 					staged[p] = true
 				}
 			}
-		case slices.Equal(f, []string{"COPY", "--from=pg", "/out/", "/"}):
+		case len(f) == 4 && f[0] == "COPY" && strings.HasPrefix(f[1], "--from=") && f[2] == "/out/" && f[3] == "/":
 			maps.Copy(created, staged)
 		case len(f) > 2 && f[0] == "COPY" && strings.Contains(line, "--chmod"):
 			copies++

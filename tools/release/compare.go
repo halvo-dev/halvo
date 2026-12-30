@@ -17,7 +17,7 @@ import (
 // compareRelease compares a local rebuild (the release directory local)
 // with the checked draft manifest m (SPEC-0012 D32): the manifest header,
 // the artifact list, and every byte of every tarball, package, SBOM and
-// install script. Panel images, which docker build cannot reproduce
+// install script. Images, which docker build cannot reproduce
 // byte for byte, are compared by their config and flattened file system
 // (compareImages) when compareImg is set; draftDir holds the draft's image
 // archives, each re-hashed against m first. The rebuild has no image SBOMs
@@ -121,44 +121,39 @@ func compareImageArtifact(draft string, a release.Artifact, local string) error 
 	return nil
 }
 
-// Expected runtime config of the panel image (packaging/image/Dockerfile;
-// TestImageDockerfileMatchesExpectation keeps both in step).
-var (
-	imageEntrypoint = []string{"/usr/bin/halvo"}
-	imageCmd        = []string{"serve"}
-	imageUser       = "65532:65532"
-	imageEnv        = "HALVO_DEPLOYMENT=compose"
-)
-
 // checkImageContent is verify's image check without a rebuild: the image
-// runs /usr/bin/halvo with the expected config, its halvo is the
-// tarball's, Halvo's notice files are the tagged source's, and no file is
-// setuid or setgid. (release:sign compared the whole file system with a
-// local rebuild before Jonas signed the archive's SHA-256.)
-func checkImageContent(p string, a release.Artifact, halvoSHA, src string) error {
+// runs its program with the expected config; that program is the tarball's
+// (bins), its backup executables are the pinned ones (backupDir), its notice
+// files the tagged source's (src); the source of every Debian package in the
+// daemon image is in the release; and no file is setuid or setgid.
+// (release:sign compared the whole file system with a local rebuild before
+// Jonas signed the archive's SHA-256.)
+func checkImageContent(p string, a release.Artifact, src, bins, backupDir string) error {
 	v, err := readImage(p, keepSmall)
 	if err != nil {
 		return fmt.Errorf("%s: %w", a.Name, err)
 	}
-	c := v.Config
-	if c.Architecture != a.Arch || c.OS != "linux" || !slices.Equal(c.Config.Entrypoint, imageEntrypoint) ||
-		!slices.Equal(c.Config.Cmd, imageCmd) || c.Config.User != imageUser || !slices.Contains(c.Config.Env, imageEnv) {
+	c, img := v.Config, v.Spec
+	if c.Architecture != a.Arch || c.OS != "linux" || !slices.Equal(c.Config.Entrypoint, []string{img.binaryPath()}) ||
+		!slices.Equal(c.Config.Cmd, img.Cmd) || c.Config.User != img.User || !slices.Contains(c.Config.Env, img.Env) {
 		return fmt.Errorf("%s: unexpected image config %+v", a.Name, c)
 	}
-	if h, ok := v.Files["/usr/bin/halvo"]; !ok || h.Type != tar.TypeReg || h.SHA256 != halvoSHA {
-		return fmt.Errorf("%s: /usr/bin/halvo differs from the tarball's", a.Name)
-	}
-	for dst, from := range map[string]string{
-		"/usr/share/doc/halvo/LICENSE":                 "LICENSE",
-		"/usr/share/doc/halvo/packages.txt":            "packaging/image/packages.txt",
-		"/usr/share/doc/halvo/third-party-sources.txt": "packaging/image/third-party-sources.txt",
-	} {
-		sum, _, err := sha256File(filepath.Join(src, from))
+	for _, f := range img.files(src, bins, backupDir) {
+		sum, _, err := sha256File(f.Src)
 		if err != nil {
 			return err
 		}
-		if e, ok := v.Files[dst]; !ok || e.SHA256 != sum {
-			return fmt.Errorf("%s: %s differs from %s", a.Name, dst, from)
+		if e, ok := v.Files[f.Dst]; !ok || e.Type != tar.TypeReg || e.SHA256 != sum {
+			return fmt.Errorf("%s: %s differs from the release's %s", a.Name, f.Dst, filepath.Base(f.Src))
+		}
+	}
+	if img.Name == daemonImage.Name {
+		lock, err := readSourceLock(src)
+		if err != nil {
+			return err
+		}
+		if err := checkImageSources(v, lock); err != nil {
+			return fmt.Errorf("%s: %w", a.Name, err)
 		}
 	}
 	for p, e := range v.Files {

@@ -45,7 +45,7 @@ const (
 var (
 	blobName       = regexp.MustCompile(`^blobs/sha256/[0-9a-f]{64}$`)
 	blobDigest     = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	imageFileName  = regexp.MustCompile(`^halvo-panel_(.+)_linux_([a-z0-9]+)\.tar$`)
+	imageFileName  = regexp.MustCompile(`^(` + reImages + `)_(.+)_linux_([a-z0-9]+)\.tar$`)
 	archiveTop     = []string{"index.json", "manifest.json", "oci-layout"}
 	predicateTypes = []string{"https://slsa.dev/provenance/v0.2", "https://slsa.dev/provenance/v1"}
 )
@@ -109,14 +109,14 @@ type imageLayer struct {
 	Size       int64  // of the blob in the archive
 }
 
-// readImage reads the panel image in a `docker save` archive made with the
+// readImage reads the release image in a `docker save` archive made with the
 // containerd image store. The archive must have its release name, which gives
 // the version and the architecture (imageName).
 //
 // What the tool compares, what the SBOM describes, what the registry digest
 // names and what Docker runs must be the same. Docker accepts many forms of
 // archive and layer, and readers disagree on them. So this one accepts only
-// the form that BuildKit and docker save give the panel image, and refuses
+// the form that BuildKit and docker save give the release images, and refuses
 // everything else instead of interpreting it:
 //
 //   - The archive and every layer are plain tars (strictTar). The archive
@@ -144,7 +144,8 @@ func readImageArchive(archive string, keep func(string, int64) bool) (*imageView
 	if name == nil {
 		return nil, fmt.Errorf("%q is not the name of a release image", filepath.Base(archive))
 	}
-	platform, tag := ociPlatform{Architecture: name[2], OS: "linux"}, name[1]+"-"+name[2]
+	spec, _ := imageByName(name[0])
+	platform, tag := ociPlatform{Architecture: name[3], OS: "linux"}, name[2]+"-"+name[3]
 	f, err := os.Open(archive) //nolint:gosec // release files
 	if err != nil {
 		return nil, err
@@ -163,7 +164,7 @@ func readImageArchive(archive string, keep func(string, int64) bool) (*imageView
 	if layout.Version != "1.0.0" {
 		return nil, fmt.Errorf("oci-layout: layout version %q, want 1.0.0", layout.Version)
 	}
-	root, manifest, err := a.resolve(platform, tag)
+	root, manifest, err := a.resolve(platform, spec.Name, tag)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +190,7 @@ func readImageArchive(archive string, keep func(string, int64) bool) (*imageView
 		}
 		paths = append(paths, l.path())
 	}
-	if err := checkDockerManifest(a.top["manifest.json"], "halvo-panel:"+tag, manifest.Config.path(), paths); err != nil {
+	if err := checkDockerManifest(a.top["manifest.json"], spec.Name+":"+tag, manifest.Config.path(), paths); err != nil {
 		return nil, err
 	}
 	for name := range a.blobs {
@@ -220,7 +221,7 @@ func readImageArchive(archive string, keep func(string, int64) bool) (*imageView
 	if err != nil {
 		return nil, err
 	}
-	return &imageView{Config: doc.imageConfig, Files: b.files, ManifestDigest: root.Digest, SyftDigest: digest}, nil
+	return &imageView{Spec: spec, Config: doc.imageConfig, Files: b.files, ManifestDigest: root.Digest, SyftDigest: digest}, nil
 }
 
 // checkDockerManifest checks that manifest.json describes the image that
@@ -412,8 +413,8 @@ func openImageArchive(f *os.File) (*imageArchiveFile, error) {
 }
 
 // resolve follows index.json to the manifest for platform. It returns the
-// descriptor in index.json, which must name the image tag, and the manifest.
-func (a *imageArchiveFile) resolve(platform ociPlatform, tag string) (ociDescriptor, *ociDocument, error) {
+// descriptor in index.json, which must name the image name:tag, and the manifest.
+func (a *imageArchiveFile) resolve(platform ociPlatform, name, tag string) (ociDescriptor, *ociDocument, error) {
 	fail := func(f string, args ...any) (ociDescriptor, *ociDocument, error) {
 		return ociDescriptor{}, nil, fmt.Errorf(f, args...)
 	}
@@ -426,7 +427,7 @@ func (a *imageArchiveFile) resolve(platform ociPlatform, tag string) (ociDescrip
 	}
 	root := index.Manifests[0]
 	if want := map[string]string{
-		"io.containerd.image.name":          "docker.io/library/halvo-panel:" + tag,
+		"io.containerd.image.name":          "docker.io/library/" + name + ":" + tag,
 		"org.opencontainers.image.ref.name": tag,
 	}; !maps.Equal(root.Annotations, want) {
 		return fail("index.json: image name %q, want %q", root.Annotations, want)

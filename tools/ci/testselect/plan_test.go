@@ -202,6 +202,10 @@ var changeSamples = []changeSample{
 		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-attack", "dbhost", "daemon-root", "release-evidence"), 0},
 	{"one panel package", []string{"internal/panel/mail/new.txt"},
 		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "restic-panel", "dbhost", "daemon-root", e2eJobs, "release-gates"), 0},
+	{"Compose recipe of the panel", []string{"deploy/compose/init.sh"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release", "install-scripts"), 0},
+	// TASK-0701 AC-02: TestDaemonRecipe is a test of the release tool.
+	{"Compose recipe of the daemon", []string{"deploy/compose/daemon/compose.yaml"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release", "install-scripts"), 0},
+	{"operator guide of the daemon recipe", []string{"docs/operator/docker-daemon.md"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release"), 0},
 	{"release tool", []string{"tools/release/checks.go"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release", "go-attack"), 0},
 	{"security-critical path", []string{"internal/daemon/fs/open.go"}, nil, 0},
 	{"migration", []string{"internal/panel/migrations/00999_new.sql"}, nil, 0},
@@ -225,6 +229,7 @@ var changeSamples = []changeSample{
 // Task: TASK-0627 AC-01
 // Task: TASK-0627 AC-02
 // Task: TASK-0627 AC-04
+// Task: TASK-0701 AC-02
 func TestSampleChanges(t *testing.T) {
 	in := repository(t)
 	times, err := loadTimes()

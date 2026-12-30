@@ -144,7 +144,7 @@ func TestArtifactSecretScan(t *testing.T) {
 			dir := t.TempDir()
 			writeArtifact(t, dir, "manifest.sigs", []byte("{}"))
 			writeArtifact(t, dir, tc.file, tc.data(t))
-			err := scanArtifacts(dir, time.Minute)
+			err := scanArtifacts(dir, time.Minute, nil)
 			switch {
 			case tc.want == "" && err != nil:
 				t.Fatalf("clean release rejected: %v", err)
@@ -165,7 +165,7 @@ func TestArtifactSecretScanAcrossChunks(t *testing.T) {
 	dir := t.TempDir()
 	data := append(bytes.Repeat([]byte{0}, scanChunk+scanCarry-100), testPEMKey(t)...)
 	writeArtifact(t, dir, "halvo", data)
-	if err := scanArtifacts(dir, time.Minute); err == nil || !strings.Contains(err.Error(), "halvo contains a PEM PRIVATE KEY") {
+	if err := scanArtifacts(dir, time.Minute, nil); err == nil || !strings.Contains(err.Error(), "halvo contains a PEM PRIVATE KEY") {
 		t.Fatalf("split key: %v", err)
 	}
 }
@@ -174,10 +174,10 @@ func TestArtifactSecretScanAcrossChunks(t *testing.T) {
 //
 // Task: TASK-0613 AC-01
 func TestArtifactSecretScanFailsClosed(t *testing.T) {
-	if err := scanArtifacts(filepath.Join(t.TempDir(), "missing"), time.Minute); err == nil {
+	if err := scanArtifacts(filepath.Join(t.TempDir(), "missing"), time.Minute, nil); err == nil {
 		t.Fatal("missing release directory accepted")
 	}
-	if err := scanArtifacts(t.TempDir(), time.Minute); err == nil || !strings.Contains(err.Error(), "no release artifacts") {
+	if err := scanArtifacts(t.TempDir(), time.Minute, nil); err == nil || !strings.Contains(err.Error(), "no release artifacts") {
 		t.Fatalf("empty release directory: %v", err)
 	}
 	dir := t.TempDir()
@@ -185,7 +185,7 @@ func TestArtifactSecretScanFailsClosed(t *testing.T) {
 	if err := os.Symlink("/etc/hostname", filepath.Join(dir, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if err := scanArtifacts(dir, time.Minute); err == nil || !strings.Contains(err.Error(), "link: not a regular file") {
+	if err := scanArtifacts(dir, time.Minute, nil); err == nil || !strings.Contains(err.Error(), "link: not a regular file") {
 		t.Fatalf("link: %v", err)
 	}
 }
@@ -199,7 +199,7 @@ func TestArtifactSecretScanNeedsDpkgDeb(t *testing.T) {
 	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	dir := t.TempDir()
 	writeArtifact(t, dir, "halvo_1.0.0-beta.1_debian13_amd64.deb", debPackage(t, "./usr/bin/halvo", []byte("binary")))
-	if err := scanArtifacts(dir, time.Minute); err == nil || !strings.Contains(err.Error(), "dpkg-deb not found") {
+	if err := scanArtifacts(dir, time.Minute, nil); err == nil || !strings.Contains(err.Error(), "dpkg-deb not found") {
 		t.Fatalf("missing dpkg-deb: %v", err)
 	}
 }
@@ -214,11 +214,11 @@ func TestArtifactSecretScanDeb(t *testing.T) {
 	}
 	dir := t.TempDir()
 	writeArtifact(t, dir, "halvo_1.0.0-beta.1_debian13_amd64.deb", debPackage(t, "./usr/bin/halvo", []byte("binary")))
-	if err := scanArtifacts(dir, time.Minute); err != nil {
+	if err := scanArtifacts(dir, time.Minute, nil); err != nil {
 		t.Fatalf("clean .deb: %v", err)
 	}
 	writeArtifact(t, dir, "halvo_1.0.0-beta.1_debian13_amd64.deb", debPackage(t, "./etc/halvo/key.pem", testPEMKey(t)))
-	if err := scanArtifacts(dir, time.Minute); err == nil || !strings.Contains(err.Error(), "(--fsys-tarfile):./etc/halvo/key.pem contains a PEM PRIVATE KEY") {
+	if err := scanArtifacts(dir, time.Minute, nil); err == nil || !strings.Contains(err.Error(), "(--fsys-tarfile):./etc/halvo/key.pem contains a PEM PRIVATE KEY") {
 		t.Fatalf("key in .deb: %v", err)
 	}
 }
@@ -309,7 +309,7 @@ func TestArtifactSecretScanFormats(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeArtifact(t, dir, "artifact", tc.data(t))
-			err := scanArtifacts(dir, time.Minute)
+			err := scanArtifacts(dir, time.Minute, nil)
 			switch {
 			case tc.want == "" && err != nil:
 				t.Fatalf("clean artifact rejected: %v", err)
@@ -331,12 +331,12 @@ func TestArtifactSecretScanIgnoresNames(t *testing.T) {
 	lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	dir := t.TempDir()
 	writeArtifact(t, dir, "halvo_1.0.0-beta.1_noble_amd64.deb", tarGz(t, "etc/key.pem", testPEMKey(t)))
-	if err := scanArtifacts(dir, time.Minute); err == nil || !strings.Contains(err.Error(), "etc/key.pem contains a PEM PRIVATE KEY") {
+	if err := scanArtifacts(dir, time.Minute, nil); err == nil || !strings.Contains(err.Error(), "etc/key.pem contains a PEM PRIVATE KEY") {
 		t.Fatalf("tarball named .deb: %v", err)
 	}
 	dir = t.TempDir()
 	writeArtifact(t, dir, "notes.txt", debPackage(t, "./usr/bin/halvo", []byte("binary")))
-	if err := scanArtifacts(dir, time.Minute); err == nil || !strings.Contains(err.Error(), "dpkg-deb not found") {
+	if err := scanArtifacts(dir, time.Minute, nil); err == nil || !strings.Contains(err.Error(), "dpkg-deb not found") {
 		t.Fatalf("ar archive named .txt: %v", err)
 	}
 }
@@ -377,7 +377,7 @@ func TestArtifactSecretScanDpkgBuiltDeb(t *testing.T) {
 			if err != nil {
 				t.Fatalf("dpkg-deb --build: %v %s", err, out)
 			}
-			found := scanArtifacts(dist, time.Minute)
+			found := scanArtifacts(dist, time.Minute, nil)
 			if tc.want == "" && found != nil || tc.want != "" && (found == nil || !strings.Contains(found.Error(), tc.want)) {
 				t.Fatalf("scan = %v, want %q", found, tc.want)
 			}
@@ -398,7 +398,7 @@ func TestArtifactSecretScanLinksAndBudget(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "original")); err != nil {
 		t.Fatal(err)
 	}
-	if err := scanArtifacts(dir, time.Minute); err == nil {
+	if err := scanArtifacts(dir, time.Minute, nil); err == nil {
 		t.Fatal("hard-linked payload missed")
 	}
 	var b bytes.Buffer
@@ -421,7 +421,7 @@ func TestArtifactSecretScanLinksAndBudget(t *testing.T) {
 	}
 	dir = t.TempDir()
 	writeArtifact(t, dir, "artifact.tar", b.Bytes())
-	if err := scanArtifacts(dir, time.Minute); err == nil || !strings.Contains(err.Error(), "artifact.tar:target contains") {
+	if err := scanArtifacts(dir, time.Minute, nil); err == nil || !strings.Contains(err.Error(), "artifact.tar:target contains") {
 		t.Fatalf("tar link target: %v", err)
 	}
 	s := artifactScanner{total: scanMaxBytes - 4}

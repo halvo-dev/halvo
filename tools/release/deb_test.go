@@ -81,10 +81,12 @@ func TestDebContents(t *testing.T) {
 			"/usr/lib/systemd/system/halvo-gateway.path": 0o644, "/usr/lib/systemd/system/halvo-gateway.service": 0o644,
 			"/usr/share/halvo/halvo.env": 0o644, "/usr/share/halvo/update.env": 0o644,
 			"/usr/share/doc/halvo/copyright": 0o644, "/usr/share/doc/halvo/rclone.NOTICE.0": 0o644,
+			"/usr/share/doc/halvo/restic-license.txt": 0o644,
 		},
 		"halvod": {
 			"/usr/bin/halvod": 0o755, "/usr/lib/halvo/restic": 0o755, "/usr/lib/systemd/system/halvod.service": 0o644,
 			"/usr/share/halvod/halvod.env": 0o644, "/usr/share/doc/halvod/copyright": 0o644,
+			"/usr/share/doc/halvod/restic-license.txt": 0o644,
 		},
 	}
 	for name, files := range want {
@@ -131,6 +133,26 @@ func TestDebContents(t *testing.T) {
 	daemon := controlField(parseTestDeb(t, debs["halvod"]).Control["control"], "Depends")
 	if !strings.Contains(panel, "postgresql-client-18 | postgresql-client (>= 18)") || !strings.Contains(daemon, "nftables") {
 		t.Errorf("Depends: panel %q, daemon %q", panel, daemon)
+	}
+}
+
+// Both packages contain the binary of restic, whose license requires its text
+// next to it.
+// Task: TASK-0701 AC-03
+func TestDebResticLicense(t *testing.T) {
+	t.Parallel()
+	debs := buildTestDebs(t)
+	for name, binary := range map[string]string{"halvo": "/usr/lib/halvo/bin/restic", "halvod": "/usr/lib/halvo/restic"} {
+		d := parseTestDeb(t, debs[name])
+		if _, ok := d.Data[binary]; !ok {
+			t.Errorf("%s has no %s", name, binary)
+		}
+		text := string(d.Data["/usr/share/doc/"+name+"/restic-license.txt"].Data)
+		for _, want := range []string{"BSD 2-Clause License", "Alexander Neumann", "Redistributions in binary form"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: the license text of restic lacks %q", name, want)
+			}
+		}
 	}
 }
 

@@ -36,6 +36,9 @@ metadata) for each architecture `A` (`amd64`, `arm64`):
 | `halvod_V_<codename>_A.deb` | `deb` | the daemon package, likewise |
 | `halvo-panel_V_linux_A.tar` | `image` | the panel image (`docker save` with the containerd image store), for Compose (D14); its `index.json` names the registry digest ([what is checked](#the-image-archive), step 3) |
 | `halvo-panel_V_linux_A.spdx.json` | `sbom` | SPDX 2.3 of the panel image (syft, in `release.yml`; [how it is checked](#the-image-sbom)) |
+| `halvod_V_linux_A.tar` | `image` | the image of the node daemon ([The node daemon in a container](operator/docker-daemon.md), SPEC-0017 D14), built and checked like the panel image |
+| `halvod_V_linux_A.spdx.json` | `sbom` | SPDX 2.3 of the daemon image (syft), checked like the one of the panel image |
+| `halvod-sources_V.tar` | `sbom` | the Debian source packages of the daemon image, one file for all architectures ([below](#the-source-packages)). It is no SBOM: clients refuse a manifest with a kind they do not know, so a new kind needs clients that know it first |
 | `install.sh`, `node.sh` | `script` | the install scripts (D7), once TASK-0117 adds them |
 
 There is **no APT repository** (D31): no `Packages`, `Release` or
@@ -77,12 +80,13 @@ follow `index.json`, which also names the registry digest; syft reads
 `manifest.json`. Docker also accepts many forms of archive and layer, and not
 every reader understands them the same way. So `release:rebuild`,
 `release:sign`, `release:verify` and `release digest` accept only the form
-BuildKit and `docker save` give the panel image. They refuse everything else
+BuildKit and `docker save` give Halvo's images. They refuse everything else
 and name the entry. Every rule holds for the images of Docker 28 and 29:
 
-- **Name:** the file is called `halvo-panel_V_linux_A.tar`. `index.json` and
-  `manifest.json` give the image exactly the name `halvo-panel:V-A`, and the
-  platform is `linux/A` everywhere.
+- **Name:** the file is called `halvo-panel_V_linux_A.tar` or
+  `halvod_V_linux_A.tar`. `index.json` and `manifest.json` give the image
+  exactly the name `halvo-panel:V-A` or `halvod:V-A`, and the platform is
+  `linux/A` everywhere. An archive with the other image's name is refused.
 - **Tar**, for the archive and every layer: plain `ustar` or old GNU headers
   of files, directories and symlinks. No PAX or GNU extension (long names,
   extended attributes such as file capabilities, sparse files), no hard link
@@ -101,8 +105,8 @@ and name the entry. Every rule holds for the images of Docker 28 and 29:
   the type of an existing path. There are no whiteouts, so a layer only adds
   or replaces.
 - **Limits:** 128 blobs, 64 layers, 20,000 layer entries, 512 MiB unpacked and
-  256 MiB of file contents in memory. The image of `v1.0.0-beta.1` has 24
-  blobs, 17 layers, about 1,500 entries and 66 MB unpacked.
+  256 MiB of file contents in memory. The panel image of `v1.0.0-beta.1` has
+  24 blobs, 17 layers, about 1,500 entries and 66 MB unpacked.
 
 A change to the Dockerfile can leave this form: a `HEALTHCHECK` or `VOLUME`, a
 step that deletes or moves files of an earlier layer, a hard link, a file
@@ -120,10 +124,36 @@ build history in the config and the file times in the layers are not compared
 either; the history differs between Docker versions. Rely on the cosign
 signature and the provenance `release.yml` attests, not on this one.
 
+## The source packages
+
+The daemon image contains programs and libraries from Debian, some of them
+under the GPL and the LGPL. `halvod-sources_V.tar` holds the unmodified source
+package of every Debian package in the image, whatever its license: of those
+whose files the Dockerfile copies (`packages.txt`) and of those in the
+distroless base. `packaging/image-halvod/source-packages.txt` lists every file
+with its size, its SHA-256 and its place at
+[snapshot.debian.org](https://snapshot.debian.org/).
+
+`release build` downloads the files, about 44 MB, into `.cache/source-packages`
+and writes the archive. It depends only on the source tree and the commit time, so the
+rebuild compares it byte for byte like a package. A release fails if
+
+- a package of `packages.txt` has no source package in the list, or not in the
+  version its binary was built from (a rebuild by Debian, `+b1`, has the source
+  of the version without it);
+- a file has another size or SHA-256 than the list, or the `.dsc` of a source
+  package names another package, version or set of files;
+- the dpkg entry of a package in the built image names a source package that is
+  not in the list, or the list has one that the image does not need (`release
+  image`, the rebuild and `release:verify`).
+
+`release:verify` takes the files from the archive itself and checks them
+against the list, so publishing does not depend on Debian's server.
+
 ## The image SBOM
 
-`release.yml` creates `halvo-panel_V_linux_A.spdx.json` with syft from the
-image archive. syft writes a random namespace and the time into the file, so
+`release.yml` creates `halvo-panel_V_linux_A.spdx.json` and
+`halvod_V_linux_A.spdx.json` with syft from the image archives. syft writes a random namespace and the time into the file, so
 no rebuild can repeat it, and the rebuild does not run syft. `release:rebuild`
 and `release:verify` compare the file with the image archive of the same
 architecture instead. They refuse a release unless:
@@ -138,13 +168,17 @@ architecture instead. They refuse a release unless:
   the package URL of the image package name the same digest;
 - its packages are exactly those in the image, by name, version and package
   URL: the Debian packages in `/var/lib/dpkg/status.d`, the Go modules and the
-  standard library in the build information of `/usr/bin/halvo`, and `libzstd`
-  and `krb5` with the versions in the image's `packages.txt`.
+  standard library in the build information of the Go programs
+  (`/usr/bin/halvo`; in the daemon image `/usr/bin/halvod` and restic), and the
+  libraries and programs that syft recognizes by their content, with the
+  versions in the image's `packages.txt`: `libzstd` and `krb5` in the panel
+  image, `util-linux` in the daemon image.
 
-syft finds only these two of the Debian packages in
-`packaging/image/packages.txt`: the Dockerfile copies files without their dpkg
-entries. The full list ships in the image as
-`/usr/share/doc/halvo/packages.txt`. The file list, licenses and CPEs of the
+Of the Debian packages in `packaging/image/packages.txt` syft finds only
+`libzstd` and `krb5`: that Dockerfile copies files without their dpkg entries.
+The full list ships in the image as `/usr/share/doc/halvo/packages.txt`. The
+Dockerfile of the daemon image copies the dpkg entries as well, so its SBOM
+names every package. The file list, licenses and CPEs of the
 SBOM and the qualifiers of its package URLs (`arch`, `distro`, `upstream`) are
 not checked.
 
@@ -164,11 +198,14 @@ else). `.github/workflows/release.yml`:
    set; D32), refuses a tag without written release notes
    `docs/release/notes/V.md` (`release notes`, see below), runs `go mod
    verify`, fetches and verifies the pinned backup executables (SPEC-0006
-   D14) and runs `task release:build VERSION=V IMAGES=false`.
+   D14), downloads the pinned [source packages](#the-source-packages) and runs
+   `task release:build VERSION=V IMAGES=false`.
 2. **image** (read-only, one job per architecture on a native runner):
-   switches Docker to the containerd image store, builds the panel image from
-   the tarball's `halvo` with `task release:image`, runs `pg_dump --version`
-   and `pg_restore --version` in it. Nothing is pushed.
+   switches Docker to the containerd image store and builds both images with
+   `task release:image`: the panel image from the tarball's `halvo`, the daemon
+   image from its `halvod` and the pinned restic of the `.deb` package. It then
+   runs the programs in them (`pg_dump`, `pg_restore`; `halvod`, restic, `nft`,
+   `nsenter`, `losetup`). Nothing is pushed.
 3. **assemble** (read-only): creates the image SBOMs with syft, takes the
    channel index of the newest **published release of the same channel**
    (stable or beta; any `gh` error fails the job) and runs `task
@@ -195,16 +232,16 @@ No workflow has a secret other than `GITHUB_TOKEN`. `task lint` checks that
 not through `toJSON(secrets)`), builds with no tag or Go flag, pins every
 action by commit SHA, restores no Go or Node cache, runs the guard step
 before every build, grants write permissions only to the jobs above, runs no
-repository code in a job with a write or OIDC token except publish, and
-pushes or publishes only in the publish job after `release:verify`.
+repository code in a job with a write or OIDC token except publish and
+[daemon-image](#the-daemon-image), pushes images only in these two jobs and
+publishes only in publish, always after `release:verify`.
 The shared-write guard recognizes the `publish-channel` subcommand in Go
 and binary invocations. Direct `gh release` changes to Channels or Latest,
 release/asset deletions, and release/asset API writes through `gh`, `curl`
 or `wget` are refused; they must go through `publish-channel` under the
 global publication lock. Draft creation and version-draft asset uploads
-remain in the upload job. Jobs with a write or OIDC token outside publish
-accept only the pinned setup, artifact and attestation actions on the
-allowlist, plus the existing pinned Cosign installer in sign; the separate
+remain in the upload job. Other jobs with a write or OIDC token accept only
+the pinned setup, artifact and attestation actions on the allowlist, plus the existing pinned Cosign installer in sign; the separate
 ban on checkout and repository code still applies.
 
 The guard matches commands in workflow text. Quoted
@@ -458,7 +495,7 @@ shadow it.) `tools/release rebuild`:
    a clean checkout at the tag's commit), fetches and verifies the pinned
    backup executables and **rebuilds the whole release**: the SPA, `halvo`
    and `halvod` for every architecture, the tarballs, SBOMs, every `.deb`,
-   the install scripts and, with Docker, both panel images, with the tag's
+   the install scripts and, with Docker, the images of both architectures, with the tag's
    commit time as `SOURCE_DATE_EPOCH` (the environment is ignored);
 5. **refuses any difference** (D32): the manifest header (version, channel,
    release time, `min_upgrade_from`, contract version, changelog), the
@@ -598,8 +635,9 @@ refuses unless:
   install scripts and the freshly fetched pinned backup executables
   reproduces every tarball, `.deb`, SBOM and script **byte for byte**, and
   every image has an SBOM that [describes it](#the-image-sbom);
-- every image runs the tarball's `halvo` with the expected config, holds the
-  source's notice files and no setuid or setgid file (the full file system
+- every image runs the tarball's `halvo` or `halvod` with the expected config,
+  holds the source's notice files, the daemon image also the pinned restic, and
+  no setuid or setgid file (the full file system
   comparison happened in step 2a, before Jonas signed the archive's SHA-256).
 
 Then it pushes each panel image from its signed archive with the containerd
@@ -610,8 +648,9 @@ the signed manifest through the archive's SHA-256). It creates the
 multi-architecture tag, signs it and its children keyless with cosign
 (`--recursive`), attests its provenance in the registry, downloads the draft
 once more and refuses if any asset differs from the verified files. The image
-repository is `vars.HALVO_IMAGE_REPOSITORY` (a `ghcr.io` repository;
-placeholder until Jonas sets it). Then `release publish-channel -notes
+repository is `vars.HALVO_IMAGE_REPOSITORY` (`ghcr.io/<owner>/halvo-panel`; the
+script accepts no other name). The daemon image follows
+[in a job of its own](#the-daemon-image). Then `release publish-channel -notes
 docs/release/notes/V.md`, still under the job's global lock. `-notes` is
 required; the command validates the file like `release notes` before any
 `gh` call and refuses to run without it:
@@ -663,6 +702,56 @@ later timestamp and sign it again offline. Replacing only the timestamp or
 retrying the old signatures cannot pass verification. Use the index
 re-issuing procedure below; the draft's index and signatures must match that
 fresh index before retrying verification and publication.
+
+### The daemon image
+
+The job **daemon-image** starts after the publish job and pushes the daemon
+image to `vars.HALVO_DAEMON_IMAGE_REPOSITORY`. It downloads the published
+release, runs `task release:verify` again and then does what publish does with
+the panel image: the signed archives, the comparison of the digests, the
+multi-architecture tag, the cosign signature and the provenance. `task lint`
+refuses a workflow in which its steps differ from those of publish, and every
+key or variable of the two jobs that it does not know.
+
+The push script accepts only a repository with the name of its image, here
+`ghcr.io/<owner>/halvod`, so a wrong variable cannot replace the tags of the
+panel image.
+
+The job follows the publication so that it cannot hold back the panel:
+
+- **The variable is not set:** a notice in the publish job, and this job is
+  skipped. The release is complete, with the signed archives and SBOMs of the
+  daemon image.
+- **The push fails:** the release, its index and the panel image are already
+  public, and only this job is red. If the cause was outside the workflow, for
+  example the package belongs to another repository, correct it and choose
+  **Re-run failed jobs**. This works also after a newer release or a newer
+  channel index, because the job reads only the files of its own release, until
+  the index in it expires (at most 30 days).
+
+Set the variable, and check its value, **before you push the tag**.
+[GitHub's page on re-runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+does not say whether a re-run reads a variable that was changed after the
+first attempt, so what follows is worth a try, but no promise:
+
+- **The value was wrong:** correct it and choose **Re-run failed jobs**. An old
+  value does no harm, because the push script refuses it again.
+- **The variable was missing:** a skipped job is no failed job, so **Re-run
+  failed jobs** leaves it out. Set the variable and re-run the job **publish**:
+  GitHub then also runs the jobs that depend on it. Jonas has to approve
+  publish again, and it passes only while the channel index of this release is
+  still the newest.
+
+If that does not work, the daemon image of this version stays out of the
+registry, and the next release pushes its own. Do not push it by hand: it would
+lack the signature and the provenance of the workflow. The signed archives in
+the release can still be loaded with `docker load`.
+
+The job has no environment and asks for no second approval: it cannot start
+before the approved publish job has succeeded.
+
+A new package on GHCR is private. After the first push, make it public in the
+settings of the package, or nobody else can pull the image.
 
 ### Repairing the channel scripts
 
@@ -749,8 +838,11 @@ The gate depends on settings the workflow cannot check:
 - environment `release` with Jonas as required reviewer, deployments limited
   to `v*` tags;
 - "Allow GitHub Actions to create and approve pull requests" off;
-- the GHCR package's access limited to this repository's `release.yml`;
-- `HALVO_IMAGE_REPOSITORY` set only once Jonas has decided the image name;
+- the access of the GHCR packages limited to this repository's `release.yml`;
+- `HALVO_IMAGE_REPOSITORY` set to `ghcr.io/<owner>/halvo-panel`, only once
+  Jonas has decided the owner;
+- `HALVO_DAEMON_IMAGE_REPOSITORY` likewise set to `ghcr.io/<owner>/halvod` for
+  [the daemon image](#the-daemon-image), before the tag is pushed;
 - `get.halvo.dev` set up as in [release/get-halvo-dev.md](release/get-halvo-dev.md),
   and the tag `channels` not blocked by the `v*` tag ruleset;
 - the protection of `main` recorded in
@@ -767,7 +859,27 @@ prints the difference and refuses until they agree), update the package
 table and the source pointers in `docs/licenses.md` and
 `packaging/image/third-party-sources.txt`, and get the license list
 re-approved if a package or license changed. The distroless digest is
-re-pinned the same way.
+re-pinned the same way, in the Dockerfiles of both images (a test in
+`tools/release` keeps them equal).
+
+The daemon image takes `nft`, `nsenter`, `losetup` and their libraries from
+Debian. Pick a new `debian:trixie-slim` digest and a time stamp of
+[snapshot.debian.org](https://snapshot.debian.org/) (`day` in
+`packaging/image-halvod/Dockerfile`) that is not older than that image. Then
+update `packages.txt` and `third-party-sources.txt` in the same directory and
+the table in `docs/licenses.md`, as above. The snapshot never changes, so a
+rebuild of an old tag still finds the same packages.
+
+After any of these changes, also after a new distroless digest, write the list
+of the [source packages](#the-source-packages) again (needs Docker):
+
+```sh
+packaging/image-halvod/source-packages.sh > /tmp/source-packages.txt
+mv /tmp/source-packages.txt packaging/image-halvod/source-packages.txt
+```
+
+It ends with an error if the snapshot does not have the source of a package in
+the distroless base; take a later snapshot then.
 
 ### Re-issuing the channel index
 
@@ -799,6 +911,23 @@ cosign verify-blob --bundle halvo_V_linux_amd64.tar.gz.sigstore.json \
 gh attestation verify halvo_V_linux_amd64.tar.gz --repo <owner>/<repo>
 ```
 
+### Verify an image
+
+The images in the registry have a signature of `release.yml` at the tag of
+their version. The digest is the one that `docker buildx imagetools inspect
+<image>:V` prints. Check it before you pin it; `<image>` is
+`ghcr.io/halvo-dev/halvo-panel` or `ghcr.io/halvo-dev/halvod`:
+
+```sh
+cosign verify \
+  --certificate-identity https://github.com/halvo-dev/halvo/.github/workflows/release.yml@refs/tags/vV \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  <image>@sha256:<digest>
+```
+
+The signed manifest does not name this digest. It lists the SHA-256 of the
+image archives, whose `index.json` holds the digest of each architecture.
+
 ## Test builds (D25, D32)
 
 A test job that needs signed artifacts generates a throwaway minisign key
@@ -818,7 +947,7 @@ were built with any tag.
 | Task | Use |
 |---|---|
 | `task release:build VERSION=V [ARCHES=amd64] [IMAGES=false]` | everything of step 1 locally into `dist/`, unsigned; needs pnpm, Docker for the images and network for the backup executables |
-| `task release:image VERSION=V ARCH=A` | the panel image of one architecture from `dist/` |
+| `task release:image VERSION=V ARCH=A` | the images of one architecture from `dist/`; needs the build of both programs and the `.deb` packages there |
 | `task release:assemble VERSION=V [PREVIOUS=index.json]` | manifest and index of `dist/releases/V` |
 | `go -C tools/release run . notes -version V` | step 1's release-notes gate on `docs/release/notes/V.md` |
 | `task release:rebuild RELEASE_VERSION=V REPO=… PUBKEYS=… [REPORT=…]` | step 2a (never as the signing user; runs the tag's build code) |

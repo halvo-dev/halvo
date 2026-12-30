@@ -108,6 +108,10 @@ func debSpecs(src, bins, backupDir string) ([]debSpec, error) {
 		for _, n := range daemonBackupBinaries {
 			daemon.Files = append(daemon.Files, pkgFile{filepath.Join(backupDir, n), "/usr/lib/halvo/" + n, 0o755})
 		}
+		// The BSD license of restic has to come with the binary (TASK-0701).
+		license := filepath.Join(pk, "image-halvod", "restic-license.txt")
+		panel.Files = append(panel.Files, pkgFile{license, "/usr/share/doc/halvo/restic-license.txt", 0o644})
+		daemon.Files = append(daemon.Files, pkgFile{license, "/usr/share/doc/halvod/restic-license.txt", 0o644})
 		notices, err := filepath.Glob(filepath.Join(backupDir, "*.NOTICE.*"))
 		if err != nil {
 			return nil, err
@@ -181,14 +185,23 @@ type tarEntry struct {
 	Data []byte
 }
 
-// writeTarGz writes a reproducible .tar.gz: fixed order, owner, mode and
-// time, no gzip name or time.
+// writeTarGz writes a reproducible .tar.gz: writeTar without gzip name or
+// time.
 func writeTarGz(w io.Writer, root string, entries []tarEntry, epoch time.Time) error {
 	gz, err := gzip.NewWriterLevel(w, gzip.BestCompression)
 	if err != nil {
 		return err
 	}
-	tw := tar.NewWriter(gz)
+	if err := writeTar(gz, root, entries, epoch); err != nil {
+		return err
+	}
+	return gz.Close()
+}
+
+// writeTar writes a reproducible tar archive: fixed order, owner, mode and
+// time.
+func writeTar(w io.Writer, root string, entries []tarEntry, epoch time.Time) error {
+	tw := tar.NewWriter(w)
 	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: root + "/", Mode: 0o755, ModTime: epoch, Format: tar.FormatPAX}); err != nil {
 		return err
 	}
@@ -203,10 +216,7 @@ func writeTarGz(w io.Writer, root string, entries []tarEntry, epoch time.Time) e
 			return err
 		}
 	}
-	if err := tw.Close(); err != nil {
-		return err
-	}
-	return gz.Close()
+	return tw.Close()
 }
 
 // readTarGzFile returns the file name below the tarball's root directory.

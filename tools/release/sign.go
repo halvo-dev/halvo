@@ -56,7 +56,10 @@ type signOptions struct {
 	// BackupBinaries holds verified backup executables per architecture;
 	// "" fetches and verifies them (SPEC-0006 D14). Tests set Pins and,
 	// for a fixture built without them, noBackupBinaries.
-	BackupBinaries   string
+	BackupBinaries string
+	// SourcePackages is buildOptions.SourcePackages of the rebuild; "" is a
+	// directory below Work.
+	SourcePackages   string
 	Pins             map[string]binaries.Pin
 	noBackupBinaries bool
 	buildImage       imageBuilder // replaces the Docker build (tests)
@@ -464,7 +467,7 @@ type rebuildSummary struct {
 }
 
 // rebuildAndCompare rebuilds the whole release from the tag (binaries,
-// tarballs, SBOMs, packages, scripts and, with Docker, the panel images)
+// tarballs, SBOMs, packages, scripts and, with Docker, the images)
 // and refuses any difference from the checked manifest (D32, review F1):
 // every image must be identical in config and flattened file system and have
 // an SBOM that describes it (checkImageSBOM), every other artifact must be
@@ -489,10 +492,14 @@ func rebuildAndCompare(ctx context.Context, o signOptions, src, draft string, m 
 			return sum, err
 		}
 	}
+	sources := o.SourcePackages
+	if sources == "" {
+		sources = filepath.Join(o.Work, "source-packages")
+	}
 	out := filepath.Join(o.Work, "rebuild")
 	bo := buildOptions{
 		buildSpec: buildSpec{Src: src, Version: o.Version, Commit: commit, Epoch: sum.Epoch, Env: o.BuildEnv},
-		Out:       out, Arches: arches, Distros: distros, BackupBinaries: backup, Pins: o.Pins,
+		Out:       out, Arches: arches, Distros: distros, BackupBinaries: backup, Pins: o.Pins, SourcePackages: sources,
 		Images: images, WebUI: o.WebUI, Validity: release.MaxIndexValidity, Now: o.Now,
 		buildImage: o.buildImage,
 	}
@@ -540,7 +547,7 @@ type binaryCopy struct {
 }
 
 // binaryCopies returns the halvo/halvod copies inside an artifact: both from
-// a tarball, /usr/bin/<pkg> from a .deb, /usr/bin/halvo from an image.
+// a tarball, /usr/bin/<pkg> from a .deb, the one an image runs.
 func binaryCopies(p string, a release.Artifact) (map[string]binaryCopy, error) {
 	out := map[string]binaryCopy{}
 	addData := func(name string, data []byte) error {
@@ -577,11 +584,15 @@ func binaryCopies(p string, a release.Artifact) (map[string]binaryCopy, error) {
 			return nil, err
 		}
 	case release.KindImage:
-		data, err := imageFileBytes(p, "/usr/bin/halvo")
+		img, ok := imageByName(a.Name)
+		if !ok {
+			return nil, fmt.Errorf("%s: not an image of a release", a.Name)
+		}
+		data, err := imageFileBytes(p, img.binaryPath())
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", a.Name, err)
 		}
-		if err := addData("halvo", data); err != nil {
+		if err := addData(img.Binary, data); err != nil {
 			return nil, err
 		}
 	}

@@ -63,7 +63,7 @@ func TestRepositoryCandidateWorkflow(t *testing.T) {
 	}{
 		{"build", []string{candidateGuard, candidateBuild}, "dist-build", nil, 0},
 		{"image", []string{candidateGuard, candidateDockerStore, candidateImage}, "dist-image-${{ matrix.arch }}", []string{"build"}, 0},
-		{"assemble", []string{candidateGuard, candidateSource, candidateAssemble}, candidateArtifactName, []string{"build", "image"}, 2},
+		{"assemble", []string{candidateGuard, candidateSource, candidateAssemble}, candidateArtifactName, []string{"build", "image"}, 4},
 	} {
 		t.Run(tt.job, func(t *testing.T) {
 			job := wf.Jobs[tt.job]
@@ -133,6 +133,8 @@ func TestCandidateWorkflowRefuses(t *testing.T) {
 		{"changed image runs-on", "runs-on: ${{ matrix.runner }}", "runs-on: ubuntu-24.04", "runs-on must be"},
 		{"changed build runs-on", "runs-on: ubuntu-24.04", "runs-on: ubuntu-22.04", "runs-on must be"},
 		{"strategy on build", "    name: build artifacts\n", "    name: build artifacts\n    strategy: {}\n", "strategy is only allowed in the image job"},
+		{"conditional step", build, build + "\n        if: github.actor == 'x'", "have no condition"},
+		{"SBOM of another file", "/halvod_${{ env.VERSION }}_linux_amd64.tar", "/x_${{ env.VERSION }}_linux_amd64.tar", "action inputs are not approved"},
 		{"artifact without sha", candidateArtifactName, "release-candidate-${{ env.VERSION }}", "action inputs are not approved"},
 		{"source not recorded", source, "", "record the candidate source before uploading"},
 		{"movable ref", "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5", "actions/setup-go@v7", "not pinned to a commit SHA"},
@@ -249,7 +251,7 @@ func TestCandidateTaskUpgradeFloor(t *testing.T) {
 				assemble += ` -previous "` + tt.previous + `"`
 			}
 			build := `task: [release:build] cd tools/release && go run . build -src ../.. -out ../../dist -version "` +
-				tt.version + `" -arches "amd64,arm64" -images=false -backup-binaries ../../.cache/binaries/release`
+				tt.version + `" -arches "amd64,arm64" -images=false -backup-binaries ../../.cache/binaries/release -source-packages ../../.cache/source-packages`
 			lines := strings.Split(string(out), "\n")
 			for _, want := range []string{build + tt.floorFlag, assemble + tt.floorFlag} {
 				if !slices.Contains(lines, want) {
@@ -266,7 +268,8 @@ func TestCandidateBuildAndAssembleUpgradeFloor(t *testing.T) {
 	const version = "0.0.0-candidate.1"
 	src := newFixture(t, fixtureOptions{})
 	out := t.TempDir()
-	build := []string{"-src", src, "-out", out, "-version", version, "-arches", "amd64",
+	sources, _ := fakeSourcePackages(t)
+	build := []string{"-src", src, "-out", out, "-version", version, "-arches", "amd64", "-source-packages", sources,
 		"-distros", "noble", "-images=false", "-webui=false", "-no-backup-binaries", "-min-upgrade-from", version}
 	if err := runBuild(t.Context(), build, io.Discard); err != nil {
 		t.Fatal(err)
@@ -340,7 +343,16 @@ func TestWorkflowCheckRefuses(t *testing.T) {
 		}
 		return strings.Replace(wf, old, new, 1)
 	}
+	daemonJob := func(old, new string) string {
+		t.Helper()
+		before, job, _ := strings.Cut(wf, "\n  daemon-image:\n")
+		if !strings.Contains(job, old) {
+			t.Fatalf("job daemon-image lacks %q", old)
+		}
+		return before + "\n  daemon-image:\n" + strings.Replace(job, old, new, 1)
+	}
 	build := `        run: task release:build VERSION="$VERSION" IMAGES=false`
+	verify := "        run: task release:verify VERSION=\"$VERSION\"\n"
 	for name, tc := range map[string]struct {
 		wf, want string
 	}{
@@ -376,8 +388,41 @@ func TestWorkflowCheckRefuses(t *testing.T) {
 		"unconditional channel replacement": {replace("go -C tools/release run . publish-channel", "gh release upload channels --clobber"), "unconditional shared publication"},
 		"unconditional latest":              {replace("go -C tools/release run . publish-channel", "gh release edit v1.0.0 --draft=false --latest=true"), "unconditional shared publication"},
 		"missing safe publisher":            {replace("go -C tools/release run . publish-channel", "echo skipped"), "must publish the release"},
-		"publisher before verify":           {replace("run: task release:verify", "run: go -C tools/release run . publish-channel"), "before release:verify"},
-		"channels upload before verify":     {replace("        run: task release:verify VERSION=\"$VERSION\"", "        run: gh release upload channels --clobber dist/channels/stable.json"), "before release:verify"},
+		// Task: TASK-0684 AC-01
+		"daemon image without condition":     {replace("    needs: publish\n    if: vars.HALVO_DAEMON_IMAGE_REPOSITORY != ''\n", "    needs: publish\n"), "only if the repository variable"},
+		"daemon image before the release":    {replace("    needs: publish\n", "    needs: upload\n"), "must run after publish"},
+		"daemon image with the panel's name": {strings.ReplaceAll(wf, "vars.HALVO_DAEMON_IMAGE_REPOSITORY", "vars.HALVO_IMAGE_REPOSITORY"), "only if the repository variable"},
+		"daemon image as another image":      {replace("          IMAGE: halvod\n", "          IMAGE: halvo-panel\n"), "with IMAGE: halvod"},
+		"daemon image without verify":        {daemonJob("        run: task release:verify VERSION=\"$VERSION\"\n", "        run: 'true'\n"), "before release:verify"},
+		"daemon image, verify may fail":      {daemonJob("        run: task release:verify VERSION=\"$VERSION\"\n", "        run: task release:verify VERSION=\"$VERSION\"\n        continue-on-error: true\n"), "must have the steps of publish"},
+		"daemon image by another script":     {daemonJob("cosign sign --yes --recursive", "cosign sign --yes"), "must have the steps of publish"},
+		"daemon image without provenance":    {strings.TrimRight(wf[:strings.LastIndex(wf, "      - uses: actions/attest-build-provenance@")], "\n") + "\n", "must have the steps of publish"},
+		"daemon image job writes releases":   {daemonJob("      contents: read\n", "      contents: write\n"), "contents: write is not allowed"},
+		"daemon image job publishes":         {wf + "      - run: go -C tools/release run . publish-channel\n", "outside the publish job"},
+		"daemon image asks for approval":     {replace("    name: push the daemon image\n", "    name: push the daemon image\n    environment: release\n"), "only publish runs in environment release"},
+		"panel image under another name":     {replace("          IMAGE: halvo-panel\n", "          IMAGE: halvod\n"), "must push the panel image before"},
+		"second image in publish":            {replace("      - name: Publish the verified draft\n", "      - run: docker push ghcr.io/x/halvod:1\n      - name: Publish the verified draft\n"), "more than the panel image"},
+		"no push of the panel image":         {replace("            docker push \"$IMAGE_REPOSITORY", "            docker pull \"$IMAGE_REPOSITORY"), "does not push the panel image"},
+		// Second look at TASK-0684: what the decoded fields do not show.
+		"shell of the verify step":         {daemonJob(verify, verify+"        shell: 'true {0}'\n"), `job daemon-image step 6: "shell" is not allowed`},
+		"shell of both verify steps":       {strings.ReplaceAll(wf, verify, verify+"        shell: 'true {0}'\n"), `job publish step 6: "shell" is not allowed`},
+		"directory of the verify step":     {daemonJob(verify, verify+"        working-directory: /tmp\n"), `"working-directory" is not allowed`},
+		"both verify steps may fail":       {strings.ReplaceAll(wf, verify, verify+"        continue-on-error: true\n"), "job publish never runs release:verify"},
+		"both verify steps are skipped":    {strings.ReplaceAll(wf, verify, "        if: false\n"+verify), "job publish never runs release:verify"},
+		"both verify steps hide a failure": {strings.ReplaceAll(wf, verify, strings.TrimSuffix(verify, "\n")+" || true\n"), "job publish never runs release:verify"},
+		"variable of both verify steps":    {strings.ReplaceAll(wf, verify, verify+"        env:\n          BASH_ENV: x\n"), "job publish never runs release:verify"},
+		"default shell of the daemon job":  {replace("    needs: publish\n", "    needs: publish\n    defaults:\n      run:\n        shell: 'true {0}'\n"), `job daemon-image: "defaults" is not allowed`},
+		"default shell of publish":         {replace("    environment: release\n", "    environment: release\n    defaults:\n      run:\n        shell: 'true {0}'\n"), `job publish: "defaults" is not allowed`},
+		"default shell of the workflow":    {replace("jobs:\n", "defaults:\n  run:\n    shell: 'true {0}'\njobs:\n"), `workflow: "defaults" is not allowed`},
+		"container of the daemon job":      {replace("    needs: publish\n", "    needs: publish\n    container: example/image:1\n"), `job daemon-image: "container" is not allowed`},
+		"publish after a failed job":       {replace("    environment: release\n", "    environment: release\n    if: always()\n"), `job publish: "if" is not allowed`},
+		"variable of the daemon job":       {replace("vars.HALVO_DAEMON_IMAGE_REPOSITORY }}\n", "vars.HALVO_DAEMON_IMAGE_REPOSITORY }}\n      BASH_ENV: x\n"), `job daemon-image env: "BASH_ENV" is not allowed`},
+		"variable of publish":              {replace("vars.HALVO_IMAGE_REPOSITORY }}\n", "vars.HALVO_IMAGE_REPOSITORY }}\n      BASH_ENV: x\n"), `job publish env: "BASH_ENV" is not allowed`},
+		"variable of the workflow":         {replace("  TASK_VERSION:", "  BASH_ENV: x\n  TASK_VERSION:"), `env: "BASH_ENV" is not allowed`},
+		"daemon image from another runner": {daemonJob("    runs-on: ubuntu-24.04\n", "    runs-on: [self-hosted, macOS]\n"), "job daemon-image must run on a GitHub-hosted runner"},
+		"merged keys in a step":            {daemonJob(verify, verify+"        <<: {shell: 'true {0}'}\n"), "job daemon-image step 6"},
+		"publisher before verify":          {replace("run: task release:verify", "run: go -C tools/release run . publish-channel"), "before release:verify"},
+		"channels upload before verify":    {replace("        run: task release:verify VERSION=\"$VERSION\"", "        run: gh release upload channels --clobber dist/channels/stable.json"), "before release:verify"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := strings.Join(checkWorkflow([]byte(tc.wf)), "\n")
@@ -385,6 +430,60 @@ func TestWorkflowCheckRefuses(t *testing.T) {
 				t.Fatalf("problems %q, want %q", p, tc.want)
 			}
 		})
+	}
+}
+
+// An image goes only to the repository of its own name: with the variable of
+// another image, its push would replace the published tags of that one.
+//
+// Task: TASK-0684 AC-01
+func TestImagePushRepository(t *testing.T) {
+	var wf workflowDoc
+	if err := yaml.Unmarshal([]byte(readWorkflow(t)), &wf); err != nil {
+		t.Fatal(err)
+	}
+	scripts := map[string]string{}
+	for _, j := range wf.Jobs {
+		for _, s := range j.Steps {
+			if strings.Contains(s.Run, "docker push") {
+				scripts[s.Env["IMAGE"]] = s.Run
+			}
+		}
+	}
+	const stubs = `docker() {
+  case "$1" in
+    login) cat >/dev/null ;;
+    push) echo "push $2" ;;
+    buildx) [ "$3" = create ] || echo '"sha256:1"' ;;
+  esac
+}
+go() { echo sha256:1; }
+cosign() { :; }
+`
+	for _, tc := range []struct {
+		image, repository string
+		ok                bool
+	}{
+		{"halvo-panel", "ghcr.io/halvo-dev/halvo-panel", true},
+		{"halvod", "ghcr.io/halvo-dev/halvod", true},
+		{"halvod", "ghcr.io/halvo-dev/halvo-panel", false},
+		{"halvo-panel", "ghcr.io/halvo-dev/halvod", false},
+		{"halvod", "ghcr.io/halvo-dev/mirror/halvod", false},
+		{"halvod", "ghcr.io//halvod", false},
+		{"halvod", "ghcr.io/halvod", false},
+		{"halvod", "docker.io/halvo-dev/halvod", false},
+		{"halvo-panel", "", false},
+	} {
+		cmd := exec.CommandContext(t.Context(), "bash", "-s")
+		cmd.Dir = repoRoot
+		cmd.Stdin = strings.NewReader(stubs + scripts[tc.image])
+		cmd.Env = append(os.Environ(), "IMAGE="+tc.image, "IMAGE_REPOSITORY="+tc.repository, "VERSION=1.0.0", "GH_TOKEN=x", "GITHUB_ACTOR=x", "GITHUB_OUTPUT="+os.DevNull)
+		out, err := cmd.CombinedOutput()
+		pushed := strings.Contains(string(out), "push "+tc.repository+":1.0.0-arm64\n")
+		refused := strings.Contains(string(out), "must be ghcr.io/<owner>/"+tc.image+" ") && !strings.Contains(string(out), "push ")
+		if tc.ok && (err != nil || !pushed) || !tc.ok && (err == nil || !refused) {
+			t.Errorf("%s to %q: %v\n%s", tc.image, tc.repository, err, out)
+		}
 	}
 }
 
