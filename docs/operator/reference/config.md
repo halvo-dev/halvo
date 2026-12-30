@@ -67,9 +67,9 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_AUTH_TURNSTILE_SITE_KEY` | `auth.turnstile.site_key` | string | – | at most 256 characters; root-only in the UI |
 | `HALVO_BACKUPS_THROTTLE_LIMIT` | `backups.throttle_limit` | int | `2` | range 1–1000 |
 | `HALVO_BACKUPS_THROTTLE_PERIOD` | `backups.throttle_period` | int | `600` | range 0–86400 |
-| `HALVO_COMPAT_CORS_ORIGINS` | `compat.cors_origins` | string | – | at most 4096 characters; format `origin_list` (at most 16 items); has no effect yet: the compatibility API is not available |
-| `HALVO_COMPAT_ENABLED` | `compat.enabled` | bool | `true` | root-only in the UI; has no effect yet: the compatibility API is not available |
-| `HALVO_COMPAT_WEBSOCKET_ENABLED` | `compat.websocket.enabled` | bool | `true` | has no effect yet: the compatibility API is not available |
+| `HALVO_COMPAT_CORS_ORIGINS` | `compat.cors_origins` | string | – | at most 4096 characters; format `origin_list` (at most 16 items) |
+| `HALVO_COMPAT_ENABLED` | `compat.enabled` | bool | `true` | root-only in the UI |
+| `HALVO_COMPAT_WEBSOCKET_ENABLED` | `compat.websocket.enabled` | bool | `true` | has no effect yet: the compatibility API has no WebSocket |
 | `HALVO_DAEMON_CONNECT_TIMEOUT` | `daemon.connect_timeout` | int | `5` | range 1–60 |
 | `HALVO_DAEMON_REQUEST_TIMEOUT` | `daemon.request_timeout` | int | `30` | range 1–600 |
 | `HALVO_DATABASES_CLIENT_CREATION_ENABLED` | `databases.client_creation_enabled` | bool | `true` |  |

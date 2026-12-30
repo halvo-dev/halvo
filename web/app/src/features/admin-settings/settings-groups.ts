@@ -94,7 +94,7 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
  * change the list at run time.
  */
 export const NOT_SHOWN_YET: string[] = [
-  "compat.", // TASK-0527, with the format choice on the key pages (compatShown)
+  "compat.", // TASK-0528 to TASK-0530, with the format choice on the key pages (compatShown)
   "daemon.", // stored, but no code reads them: the nodes connect to the panel, not the other way
 ];
 

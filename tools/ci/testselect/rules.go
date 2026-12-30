@@ -218,6 +218,8 @@ var outsideReads = []outsideRead{
 	{Package: "internal/daemon/platform", Reads: globs{"internal/daemon/**/*.go", "internal/shared/**/*.go", "cmd/halvod/**"}, Why: "scans the daemon's sources and the shared packages it logs from"},
 	{Package: "test/compat/record", Reads: globs{"test/compat/testdata/**"}, Why: "checks the recorded answers against the inventory", NoFuzz: true},
 	{Package: "test/compat/redact", Reads: globs{"test/compat/testdata/**"}, Why: "searches the recorded answers for private values", NoFuzz: true},
+	{Package: "internal/panel/compat/core", Reads: globs{"test/compat/testdata/**"}, Why: "compares the answers of the compatible API with the recorded ones", NoFuzz: true},
+	{Package: "internal/panel/compat/application", Reads: globs{"test/compat/testdata/**"}, Why: "compares the answers of the compatible API with the recorded ones", NoFuzz: true},
 	{Package: "internal/panel/auth/http", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/profile", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/backups", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports the egg corpus"},

@@ -107,6 +107,7 @@ const AUTH_PROJECTS = [
 const ADMIN_PROJECTS = [
   { name: "admin-roles", spec: /admin-roles\.spec\.ts$/ },
   { name: "admin-health-logs", spec: /admin-health-logs\.spec\.ts$/ },
+  { name: "compat-foundation", spec: /compat-foundation\.spec\.ts$/ },
 ];
 
 /** One project per flow, each after the previous one (they share the node). */

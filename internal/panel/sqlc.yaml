@@ -93,3 +93,9 @@ sql:
       go:
         <<: *gen
         out: linktokens/store
+  - <<: *module
+    queries: compat/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: compat/store

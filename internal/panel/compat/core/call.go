@@ -1,0 +1,65 @@
+package core
+
+import (
+	"context"
+	"io"
+	"net/url"
+
+	"github.com/halvo/halvo/gen/compat"
+	"github.com/halvo/halvo/internal/panel/auth"
+	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/servers"
+)
+
+// Call is one request that passed every check of this package.
+type Call struct {
+	Route   *compat.Route
+	Dialect compat.Dialect
+	// Key is the key of the request and Subject its grants: the scopes of the
+	// key within what its user holds now.
+	Key     auth.APIKey
+	Subject authz.Subject
+	// Params are the parameters of the path, decoded and not yet looked up.
+	Params map[string]string
+	// Server is the server of a client route that names one; the subject may
+	// see it.
+	Server *servers.Server
+	// Query are the parameters behind the path.
+	Query Query
+	// RawBody is the body of a route that takes a file. Reading beyond its
+	// limit is an error that the API answers.
+	RawBody io.Reader
+	// RawLength is the size of RawBody, or -1 if the client did not say.
+	RawLength int64
+
+	body      input  // see Decode
+	path      string // of the request, escaped
+	publicURL func(ctx context.Context) (*url.URL, error)
+	authz     *authz.Authorizer
+}
+
+// Reply is the answer of a handler. Body has the type that the contract names
+// for the route, or is nil without one.
+type Reply struct {
+	Body any
+	// Raw is the body of a route that answers no JSON.
+	Raw *Raw
+}
+
+// Raw is a body that is passed through.
+type Raw struct {
+	MediaType string
+	// Body is passed on as it is read. The API closes it if it can be closed.
+	Body io.Reader
+}
+
+// HandlerFunc answers one route.
+type HandlerFunc func(ctx context.Context, call *Call) (Reply, error)
+
+// template is the route of the call as the log names it.
+func (c *Call) template() string {
+	if c.Route == nil {
+		return ""
+	}
+	return c.Route.Method + " " + c.Route.Path
+}

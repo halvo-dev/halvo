@@ -555,10 +555,10 @@ func TestFenceExpandsTabs(t *testing.T) {
 	}
 }
 
-// The settings of an API that does not exist yet have a note, and no other
+// The setting of a WebSocket that does not exist yet has a note, and no other
 // setting has it.
 //
-// Task: TASK-0614 AC-05
+// Task: TASK-0614 AC-05, TASK-0527
 func TestTASK0614ConfigNamesWhatHasNoEffect(t *testing.T) {
 	s, err := loadSource("../..")
 	if err != nil {
@@ -570,13 +570,13 @@ func TestTASK0614ConfigNamesWhatHasNoEffect(t *testing.T) {
 	}
 	var got []string
 	for line := range strings.SplitSeq(table, "\n") {
-		if strings.Contains(line, "; "+noCompatAPI+" |") || strings.Contains(line, "| "+noCompatAPI+" |") {
+		if strings.Contains(line, "; "+noCompatWebSocket+" |") || strings.Contains(line, "| "+noCompatWebSocket+" |") {
 			_, rest, _ := strings.Cut(line, "| `")
 			variable, _, _ := strings.Cut(rest, "`")
 			got = append(got, variable)
 		}
 	}
-	if want := []string{"HALVO_COMPAT_CORS_ORIGINS", "HALVO_COMPAT_ENABLED", "HALVO_COMPAT_WEBSOCKET_ENABLED"}; !slices.Equal(got, want) {
+	if want := []string{"HALVO_COMPAT_WEBSOCKET_ENABLED"}; !slices.Equal(got, want) {
 		t.Errorf("%q, want %q", got, want)
 	}
 }
