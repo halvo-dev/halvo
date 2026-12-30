@@ -174,8 +174,11 @@ func (f fakeNS) Identity(pid int) (NSID, error) {
 	f.d.mu.Lock()
 	defer f.d.mu.Unlock()
 	id, ok := f.d.netns[pid]
-	if !ok || !f.d.pids[pid] {
+	if !ok {
 		return NSID{}, ErrGuardFailed
+	}
+	if !f.d.pids[pid] {
+		return NSID{}, ErrProcessGone
 	}
 	return id, nil
 }

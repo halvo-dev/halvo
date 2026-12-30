@@ -248,6 +248,12 @@ func TestCustomTick(t *testing.T) {
 		"another address":      {func(n *node, b *box) { n.d.find(b.sandboxID).st.Address = netip.MustParseAddr("172.30.0.77") }, true},
 		"IPv6 is on":           {func(n *node, _ *box) { n.d.ipv6 = true }, true},
 		"the server moved out": {func(n *node, _ *box) { n.d.servers[srvA].NetworkContainer = "host" }, true},
+		// Docker still calls a server running whose process just ended.
+		"the server ended": {func(n *node, _ *box) { delete(n.d.pids, n.d.servers[srvA].Pid) }, false},
+		"the server ended and the guard is gone": {func(n *node, b *box) {
+			delete(n.d.pids, n.d.servers[srvA].Pid)
+			delete(n.d.guards, b.ns.ID())
+		}, true},
 	} {
 		n := customNode(t, "backend")
 		n.startCustom(srvA, cnet("backend", "", ""), nil)
