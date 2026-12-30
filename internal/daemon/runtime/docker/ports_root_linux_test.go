@@ -907,8 +907,12 @@ func (n *portNode) egressFrom(t *testing.T, s *portServer, to netip.Addr) (tcp, 
 	t.Helper()
 	n.up.take()
 	line := s.do(t, "egress "+netip.AddrPortFrom(to, n.up.port).String(), "egress ")
-	for _, seen := range n.up.take() {
-		kind, addr, _ := strings.Cut(seen, " ")
+	seen := n.up.take()
+	if strings.Contains(line, " -") {
+		n.logLostEgress(t, s, to, line, seen)
+	}
+	for _, from := range seen {
+		kind, addr, _ := strings.Cut(from, " ")
 		switch kind {
 		case "tcp":
 			tcp = addr
@@ -920,6 +924,42 @@ func (n *portNode) egressFrom(t *testing.T, s *portServer, to netip.Addr) (tcp, 
 		t.Fatalf("container saw %q, namespace saw tcp %q udp %q", line, tcp, udp)
 	}
 	return tcp, udp
+}
+
+// logLostEgress writes down where the packets of a lost egress stopped. The
+// caller still fails on the first answer: the second egress only tells a
+// network that was late from one that stays dead.
+func (n *portNode) logLostEgress(t *testing.T, s *portServer, to netip.Addr, line string, seen []string) {
+	t.Helper()
+	t.Logf("egress to %s lost: container saw %q, namespace saw %q", to, line, seen)
+	show := func(command string) {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		args := strings.Fields(command)
+		out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput() //nolint:gosec // test: fixed commands
+		t.Logf("%s: %v\n%s", command, err, out)
+	}
+	pid, _, err := n.r.containerPid(t.Context(), s.id)
+	t.Logf("container %s: pid %d, %v", s.id, pid, err)
+	for _, in := range []string{"", "ip netns exec " + upNS + " ", fmt.Sprintf("nsenter -n -t %d ", pid)} {
+		show(in + "ip -s neigh")
+		show(in + "ip -s addr")
+		show(in + "ip route")
+	}
+	for _, command := range []string{
+		"ip route get " + to.String(),
+		"bridge link",
+		"iptables-save -c",
+		"nft list table inet halvo",
+		"sysctl net.ipv4.ip_forward net.ipv4.conf.all.rp_filter net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max",
+		"docker network inspect " + network.NetworkName,
+		"journalctl -q --no-pager -o short-precise -n 80 -k",
+		"journalctl -q --no-pager -o short-precise -n 40 -u docker -u systemd-networkd -u systemd-udevd",
+	} {
+		show(command)
+	}
+	line = s.do(t, "egress "+netip.AddrPortFrom(to, n.up.port).String(), "egress ")
+	t.Logf("second egress to %s: container saw %q, namespace saw %q", to, line, n.up.take())
 }
 
 func orDash(s string) string {
