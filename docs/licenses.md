@@ -18,9 +18,9 @@ Halvo Panel and Halvo Daemon are licensed under AGPL-3.0 with a CLA ([ADR-0015](
 | `LGPL-2.1-or-later`, `LGPL-2.0-or-later` | allowed only for unmodified, dynamically linked system libraries in the panel image's `pg_dump` closure (glibc, keyutils; TASK-0113 below); the libraries stay replaceable and the source pointer ships with the image; approved by the coordinator on Jonas's behalf, 2026-11-26 |
 | `Zlib`, `OLDAP-2.8`, MIT Kerberos (MIT-style), Cyrus SASL (BSD-style with attribution) | allowed only for the unmodified system libraries of the panel image's `pg_dump` closure (TASK-0113 below), each with its Debian copyright file shipped; permissive licenses whose notices travel with the image; approved by the coordinator on Jonas's behalf, 2026-11-26 |
 | `Unlicense` | allowed; public-domain-equivalent permissive, OSI-approved, AGPL-compatible (like `0BSD`); first use `isbot@5.2.3` in the SPA (decided by the coordinator on Jonas's behalf under the license delegation, 2026-11-27, TASK-0165) |
-| `GPL-2.0-only`, `GPL-2.0-or-later` | allowed only for the unmodified Debian packages of the daemon image (SPEC-0017 D14, TASK-0684 below); `halvod` starts these programs as separate processes and links none of their libraries; their source packages are part of every release; approved by Jonas, 2026-12-30 |
-| `LGPL-2.1-or-later`, `X11`, `Beerware`, public domain, `BSD-3-Clause` with the PCRE2 exception, each in the daemon image | allowed only for the unmodified system libraries that the programs above load, each with its Debian copyright file shipped; approved by Jonas, 2026-12-30 |
 | anything else | only after review by Jonas, then added here |
+
+The table holds for everything that Halvo links or ships in general; `task license:audit` reads it. The Debian packages of the [daemon image](#daemon-image-spec-0017-d14-task-0684) have further licenses, among them GPL-2.0. They are approved for that image only and are not in the table, so that the audit keeps refusing them everywhere else.
 
 ## Enforcement
 
@@ -662,7 +662,7 @@ list re-checked (the build refuses any difference).
 
 Jonas approved the licenses of these packages for the daemon image on
 2026-12-30. The approval covers the packages of the list below, unmodified and
-only in this image.
+only in this image. Their source packages are part of every release.
 
 The image (`packaging/image-halvod/Dockerfile`) is **distroless static plus the
 programs that `halvod` runs**: `nft`, `nsenter`, `losetup` and restic. Both
