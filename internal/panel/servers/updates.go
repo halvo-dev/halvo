@@ -14,6 +14,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -114,124 +115,8 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 		if err != nil {
 			return err
 		}
-		srv, err := s.lockAndLoad(ctx, tx, serverID)
-		if err != nil {
+		if err := s.updateResourcesTx(ctx, tx, subj, ref, def, in, cmdID); err != nil {
 			return err
-		}
-		if err := s.recheckAdmin(ctx, tx, subj, srv, permissions.AdminServersResources); err != nil {
-			return err
-		}
-		if unlimitedChanged(srv, in.Limits) {
-			c := s.lockedCheck(ctx, tx)
-			if err := c.check(subj, permissions.AdminServersUnlimited, authz.AdminNode(srv.NodeID)); err != nil {
-				return denied(err)
-			}
-		}
-		// SPEC-0011 D29: 409 server_transferring before any change.
-		if err := transferstate.Conflict(ctx, tx, srv.ID); err != nil {
-			return err
-		}
-		if srv.NodeID != ref.NodeID {
-			return problem.New(apierrors.Conflict, "The server moved; retry.")
-		}
-		if srv.DeletionState != nil {
-			return errDeleting // SPEC-0005 D73
-		}
-		node, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
-		if err != nil {
-			return err
-		}
-		now := s.Clock.Now()
-		open, _, err := s.openUpdate(ctx, tx, srv.ID)
-		if err != nil {
-			return err
-		}
-		switch {
-		case srv.ConfigGeneration != in.ExpectedGeneration, srv.EggID != ref.EggID:
-			return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
-		case open:
-			return problem.New(apierrors.ServerBusy, "A resource update of this server is still open.")
-		case !node.Online(now):
-			return problem.New(apierrors.NodeOffline, "The node is offline.")
-		case srv.Provisioning != ProvisioningReady:
-			return problem.New(apierrors.ServerNotReady, "The server is not provisioned.")
-		}
-		next := srv
-		if in.Limits != nil {
-			next.Limits = *in.Limits
-			next.Limits.SwapMiB, next.Limits.Pids = srv.Limits.SwapMiB, srv.Limits.Pids
-		}
-		if in.SwapMiB != nil {
-			next.Limits.SwapMiB = *in.SwapMiB
-		}
-		if in.Pids != nil {
-			next.Limits.Pids = *in.Pids
-		}
-		if in.Container != nil {
-			next.Container = *in.Container
-		}
-		if in.CPU != nil {
-			next.CPU = *in.CPU
-		}
-		if in.JVM != nil {
-			next.JVM = *in.JVM
-		}
-		if err := requireContainerSupport(node, next); err != nil {
-			return err
-		}
-		res := resourceInput{Limits: next.Limits, CPU: next.CPU, JVM: next.JVM, Confirm: in.Confirm}
-		if err := validateCPU(res); err != nil {
-			return err
-		}
-		vals, err := s.variableValues(ctx, tx, srv, def)
-		if err != nil {
-			return err
-		}
-		r, err := s.Infra.NodeResources(ctx, tx, srv.NodeID)
-		if err != nil {
-			return err
-		}
-		if next, err = s.withPrimary(ctx, tx, next); err != nil {
-			return err
-		}
-		if err := s.validateRender(def, next, vals, r); err != nil {
-			return err
-		}
-		if err := s.insertCommand(ctx, tx, cmdID, Server{ID: srv.ID, NodeID: srv.NodeID, Generation: srv.Generation + 1}, ActionUpdateResources, now.Add(UpdateExpiry), now); err != nil {
-			return err
-		}
-		if err := s.admit(ctx, tx, subj, r, srv, next, in.Confirm, &cmdID); err != nil {
-			return err
-		}
-		if err := insertResourceUpdate(ctx, tx, cmdID, srv, next, now); err != nil {
-			return err
-		}
-		// SPEC-0014 D49 (TASK-0136): the IO weight the update sets.
-		_, curWeight, _, err := runtimeOf(ctx, tx, srv.ID)
-		if err != nil {
-			return dbErr("io weight", err)
-		}
-		weightChanged := in.IOWeight != nil && *in.IOWeight != curWeight
-		if weightChanged {
-			if _, err := tx.Exec(ctx, `UPDATE servers.resource_updates SET io_weight = $2 WHERE command_id = $1`, cmdID, *in.IOWeight); err != nil {
-				return dbErr("resource update io weight", err)
-			}
-		}
-		// D56: the requested change is recorded with its field names (D3);
-		// the daemon's outcome is not a second event.
-		// An update that changes no field records nothing (review N1).
-		changed := resourcesChanged(srv, next)
-		if weightChanged {
-			changed = append(changed, "io_weight")
-		}
-		if len(changed) > 0 {
-			p, err := activity.Properties(genactivity.AdminServerResourcesProperties{CommandId: cmdID, Changed: changed})
-			if err != nil {
-				return err
-			}
-			if err := s.recordAdmin(ctx, tx, subj, srv.ID, genactivity.AdminServerResources, p, serverSubject(srv.ID)); err != nil {
-				return err
-			}
 		}
 		if fn := s.beforeCommit.Load(); fn != nil && *fn != nil {
 			return (*fn)(ctx, tx)
@@ -242,6 +127,132 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 		return "", err
 	}
 	return cmdID, nil
+}
+
+// updateResourcesTx is UpdateResources in tx, which holds the node of ref with
+// LockNode and the egg with the definition def. ref is the server as it was
+// read before the locks.
+func (s *Service) updateResourcesTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, ref Server, def format.Definition, in UpdateInput, cmdID string) error {
+	srv, err := s.lockAndLoad(ctx, tx, ref.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.recheckAdmin(ctx, tx, subj, srv, permissions.AdminServersResources); err != nil {
+		return err
+	}
+	if unlimitedChanged(srv, in.Limits) {
+		c := s.lockedCheck(ctx, tx)
+		if err := c.check(subj, permissions.AdminServersUnlimited, authz.AdminNode(srv.NodeID)); err != nil {
+			return denied(err)
+		}
+	}
+	// SPEC-0011 D29: 409 server_transferring before any change.
+	if err := transferstate.Conflict(ctx, tx, srv.ID); err != nil {
+		return err
+	}
+	if srv.NodeID != ref.NodeID {
+		return problem.New(apierrors.Conflict, "The server moved; retry.")
+	}
+	if srv.DeletionState != nil {
+		return errDeleting // SPEC-0005 D73
+	}
+	node, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
+	if err != nil {
+		return err
+	}
+	now := s.Clock.Now()
+	open, _, err := s.openUpdate(ctx, tx, srv.ID)
+	if err != nil {
+		return err
+	}
+	switch {
+	case srv.ConfigGeneration != in.ExpectedGeneration, srv.EggID != ref.EggID:
+		return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
+	case open:
+		return problem.New(apierrors.ServerBusy, "A resource update of this server is still open.")
+	case !node.Online(now):
+		return problem.New(apierrors.NodeOffline, "The node is offline.")
+	case srv.Provisioning != ProvisioningReady:
+		return problem.New(apierrors.ServerNotReady, "The server is not provisioned.")
+	}
+	next := srv
+	if in.Limits != nil {
+		next.Limits = *in.Limits
+		next.Limits.SwapMiB, next.Limits.Pids = srv.Limits.SwapMiB, srv.Limits.Pids
+	}
+	if in.SwapMiB != nil {
+		next.Limits.SwapMiB = *in.SwapMiB
+	}
+	if in.Pids != nil {
+		next.Limits.Pids = *in.Pids
+	}
+	if in.Container != nil {
+		next.Container = *in.Container
+	}
+	if in.CPU != nil {
+		next.CPU = *in.CPU
+	}
+	if in.JVM != nil {
+		next.JVM = *in.JVM
+	}
+	if err := requireContainerSupport(node, next); err != nil {
+		return err
+	}
+	res := resourceInput{Limits: next.Limits, CPU: next.CPU, JVM: next.JVM, Confirm: in.Confirm}
+	if err := validateCPU(res); err != nil {
+		return err
+	}
+	vals, err := s.variableValues(ctx, tx, srv, def)
+	if err != nil {
+		return err
+	}
+	r, err := s.Infra.NodeResources(ctx, tx, srv.NodeID)
+	if err != nil {
+		return err
+	}
+	if next, err = s.withPrimary(ctx, tx, next); err != nil {
+		return err
+	}
+	if err := s.validateRender(def, next, vals, r); err != nil {
+		return err
+	}
+	if err := s.insertCommand(ctx, tx, cmdID, Server{ID: srv.ID, NodeID: srv.NodeID, Generation: srv.Generation + 1}, ActionUpdateResources, now.Add(UpdateExpiry), now); err != nil {
+		return err
+	}
+	if err := s.admit(ctx, tx, subj, r, srv, next, in.Confirm, &cmdID); err != nil {
+		return err
+	}
+	if err := insertResourceUpdate(ctx, tx, cmdID, srv, next, now); err != nil {
+		return err
+	}
+	// SPEC-0014 D49 (TASK-0136): the IO weight the update sets.
+	_, curWeight, _, err := runtimeOf(ctx, tx, srv.ID)
+	if err != nil {
+		return dbErr("io weight", err)
+	}
+	weightChanged := in.IOWeight != nil && *in.IOWeight != curWeight
+	if weightChanged {
+		if _, err := tx.Exec(ctx, `UPDATE servers.resource_updates SET io_weight = $2 WHERE command_id = $1`, cmdID, *in.IOWeight); err != nil {
+			return dbErr("resource update io weight", err)
+		}
+	}
+	// D56: the requested change is recorded with its field names (D3);
+	// the daemon's outcome is not a second event.
+	// An update that changes no field records nothing (review N1).
+	changed := resourcesChanged(srv, next)
+	if weightChanged {
+		changed = append(changed, "io_weight")
+	}
+	if len(changed) > 0 {
+		p, err := activity.Properties(genactivity.AdminServerResourcesProperties{CommandId: cmdID, Changed: changed})
+		if err != nil {
+			return err
+		}
+		if err := s.recordAdmin(ctx, tx, subj, srv.ID, genactivity.AdminServerResources, p, serverSubject(srv.ID)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // insertResourceUpdate inserts the open update cmdID from srv to next.

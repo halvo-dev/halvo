@@ -333,7 +333,7 @@ func (q *Queries) GetRevocationCommand(ctx context.Context, id string) (GetRevoc
 }
 
 const getRole = `-- name: GetRole :one
-SELECT r.id, r.name, r.description, r.permissions, r.node_ids, r.created_at,
+SELECT r.id, r.name, r.description, r.permissions, r.node_ids, r.created_at, r.updated_at,
        (SELECT count(*) FROM authz.user_roles ur WHERE ur.role_id = r.id)::bigint AS user_count
 FROM authz.roles r WHERE r.id = $1
 `
@@ -345,6 +345,7 @@ type GetRoleRow struct {
 	Permissions []string
 	NodeIds     []string
 	CreatedAt   time.Time
+	UpdatedAt   time.Time
 	UserCount   int64
 }
 
@@ -358,6 +359,7 @@ func (q *Queries) GetRole(ctx context.Context, id string) (GetRoleRow, error) {
 		&i.Permissions,
 		&i.NodeIds,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 		&i.UserCount,
 	)
 	return i, err
@@ -515,7 +517,7 @@ func (q *Queries) InsertUserRole(ctx context.Context, arg InsertUserRoleParams) 
 }
 
 const listRoles = `-- name: ListRoles :many
-SELECT r.id, r.name, r.description, r.permissions, r.node_ids, r.created_at,
+SELECT r.id, r.name, r.description, r.permissions, r.node_ids, r.created_at, r.updated_at,
        (SELECT count(*) FROM authz.user_roles ur WHERE ur.role_id = r.id)::bigint AS user_count
 FROM authz.roles r
 WHERE $1::text = '' OR (r.name, r.id) > ($2::text, $1::text)
@@ -536,6 +538,7 @@ type ListRolesRow struct {
 	Permissions []string
 	NodeIds     []string
 	CreatedAt   time.Time
+	UpdatedAt   time.Time
 	UserCount   int64
 }
 
@@ -557,6 +560,7 @@ func (q *Queries) ListRoles(ctx context.Context, arg ListRolesParams) ([]ListRol
 			&i.Permissions,
 			&i.NodeIds,
 			&i.CreatedAt,
+			&i.UpdatedAt,
 			&i.UserCount,
 		); err != nil {
 			return nil, err

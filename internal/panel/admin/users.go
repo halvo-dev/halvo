@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -665,6 +666,35 @@ func (u *Users) precheckRoles(ctx context.Context, qs *store.Queries, g authz.Ad
 // authz.Roles.SetUserRoles (grant rule, bounds, revocation) in the same
 // transaction.
 func (u *Users) SetRoles(ctx context.Context, subj authz.Subject, userID string, roleIDs []string) error {
+	return u.changeRoles(ctx, subj, userID, func(pgx.Tx) ([]string, error) { return roleIDs, nil })
+}
+
+// ChangeRoles gives userID the roles add and takes the roles remove, under the
+// rules of SetRoles (SPEC-0016, TASK-0528). The other roles stay as they are at
+// that moment, so two requests at the same time both count.
+func (u *Users) ChangeRoles(ctx context.Context, subj authz.Subject, userID string, add, remove []string) error {
+	return u.changeRoles(ctx, subj, userID, func(tx pgx.Tx) ([]string, error) {
+		held, err := u.Roles.UserRoles(ctx, tx, userID)
+		if err != nil {
+			return nil, err
+		}
+		var roleIDs []string
+		for _, r := range held {
+			if !slices.Contains(remove, r.ID) {
+				roleIDs = append(roleIDs, r.ID)
+			}
+		}
+		for _, id := range add {
+			if !slices.Contains(roleIDs, id) {
+				roleIDs = append(roleIDs, id)
+			}
+		}
+		return roleIDs, nil
+	})
+}
+
+// changeRoles sets the roles that wanted returns under the account locks.
+func (u *Users) changeRoles(ctx context.Context, subj authz.Subject, userID string, wanted func(pgx.Tx) ([]string, error)) error {
 	if userID == subj.UserID {
 		return authz.ErrRoleSelf
 	}
@@ -697,6 +727,10 @@ func (u *Users) SetRoles(ctx context.Context, subj authz.Subject, userID string,
 		}
 		if !dominated {
 			return auth.ErrTargetNotDominated
+		}
+		roleIDs, err := wanted(tx)
+		if err != nil {
+			return err
 		}
 		_, err = u.Roles.SetUserRoles(ctx, tx, subj, userID, roleIDs)
 		return err

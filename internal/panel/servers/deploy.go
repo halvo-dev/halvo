@@ -21,11 +21,13 @@ import (
 // Auto-deployment (SPEC-0014 D21, D65; P-SRV-02; TASK-0136).
 
 // DeployInput is ServerCreateRequest.deploy: the node must carry every tag
-// (AND); the server gets one free allocation, on an address no other server
-// uses when DedicatedIP, inside PortStart–PortEnd or, never both, in one of
-// PortRanges when given.
+// (AND), with AnyTag at least one of them; the server gets one free allocation,
+// on an address no other server uses when DedicatedIP, inside PortStart–PortEnd
+// or, never both, in one of PortRanges when given.
 type DeployInput struct {
-	Tags        []string    `json:"tags"`
+	Tags []string `json:"tags"`
+	// AnyTag is for the compatible API (SPEC-0016 D32).
+	AnyTag      bool        `json:"any_tag,omitempty"`
 	DedicatedIP bool        `json:"dedicated_ip"`
 	PortStart   *int32      `json:"port_start"`
 	PortEnd     *int32      `json:"port_end"`
@@ -59,15 +61,15 @@ func mergePortRanges(ranges []PortRange) []PortRange {
 }
 
 // createPermissions are the admin permissions a create needs on the server's
-// node: an unlimited flag, the server's own startup line and the network modes
-// host and custom have their own (S-01, D40). A mode that comes from the
+// node: an unlimited flag, the server's own startup line or image and the
+// network modes host and custom have their own (S-01, D40). A mode that comes from the
 // default network of the node is only known under its lock (networkForCreate).
 func createPermissions(in CreateInput) []permissions.Permission {
 	need := []permissions.Permission{permissions.AdminServersCreate}
 	if in.Limits.UnlimitedDisk || in.Limits.UnlimitedCPU {
 		need = append(need, permissions.AdminServersUnlimited)
 	}
-	if in.StartupCommand != nil {
+	if in.StartupCommand != nil || in.CustomImage != nil {
 		need = append(need, permissions.AdminServersStartup)
 	}
 	if needsNetworkConsent(in.NetworkMode) {
@@ -157,7 +159,7 @@ func (s *Service) networkCandidates(ctx context.Context, tx pgx.Tx, subj authz.S
 // reasons, which name only nodes of the caller's scope (P-PERM-04).
 func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject, scope authz.NodeScope, in *CreateInput, srv Server) error {
 	d := in.Deploy
-	tagged, err := s.Infra.NodesWithTags(ctx, tx, scope, d.Tags)
+	tagged, err := s.taggedNodes(ctx, tx, scope, d)
 	if err != nil {
 		return err
 	}
@@ -175,7 +177,7 @@ func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject
 	// (updateNodeSettings, halvo node update), so a toggle that committed
 	// after the first read is seen here; a node that lost a tag meanwhile
 	// is no candidate either.
-	nodes, err := s.lockedCandidates(ctx, tx, scope, d.Tags, tagged)
+	nodes, err := s.lockedCandidates(ctx, tx, scope, d, tagged)
 	if err != nil {
 		return err
 	}
@@ -229,10 +231,19 @@ func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject
 // and before it locks them (the race tests of the maintenance re-check).
 const HookDeployCandidates = "servers.deploy.candidates"
 
+// taggedNodes are the nodes in scope whose tags fit; without a tag every node
+// does.
+func (s *Service) taggedNodes(ctx context.Context, tx pgx.Tx, scope authz.NodeScope, d *DeployInput) ([]string, error) {
+	if d.AnyTag && len(d.Tags) > 0 {
+		return s.Infra.NodesWithAnyTag(ctx, tx, scope, d.Tags)
+	}
+	return s.Infra.NodesWithTags(ctx, tx, scope, d.Tags)
+}
+
 // lockedCandidates re-reads, under the candidates' node locks, which of the
-// locked nodes still carry every tag and may receive a new server.
-func (s *Service) lockedCandidates(ctx context.Context, tx pgx.Tx, scope authz.NodeScope, tags, locked []string) ([]string, error) {
-	now, err := s.Infra.NodesWithTags(ctx, tx, scope, tags)
+// locked nodes still carry the tags and may receive a new server.
+func (s *Service) lockedCandidates(ctx context.Context, tx pgx.Tx, scope authz.NodeScope, d *DeployInput, locked []string) ([]string, error) {
+	now, err := s.taggedNodes(ctx, tx, scope, d)
 	if err != nil {
 		return nil, err
 	}

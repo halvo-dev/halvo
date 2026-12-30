@@ -510,6 +510,12 @@ func (s *Service) resolveEgg(ctx context.Context, tx pgx.Tx, in CreateInput, srv
 		srv.StartupLabel = *in.StartupLabel
 	}
 	c.fields = append(c.fields, checkStartupCommand(def, in.StartupCommand)...)
+	if in.CustomImage != nil && !format.ValidImageRef(*in.CustomImage) {
+		c.fields = append(c.fields, problem.Field("/custom_image", apierrors.ValidationFailed))
+	}
+	if in.IOWeight != nil && (*in.IOWeight < MinIOWeight || *in.IOWeight > MaxIOWeight) {
+		c.fields = append(c.fields, problem.Field("/io_weight", apierrors.ValidationFailed))
+	}
 	srv.ContainerPort = int32(def.DefaultPort) //nolint:gosec // 1024..65535 (validated)
 	if in.ContainerPort != nil {
 		srv.ContainerPort = *in.ContainerPort

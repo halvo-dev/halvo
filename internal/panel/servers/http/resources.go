@@ -206,9 +206,9 @@ func boolMember(f *jsonbody.Fields, prefix string, obj jsonbody.Object, name str
 // the current value on update (TASK-0534).
 func parseLimits(f *jsonbody.Fields, limits jsonbody.Object) (l servers.Limits, swap, pids *int32) {
 	f.Only("/limits", limits, "memory_mib", "cpu_percent", "disk_mib", "unlimited", "swap_mib", "pids")
-	m, _ := f.Int("/limits", limits, "memory_mib", 128, 65536)
+	m, _ := f.Int("/limits", limits, "memory_mib", servers.MinMemoryMiB, servers.MaxMemoryMiB)
 	c, _ := f.Int("/limits", limits, "cpu_percent", servers.MinCPU, servers.MaxCPU)
-	d, _ := f.Int("/limits", limits, "disk_mib", 256, 1048576)
+	d, _ := f.Int("/limits", limits, "disk_mib", servers.MinDiskMiB, servers.MaxDiskMiB)
 	l = servers.Limits{MemoryMiB: int32(m), CPUPercent: int32(c), DiskMiB: int32(d)} //nolint:gosec // range-checked
 	l.UnlimitedDisk, l.UnlimitedCPU = parseUnlimited(f, limits)
 	return l, optInt(f, "/limits", limits, "swap_mib", servers.UnlimitedSwap, servers.MaxSwapMiB),

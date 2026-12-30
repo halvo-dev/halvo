@@ -424,6 +424,10 @@ type CreateInput struct {
 	StartupCommand    *string `json:"startup_command,omitempty"`
 	SkipInstall       bool    `json:"skip_install"`
 	StartOnCompletion bool    `json:"start_on_completion,omitempty"`
+	// CustomImage takes the place of the egg's image and needs
+	// admin.servers.startup as well; IOWeight nil is the default (TASK-0528).
+	CustomImage *string `json:"custom_image,omitempty"`
+	IOWeight    *int32  `json:"io_weight,omitempty"`
 	// The lifecycle settings (SPEC-0017 D1, D2); nil is the default.
 	OOMKiller *bool           `json:"oom_killer,omitempty"`
 	Crash     *CrashOverrides `json:"crash_overrides,omitempty"`
@@ -554,7 +558,7 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		CPU: in.CPU, JVM: in.JVM, RestartRequiredFields: []string{},
 		Generation: 1, ConfigGeneration: 1, Provisioning: ProvisioningPending, RuntimeState: StateUnknown, CreatedAt: now,
 		Install:        InstallInfo{LogTail: []string{}},
-		StartupCommand: in.StartupCommand, SkipInstall: skipInstall, Lifecycle: in.lifecycle(),
+		StartupCommand: in.StartupCommand, SkipInstall: skipInstall, Lifecycle: in.lifecycle(), CustomImage: in.CustomImage,
 	}
 	if in.Container != nil {
 		srv.Container = *in.Container
@@ -685,6 +689,11 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		}
 		if err := q.SetServerStartupSettings(ctx, store.SetServerStartupSettingsParams{ID: srv.ID, StartupCommand: srv.StartupCommand, SkipInstall: srv.SkipInstall}); err != nil {
 			return dbErr("set startup settings", err)
+		}
+		if in.CustomImage != nil || in.IOWeight != nil {
+			if _, err := tx.Exec(ctx, `UPDATE servers.servers SET custom_image = $2, io_weight = coalesce($3, io_weight) WHERE id = $1`, srv.ID, in.CustomImage, in.IOWeight); err != nil {
+				return dbErr("set image and io weight", err)
+			}
 		}
 		if err := setNetworkMode(ctx, tx, srv); err != nil {
 			return err
