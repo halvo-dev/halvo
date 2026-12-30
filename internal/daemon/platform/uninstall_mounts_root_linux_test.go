@@ -106,7 +106,7 @@ func TestUninstallPurgeUnmountsRealMounts(t *testing.T) {
 	}
 	run := func() (int, string) {
 		var out bytes.Buffer
-		o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: &rmSystem{}, Containers: &fakeContainers{}, PanelInstalled: noPanel,
+		o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: &rmSystem{}, Containers: &fakeContainers{}, PanelInstalled: noPanel,
 			EnvFile: dir("missing.env"), TLSDir: dir("missing-tls"), InstallLog: dir("missing.log")}
 		return Uninstall(t.Context(), o), out.String()
 	}

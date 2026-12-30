@@ -42,7 +42,7 @@ func TestUninstallPurgeRootless(t *testing.T) {
 			mounts.fail = map[string]error{mount: errors.New("busy")}
 		}
 		var out bytes.Buffer
-		o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &noContainers{}, PanelInstalled: noPanel, DpkgLock: freeLock,
+		o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &noContainers{}, PanelInstalled: noPanel, DpkgLock: freeLock,
 			EnvFile: filepath.Join(base, "halvod.env"), TLSDir: filepath.Join(base, "tls"), InstallLog: filepath.Join(base, "log")}
 		mounts.attach(&o)
 		code := Uninstall(t.Context(), o)
