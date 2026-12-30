@@ -309,7 +309,9 @@ SET public_key = $1,
     host_network_allowed = NULL,
     custom_networks = NULL,
     data_mount_targets_allowed = NULL,
-    deployment = NULL, -- TASK-0685: the next Hello reports it
+    -- TASK-0685, TASK-0725: the next Hello reports them.
+    deployment = NULL,
+    docker_mode = NULL,
     decommissioned_at = NULL
 WHERE id = $11
 RETURNING enrollment_epoch
@@ -630,7 +632,7 @@ func (q *Queries) GetAllocations(ctx context.Context, ids []string) ([]GetAlloca
 }
 
 const getNode = `-- name: GetNode :one
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment, docker_mode
 FROM infra.nodes WHERE id = $1
 `
 
@@ -656,6 +658,7 @@ type GetNodeRow struct {
 	CpuCapacityPercent       int32
 	CpuOverallocationPercent int32
 	Deployment               *string
+	DockerMode               *string
 }
 
 func (q *Queries) GetNode(ctx context.Context, id string) (GetNodeRow, error) {
@@ -683,6 +686,7 @@ func (q *Queries) GetNode(ctx context.Context, id string) (GetNodeRow, error) {
 		&i.CpuCapacityPercent,
 		&i.CpuOverallocationPercent,
 		&i.Deployment,
+		&i.DockerMode,
 	)
 	return i, err
 }
@@ -705,7 +709,7 @@ func (q *Queries) GetNodeKey(ctx context.Context, id string) (GetNodeKeyRow, err
 }
 
 const getNodes = `-- name: GetNodes :many
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment, docker_mode
 FROM infra.nodes WHERE id = ANY ($1::text[])
 `
 
@@ -731,6 +735,7 @@ type GetNodesRow struct {
 	CpuCapacityPercent       int32
 	CpuOverallocationPercent int32
 	Deployment               *string
+	DockerMode               *string
 }
 
 func (q *Queries) GetNodes(ctx context.Context, ids []string) ([]GetNodesRow, error) {
@@ -764,6 +769,7 @@ func (q *Queries) GetNodes(ctx context.Context, ids []string) ([]GetNodesRow, er
 			&i.CpuCapacityPercent,
 			&i.CpuOverallocationPercent,
 			&i.Deployment,
+			&i.DockerMode,
 		); err != nil {
 			return nil, err
 		}
@@ -1082,7 +1088,7 @@ func (q *Queries) ListAllocations(ctx context.Context, arg ListAllocationsParams
 }
 
 const listNodes = `-- name: ListNodes :many
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment, docker_mode
 FROM infra.nodes
 WHERE id > $1
 ORDER BY id
@@ -1116,6 +1122,7 @@ type ListNodesRow struct {
 	CpuCapacityPercent       int32
 	CpuOverallocationPercent int32
 	Deployment               *string
+	DockerMode               *string
 }
 
 func (q *Queries) ListNodes(ctx context.Context, arg ListNodesParams) ([]ListNodesRow, error) {
@@ -1149,6 +1156,7 @@ func (q *Queries) ListNodes(ctx context.Context, arg ListNodesParams) ([]ListNod
 			&i.CpuCapacityPercent,
 			&i.CpuOverallocationPercent,
 			&i.Deployment,
+			&i.DockerMode,
 		); err != nil {
 			return nil, err
 		}

@@ -207,11 +207,19 @@ var deployments = map[daemonv1.DaemonDeployment]string{
 	daemonv1.DaemonDeployment_DAEMON_DEPLOYMENT_IMAGE:  infra.DeploymentImage,
 }
 
+// dockerModes are the values of SystemInfo.docker_mode (SPEC-0017 D15), read
+// like deployments.
+var dockerModes = map[daemonv1.DockerMode]string{
+	daemonv1.DockerMode_DOCKER_MODE_ROOT:     infra.DockerModeRoot,
+	daemonv1.DockerMode_DOCKER_MODE_ROOTLESS: infra.DockerModeRootless,
+}
+
 func systemInfo(s *daemonv1.SystemInfo) infra.SystemInfo {
 	return infra.SystemInfo{
 		OS: s.GetOs(), Arch: s.GetArch(), Kernel: s.GetKernel(), DockerVersion: s.GetDockerVersion(),
 		CPUCount: s.GetCpuCount(), MemoryBytes: s.GetMemoryBytes(), UsernsRemap: s.GetUsernsRemap(),
 		BridgeIPv6: s.GetBridgeIpv6(), APIPort: s.GetApiPort(), Deployment: deployments[s.GetDeployment()],
+		DockerMode: dockerModes[s.GetDockerMode()],
 	}
 }
 
