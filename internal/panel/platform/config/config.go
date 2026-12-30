@@ -132,6 +132,8 @@ type Serve struct {
 	// LogLevel is the base verbosity (--log-level, HALVO_LOG_LEVEL, default
 	// info; SPEC-0014 D6); app.debug only raises it to debug.
 	LogLevel slog.Level
+	// StateDir is StateDir of the master key file.
+	StateDir string
 }
 
 // EnvCredentialsDirectory is systemd's credentials directory
@@ -215,6 +217,17 @@ func MasterKeyPath(flagValue string, env Env) string {
 		}
 	}
 	return DefaultMasterKeyFile
+}
+
+// StateDir is the directory for the few things the panel keeps outside of its
+// database: the directory of its master key file, or the default one when the
+// key is a credential, whose directory is read only and gone after a stop.
+func StateDir(masterKeyFile string, env Env) string {
+	dir := filepath.Dir(masterKeyFile)
+	if credentials := env(EnvCredentialsDirectory); credentials != "" && filepath.Clean(credentials) == dir {
+		return filepath.Dir(DefaultMasterKeyFile)
+	}
+	return dir
 }
 
 func fileExists(p string) bool {
@@ -467,6 +480,7 @@ func ParseServe(args []string, env Env, fs *flag.FlagSet) (Serve, error) {
 		LogDirSet:                   *logDir != "" || env(EnvLogDir) != "",
 		LogLevel:                    level,
 	}
+	s.StateDir = StateDir(s.MasterKeyFile, env)
 	if (s.TLSCertFile == "") != (s.TLSKeyFile == "") {
 		return Serve{}, errors.New("config: --tls-cert and --tls-key go together")
 	}

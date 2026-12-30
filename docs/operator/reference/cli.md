@@ -35,6 +35,7 @@ usage:
   halvo serve [--listen ADDR] [--tls-cert FILE --tls-key FILE] [--master-key-file PATH] [--log-dir DIR] [--dev]
   halvo health [--dev]   (exit 0 ok, 1 warning, 2 failed or stale)
   halvo health token rotate [--dev]   (prints the /health token once)
+  halvo telemetry preview [--dev]   (prints what telemetry would send; sends nothing)
   halvo schedules run-due [--dev]   (queues due runs for the panel worker)
   halvo backups prune --older-than DURATION [--dev]   (reconciles overdue backup attempts, e.g. 6h)
   halvo recovery init|rotate [--accept-risk]
@@ -78,6 +79,7 @@ Commands:
 - [`halvo serve`](#halvo-serve)
 - [`halvo health`](#halvo-health)
 - [`halvo health token rotate`](#halvo-health-token-rotate)
+- [`halvo telemetry preview`](#halvo-telemetry-preview)
 - [`halvo schedules run-due`](#halvo-schedules-run-due)
 - [`halvo backups prune`](#halvo-backups-prune)
 - [`halvo recovery init`](#halvo-recovery-init)
@@ -405,6 +407,16 @@ flag: help requested
 
 ```text
 Usage of health token rotate:
+  -dev
+        dev mode
+```
+
+### halvo telemetry preview
+
+`halvo telemetry preview -h`:
+
+```text
+Usage of telemetry preview:
   -dev
         dev mode
 ```

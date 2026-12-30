@@ -2,7 +2,7 @@
 // report or for support. What is in it and what is always blacked out stands
 // before the button; what was really blacked out, the text itself and the
 // download stand under the result. The panel keeps only the latest bundle, and
-// nothing leaves it.
+// nothing leaves it unless an admin uploads it (SPEC-0010 D58).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadIcon } from "lucide-react";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Disclosure, Mono } from "@/features/admin/admin-ui";
+import { PasteUpload } from "@/features/admin/paste-upload";
 import { SudoCancelled, useSudo } from "@/features/auth/sudo";
 import { CodeBlock, PreviewSection } from "@/features/eggs/egg-preview";
 import { checkboxClass } from "@/features/eggs/form-fields";
@@ -174,9 +175,9 @@ function Bundle({ node, run }: { node: Node; run: DiagnosticsRun | null }) {
           <dt className="font-medium">{t`Who can read it`}</dt>
           <dd className="mt-0.5 text-pretty break-words text-muted-foreground">
             <Trans>
-              The panel sends the bundle nowhere. Every admin who may manage this node can read and
-              download it here. Names of images stay readable, also with the address of a private
-              registry. So check the text before you share it.
+              The panel sends the bundle nowhere by itself. Every admin who may manage this node can
+              read and download it here. Names of images stay readable, also with the address of a
+              private registry. So check the text before you share it.
             </Trans>
           </dd>
         </div>
@@ -325,6 +326,7 @@ function BundleText({
 }) {
   const { t, i18n } = useLingui();
   const headingId = useId();
+  const uploadOf = { params: { path: { node_id: nodeId } } } as const;
   return (
     <div className="flex min-w-0 flex-col gap-3 text-sm">
       {result.redacted.length === 0 ? (
@@ -345,14 +347,38 @@ function BundleText({
           </ul>
         </div>
       )}
-      <a
-        href={diagnosticsDownloadHref(nodeId)}
-        download
-        className={cn(buttonVariants({ variant: "outline" }), "self-start")}
-      >
-        <DownloadIcon aria-hidden="true" />
-        <Trans>Download bundle</Trans>
-      </a>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <a
+          href={diagnosticsDownloadHref(nodeId)}
+          download
+          className={buttonVariants({ variant: "outline" })}
+        >
+          <DownloadIcon aria-hidden="true" />
+          <Trans>Download bundle</Trans>
+        </a>
+        <PasteUpload
+          key={result.sha256}
+          name={["diagnostics", nodeId]}
+          title={t`Upload the diagnostics bundle?`}
+          note={
+            <Trans>
+              Email addresses and names in log lines stay readable, as do names of images, also with
+              the address of a private registry: read the text before you upload it.
+            </Trans>
+          }
+          load={() =>
+            unwrap(api.GET("/api/application/nodes/{node_id}/diagnostics/upload-preview", uploadOf))
+          }
+          send={(body) =>
+            unwrap(
+              api.POST("/api/application/nodes/{node_id}/diagnostics/upload", {
+                ...uploadOf,
+                body,
+              }),
+            )
+          }
+        />
+      </div>
       <p className="text-muted-foreground">
         <Trans>The panel keeps the bundle for one hour, or until the panel restarts.</Trans>
       </p>

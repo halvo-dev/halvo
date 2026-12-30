@@ -39,7 +39,7 @@ The panel (`halvo serve`) and every `halvo` command that reads configuration rea
 
 ## Instance settings set from the environment
 
-Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or the process environment. A value there **locks** the setting: the admin area shows it read-only. A secret setting is never written into the file: set its `_FILE` form to a file (mode `0600`) or to `credential:<name>`.
+Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or the process environment. A value there **locks** the setting: the admin area shows it read-only. A secret setting is never written into the file: set its `_FILE` form to a file (mode `0600`) or to `credential:<name>`. The format `cidr_list` is a comma-separated list of networks such as `10.0.0.0/8`, and `https_url` is an absolute `https` URL without a user name, a password or a fragment.
 
 | Variable | Setting | Type | Default | Notes |
 |---|---|---|---|---|
@@ -80,11 +80,11 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_INTEGRATIONS_PASTE_ENABLED` | `integrations.paste.enabled` | bool | `false` | root-only in the UI |
 | `HALVO_INTEGRATIONS_PASTE_PRESET` | `integrations.paste.preset` | enum | `custom` | one of `custom`; root-only in the UI |
 | `HALVO_INTEGRATIONS_PASTE_TOKEN` | `integrations.paste.token` | string | – | at most 512 characters; secret: set `HALVO_INTEGRATIONS_PASTE_TOKEN_FILE` instead; root-only in the UI |
-| `HALVO_INTEGRATIONS_PASTE_URL` | `integrations.paste.url` | string | – | at most 512 characters; root-only in the UI |
+| `HALVO_INTEGRATIONS_PASTE_URL` | `integrations.paste.url` | string | – | at most 2048 characters; format `https_url`; root-only in the UI |
 | `HALVO_INTEGRATIONS_TELEMETRY_ALLOW_PRIVATE_NETWORK` | `integrations.telemetry.allow_private_network` | bool | `false` | root-only in the UI |
-| `HALVO_INTEGRATIONS_TELEMETRY_ENABLED` | `integrations.telemetry.enabled` | bool | `false` | root-only in the UI |
+| `HALVO_INTEGRATIONS_TELEMETRY_ENABLED` | `integrations.telemetry.enabled` | bool | `false` | only `false` has an effect: it forces telemetry off, `true` is ignored; root-only in the UI |
 | `HALVO_INTEGRATIONS_TELEMETRY_PRESET` | `integrations.telemetry.preset` | enum | `custom` | one of `custom`; root-only in the UI |
-| `HALVO_INTEGRATIONS_TELEMETRY_URL` | `integrations.telemetry.url` | string | – | at most 512 characters; root-only in the UI |
+| `HALVO_INTEGRATIONS_TELEMETRY_URL` | `integrations.telemetry.url` | string | – | at most 2048 characters; format `https_url`; root-only in the UI |
 | `HALVO_LOGS_RETENTION_DAYS` | `logs.retention_days` | int | `14` | range 1–90 |
 | `HALVO_MAIL_ALLOW_PRIVATE_NETWORK` | `mail.allow_private_network` | bool | `false` | root-only in the UI |
 | `HALVO_MAIL_ENCRYPTION` | `mail.encryption` | enum | `starttls` | one of `none`, `starttls`, `tls`; root-only in the UI |

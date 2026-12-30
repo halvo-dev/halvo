@@ -2,9 +2,11 @@ package settings_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 
 	genactivity "github.com/halvo/halvo/gen/activity"
 	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/gen/permissions"
 	gensettings "github.com/halvo/halvo/gen/settings"
 	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
@@ -19,6 +22,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/settings"
+	"github.com/halvo/halvo/internal/shared/ids"
 )
 
 var systemActor = genactivity.Event{Actor: genactivity.Actor{Kind: genactivity.SystemActor}}
@@ -224,4 +228,162 @@ func TestRecaptchaSelectedWhileAKeyIsCleared(t *testing.T) {
 		t.Fatalf("selecting reCAPTCHA: %v", err)
 	}
 	refusedKeys(t, <-cleared)
+}
+
+// The integrations are off on a new panel and have no address. Only a root
+// admin with a sudo ticket switches them, not without an address, and every
+// switch is recorded next to the update of the settings.
+//
+// Task: TASK-0543 AC-01
+// Task: TASK-0543 AC-03
+func TestIntegrationSettings(t *testing.T) {
+	const pasteToken = "planted-paste-token"
+	p := paneltest.New(t, paneltest.Options{})
+	root := p.CreateUser("root", true)
+	sudo := p.SudoLogin(root)
+	patch := func(cookie string, values map[string]any) paneltest.Response {
+		t.Helper()
+		return p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/settings", Cookie: cookie, Body: map[string]any{"values": values}})
+	}
+	list := func() map[string]listedSetting {
+		t.Helper()
+		return byKey(t, p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/settings", Cookie: sudo}))
+	}
+	policy := func() string {
+		t.Helper()
+		return p.Do(paneltest.Request{Method: http.MethodGet, Path: "/login"}).Header.Get("Content-Security-Policy")
+	}
+	fresh := policy()
+	for key, want := range map[string]any{
+		"integrations.paste.enabled": false, "integrations.paste.url": "", "integrations.paste.allow_private_network": false,
+		"integrations.telemetry.enabled": false, "integrations.telemetry.url": "", "integrations.telemetry.allow_private_network": false,
+	} {
+		if s, ok := list()[key]; !ok || s.Value != want || s.Source != "default" {
+			t.Errorf("%s on a new panel: %+v", key, s)
+		}
+	}
+
+	// events counts the switches since the last call.
+	last := activitytest.LastID(t, p.Pool)
+	events := func(what string, on, off []string) {
+		t.Helper()
+		for name, want := range map[genactivity.Name][]string{genactivity.AdminIntegrationEnable: on, genactivity.AdminIntegrationDisable: off} {
+			var got []string
+			for _, e := range activitytest.Events(t, p.Pool, name) {
+				if e.ID > last {
+					got = append(got, e.Properties["integration"].(string))
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: %s for %v, want %v", what, name, got, want)
+			}
+		}
+		last = activitytest.LastID(t, p.Pool)
+	}
+	ok := func(what string, values map[string]any, on, off []string) {
+		t.Helper()
+		if res := patch(sudo, values); res.Status != http.StatusOK || strings.Contains(string(res.Body), pasteToken) {
+			t.Errorf("%s: %d %s", what, res.Status, res.Body)
+		}
+		events(what, on, off)
+	}
+	refused := func(what string, res paneltest.Response, status int, code apierrors.Code, pointers ...string) {
+		t.Helper()
+		var body struct {
+			Errors []problem.FieldError `json:"errors"`
+		}
+		_ = json.Unmarshal(res.Body, &body)
+		var got []string
+		for _, f := range body.Errors {
+			got = append(got, f.Pointer)
+		}
+		if res.Status != status || res.Code() != string(code) || !slices.Equal(got, pointers) {
+			t.Errorf("%s: %d %s, want %d %s at %v", what, res.Status, res.Body, status, code, pointers)
+		}
+		events(what, nil, nil)
+	}
+	const pasteURL = "/values/integrations.paste.url"
+	on := map[string]any{"integrations.paste.enabled": true, "integrations.paste.url": "https://paste.example.com/new", "integrations.paste.token": pasteToken}
+
+	holder := p.CreateUser("holder", false)
+	role := ids.New(ids.Role)
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO authz.roles (id, name, permissions, created_at, updated_at) VALUES ($1, 'settings', $2, now(), now())`, []any{role, []permissions.Permission{permissions.AdminSettingsManage}}},
+		{`INSERT INTO authz.user_roles (user_id, role_id, created_at) VALUES ($1, $2, now())`, []any{holder.ID, role}},
+	} {
+		if _, err := p.Pool.Exec(t.Context(), q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused("without sudo", patch(p.Login(root), on), http.StatusForbidden, apierrors.SudoRequired)
+	refused("a role holder", patch(p.SudoLogin(holder), on), http.StatusForbidden, apierrors.RootSessionRequired)
+	refused("no address", patch(sudo, map[string]any{"integrations.paste.enabled": true, "app.name": "Renamed"}), http.StatusUnprocessableEntity, apierrors.IntegrationNotConfigured, pasteURL)
+	refused("an http address", patch(sudo, map[string]any{"integrations.paste.url": "http://paste.example.com"}), http.StatusUnprocessableEntity, apierrors.SettingInvalid, pasteURL)
+	if l := list(); l["integrations.paste.enabled"].Value != false || l["app.name"].Value == "Renamed" {
+		t.Error("a refused update changed the settings")
+	}
+
+	ok("the address alone", map[string]any{"integrations.paste.url": "https://paste.example.com/new"}, nil, nil)
+	ok("on", on, []string{"paste"}, nil)
+	ok("on again", on, nil, nil)
+	ok("another setting", map[string]any{"app.name": "Panel"}, nil, nil)
+	refused("no address while on", patch(sudo, map[string]any{"integrations.paste.url": nil}), http.StatusUnprocessableEntity, apierrors.IntegrationNotConfigured, pasteURL)
+	refused("an empty address while on", patch(sudo, map[string]any{"integrations.paste.url": ""}), http.StatusUnprocessableEntity, apierrors.IntegrationNotConfigured, pasteURL)
+	if got := policy(); got != fresh || strings.Contains(got, "paste.example.com") {
+		t.Errorf("the content security policy while on: %q, want %q", got, fresh)
+	}
+	ok("off by null, with the address", map[string]any{"integrations.paste.enabled": nil, "integrations.paste.url": nil}, nil, []string{"paste"})
+	ok("off again", map[string]any{"integrations.paste.enabled": false}, nil, nil)
+	ok("Turnstile", map[string]any{"auth.captcha": "turnstile"}, []string{"turnstile"}, nil)
+	ok("another captcha", map[string]any{"auth.captcha": "pow"}, nil, []string{"turnstile"})
+
+	activitytest.AssertRecorded(t, p.Pool, genactivity.AdminIntegrationEnable, activitytest.Actor(genactivity.UserActor, root.ID), activitytest.Props(map[string]any{"integration": "paste"}))
+	activitytest.AssertRecorded(t, p.Pool, genactivity.AdminIntegrationDisable, activitytest.Actor(genactivity.UserActor, root.ID), activitytest.Props(map[string]any{"integration": "paste"}))
+	for _, name := range []genactivity.Name{genactivity.AdminSettingsUpdate, genactivity.AdminIntegrationEnable} {
+		for _, e := range activitytest.Events(t, p.Pool, name) {
+			if strings.Contains(e.Raw, "planted") || strings.Contains(e.Raw, "example.com") {
+				t.Errorf("%s holds a value: %s", name, e.Raw)
+			}
+		}
+	}
+	if strings.Contains(p.Logs.String(), pasteToken) {
+		t.Error("the log holds the token")
+	}
+}
+
+// The address of telemetry stays while telemetry is on.
+//
+// Task: TASK-0543 AC-03
+func TestTelemetryAddressWhileOn(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	root := p.CreateUser("root", true)
+	sudo := p.SudoLogin(root)
+	patch := func(value any) paneltest.Response {
+		return p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/settings", Cookie: sudo, Body: map[string]any{"values": map[string]any{"integrations.telemetry.url": value}}})
+	}
+	if res := patch("https://telemetry.example.com"); res.Status != http.StatusOK {
+		t.Fatalf("the address: %d %s", res.Status, res.Body)
+	}
+	preview, err := p.App.Telemetry.Preview(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.App.Telemetry.Enable(t.Context(), paneltest.Subject(root), preview.Sha256); err != nil {
+		t.Fatal(err)
+	}
+	if res := patch(nil); res.Status != http.StatusUnprocessableEntity || res.Code() != string(apierrors.IntegrationNotConfigured) {
+		t.Errorf("no address while on: %d %s", res.Status, res.Body)
+	}
+	if res := patch("https://other.example.com"); res.Status != http.StatusOK {
+		t.Errorf("another address while on: %d %s", res.Status, res.Body)
+	}
+	if err := p.App.Telemetry.Disable(t.Context(), paneltest.Subject(root)); err != nil {
+		t.Fatal(err)
+	}
+	if res := patch(nil); res.Status != http.StatusOK {
+		t.Errorf("no address after disable: %d %s", res.Status, res.Body)
+	}
 }

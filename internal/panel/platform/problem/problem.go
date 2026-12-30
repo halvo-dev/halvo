@@ -108,16 +108,21 @@ const maxFields = 100
 // subuser granting rule, SPEC-0005 D16: /permissions/<i>; a client startup
 // change of a read or hidden variable, D27: /variables/<NAME>; a taken
 // external ID, D24: /external_id; a node setting the node keeps at its local
-// value or a listener port in use, SPEC-0017 D9: /<field>). This is the one place that decides it
+// value or a listener port in use, SPEC-0017 D9: /<field>) and of a refused
+// settings update (SPEC-0008 D20: /values/<key>), also for an integration that is
+// on without an address (SPEC-0010 D56). An entry has the pointer and
+// the code, never the refused value. This is the one place that decides it
 // (GA-07); a contract-driven rule from contracts/errors.yaml needs a
 // contract task.
 var fieldCodes = map[apierrors.Code]bool{
-	apierrors.ValidationFailed:       true,
-	apierrors.CronInvalid:            true,
-	apierrors.Forbidden:              true,
-	apierrors.Conflict:               true,
-	apierrors.RemoteSettingsDisabled: true,
-	apierrors.DaemonPortInUse:        true,
+	apierrors.ValidationFailed:         true,
+	apierrors.CronInvalid:              true,
+	apierrors.Forbidden:                true,
+	apierrors.Conflict:                 true,
+	apierrors.RemoteSettingsDisabled:   true,
+	apierrors.DaemonPortInUse:          true,
+	apierrors.SettingInvalid:           true,
+	apierrors.IntegrationNotConfigured: true,
 }
 
 // Write answers with the problem for err. Errors that are not *Error become

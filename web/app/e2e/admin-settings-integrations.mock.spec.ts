@@ -1,7 +1,7 @@
-// TASK-0598: the mail transports, the Servers area, the integrations (paste
-// target, telemetry with its payload, profile pictures, reCAPTCHA) and the
-// sign-in providers. `integrations=on` shows in the preview what a real panel
-// hides until it implements it. Each view: axe in light and dark, no
+// TASK-0598, TASK-0543: the mail transports, the Servers area, the integrations
+// (paste target with the upload dialog, telemetry with its payload, profile
+// pictures, reCAPTCHA) and the sign-in providers. `integrations=on` shows in the
+// preview what a real panel hides until it implements it. Each view: axe in light and dark, no
 // horizontal scroll at 320 CSS px with German text, the main path by keyboard.
 //
 // HALVO_SHOTS=<dir> also writes screenshots (1280 and 390 px, light and dark).
@@ -15,6 +15,7 @@ const INTEGRATIONS = "/admin/settings?mock=servers&integrations=on#integrations"
 const STALE = "/admin/settings?mock=servers&integrations=stale#integrations";
 const PROVIDER = "/admin/identity-providers/new?mock=servers&integrations=on";
 const TARGET = "https://telemetry.example.com/v1";
+const PASTE = "https://paste.example.com/upload";
 const SHOTS = process.env.HALVO_SHOTS;
 
 async function shoot(page: Page, name: string) {
@@ -57,6 +58,22 @@ async function confirmSudo(page: Page, language: "en" | "de" = "en") {
 
 async function saveByKeyboard(page: Page) {
   await page.keyboard.press("Enter");
+}
+
+/** Turns uploads on in the settings; the choice stays for the tab. */
+async function turnUploadsOn(page: Page, language: "en" | "de" = "en") {
+  const en = language === "en";
+  await page
+    .getByLabel(en ? "Address of the paste service" : "Adresse des Paste-Dienstes")
+    .fill(PASTE);
+  await page
+    .getByRole("switch", {
+      name: en ? "Allow uploads to a paste service" : "Hochladen an einen Paste-Dienst erlauben",
+    })
+    .click();
+  await page.getByRole("button", { name: en ? "Save" : "Speichern", exact: true }).click();
+  await confirmSudo(page, language);
+  await expect(page.locator("[data-integration-state=on]")).toHaveCount(1);
 }
 
 test.describe("mail transports", () => {
@@ -114,16 +131,22 @@ test.describe("areas", () => {
   });
 
   // Task: TASK-0598 AC-03
-  test("a panel shows only the integrations it has", async ({ page }) => {
+  // Task: TASK-0543 AC-01
+  // Task: TASK-0548 AC-01 AC-03
+  test("a panel shows every integration, and each is off", async ({ page }) => {
     await page.goto("/admin/settings?mock=servers#integrations");
     const nav = page.getByRole("navigation", { name: "Settings sections" });
     await expect(nav.getByRole("link", { name: "Integrations" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    // Task: TASK-0548 AC-01 AC-03. Paste and telemetry are still to come.
+    await expect(page.locator("[data-settings-section]")).toHaveCount(3);
+    await expect(page.locator("[data-integration-state=off]")).toHaveCount(3);
+    await expect(page.getByRole("region", { name: "Telemetry", exact: true })).toBeVisible();
     await expect(page.getByLabel("Source of the pictures")).toBeVisible();
-    await expect(page.locator("[data-settings-section]")).toHaveCount(1);
+    await page.goto("/admin/logs?mock=servers");
+    await expect(page.getByRole("link", { name: "Download the day" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Upload as a link…" })).toHaveCount(0);
     await page.goto("/admin/settings?mock=servers#sign-in");
     await expect(page.getByLabel("Captcha", { exact: true }).locator("option")).toHaveCount(4);
     await page.goto("/admin/identity-providers/new?mock=servers");
@@ -185,6 +208,38 @@ test.describe("integrations", () => {
     await expect(section.getByRole("button", { name: "Turn telemetry on…" })).toBeFocused();
   });
 
+  // Task: TASK-0543 AC-02
+  test("a log upload by keyboard: address, exact text, a changed text and the link", async ({
+    page,
+  }) => {
+    await page.goto(STALE);
+    await turnUploadsOn(page);
+    await page.goto("/admin/logs");
+    const open = page.getByRole("button", { name: "Upload as a link…" });
+    await open.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: /^Upload the log of/ });
+    const text = dialog.getByLabel(/^Text to upload/);
+    await expect(text).toHaveValue(/"msg"/);
+    const before = await text.inputValue();
+    await expect(dialog.locator("[data-upload-target]")).toContainText(PASTE);
+    await check(page, "upload-dialog");
+
+    // The log grew meanwhile: the new text, not a send.
+    const confirm = dialog.getByRole("button", { name: "Upload", exact: true });
+    await confirm.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("alert")).toContainText("The data has changed since the preview");
+    await expect(text).toHaveValue(`${before}{"level":"INFO","msg":"a new line"}\n`);
+    await confirm.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    const link = page.locator("[data-upload-link] a");
+    await expect(link).toHaveAttribute("href", /^https:\/\/paste\.example\.com\//);
+    await expect(open).toBeFocused();
+    await check(page, "upload-link");
+  });
+
   // Task: TASK-0598 AC-03
   test("reCAPTCHA says what Google receives", async ({ page }) => {
     await page.goto("/admin/settings?mock=servers&integrations=on#sign-in");
@@ -239,6 +294,27 @@ test.describe("German at 320 CSS px", () => {
     await expectNoHorizontalScroll(page);
     const box = await dialog.boundingBox();
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
+    await expectNoAxeViolations(page);
+  });
+
+  // Task: TASK-0543 AC-02
+  test("the upload dialog and its link fit", async ({ page }) => {
+    await page.goto("/admin/settings?mock=servers#integrations");
+    await turnUploadsOn(page, "de");
+    await page.goto("/admin/logs");
+    await page.getByRole("button", { name: "Als Link hochladen …" }).click();
+    const dialog = page.getByRole("alertdialog", { name: /^Protokoll vom .* hochladen\?$/ });
+    await expect(dialog.getByLabel(/^Text zum Hochladen/)).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    const box = await dialog.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
+    await expect(dialog).not.toContainText(/\b(du|dein|deine|dich|dir)\b/i);
+    await expectNoAxeViolations(page);
+    if (SHOTS !== undefined) await shoot(page, "de-upload-dialog-light");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await dialog.getByRole("button", { name: "Hochladen", exact: true }).click();
+    await expect(page.locator("[data-upload-link] a")).toBeVisible();
+    await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
   });
 });

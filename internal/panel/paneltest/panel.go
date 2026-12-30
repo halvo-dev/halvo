@@ -107,6 +107,9 @@ type Options struct {
 	// EggFetch configures the URL import client (fake resolver, dialer,
 	// root CAs); it is still a safehttp public client.
 	EggFetch safehttp.PublicConfig
+	// Integrations configures the client of the paste target and of telemetry
+	// in the same way (app.Options.Integrations).
+	Integrations safehttp.PublicConfig
 	// Resolver resolves allocation hostnames (SPEC-0005 D2).
 	Resolver infra.Resolver
 	// DBURL, if set, is an existing migrated database (migration tests)
@@ -285,7 +288,7 @@ func New(t testing.TB, o Options) *Panel {
 		PanelListeners: []string{p.listener.Addr().String()},
 		Pool:           p.Pool, Clock: p.Clock, Logger: logger, PublicURL: p.PublicURL, Dev: true, Signing: p.Signing, Master: master,
 		Hasher: o.Hasher, Grants: o.Grants, Registry: o.Registry, Workers: o.Workers, Heartbeat: o.Heartbeat,
-		EggFetch: o.EggFetch, Resolver: o.Resolver, Wait: o.Wait, SessionRate: o.SessionRate,
+		EggFetch: o.EggFetch, Integrations: o.Integrations, StateDir: filepath.Join(filepath.Dir(p.KeyPath), "state"), Resolver: o.Resolver, Wait: o.Wait, SessionRate: o.SessionRate,
 		Admin:           app.AdminOptions{LogFiles: p.LogFiles, Redactor: p.Redactor, DataDir: filepath.Dir(p.KeyPath), Statfs: o.Statfs, LiveLimit: liveLimit(o.LiveLimit)},
 		EggIndexChecker: o.EggIndexChecker, SetupTLS: o.SetupTLS, Updates: upd, Env: o.Env,
 	})

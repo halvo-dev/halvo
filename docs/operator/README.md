@@ -28,6 +28,7 @@ The daemon connects outbound to the panel (ADR-0019); browsers talk to the node 
 | Removing Halvo | [Uninstall](uninstall.md) |
 | What an error code means and what to do | [Troubleshooting by error code](troubleshooting.md) |
 | The shared-host disk check, firewall ports, admin 2FA, trusted proxies and other hardening | [Security hardening](security.md) |
+| Uploads of logs and diagnostics to a paste service, and telemetry: both opt-in | [Uploads and telemetry](integrations.md) |
 | Env files, credentials, modes and precedence | [Configuration](configuration.md) |
 
 ## Generated references

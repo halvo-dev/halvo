@@ -1,7 +1,7 @@
 // TASK-0598: the mail transports with their write-only keys and the provider's
 // answer to a test mail, and the integrations area (paste target, telemetry
-// with its payload, profile pictures, reCAPTCHA): hidden on a real panel until
-// it implements them, off by default, each with what leaves the panel.
+// with its payload, profile pictures, reCAPTCHA): the last two hidden on a real
+// panel until it implements them, off by default, each with what leaves the panel.
 import { settingsCatalog } from "@halvo/api-client";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -266,13 +266,18 @@ describe("mail transports", () => {
   });
 });
 
-describe("on a panel that does not implement every integration yet", () => {
-  // Task: TASK-0598 AC-03, TASK-0548 AC-02
-  it("offers the profile pictures and nothing of the others, not by their links either", async () => {
+describe("the integrations area", () => {
+  // Task: TASK-0598 AC-03
+  // Task: TASK-0543 AC-02
+  // Task: TASK-0543 AC-03
+  // Task: TASK-0548 AC-02
+  it("offers the profile pictures, the uploads and telemetry", async () => {
     signIn();
     serveSettings();
     renderApp("/admin/settings#integrations");
-    expect(await screen.findByRole("region", { name: "Profile pictures" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Telemetry" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Log and diagnostics upload" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Profile pictures" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Integrations" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -280,7 +285,6 @@ describe("on a panel that does not implement every integration yet", () => {
     for (const key of ["app.avatars.provider", "app.avatars.upload"]) {
       expect(document.querySelector(`[data-setting="${key}"]`)).not.toBeNull();
     }
-    expect(document.querySelector('[data-setting^="integrations."]')).toBeNull();
   });
 });
 

@@ -212,6 +212,7 @@ Everything after the dump is lost to the panel:
 - **Users, settings and other changes after the dump** are gone; make them again. Begin with those that took access away: a password that was changed after the dump is the old one again, and a subuser who was removed has access again. Access to a node that was already open can last up to 10 minutes after that. If that matters, stop `halvod` on the node for a good 10 minutes (`sudo systemctl stop halvod`); its servers go on meanwhile.
 - **Settings of a node** that were changed after the dump are those of the dump again, also where the node has newer ones. An older version of the panel does not know every setting. The node uses the default for each one it does not know, for example for the limits of backup exports and remote pulls and for the MTU of the server network.
 - **Activity and audit entries after the dump** are gone.
+- **Telemetry** is off on the replacement, also when it was on in the dump; a root admin turns it on again if you want it ([Uploads and telemetry](integrations.md#telemetry)).
 
 ## Without a dump or without the master key
 

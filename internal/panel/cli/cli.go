@@ -76,6 +76,7 @@ const usage = `usage:
 ` + adminCommandUsage + maintenanceUsage + setupUsage + `  halvo serve [--listen ADDR] [--tls-cert FILE --tls-key FILE] [--master-key-file PATH] [--log-dir DIR] [--dev]
   halvo health [--dev]   (exit 0 ok, 1 warning, 2 failed or stale)
   halvo health token rotate [--dev]   (prints the /health token once)
+  halvo telemetry preview [--dev]   (prints what telemetry would send; sends nothing)
   halvo schedules run-due [--dev]   (queues due runs for the panel worker)
   halvo backups prune --older-than DURATION [--dev]   (reconciles overdue backup attempts, e.g. 6h)
   halvo recovery init|rotate [--accept-risk]
@@ -153,6 +154,9 @@ func Main(ctx context.Context, args []string, std IO) int {
 		err = runRecovery(ctx, args[2:], std, logger, args[1] == "rotate")
 	case args[0] == "recover":
 		err = runRecover(ctx, args[1:], std)
+	// SPEC-0010 D59 (TASK-0543).
+	case args[0] == "telemetry" && len(args) > 1 && args[1] == "preview":
+		err = runTelemetryPreview(ctx, args[2:], std, logger)
 	case args[0] == "schedules" && len(args) > 1 && args[1] == "run-due":
 		err = runDueSchedules(ctx, args[2:], std, logger)
 	case args[0] == "backups" && len(args) > 1 && args[1] == "prune":
@@ -650,6 +654,7 @@ func runServe(ctx context.Context, args []string, std IO, _ *slog.Logger) error 
 		Signing: signing, Master: master, Hasher: std.Hasher, Workers: db.RiverWorkers, Env: serveEnv(cfg, std.Env),
 		BackupRuntime: backups.RuntimeOptions{ResticPath: cfg.ResticPath, GatewayDirectory: cfg.BackupGatewayDirectory, GatewayStateDirectory: cfg.BackupGatewayStateDirectory},
 		Admin:         adminOpts,
+		StateDir:      cfg.StateDir,
 		Updates:       app.UpdateOptions{CheckOnStart: true},
 	})
 	if err != nil {
@@ -739,6 +744,11 @@ func runServe(ctx context.Context, args []string, std IO, _ *slog.Logger) error 
 	}
 	if err := a.NodeSettings.BumpOnStart(ctx); err != nil {
 		return fmt.Errorf("serve: initialize node settings revisions: %w", err)
+	}
+	// Before the first request, so that a restored database never shows
+	// telemetry as on. Without this, nothing is sent either.
+	if err := a.Telemetry.Settle(ctx); err != nil {
+		logger.WarnContext(ctx, "Telemetry could not be checked; the next look is in a minute", "error", err)
 	}
 	logger.Info("panel listening", "addr", ln.Addr().String(), "public_url", cfg.PublicURL.String(), "dev", cfg.Dev)
 	if std.Ready != nil {

@@ -33,24 +33,25 @@ const (
 )
 
 // The patterns of credentials that untyped foreign errors embed (S-13,
-// D34): they run on every string the log handler writes.
+// D34): they run on every string the log handler writes, after the shapes of
+// shapes.go.
 var (
-	// scheme://user:password@host → scheme://user:[redacted]@host
-	urlUserinfo = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.\-]*://[^/\s:@'"<>]*):[^@\s/'"<>]*@`)
 	// ?…token=…&… for every parameter name naming a credential.
 	queryParam = regexp.MustCompile(`(?i)([?&;](?:[a-z0-9_.\-]*(?:token|secret|password|passwd|pwd|code|key|signature|sig|session|ticket|auth|credential)[a-z0-9_.\-]*)=)[^&#\s"'<>]*`)
 	// password=… / token: … (libpq keyword DSNs, form bodies, headers).
 	// The key may carry a prefix or suffix (smtp_password=, PGPASSWORD=,
 	// client_token:, rv0093 F7).
-	keyValue = regexp.MustCompile(`(?i)(\b[a-z0-9_.\-]*(?:password|passwd|pwd|secret|token|api_?key)[a-z0-9_.\-]*\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&"'<>]+)`)
-	// "password": "…" inside an embedded JSON text.
-	jsonValue = regexp.MustCompile(`(?i)("[a-z0-9_\-]*(?:password|passwd|secret|token|api_key|apikey|credential)[a-z0-9_\-]*"\s*:\s*)"(?:[^"\\]|\\.)*"`)
+	keyValue = regexp.MustCompile(`(?i)(\b[a-z0-9_.\-]*(?:password|passwd|passphrase|pwd|secret|token|api_?key)[a-z0-9_.\-]*\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&"'<>]+)`)
 	// Authorization: Bearer … / Basic … (8+ token characters).
 	authScheme = regexp.MustCompile(`(?i)\b(bearer|basic|digest)\s+[A-Za-z0-9._~+/=\-]{8,}`)
 	// An SMTP AUTH echo: AUTH PLAIN <base64>, AUTH LOGIN <base64>, …
 	smtpAuth = regexp.MustCompile(`(?i)\b(AUTH\s+(?:PLAIN|LOGIN|XOAUTH2|OAUTHBEARER|CRAM-MD5))\s+\S+`)
 	// Halvo opaque tokens (internal/shared/tokens, halvo_ prefix).
 	halvoToken = regexp.MustCompile(`\bhalvo_[A-Za-z0-9_\-]{16,}`)
+	// API keys in the format of another panel (internal/panel/auth, TASK-0614):
+	// 48 characters, and so no ordinary word. Nothing is asked of the sign before
+	// the prefix, which is an n where a line break is escaped.
+	compatKey = regexp.MustCompile(`(?:ptlc|ptla|pacc|papp)_[A-Za-z0-9]{43}\b`)
 	// JSON Web Tokens.
 	jwt = regexp.MustCompile(`\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}`)
 	// Base64 words of 12+ characters; replaced only when they decode to a
@@ -59,7 +60,7 @@ var (
 )
 
 // secretKey is an attribute key whose plain string value is never written.
-var secretKey = regexp.MustCompile(`(?i)^(?:password|passwd|secret|client_secret|token|access_token|refresh_token|api_key|apikey|authorization|cookie|set-cookie|dsn|database_url|private_key)$`)
+var secretKey = regexp.MustCompile(`(?i)^(?:password|passwd|passphrase|secret|client_secret|token|access_token|refresh_token|api_key|apikey|authorization|cookie|set-cookie|dsn|database_url|private_key)$`)
 
 // Redactor scrubs credentials from log text (S-13): the patterns above
 // and the literal values of known secrets (secret settings, the database
@@ -72,10 +73,35 @@ type Redactor struct {
 	known  []knownSecret
 }
 
-// knownSecret is a value with its precomputed forms (rv0093 F13).
+// knownSecret is a value with its precomputed forms (rv0093 F13): forms are
+// the value itself, URL-escaped, and as it stands in JSON and in JSON inside
+// JSON (a finished log line, TASK-0543), without repetitions.
 type knownSecret struct {
-	text, escaped string
-	raw           []byte
+	forms []string
+	raw   []byte
+}
+
+func formsOf(v string) []string {
+	forms := []string{v}
+	inJSON := func(v string, html bool) string {
+		var b bytes.Buffer
+		e := json.NewEncoder(&b)
+		e.SetEscapeHTML(html) // slog does not, json.Marshal does
+		if e.Encode(v) != nil {
+			return v
+		}
+		return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSuffix(b.String(), "\n"), `"`), `"`)
+	}
+	plain, html := inJSON(v, false), inJSON(v, true)
+	for _, f := range []string{url.QueryEscape(v), plain, html, inJSON(plain, false), inJSON(html, false)} {
+		if !slices.Contains(forms, f) {
+			forms = append(forms, f)
+		}
+	}
+	// The longest first: a value that ends with a backslash has two in JSON,
+	// and one of them left behind would swallow the quote after it.
+	slices.SortStableFunc(forms, func(a, b string) int { return len(b) - len(a) })
+	return forms
 }
 
 // New returns an empty redactor.
@@ -123,9 +149,9 @@ func (r *Redactor) add(s secret.Secret, pin bool) {
 	}
 	r.known = r.known[:0]
 	for _, k := range append(slices.Clone(r.pinned), r.order...) {
-		r.known = append(r.known, knownSecret{text: k, escaped: url.QueryEscape(k), raw: []byte(k)})
+		r.known = append(r.known, knownSecret{forms: formsOf(k), raw: []byte(k)})
 	}
-	sort.Slice(r.known, func(i, j int) bool { return len(r.known[i].text) > len(r.known[j].text) })
+	sort.Slice(r.known, func(i, j int) bool { return len(r.known[i].raw) > len(r.known[j].raw) })
 }
 
 // String returns s with every credential replaced by [redacted].
@@ -136,22 +162,21 @@ func (r *Redactor) String(s string) string {
 	if r != nil {
 		r.mu.RLock()
 		for _, k := range r.known {
-			if strings.Contains(s, k.text) {
-				s = strings.ReplaceAll(s, k.text, Redacted)
-			}
-			if k.escaped != k.text && strings.Contains(s, k.escaped) {
-				s = strings.ReplaceAll(s, k.escaped, Redacted)
+			for _, f := range k.forms {
+				s = strings.ReplaceAll(s, f, Redacted) // s itself without a match
 			}
 		}
 		r.mu.RUnlock()
 	}
-	s = urlUserinfo.ReplaceAllString(s, "$1:"+Redacted+"@")
+	s = PrivateKeys(s)
+	s = urlSecrets(s)
 	s = queryParam.ReplaceAllString(s, "${1}"+Redacted)
-	s = jsonValue.ReplaceAllString(s, `${1}"`+Redacted+`"`)
+	s = jsonSecrets(s)
 	s = keyValue.ReplaceAllString(s, "${1}"+Redacted)
 	s = authScheme.ReplaceAllString(s, "$1 "+Redacted)
 	s = smtpAuth.ReplaceAllString(s, "$1 "+Redacted)
 	s = halvoToken.ReplaceAllString(s, Redacted)
+	s = compatKey.ReplaceAllString(s, Redacted)
 	s = jwt.ReplaceAllString(s, Redacted)
 	s = base64Word.ReplaceAllStringFunc(s, r.base64)
 	return s

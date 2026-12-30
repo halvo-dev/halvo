@@ -51,11 +51,13 @@ import (
 	platformhttp "github.com/halvo/halvo/internal/panel/platform/http"
 	"github.com/halvo/halvo/internal/panel/platform/icon"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
+	"github.com/halvo/halvo/internal/panel/platform/logupload"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/profile"
 	profilehttp "github.com/halvo/halvo/internal/panel/profile/http"
 	scheduleshttp "github.com/halvo/halvo/internal/panel/schedules/http"
 	servershttp "github.com/halvo/halvo/internal/panel/servers/http"
+	"github.com/halvo/halvo/internal/panel/telemetry"
 	webhookshttp "github.com/halvo/halvo/internal/panel/webhooks/http"
 	"github.com/halvo/halvo/internal/panel/webui"
 	"github.com/halvo/halvo/internal/shared/clientip"
@@ -100,6 +102,9 @@ type Config struct {
 	// Platform serves the SPEC-0012 update, setup, egg index and mail
 	// status operations; nil uses the stubs (TASK-0111).
 	Platform *platformhttp.Handlers
+	// Uploads and Telemetry serve the SPEC-0010 D57 to D59 operations.
+	Uploads   *logupload.Handlers
+	Telemetry *telemetry.Handlers
 	// Captcha returns the auth.captcha setting (SPEC-0009 D94: the CSP
 	// allows Cloudflare Turnstile only while it is "turnstile"); nil is off.
 	Captcha func(ctx context.Context) (string, error)
@@ -173,6 +178,8 @@ type (
 	adminOps     = adminhttp.Handlers
 	platformOps  = platformhttp.Handlers
 	permOps      = permcatalog.Handlers
+	uploadOps    = logupload.Handlers
+	telemetryOps = telemetry.Handlers
 )
 
 // operations implements openapi.ServerInterface by embedding the module
@@ -192,8 +199,9 @@ type operations struct {
 	*adminOps
 	*platformOps
 	*permOps
+	*uploadOps
+	*telemetryOps
 	// SPEC-0015 D36–D41 contract stubs (TASK-0450, spec0015_wow_stubs.go).
-	*wowStubs
 	version string
 }
 
@@ -206,7 +214,7 @@ func (o *operations) GetHealth(w http.ResponseWriter, _ *http.Request) {
 
 // New returns the panel's root handler.
 func New(cfg Config) (http.Handler, error) {
-	if cfg.Auth == nil || cfg.Infra == nil || cfg.Servers == nil || cfg.Eggs == nil || cfg.Origins == nil || cfg.PublicURL == nil || cfg.Avatars == nil {
+	if cfg.Auth == nil || cfg.Infra == nil || cfg.Servers == nil || cfg.Eggs == nil || cfg.Uploads == nil || cfg.Telemetry == nil || cfg.Origins == nil || cfg.PublicURL == nil || cfg.Avatars == nil {
 		return nil, errors.New("httpapi: missing dependency")
 	}
 	if cfg.Logger == nil {
@@ -239,7 +247,7 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Platform == nil {
 		cfg.Platform = platformhttp.New(cfg.Logger)
 	}
-	ops := &operations{activityOps: cfg.Activity, avatarsOps: cfg.Avatars, mailOps: cfg.Mail, webhooksOps: cfg.Webhooks, authOps: cfg.Auth, infraOps: cfg.Infra, serversOps: cfg.Servers, eggsOps: cfg.Eggs, backupsOps: cfg.Backups, schedulesOps: cfg.Schedules, databasesOps: cfg.Databases, adminOps: cfg.Admin, platformOps: cfg.Platform, permOps: permcatalog.New(), wowStubs: &wowStubs{logger: cfg.Logger}, version: cfg.Version}
+	ops := &operations{activityOps: cfg.Activity, avatarsOps: cfg.Avatars, mailOps: cfg.Mail, webhooksOps: cfg.Webhooks, authOps: cfg.Auth, infraOps: cfg.Infra, serversOps: cfg.Servers, eggsOps: cfg.Eggs, backupsOps: cfg.Backups, schedulesOps: cfg.Schedules, databasesOps: cfg.Databases, adminOps: cfg.Admin, platformOps: cfg.Platform, permOps: permcatalog.New(), uploadOps: cfg.Uploads, telemetryOps: cfg.Telemetry, version: cfg.Version}
 
 	api := http.NewServeMux()
 	table, err := newRouteTable(api, cfg.Auth, cfg.SessionLimit, cfg.Logger)

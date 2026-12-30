@@ -82,7 +82,8 @@ const (
 
 // RootOnly settings change only in a human root session in sudo mode (SPEC-0009 D49, D84).
 // Format cidr_list is a comma-separated list of at most MaxItems CIDRs,
-// origin_list one of at most MaxItems exact http or https origins.
+// origin_list one of at most MaxItems exact http or https origins, https_url
+// an absolute https URL without user info and fragment, or empty.
 type Definition struct {
 	Key      Key
 	Type     string
@@ -253,7 +254,7 @@ func Describe(key Key) (Definition, bool) {
 	case IntegrationsPasteToken:
 		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: true, Env: "HALVO_INTEGRATIONS_PASTE_TOKEN", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case IntegrationsPasteUrl:
-		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: false, Env: "HALVO_INTEGRATIONS_PASTE_URL", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 2048, Secret: false, Env: "HALVO_INTEGRATIONS_PASTE_URL", Values: []string{}, RootOnly: true, Format: "https_url", MaxItems: 0}, true
 	case IntegrationsTelemetryAllowPrivateNetwork:
 		return Definition{Key: key, Type: "bool", Default: false, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_INTEGRATIONS_TELEMETRY_ALLOW_PRIVATE_NETWORK", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case IntegrationsTelemetryEnabled:
@@ -261,7 +262,7 @@ func Describe(key Key) (Definition, bool) {
 	case IntegrationsTelemetryPreset:
 		return Definition{Key: key, Type: "enum", Default: "custom", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_INTEGRATIONS_TELEMETRY_PRESET", Values: []string{"custom"}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case IntegrationsTelemetryUrl:
-		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: false, Env: "HALVO_INTEGRATIONS_TELEMETRY_URL", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 2048, Secret: false, Env: "HALVO_INTEGRATIONS_TELEMETRY_URL", Values: []string{}, RootOnly: true, Format: "https_url", MaxItems: 0}, true
 	case LogsRetentionDays:
 		return Definition{Key: key, Type: "int", Default: 14, Min: 1, Max: 90, MaxLen: 0, Secret: false, Env: "HALVO_LOGS_RETENTION_DAYS", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case MailAllowPrivateNetwork:

@@ -86,9 +86,9 @@ func generate(root string) ([]byte, error) {
 }
 
 // notImplemented returns the operations every panel of this version answers
-// with 501, the methods of wowStubs: documenting them would promise something
-// that does not work. They come from the code, so an operation is documented
-// with the change that implements it.
+// with 501, the methods of a type wowStubs, if there is one: documenting them
+// would promise something that does not work. They come from the code, so an
+// operation is documented with the change that implements it.
 func notImplemented(dir string) ([]string, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {

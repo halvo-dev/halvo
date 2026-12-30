@@ -46,6 +46,8 @@ func TestWriteFieldsPerCode(t *testing.T) {
 		{"cron", &problem.Error{Code: apierrors.CronInvalid, Fields: []problem.FieldError{problem.Field("/cron", apierrors.CronInvalid)}}, 1},
 		{"forbidden", &problem.Error{Code: apierrors.Forbidden, Fields: []problem.FieldError{ptr}}, 1},
 		{"conflict", &problem.Error{Code: apierrors.Conflict, Fields: []problem.FieldError{problem.Field("/external_id", apierrors.Conflict)}}, 1},
+		{"setting invalid", &problem.Error{Code: apierrors.SettingInvalid, Fields: []problem.FieldError{problem.Field("/values/app.name", apierrors.SettingInvalid)}}, 1},
+		{"integration not configured", &problem.Error{Code: apierrors.IntegrationNotConfigured, Fields: []problem.FieldError{problem.Field("/values/integrations.paste.url", apierrors.IntegrationNotConfigured)}}, 1},
 		{"forbidden without fields", problem.New(apierrors.Forbidden, ""), 0},
 		// Codes outside the field rule never leak errors[] (contract: Problem.errors).
 		{"other code", &problem.Error{Code: apierrors.SettingLocked, Fields: []problem.FieldError{ptr}}, 0},

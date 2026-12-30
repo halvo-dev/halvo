@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -334,4 +335,96 @@ func (f *Files) Download(d Date, w io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// tailChunk is the size of one read of Tail.
+const tailChunk = 64 << 10
+
+// Tail returns the last lines of a day in write order (SPEC-0010 D57): at most
+// limit (≤ MaxPageLines) of level and above, together at most MaxPageBytes with
+// their newlines. It reads from the end and at most MaxScanBytes, also when few
+// lines match or one line is very long; older lines are then left out. As for
+// Page, a line still being written, an empty one and one longer than
+// MaxLineBytes are skipped.
+func (f *Files) Tail(d Date, level Level, limit int) ([]string, error) {
+	day, err := f.Day(d)
+	if err != nil {
+		return nil, err
+	}
+	t := tail{level: level, limit: min(limit, MaxPageLines), scan: MaxScanBytes, bytes: MaxPageBytes, lines: []string{}}
+	for _, part := range slices.Backward(day.Parts) {
+		if t.full() || t.scan == 0 {
+			break
+		}
+		file, err := os.Open(f.path(d, part.Number))
+		if errors.Is(err, os.ErrNotExist) {
+			continue // deleted meanwhile
+		}
+		if err != nil {
+			return nil, fmt.Errorf("logs: open: %w", err)
+		}
+		err = t.read(file, part.Size)
+		_ = file.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	slices.Reverse(t.lines)
+	return t.lines, nil
+}
+
+// tail collects the lines of Tail, the newest first.
+type tail struct {
+	level Level
+	limit int
+	scan  int64 // bytes left to read
+	bytes int   // line bytes left
+	lines []string
+}
+
+func (t *tail) full() bool { return len(t.lines) >= t.limit || t.bytes <= 0 }
+
+// read collects the lines of one part, whose size when listed is its end.
+func (t *tail) read(file io.ReaderAt, end int64) error {
+	// line is the line whose start is not read yet. What follows the last
+	// newline of a part is no complete line.
+	var line []byte
+	skip := true
+	buf := make([]byte, tailChunk)
+	for pos := end; pos > 0 && t.scan > 0 && !t.full(); {
+		n := min(pos, t.scan, tailChunk)
+		if _, err := io.ReadFull(io.NewSectionReader(file, pos-n, n), buf[:n]); err != nil {
+			return fmt.Errorf("logs: read: %w", err)
+		}
+		pos -= n
+		t.scan -= n
+		chunk := buf[:n]
+		for i := bytes.LastIndexByte(chunk, '\n'); i >= 0 && !t.full(); i = bytes.LastIndexByte(chunk, '\n') {
+			if !skip {
+				t.add(append(chunk[i+1:len(chunk):len(chunk)], line...))
+			}
+			chunk, line, skip = chunk[:i], nil, false
+		}
+		if skip = skip || len(line)+len(chunk) > MaxLineBytes+1; skip {
+			line = nil
+			continue
+		}
+		line = append(chunk[:len(chunk):len(chunk)], line...)
+		if pos == 0 && !t.full() {
+			t.add(line)
+		}
+	}
+	return nil
+}
+
+// add keeps a complete line of the level; the first one that does not fit any
+// more ends the tail, so that no line is missing in between.
+func (t *tail) add(line []byte) {
+	line = bytes.TrimRight(line, "\r\n")
+	if len(line) == 0 || len(line) > MaxLineBytes || recordLevel(line) < t.level {
+		return
+	}
+	if t.bytes -= len(line) + 1; t.bytes >= 0 {
+		t.lines = append(t.lines, string(line))
+	}
 }

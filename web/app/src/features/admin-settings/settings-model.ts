@@ -28,7 +28,7 @@ export interface CatalogEntry {
   max?: number;
   maxLen?: number;
   values?: readonly string[];
-  /** The structure of a string (contracts/settings.yaml), with at most `maxItems` entries. */
+  /** The structure of a string (contracts/settings.yaml); a list has at most `maxItems` entries. */
   format?: string;
   maxItems?: number;
 }
@@ -44,7 +44,8 @@ function toEntry(entry: (typeof settingsCatalog)[number]): CatalogEntry {
     ...("max" in entry ? { max: entry.max } : {}),
     ...("max_len" in entry ? { maxLen: entry.max_len } : {}),
     ...("values" in entry ? { values: entry.values } : {}),
-    ...("format" in entry ? { format: entry.format, maxItems: entry.max_items } : {}),
+    ...("format" in entry ? { format: entry.format } : {}),
+    ...("max_items" in entry ? { maxItems: entry.max_items } : {}),
   };
 }
 

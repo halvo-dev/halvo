@@ -13,13 +13,23 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 )
 
-// The switches of the outside services that are values of an instance setting:
-// a captcha service (SPEC-0009 D15, D101) and an avatar provider (D102). They
-// follow the one pattern of SPEC-0010 § Opt-in integrations.
+// The opt-in integrations (SPEC-0010 D56 to D60) and the outside services that
+// are values of an instance setting: a captcha service (SPEC-0009 D15, D101) and
+// an avatar provider (D102). They follow the one pattern of SPEC-0010 § Opt-in
+// integrations.
+
+// IgnoredEnvironment returns the environment variables that are set without an
+// effect, for a warning at startup: HALVO_INTEGRATIONS_TELEMETRY_ENABLED=true,
+// because the environment can only force telemetry off (D59).
+func (s *Service) IgnoredEnvironment() []string { return slices.Clone(s.ignoredEnv) }
 
 // integration returns the outside service that value v of k turns on, or "".
+// Telemetry is not one of them: it is on only together with its state, so its
+// module records the switch.
 func integration(k gensettings.Key, v any) string {
 	switch {
+	case k == gensettings.IntegrationsPasteEnabled && v == true:
+		return "paste"
 	case k == gensettings.AuthCaptcha && (v == "turnstile" || v == "recaptcha"),
 		k == gensettings.AppAvatarsProvider && (v == "gravatar" || v == "uiavatars"):
 		return v.(string)
@@ -117,4 +127,49 @@ func (s *Service) checkConfigured(ctx context.Context, tx pgx.Tx, changed []stri
 		return nil
 	}
 	return &problem.Error{Code: apierrors.IntegrationNotConfigured, Detail: "reCAPTCHA needs a site key and a secret key.", Fields: fields}
+}
+
+// checkTargets refuses a change after which an integration is on without an
+// address (OI-3): turning it on before there is one, and removing the address
+// while it is on. SwitchTelemetryTx turns telemetry on; its caller looks at the
+// address.
+func (s *Service) checkTargets(ctx context.Context, tx pgx.Tx, changed []string) error {
+	for _, target := range []struct{ on, url gensettings.Key }{
+		{gensettings.IntegrationsPasteEnabled, gensettings.IntegrationsPasteUrl},
+		{gensettings.IntegrationsTelemetryEnabled, gensettings.IntegrationsTelemetryUrl},
+	} {
+		if !slices.Contains(changed, string(target.url)) && (target.on != gensettings.IntegrationsPasteEnabled || !slices.Contains(changed, string(target.on))) {
+			continue
+		}
+		on, err := s.Bool(ctx, tx, target.on)
+		if err != nil {
+			return err
+		}
+		url, err := s.String(ctx, tx, target.url)
+		if err != nil {
+			return err
+		}
+		if on && url == "" {
+			return &problem.Error{Code: apierrors.IntegrationNotConfigured, Detail: "The integration needs an address while it is on.",
+				Fields: []problem.FieldError{problem.Field("/values/"+string(target.url), apierrors.IntegrationNotConfigured)}}
+		}
+	}
+	return nil
+}
+
+// SwitchTelemetryTx turns telemetry on or off inside the caller's transaction
+// and records admin:settings.update. It is the only way to change that setting
+// (D59); the caller keeps the state that belongs to it and passes the returned
+// keys to Committed after the commit. Turning it on is refused with
+// setting_locked while the environment forces it off, turning it off never is.
+func (s *Service) SwitchTelemetryTx(ctx context.Context, tx pgx.Tx, base genactivity.Event, updatedBy string, on bool) ([]string, error) {
+	k := gensettings.IntegrationsTelemetryEnabled
+	if _, forcedOff := s.env[k]; on && forcedOff {
+		return nil, problem.New(apierrors.SettingLocked, "The environment forces telemetry off.")
+	}
+	d, _ := gensettings.Describe(k)
+	if err := s.apply(ctx, tx, &base, updatedBy, []prepared{{key: k, def: d, clear: !on, typed: true, raw: []byte("true")}}); err != nil {
+		return nil, err
+	}
+	return []string{string(k)}, nil
 }

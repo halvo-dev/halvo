@@ -1,13 +1,16 @@
-// The integrations of the admin settings in the preview (TASK-0598): telemetry
-// with its payload preview, the paste target, reCAPTCHA, avatars and the three
-// newer sign-in providers, before the panel implements them. `?integrations=on`
+// The integrations of the admin settings in the preview (TASK-0598, TASK-0543):
+// telemetry with its payload preview, the paste target with the uploads of a
+// panel log and a diagnostics bundle, and, before the panel implements them,
+// reCAPTCHA, avatars and the three newer sign-in providers. `?integrations=on`
 // next to `?mock=…` shows what NOT_SHOWN_YET and IDP_KINDS hide on a real
 // panel; the choice stays for the tab. The mail services answer the test mail
 // here too, with the texts of the panel (internal/panel/mail/providers.go).
 //
-// Test steering: `integrations=stale` changes the instance while the telemetry
-// dialog is open, so the first confirmation is answered with 409 preview_stale.
-import { delay, getResponse, type HttpHandler } from "msw";
+// Test steering:
+// - `integrations=stale` changes the instance while the dialog of telemetry or
+//   of an upload is open: the first confirmation gets 409 preview_stale.
+// - A paste address with `fail` in its host takes nothing (502).
+import { delay, getResponse, HttpHandler, type WebSocketHandler } from "msw";
 import { NOT_SHOWN_YET } from "@/features/admin-settings/settings-groups";
 import type { SettingKey } from "@/features/admin-settings/settings-model";
 import { IDP_KINDS } from "@/features/identity-providers/idp-form";
@@ -21,6 +24,8 @@ interface IntegrationsState {
   telemetry: boolean;
   lastSentAt: string | null;
   servers: number;
+  /** Lines the texts of the uploads have gained since the preview was opened. */
+  grown: number;
 }
 
 const STORAGE_KEY = "halvo.mock-integrations";
@@ -35,6 +40,7 @@ function load(): IntegrationsState {
     telemetry: false,
     lastSentAt: null,
     servers: 18,
+    grown: 0,
   };
   if (asked !== null || params.get("mock") !== null) return initial;
   try {
@@ -102,6 +108,16 @@ export interface IntegrationsMockContext {
   sudoActive: () => boolean;
   /** The settings handlers behind these ones, and the value a key has there. */
   settings: { handlers: HttpHandler[]; value: (key: SettingKey) => string | number | boolean };
+  /** Every handler of the panel: the uploads read their text as the pages do. */
+  panel: () => readonly (HttpHandler | WebSocketHandler)[];
+}
+
+/** Lines per page of the log, and the most an upload sends (D57). */
+const PAGE_LINES = 1000;
+
+async function sha256Of(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** Before the settings handlers: what these do not answer falls through to them. */
@@ -131,7 +147,85 @@ export function createIntegrationsHandlers(ctx: IntegrationsMockContext): HttpHa
     return ctx.sudoActive() ? undefined : problem("sudo_required");
   };
 
+  const read = (request: Request, path: string) =>
+    getResponse(
+      ctx.panel().filter((handler) => handler instanceof HttpHandler),
+      new Request(new URL(path, request.url)),
+    );
+  const grown = () => `{"level":"INFO","msg":"a new line"}\n`.repeat(state.grown);
+
+  /** The last lines of the day as the upload sends them, or the refusal of the log. */
+  async function logText(request: Request, date: string): Promise<string | Response> {
+    const level = new URL(request.url).searchParams.get("level") ?? "debug";
+    const lines: string[] = [];
+    let cursor: string | null = "0";
+    while (cursor !== null) {
+      const page = await read(
+        request,
+        `/api/application/logs/${date}?level=${level}&limit=${PAGE_LINES}&cursor=${cursor}`,
+      );
+      if (page?.ok !== true) return page ?? problem("logs_not_found");
+      const body = (await page.json()) as Schemas["PanelLogPage"];
+      lines.push(...body.lines);
+      cursor = body.next_cursor;
+    }
+    const kept = lines.slice(-PAGE_LINES);
+    return (kept.length === 0 ? "" : `${kept.join("\n")}\n`) + grown();
+  }
+
+  async function bundleText(request: Request, nodeId: string): Promise<string | Response> {
+    const answer = await read(request, `/api/application/nodes/${nodeId}/diagnostics/download`);
+    if (answer?.ok !== true) return answer ?? problem("not_found");
+    return (await answer.text()) + grown();
+  }
+
+  async function previewed(content: string | Response) {
+    if (content instanceof Response) return content;
+    return json({
+      content,
+      lines: content.split("\n").length - 1,
+      bytes: new TextEncoder().encode(content).length,
+      sha256: await sha256Of(content),
+    });
+  }
+
+  async function uploaded(content: () => Promise<string | Response>, seen: string) {
+    if (state.mode === "stale") {
+      state.mode = "on";
+      state.grown += 1;
+      save();
+    }
+    const now = await content();
+    if (now instanceof Response) return now;
+    if (!ctx.sudoActive()) return problem("sudo_required");
+    if (ctx.settings.value("integrations.paste.enabled") !== true) {
+      return problem("integration_disabled");
+    }
+    if (seen !== (await sha256Of(now))) return problem("preview_stale");
+    await delay(200);
+    const target = new URL(text("integrations.paste.url"));
+    return target.hostname.includes("fail")
+      ? problem("integration_failed", { detail: "The target answered with status 500." })
+      : json({ url: `${target.origin}/${seen.slice(0, 12)}` });
+  }
+
   return [
+    onGet("/api/application/logs/{date}/upload-preview", async ({ params, request }) =>
+      previewed(await logText(request, params.date)),
+    ),
+    onPost("/api/application/logs/{date}/upload", async ({ params, request }) =>
+      uploaded(() => logText(request, params.date), (await request.clone().json()).content_sha256),
+    ),
+    onGet(
+      "/api/application/nodes/{node_id}/diagnostics/upload-preview",
+      async ({ params, request }) => previewed(await bundleText(request, params.node_id)),
+    ),
+    onPost("/api/application/nodes/{node_id}/diagnostics/upload", async ({ params, request }) =>
+      uploaded(
+        () => bundleText(request, params.node_id),
+        (await request.clone().json()).content_sha256,
+      ),
+    ),
     // The telemetry switch is no stored setting here; the rest of the list is the settings mock's.
     onGet("/api/application/settings", async ({ request }) => {
       if (!state.telemetry) return undefined;

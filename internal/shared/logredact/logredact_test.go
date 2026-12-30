@@ -3,6 +3,7 @@ package logredact_test
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -81,6 +82,33 @@ func TestRedactorKeepsOrdinaryText(t *testing.T) {
 	}
 }
 
+// The API keys in the format of another panel are redacted wherever they stand,
+// and nothing that is shorter, longer or has another sign in it.
+//
+// Task: TASK-0543 AC-02, TASK-0614
+func TestRedactorCompatKeys(t *testing.T) {
+	r := logredact.New()
+	const random = "Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3aBcD" // 43
+	for _, prefix := range []string{"ptlc_", "ptla_", "pacc_", "papp_"} {
+		key := prefix + random
+		for text, want := range map[string]string{
+			key:                                "[redacted]",
+			"unknown key " + key + ", refused": "unknown key [redacted], refused",
+			`{"msg":"keys:\n` + key + `\n"}`:   `{"msg":"keys:\n[redacted]\n"}`,
+			"/a?x=1%20" + key + "&y=2":         "/a?x=1%20[redacted]&y=2",
+		} {
+			if got := r.String(text); got != want {
+				t.Errorf("%q → %q, want %q", text, got, want)
+			}
+		}
+		for _, text := range []string{prefix, prefix + "compat", key[:len(key)-1], key + "E", key[:20] + "-" + key[21:], strings.ToUpper(prefix) + random, "pt_" + random} {
+			if got := r.String(text); got != text {
+				t.Errorf("%q → %q", text, got)
+			}
+		}
+	}
+}
+
 // rv0093 F7: credential keys with a prefix or suffix are redacted too.
 func TestRedactorPrefixedKeys(t *testing.T) {
 	r := logredact.New()
@@ -119,5 +147,36 @@ func TestRedactorPinnedSecretsAreNeverEvicted(t *testing.T) {
 	}
 	if got := r.String("x rotated-value-000260 y"); strings.Contains(got, "rotated-value-000260") {
 		t.Fatal("a recent value was dropped")
+	}
+}
+
+// A finished log line holds a known secret JSON-escaped, and JSON inside JSON
+// escapes it twice.
+//
+// Task: TASK-0543 AC-02
+func TestRedactorFindsKnownSecretsInJSON(t *testing.T) {
+	for _, value := range []string{`planted-value`, `planted"quote-value`, `planted\backslash-value`, `planted<&>-value`, "planted\nline-value", "planted-ü\tvalue", `planted-value\`, `\planted-value`} {
+		r := logredact.New()
+		r.Add(secret.New(value))
+		var line, nested bytes.Buffer
+		slog.New(slog.NewJSONHandler(&line, nil)).Error("Mail failed", "error", "the server said "+value+" here")
+		body, err := json.Marshal(map[string]string{"answer": value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		slog.New(slog.NewJSONHandler(&nested, nil)).Error("Mail failed", "body", string(body))
+		once, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, text := range []string{value, line.String(), nested.String(), string(once)} {
+			got := r.String(text)
+			if strings.Contains(got, "planted") || strings.Contains(got, "-value") || !strings.Contains(got, logredact.Redacted) {
+				t.Errorf("%q → %q", text, got)
+			}
+			if strings.HasPrefix(text, "{") && !json.Valid([]byte(got)) {
+				t.Errorf("no JSON any more: %s", got)
+			}
+		}
 	}
 }
