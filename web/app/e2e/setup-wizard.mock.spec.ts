@@ -251,9 +251,10 @@ async function appStorage(page: Page): Promise<string> {
 
 /**
  * The panel refuses the first try to finish the setup. The state read after it
- * says that the eggs step is missing, or never comes.
+ * says that the eggs step is missing or that the setup session has ended, or it
+ * never comes.
  */
-async function refuseFinish(page: Page, read: "eggs missing" | "never") {
+async function refuseFinish(page: Page, read: "eggs missing" | "session ended" | "never") {
   await page.evaluate((answer) => {
     const original = window.fetch.bind(window);
     let refused = false;
@@ -264,6 +265,9 @@ async function refuseFinish(page: Page, read: "eggs missing" | "never") {
         const state = (await (await original(input, init)).json()) as {
           steps: { step: string; state: string }[];
         };
+        if (answer === "session ended") {
+          return Response.json({ ...state, session: false, steps: [], current_step: null });
+        }
         const steps = state.steps.map((step) =>
           step.step === "eggs" ? { ...step, state: "pending" } : step,
         );
@@ -271,8 +275,10 @@ async function refuseFinish(page: Page, read: "eggs missing" | "never") {
       }
       if (!url.endsWith("/api/setup/complete") || refused) return original(input, init);
       refused = true;
-      return new Response(JSON.stringify({ status: 409, code: "conflict" }), {
-        status: 409,
+      const [status, code] =
+        answer === "session ended" ? [401, "token_invalid"] : [409, "conflict"];
+      return new Response(JSON.stringify({ status, code }), {
+        status,
         headers: { "Content-Type": "application/problem+json" },
       });
     };
@@ -304,6 +310,25 @@ test.describe("keyboard only", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Master key backup", level: 2 })).toBeFocused();
   });
+
+  // Task: TASK-0760 AC-03
+  for (const [name, viewport] of [
+    ["a desktop", { width: 1280, height: 720 }],
+    ["a phone", { width: 320, height: 568 }],
+  ] as const) {
+    test(`the code form says that the setup session ended at the end, on ${name}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await advanceTo(page, "finish");
+      await refuseFinish(page, "session ended");
+      await pressButton(page, "Finish the setup");
+      await expect(page.getByLabel("Setup code")).toBeFocused();
+      const reason = page.getByText("The setup session ended.");
+      await expect(reason).toHaveCount(1);
+      await expect(reason).toBeInViewport({ ratio: 1 });
+    });
+  }
 
   // Task: TASK-0758 AC-04
   test("a phone shows the refusal while the state is still being read", async ({ page }) => {

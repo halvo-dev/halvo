@@ -420,6 +420,36 @@ describe("setup wizard", () => {
     expect(screen.queryByText(text)).toBeNull();
   });
 
+  // Task: TASK-0760 AC-03
+  it("says above the code form that the setup session ended at the last step", async () => {
+    let state = makeSetupState(null);
+    network.use(
+      onGet("/api/setup/state", () => json(state)),
+      onPost("/api/setup/complete", () => {
+        state = makeAnonymousSetupState();
+        return problem("token_invalid");
+      }),
+      onPost("/api/setup/session", () => {
+        state = makeSetupState(null);
+        return json(state, 201);
+      }),
+    );
+    const { user } = renderApp("/setup");
+    await user.click(await screen.findByRole("button", { name: "Finish the setup" }));
+    const code = await screen.findByLabelText("Setup code");
+    await waitFor(() => expect(code).toHaveFocus());
+    const text = "The setup session ended. Enter the setup code again to continue.";
+    const reason = screen.getByText(text);
+    expect(reason).toBeVisible();
+    expect(reason.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.type(code, CODE);
+    await user.click(screen.getByRole("button", { name: "Start the setup" }));
+    expect(await screen.findByRole("button", { name: "Finish the setup" })).toBeVisible();
+    expect(screen.queryByText(text)).toBeNull();
+  });
+
   // AC: SPEC-0012 AC-08
   it("says when the setup is already complete, and when it needs HTTPS or a code first", async () => {
     network.use(onGet("/api/setup/state", () => problem("setup_completed")));

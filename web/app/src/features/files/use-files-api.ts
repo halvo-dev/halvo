@@ -11,8 +11,11 @@ export type FilesApiState =
    * their unsaved-changes guard; writes are locked until `reconnect` succeeds.
    */
   | { kind: "ready"; api: FilesApi; lost?: unknown }
-  /** The read token could not be issued when the page opened (403, 404, 409 …). */
-  | { kind: "error"; error: unknown };
+  /**
+   * The read token could not be issued when the page opened (403, 404, 409 …).
+   * It stays while `retry` asks again (`retrying`).
+   */
+  | { kind: "error"; error: unknown; retrying?: boolean };
 
 /** One `POST …/files-token` of a server through the panel client. */
 export function fetchToken(serverId: string) {
@@ -42,12 +45,17 @@ export function useFilesApi(serverId: string): FilesApiHandle {
   const [state, setState] = useState<FilesApiState>({ kind: "loading" });
   const [generation, setGeneration] = useState(0);
   const sources = useRef<FilesTokenSource[]>([]);
+  const again = useRef(false);
 
   useEffect(() => {
     void generation;
     let active = true;
     let ready = false;
-    setState({ kind: "loading" });
+    const retrying = again.current;
+    again.current = false;
+    setState((current) =>
+      retrying && current.kind === "error" ? { ...current, retrying } : { kind: "loading" },
+    );
     // After the page opened, a renewal that failed for good marks the API as lost.
     const onChange = (info: unknown, error?: unknown) => {
       if (!active || !ready || info !== undefined) return;
@@ -91,7 +99,10 @@ export function useFilesApi(serverId: string): FilesApiHandle {
     };
   }, [serverId, generation]);
 
-  const retry = useCallback(() => setGeneration((value) => value + 1), []);
+  const retry = useCallback(() => {
+    again.current = true;
+    setGeneration((value) => value + 1);
+  }, []);
   const reconnect = useCallback(async () => {
     const current = sources.current;
     try {

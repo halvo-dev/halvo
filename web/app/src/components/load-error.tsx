@@ -4,12 +4,13 @@
 // page that cannot recover (not found) leaves out `onRetry` and may offer
 // `actions` instead (a link back). The mockup's error state. `compact` is the
 // same inside a rail, a panel row or a form field: the cause in one
-// destructive line and a small "Try again", announced as an alert.
-import { Trans, useLingui } from "@lingui/react/macro";
+// destructive line and a small "Try again", announced as an alert. While the
+// next try runs, the message and the focus stay (`RetryButton`).
+import { useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { RetryButton } from "@/components/retry-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { isApiError } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,7 @@ export function LoadError({
   fallback,
   description,
   onRetry,
+  retrying,
   actions,
   compact,
   className,
@@ -37,6 +39,8 @@ export function LoadError({
   description?: ReactNode;
   /** Leave out when retrying cannot help (not found, no access). */
   onRetry?: () => unknown;
+  /** The next try runs; only for a load outside the query client (`RetryButton`). */
+  retrying?: boolean | undefined;
   /** More actions after "Try again", e.g. a link back. */
   actions?: ReactNode;
   /** Inside a rail, a row or a form field (`title` is then the cause's fallback). */
@@ -69,9 +73,7 @@ export function LoadError({
         {hasActions && (
           <div className="flex flex-wrap items-center gap-2">
             {onRetry !== undefined && (
-              <Button type="button" variant="outline" size="sm" onClick={() => void onRetry()}>
-                <Trans>Try again</Trans>
-              </Button>
+              <RetryButton size="sm" onRetry={onRetry} retrying={retrying} />
             )}
             {actions}
           </div>
@@ -88,11 +90,7 @@ export function LoadError({
           {cause !== undefined && <p>{cause}</p>}
           {hasActions && (
             <div className="flex flex-wrap items-center gap-2">
-              {onRetry !== undefined && (
-                <Button variant="outline" onClick={() => void onRetry()}>
-                  <Trans>Try again</Trans>
-                </Button>
-              )}
+              {onRetry !== undefined && <RetryButton onRetry={onRetry} retrying={retrying} />}
               {actions}
             </div>
           )}

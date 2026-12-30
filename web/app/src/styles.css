@@ -605,7 +605,7 @@
   outline-offset: -3px;
 }
 
-.klarsicht h1[tabindex="-1"]:focus-visible {
+.klarsicht :is(h1, h2, h3, h4)[tabindex="-1"]:focus-visible {
   outline-color: transparent;
   text-decoration-thickness: 3px;
 }
@@ -994,10 +994,11 @@
     outline-offset: 2px;
   }
 
-  /* A page heading focused after navigation (src/lib/focus.ts) is underlined
-     in the ring colour instead of boxed; forced colours repaint the
-     transparent outline as a system ring (WCAG 2.4.7). */
-  h1[tabindex="-1"]:focus-visible {
+  /* A heading focused after navigation (src/lib/focus.ts) or after a load
+     (src/lib/action-focus.ts) is underlined in the ring colour instead of
+     boxed; forced colours repaint the transparent outline as a system ring
+     (WCAG 2.4.7). */
+  :is(h1, h2, h3, h4)[tabindex="-1"]:focus-visible {
     outline-color: transparent;
     text-decoration: underline 2px var(--ring);
     text-underline-offset: 0.2em;
