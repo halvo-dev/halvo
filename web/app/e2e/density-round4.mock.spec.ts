@@ -31,8 +31,8 @@ test.describe("egg editor tabs at 1280×800", () => {
     const tabs = page.getByRole("tablist", { name: "Egg sections" });
     const general = tabs.getByRole("tab", { name: "General" });
     await expect(general).toHaveAttribute("aria-selected", "true");
-    // The first tab fits the viewport with the save button (rule 1).
-    await expect(page.getByRole("button", { name: "Save changes" })).toBeInViewport();
+    // The first tab fits the viewport with the whole save button (rule 1).
+    await expect(page.getByRole("button", { name: "Save changes" })).toBeInViewport({ ratio: 1 });
 
     await general.focus();
     await page.keyboard.press("ArrowRight");

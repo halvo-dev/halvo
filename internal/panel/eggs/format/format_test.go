@@ -784,3 +784,17 @@ func TestSPEC0014Parsers(t *testing.T) {
 		t.Fatalf("4096 segments: %v", pointers(errs))
 	}
 }
+
+// The format has the features of the contract and no other, in its order, and
+// an egg may have all of them.
+//
+// Task: TASK-0670 AC-01
+func TestFeaturesOfTheContract(t *testing.T) {
+	var want []string
+	for _, f := range egg.FeaturePatterns() {
+		want = append(want, f.ID)
+	}
+	if !slices.Equal(format.Features, want) || format.MaxFeatures != len(want) {
+		t.Errorf("features %v (at most %d), the contract has %v", format.Features, format.MaxFeatures, want)
+	}
+}

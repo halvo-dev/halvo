@@ -15760,8 +15760,8 @@ msgid "Nothing was restored"
 msgstr "Es wurde nichts wiederhergestellt"
 
 #: src/features/eggs/node-too-old.tsx
-msgid "Nothing was saved. The node of the server {server} runs an older daemon without shell mode and the writable installer. Update that daemon, then save again."
-msgstr "Es wurde nichts gespeichert. Auf dem Knoten des Servers {server} läuft ein älterer Daemon ohne Shell-Modus und beschreibbaren Installer. Aktualisieren Sie diesen Daemon und speichern Sie dann erneut."
+msgid "Nothing was saved. The egg uses something that the daemon on the node of the server {server} does not support yet. Update that node, then save again."
+msgstr "Es wurde nichts gespeichert. Das Egg verwendet etwas, das der Daemon auf dem Knoten des Servers {server} noch nicht unterstützt. Aktualisieren Sie diesen Knoten und speichern Sie dann erneut."
 
 #: src/features/admin-settings/telemetry-section.tsx
 msgid "Nothing was sent so far."
@@ -21525,10 +21525,6 @@ msgstr "Wird verschlüsselt gespeichert und nie wieder angezeigt."
 msgid "Stored endpoint:"
 msgstr "Gespeicherter Endpunkt:"
 
-#: src/features/eggs/egg-editor.tsx
-msgid "Stored with the egg; nothing acts on them yet."
-msgstr "Wird mit dem Egg gespeichert; noch ohne Wirkung."
-
 #: src/features/activity/admin-activity-page.tsx
 msgid "Subject"
 msgstr "Objekt"
@@ -22503,6 +22499,10 @@ msgstr "Die Konsole ist nicht verbunden."
 #: src/features/console/console-panel.tsx
 msgid "The console is unavailable because setting up the server failed."
 msgstr "Die Konsole ist nicht verfügbar, weil die Einrichtung des Servers fehlgeschlagen ist."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "The console offers the matching dialog when it is needed."
+msgstr "Die Konsole bietet bei Bedarf den passenden Dialog an."
 
 #: src/features/files/file-messages.ts
 msgid "The console reaches the node {host}, but file requests to it fail. In Safari, trust the node's certificate in the keychain, then try again."

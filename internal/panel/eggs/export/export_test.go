@@ -522,3 +522,24 @@ func TestExportOrder(t *testing.T) {
 		}
 	}
 }
+
+// Every feature is in every export, and the import of the file has it again.
+//
+// Task: TASK-0670 AC-01
+func TestExportedFeatures(t *testing.T) {
+	def := base()
+	def.Features = format.Features
+	for _, f := range []string{export.FormatHalvo, export.FormatPTDLv2, export.FormatPLCNv3} {
+		data, err := export.File(input(def), export.Options{Format: f}, export.EncodingJSON)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := importer.Import(data, importer.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Definition == nil || !slices.Equal(res.Definition.Features, format.Features) || len(lost(def, f)) != 0 {
+			t.Errorf("%s: %+v, lost %v", f, res.Definition, lost(def, f))
+		}
+	}
+}

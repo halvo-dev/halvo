@@ -1,6 +1,7 @@
-// Why an egg with shell mode or a writable installer was not saved (SPEC-0002 D63,
-// D68): the panel names one server whose node cannot run it. It gives the ID; the
-// name is looked up here, for admins who may see servers.
+// Why an egg was not saved that needs a newer daemon (SPEC-0002 D63, D68): the panel
+// names one server whose node cannot run it. It gives the ID; the name is looked up
+// here, for admins who may see servers. The refusal lists everything that needs such a
+// daemon, not what this egg uses, so the text names no reason.
 import { Trans } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -40,8 +41,8 @@ export function NodeTooOld({ serverId }: { serverId: string }) {
   );
   return (
     <Trans>
-      Nothing was saved. The node of the server {server} runs an older daemon without shell mode and
-      the writable installer. Update that daemon, then save again.
+      Nothing was saved. The egg uses something that the daemon on the node of the server {server}{" "}
+      does not support yet. Update that node, then save again.
     </Trans>
   );
 }

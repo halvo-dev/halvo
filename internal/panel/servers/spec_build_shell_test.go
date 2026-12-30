@@ -51,6 +51,34 @@ func currentNodeEggs() map[string]format.Definition {
 		"regex edit":  fileEgg("Regex edit", format.ConfigFile{Path: "a.yml"}, format.ConfigEdit{Key: "a", WhenCurrentMatches: new("^x$")}),
 		"array edit":  fileEgg("Array edit", format.ConfigFile{Path: "a.yml"}, format.ConfigEdit{Key: "a[0]"}),
 		"file name":   fileEgg("File name", format.ConfigFile{Path: "{{server.id}}.yml", PathTemplate: true}, format.ConfigEdit{Key: "a"}),
+		"hytale":      hytaleEgg(),
+	}
+}
+
+// hytaleEgg is an argv egg with the Hytale sign-in.
+func hytaleEgg() format.Definition {
+	d := writableEgg()
+	d.Name, d.Install.Rootfs, d.Features = "Hytale egg", nil, []string{format.FeatureHytale}
+	return d
+}
+
+// Every feature of the format has its own value in the contract, and the
+// contract has no other: a feature that a list forgets never reaches a node.
+//
+// Task: TASK-0670 AC-01
+func TestSpecFeaturesOfTheContract(t *testing.T) {
+	t.Parallel()
+	var want []daemonv1.EggFeature
+	for n := range daemonv1.EggFeature_name {
+		if n != 0 {
+			want = append(want, daemonv1.EggFeature(n))
+		}
+	}
+	slices.Sort(want)
+	d := writableEgg()
+	d.Features = format.Features
+	if got := buildSpec(t, d, nil).GetFeatures(); !slices.Equal(got, want) {
+		t.Errorf("features %v, want %v", got, want)
 	}
 }
 
