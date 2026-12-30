@@ -98,7 +98,17 @@ type Node struct {
 	// DeploymentImage) by its last Hello; nil until a v1.13 node reported it
 	// (SPEC-0017 D14).
 	Deployment *string
+	// DockerMode is whether the node's Docker runs as root (DockerModeRoot or
+	// DockerModeRootless) by its last Hello; nil until a v1.13 node reported it
+	// (SPEC-0017 D15).
+	DockerMode *string
 }
+
+// The values of Node.DockerMode.
+const (
+	DockerModeRoot     = "root"
+	DockerModeRootless = "rootless"
+)
 
 // The values of Node.Deployment.
 const (
@@ -652,7 +662,7 @@ func fromRow(r store.GetNodeRow) Node {
 		LastOutageStartedAt: r.LastOutageStartedAt, LastOutageEndedAt: r.LastOutageEndedAt,
 		Profile: NodeProfile{Description: r.Description, Public: r.Public, SftpAlias: r.SftpAlias,
 			CPUCapacityPercent: r.CpuCapacityPercent, CPUOverallocationPercent: r.CpuOverallocationPercent},
-		Deployment: r.Deployment}
+		Deployment: r.Deployment, DockerMode: r.DockerMode}
 }
 
 // GetNode returns one node.
@@ -688,7 +698,7 @@ func (s *Service) ListNodesTagged(ctx context.Context, scope authz.NodeScope, ta
 	if tags == nil {
 		tags = []string{}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment
+	rows, err := s.pool.Query(ctx, `SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent, deployment, docker_mode
 FROM infra.nodes WHERE id > $1 AND `+filter+`
 AND (SELECT count(*) FROM infra.node_tags t WHERE t.node_id = infra.nodes.id AND t.tag = ANY($3::text[])) = $4
 ORDER BY id LIMIT $2`, append([]any{after, limit, tags, len(tags)}, args...)...)
@@ -813,6 +823,9 @@ type SystemInfo struct {
 	// Deployment is stored by Hello: DeploymentNative, DeploymentImage or ""
 	// (not reported).
 	Deployment string
+	// DockerMode is stored by Hello: DockerModeRoot, DockerModeRootless or ""
+	// (not reported).
+	DockerMode string
 }
 
 // EnrollInput is one Enroll call.
@@ -1014,7 +1027,7 @@ func (s *Service) RecordHello(ctx context.Context, tx pgx.Tx, in HelloInput) (in
 	if len(in.DataTLSSPKI) == DataTLSSPKISize {
 		spki = in.DataTLSSPKI
 	}
-	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET data_tls_spki_sha256=$2,supports_panel_origins=$3,supports_backup_exports=$4,deployment=nullif($5,'') WHERE id=$1`, in.NodeID, spki, in.SupportsPanelOrigins, in.SupportsBackupExports, in.System.Deployment); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET data_tls_spki_sha256=$2,supports_panel_origins=$3,supports_backup_exports=$4,deployment=nullif($5,''),docker_mode=nullif($6,'') WHERE id=$1`, in.NodeID, spki, in.SupportsPanelOrigins, in.SupportsBackupExports, in.System.Deployment, in.System.DockerMode); err != nil {
 		return 0, fmt.Errorf("infra: record data-path pin: %w", err)
 	}
 	return session, nil

@@ -36,6 +36,8 @@ A rootless Docker without `HALVOD_DOCKER_MODE=rootless`, and a Docker that runs 
 
 ## Differences
 
+The node's page in the panel says **Docker runs without root rights on this node (rootless)** (**Docker läuft auf diesem Knoten ohne Root-Rechte (rootless)**) and links to this table.
+
 | Topic | With a rootless Docker |
 |---|---|
 | Ports below 1024 | A server with such a port does not start, because Docker's user may not open it. Use a higher port, or allow it for **all** users of the node: `net.ipv4.ip_unprivileged_port_start=80` in `/etc/sysctl.d/`, then `sudo sysctl --system` |

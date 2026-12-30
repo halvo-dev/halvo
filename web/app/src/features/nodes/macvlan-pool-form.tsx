@@ -24,6 +24,7 @@ import {
 import { useMayManageNode } from "@/features/nodes/node-access";
 import { useNodeDraft } from "@/features/nodes/node-drafts";
 import { nodeKeys } from "@/features/nodes/node-queries";
+import { runsRootless } from "@/features/nodes/node-rootless";
 import { ApiError, api, type Node, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 
@@ -64,6 +65,9 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
   const [pending, setPending] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const editable = useMayManageNode(node.id);
+  const rootless = runsRootless(node);
+  // A rootless node has no use for a pool; one from before can still be removed.
+  const showForm = !rootless || current !== null;
   const stored = draftOf(current);
   useNodeDraft(FIELDS.some((field) => draft[field] !== stored[field]) && !pending);
 
@@ -227,13 +231,19 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
     <PreviewSection title={t`Macvlan network`}>
       <div className="flex max-w-3xl flex-col gap-4">
         <p className="text-sm break-words text-muted-foreground">
-          <Trans>
-            In macvlan mode a server gets its own IPv4 address on the node's LAN instead of ports on
-            the node's address. The daemon must be started with a macvlan parent interface as well;
-            without it, macvlan servers do not start.
-          </Trans>
+          {rootless ? (
+            <Trans>
+              Macvlan is not available on this node, because its Docker runs without root rights.
+            </Trans>
+          ) : (
+            <Trans>
+              In macvlan mode a server gets its own IPv4 address on the node's LAN instead of ports
+              on the node's address. The daemon must be started with a macvlan parent interface as
+              well; without it, macvlan servers do not start.
+            </Trans>
+          )}
         </p>
-        {locked && (
+        {locked && showForm && (
           <Alert>
             <InfoIcon aria-hidden="true" />
             <AlertDescription>
@@ -249,84 +259,86 @@ export function MacvlanPoolForm({ node }: { node: Node }) {
             <AlertDescription data-failure="macvlan-pool">{formError}</AlertDescription>
           </Alert>
         )}
-        <form
-          ref={formRef}
-          noValidate
-          onSubmit={(event) => void handleSubmit(event)}
-          className="flex flex-col gap-4"
-          aria-label={t`Macvlan pool`}
-        >
-          <div className="grid gap-4 sm:grid-cols-3">
-            {FIELDS.map((field) => {
-              const fieldId = `${id}-${field}`;
-              const error = errors[field];
-              return (
-                <div key={field} className="flex min-w-0 flex-col gap-2">
-                  <Label htmlFor={fieldId} className="leading-snug">
-                    {label(field)}
-                  </Label>
-                  <Input
-                    id={fieldId}
-                    name={field}
-                    value={draft[field]}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      setDraft((previous) => ({ ...previous, [field]: value }));
-                    }}
-                    disabled={locked || !editable}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="h-10 font-mono"
-                    aria-invalid={error !== undefined}
-                    aria-describedby={`${fieldId}-hint${error !== undefined ? ` ${fieldId}-error` : ""}`}
-                  />
-                  <p id={`${fieldId}-hint`} className="text-sm break-words text-muted-foreground">
-                    {hint(field)}
-                  </p>
-                  {error !== undefined && (
-                    <p id={`${fieldId}-error`} className="text-sm break-words text-destructive">
-                      {error}
+        {showForm && (
+          <form
+            ref={formRef}
+            noValidate
+            onSubmit={(event) => void handleSubmit(event)}
+            className="flex flex-col gap-4"
+            aria-label={t`Macvlan pool`}
+          >
+            <div className="grid gap-4 sm:grid-cols-3">
+              {FIELDS.map((field) => {
+                const fieldId = `${id}-${field}`;
+                const error = errors[field];
+                return (
+                  <div key={field} className="flex min-w-0 flex-col gap-2">
+                    <Label htmlFor={fieldId} className="leading-snug">
+                      {label(field)}
+                    </Label>
+                    <Input
+                      id={fieldId}
+                      name={field}
+                      value={draft[field]}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        setDraft((previous) => ({ ...previous, [field]: value }));
+                      }}
+                      disabled={locked || !editable}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="h-10 font-mono"
+                      aria-invalid={error !== undefined}
+                      aria-describedby={`${fieldId}-hint${error !== undefined ? ` ${fieldId}-error` : ""}`}
+                    />
+                    <p id={`${fieldId}-hint`} className="text-sm break-words text-muted-foreground">
+                      {hint(field)}
                     </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          {!locked && editable && (
-            <div className="flex flex-wrap gap-3">
-              <Button
-                size="wrap"
-                type="submit"
-                variant="outline"
-                aria-busy={pending}
-                aria-disabled={pending}
-              >
-                {pending ? (
-                  <Trans>Saving…</Trans>
-                ) : current === null ? (
-                  <Trans>Set up the pool</Trans>
-                ) : (
-                  <Trans>Save the pool</Trans>
-                )}
-              </Button>
-              {current !== null && (
+                    {error !== undefined && (
+                      <p id={`${fieldId}-error`} className="text-sm break-words text-destructive">
+                        {error}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {!locked && editable && (
+              <div className="flex flex-wrap gap-3">
                 <Button
                   size="wrap"
-                  type="button"
-                  variant="destructive"
+                  type="submit"
+                  variant="outline"
                   aria-busy={pending}
                   aria-disabled={pending}
-                  onClick={() => {
-                    if (!pending) setConfirmRemove(true);
-                  }}
                 >
-                  <Trans>Remove the pool</Trans>
+                  {pending ? (
+                    <Trans>Saving…</Trans>
+                  ) : current === null ? (
+                    <Trans>Set up the pool</Trans>
+                  ) : (
+                    <Trans>Save the pool</Trans>
+                  )}
                 </Button>
-              )}
-            </div>
-          )}
-        </form>
+                {current !== null && (
+                  <Button
+                    size="wrap"
+                    type="button"
+                    variant="destructive"
+                    aria-busy={pending}
+                    aria-disabled={pending}
+                    onClick={() => {
+                      if (!pending) setConfirmRemove(true);
+                    }}
+                  >
+                    <Trans>Remove the pool</Trans>
+                  </Button>
+                )}
+              </div>
+            )}
+          </form>
+        )}
         <div role="status" className="text-sm">
           {status === "saved" && <Trans>The macvlan pool was saved.</Trans>}
           {status === "removed" && <Trans>The macvlan pool was removed.</Trans>}

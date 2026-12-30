@@ -27,6 +27,7 @@ import { FirewallCommands } from "@/features/nodes/node-firewall";
 import { NodeIsolation } from "@/features/nodes/node-isolation";
 import { DOCTOR_HINT } from "@/features/nodes/node-notices";
 import { NodeReachability } from "@/features/nodes/node-reachability";
+import { runsRootless } from "@/features/nodes/node-rootless";
 import { NodeUsagePanel } from "@/features/nodes/node-usage-panel";
 import {
   formatNumber,
@@ -648,6 +649,11 @@ function HostFacts({ node }: { node: Node }) {
             </span>
           )}
         </Fact>
+        {node.docker_mode !== null && node.docker_mode !== undefined && (
+          <Fact label={t`Docker`}>
+            {runsRootless(node) ? t`Runs without root rights (rootless)` : t`Runs as root`}
+          </Fact>
+        )}
         <Fact label={t`Docker userland proxy`}>
           {proxy === null || proxy === undefined
             ? unknown

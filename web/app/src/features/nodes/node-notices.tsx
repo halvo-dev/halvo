@@ -1,8 +1,8 @@
 // What is wrong with a node, above the content of every tab of its page
 // (TASK-0640 Q2): each problem once, with its remedy. The most severe first:
 // no connection, servers that were stopped, a known vulnerability, the cookie
-// exposure of a shared host name, soft disk limits; how the node is updated last,
-// when the panel cannot do it.
+// exposure of a shared host name, soft disk limits. Last, what is different about
+// the node: its Docker runs rootless, or the panel cannot update it.
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon, HardDriveIcon, TriangleAlertIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -12,6 +12,7 @@ import { RuntimeAdvisoryAlert } from "@/features/nodes/node-advisories";
 import { NodeTroubleshootingSteps } from "@/features/nodes/node-card";
 import { NodeImageCallout } from "@/features/nodes/node-image-update";
 import { LocalNetworkNotice } from "@/features/nodes/node-local-network";
+import { NodeRootlessCallout, runsRootless } from "@/features/nodes/node-rootless";
 import { SameHostWarning, usePanelUrls } from "@/features/nodes/same-host-warning";
 import { NodeSelfUpdateCallout, runsAsImage } from "@/features/updates/node-self-update";
 import type { Node } from "@/lib/api";
@@ -55,6 +56,7 @@ export function NodeNotices({ node }: { node: Node }) {
       <LocalNetworkNotice nodeUrl={node.public_url} panelUrls={panelUrls} />
       <DiskQuotaWarning node={node} />
       <LegacyVolumesNotice count={node.legacy_volume_count ?? 0} />
+      {runsRootless(node) && <NodeRootlessCallout />}
       {runsAsImage(node) ? <NodeImageCallout /> : <NodeSelfUpdateCallout nodeId={node.id} />}
     </div>
   );
