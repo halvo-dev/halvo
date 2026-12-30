@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { NODE_ROOTLESS_URL } from "@/features/nodes/node-rootless";
-import type { Node } from "@/lib/api";
+import type { Node, NodeCheck } from "@/lib/api";
 import { makeResourceNode } from "@/mocks/fixtures";
 import { json, onGet } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
@@ -19,11 +19,33 @@ const POOL = {
   ip_range: "192.168.10.128/25",
 };
 
+// What the two checks say about a Docker that runs as root, and a rootless one.
+const PROXY = {
+  en: 'The userland proxy is on, which slows down game traffic. Set "userland-proxy": false in /etc/docker/daemon.json.',
+  de: 'Der Userland-Proxy ist an und bremst den Spielverkehr. Setzen Sie "userland-proxy": false in /etc/docker/daemon.json.',
+};
+const PROXY_ROOTLESS = {
+  en: 'The userland proxy is on, which slows down game traffic. Set "userland-proxy": false in the daemon.json of the rootless Docker. Run halvod doctor on the node to see where it is.',
+  de: 'Der Userland-Proxy ist an und bremst den Spielverkehr. Setzen Sie "userland-proxy": false in der daemon.json des rootless Docker. Führen Sie halvod doctor auf dem Knoten aus, um zu sehen, wo sie liegt.',
+};
+const FIREWALL = {
+  en: "No active ufw or firewalld blocks the daemon's ports. Game ports published by Docker bypass ufw.",
+  de: "Kein aktives ufw oder firewalld blockiert die Ports des Daemons. Von Docker veröffentlichte Spiel-Ports umgehen ufw.",
+};
+const FIREWALL_ROOTLESS = {
+  en: "No active ufw or firewalld blocks the daemon's ports. An active one also filters the game ports of a rootless Docker: allow the ports of your servers in it.",
+  de: "Kein aktives ufw oder firewalld blockiert die Ports des Daemons. Ein aktives filtert auch die Spiel-Ports eines rootless Docker: Geben Sie die Ports Ihrer Server darin frei.",
+};
+
 function serve(
   mode: NonNullable<Node["docker_mode"]> | null | "absent",
   macvlan: typeof POOL | null = null,
+  checks?: NodeCheck[],
 ) {
-  const node = makeResourceNode(mode === "absent" ? {} : { docker_mode: mode });
+  const node = makeResourceNode({
+    ...(mode === "absent" ? {} : { docker_mode: mode }),
+    ...(checks === undefined ? {} : { checks }),
+  });
   const settings = node.settings ?? {
     disk_overallocation_percent: 0,
     memory_overallocation_percent: 0,
@@ -130,6 +152,31 @@ describe("the Docker mode of a node (TASK-0725)", () => {
       "Macvlan is not available on this node",
     );
   });
+
+  // Task: TASK-0731 AC-03
+  it.each([
+    ["en", "rootless", PROXY_ROOTLESS.en, FIREWALL_ROOTLESS.en],
+    ["de", "rootless", PROXY_ROOTLESS.de, FIREWALL_ROOTLESS.de],
+    ["en", "root", PROXY.en, FIREWALL.en],
+    ["de", "root", PROXY.de, FIREWALL.de],
+    ["en", null, PROXY.en, FIREWALL.en],
+    ["en", "absent", PROXY.en, FIREWALL.en],
+  ] as const)(
+    "says in %s what the checks mean for the mode %s",
+    async (locale, mode, proxy, firewall) => {
+      signIn();
+      serve(mode, null, [
+        { id: "userland_proxy", status: "warning" },
+        { id: "firewall", status: "ok" },
+      ]);
+      const { user } = renderApp(`/admin/nodes/${NODE}`, { locale });
+      expect(await screen.findByText(proxy)).toBeVisible();
+      await user.click(
+        screen.getByText(locale === "de" ? /Prüfung.* ohne Befund/ : /checks? passed/),
+      );
+      expect(screen.getByText(firewall)).toBeVisible();
+    },
+  );
 
   // Task: TASK-0725 AC-02
   it("links a heading that the operator guide has", () => {

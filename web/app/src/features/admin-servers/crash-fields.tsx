@@ -16,8 +16,10 @@ import {
   FOLLOW_NODE,
   followsNode,
   type NodeCrashDefaults,
+  type NodeGap,
 } from "@/features/admin-servers/lifecycle-model";
 import { selectClass } from "@/features/eggs/form-fields";
+import { NodeGapNote } from "@/features/nodes/locked-fields";
 
 const CHOICES: readonly Choice[] = ["node", "on", "off"];
 
@@ -47,6 +49,7 @@ export function CrashFields({
   draft,
   onChange,
   defaults,
+  gap,
   errors,
 }: {
   id: string;
@@ -54,13 +57,15 @@ export function CrashFields({
   onChange: (draft: CrashDraft) => void;
   /** The node's defaults; undefined while no node is chosen or it cannot be read. */
   defaults: NodeCrashDefaults | undefined;
+  /** The node applies only its built-in lock window and excerpt. */
+  gap: NodeGap | undefined;
   errors: CrashErrors;
 }) {
   const { t, i18n } = useLingui();
   const firstRef = useRef<HTMLSelectElement>(null);
   const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
-  const describedBy = (field: CrashField) =>
-    `${id}-${field}-hint${errors[field] !== undefined ? ` ${id}-${field}-error` : ""}`;
+  const describedBy = (field: CrashField, locked = false) =>
+    `${id}-${field}-hint${locked ? ` ${id}-${field}-gap` : ""}${errors[field] !== undefined ? ` ${id}-${field}-error` : ""}`;
   const note = (field: CrashField, hint: string) => (
     <>
       <p id={`${id}-${field}-hint`} className="text-sm break-words text-muted-foreground">
@@ -115,11 +120,13 @@ export function CrashFields({
           autoComplete="off"
           value={draft[field]}
           onChange={(event) => onChange({ ...draft, [field]: event.currentTarget.value })}
-          className="h-10 tabular-nums"
+          readOnly={gap !== undefined}
+          className="h-10 tabular-nums read-only:bg-muted dark:read-only:bg-muted"
           aria-invalid={errors[field] !== undefined}
-          aria-describedby={describedBy(field)}
+          aria-describedby={describedBy(field, gap !== undefined)}
         />
         {note(field, `${follow} ${hint}`)}
+        {gap !== undefined && <NodeGapNote id={`${id}-${field}-gap`} field={field} gap={gap} />}
       </div>
     );
   };

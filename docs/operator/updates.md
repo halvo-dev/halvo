@@ -40,7 +40,7 @@ The helper journals every step:
 3. **Database dump**: `pg_dump -Fc` as `postgres`; the last three dumps are kept.
 4. The installed package is kept for a rollback; the verified new package is installed (`/etc/halvo/halvo.env` and the credentials are never touched).
 5. `halvo migrate` as the `halvo` user, then the service restarts.
-6. **Health**: `/health/live` and `/health` must answer 200 within 120 seconds (`HALVO_UPDATE_HEALTH_TIMEOUT` in `update.env`); the helper asks every half second. The helper accepts only the panel's own certificate on that endpoint, compared byte for byte with the certificates it reads as root (see [Health certificate pin](#health-certificate-pin)).
+6. **Health**: `/health/live` must answer 200 within 120 seconds, and `/health` too if `HALVO_UPDATE_HEALTH_TOKEN` is set ([the keys of `update.env`](configuration.md#the-update-helper)); the helper asks every half second. The helper accepts only the panel's own certificate on that endpoint, compared byte for byte with the certificates it reads as root (see [Health certificate pin](#health-certificate-pin)).
 7. Maintenance mode off. The panel answers again and can be used. The run is still `running`, but the update page already shows it as **Updated, being watched** (**Aktualisiert, wird überwacht**), and the panel card says **Panel updated, being watched** (**Panel aktualisiert, wird überwacht**).
 8. **Stability watch** (step `check`, shown as **Stability watch (about 30 seconds)**): for 30 seconds `halvo.service` must stay active on the same main process without a restart, and `/health/live` may not fail three times in a row. Then the run is `succeeded` (**Updated, stable**). What a failure does is described under [A failed stability watch](#a-failed-stability-watch).
 
@@ -100,7 +100,7 @@ If the automatic rollback itself fails, the run is `rollback_failed`: maintenanc
 1.0.0-beta.1 and 1.0.0-beta.2 know neither reCAPTCHA nor profile pictures. If you use one of them and go back to such a release:
 
 - **Before the rollback**, look into `halvo.env` (with Compose: the environment of the panel). Change `HALVO_AUTH_CAPTCHA=recaptcha` to `HALVO_AUTH_CAPTCHA=pow` and remove the lines that start with `HALVO_AUTH_RECAPTCHA_` or `HALVO_APP_AVATARS_`. The older release does not start with a value or a key it does not know, so the rollback would fail its health check.
-- **After the rollback**, check the captcha under **System → Settings**. The older release refuses the newer database schema, so this rollback restores the dump and with it the settings from before the update. If the captcha was off then, it is off again, also when you selected reCAPTCHA or proof of work in the meantime. Choose **Proof of work** (**Proof of Work**) if you want one.
+- **After the rollback**, check the captcha under **Settings → Sign-in protection**. The older release refuses the newer database schema, so this rollback restores the dump and with it the settings from before the update. If the captcha was off then, it is off again, also when you selected reCAPTCHA or proof of work in the meantime. Choose **Proof of work** (**Proof of Work**) if you want one.
 
 ### A failed stability watch
 
@@ -128,20 +128,12 @@ A daemon from before resumable backup downloads does not know the directory `exp
 
 ### How long an update takes
 
-With a pre-staged package, the part you wait for is only the apply step. The figures below come from one update of the test VPS from 0.91.17 to 0.91.20 on 2026-12-01 (fresh-VM harness timeline, a single run, not an average). That build still waited for a running pre-stage before it started the update and for the nodes' connections when the old panel stopped; both waits are gone since (see the panel notes below), and the panel column has not been measured on the VPS again yet.
+Usually well under a minute, plus the 30-second stability watch while everything can be used again. On a small test server, the panel was back 13 seconds after the root helper had started, and a node 9 seconds after its update had started, including the download.
 
-| | Panel (pre-staged package) | Node (package downloaded during the update) |
-|---|---|---|
-| Request until the work starts | about 30 s until the root helper starts | not measured separately |
-| Fetch, verification, install, migrations | 2.7 s after the helper started (re-verification 0.2 s) | 7 s (download 5 s, verification and `dpkg -i` 2 s) |
-| Restart until healthy | 10 s | under 2 s (reconnect, then `halvod doctor --quick`) |
-| Usable again (**Updated, being watched**) | 43.9 s after the request, 13.3 s after the helper started | 8.7 s after the update started |
-| Run finished (**Updated, stable**) | 1 min 14 s after the request | 39 s after the request |
+- **Panel**: the helper checks the package again, dumps the database, installs the package, runs the migrations and restarts the service. Once the panel answers, maintenance mode goes off. The nodes reconnect within a few seconds, and open browser pages carry on with their next request. A large database or slow migrations make it longer; the steps of the run show where the time goes.
+- **Node**: the run moves through `fetch`, `verify`, `stage`, `install`, `restart` and `check`. It reaches `check` when the new daemon has reconnected (**Updated, being watched**), and about 30 seconds later it has `succeeded` (**Updated, stable**). During `restart` the node is briefly shown as disconnected; its servers keep running.
 
-- **Panel**: the helper re-verifies the cached package, writes the database dump, installs the package, runs the migrations and restarts the service; once `/health` answers, maintenance mode goes off and the panel is usable. In the measured run most of the wait lay before the helper started (about 30 s: the request waited for the pre-stage download) and in the restart (about 10 s: the old panel waited for the nodes' connections). Now a request joins or stops a running pre-stage at once, and on the restart the old panel closes the nodes' connections at once; the nodes reconnect to the new panel within a few seconds, and open browser pages carry on with their next request. In the nested test VM these two steps went from about 30 s to 2.7 s and from 10 s to under 0.1 s. Slow migrations make the update longer; the run's steps show where the time goes. The 30-second stability watch follows while the panel is already usable.
-- **Node**: index and manifest are verified, the cached package is re-verified (or downloaded), `dpkg -i` installs it and the daemon restarts and reconnects. The run moves through `fetch`, `verify`, `stage`, `install`, `restart` and `check`; it reaches `check` when the new daemon has reconnected (**Updated, being watched**), and about 30 seconds later it is `succeeded` (**Updated, stable**). During `restart` the node is briefly shown as disconnected; its servers keep running (Paper kept running in the measured run).
-
-Without a pre-staged package the download comes first: about 40 MB, a few seconds on a fast link (5 s in the measured node update).
+Without a pre-staged package the download comes first, about 40 MB.
 
 The 5 minutes are only the limit for the reconnect. A node that does not come back takes those 5 minutes before the rollback starts, so such an update ends after about 5 to 6 minutes as `rolled_back`, with the failing step and its output. A daemon that reconnects but fails the doctor is rolled back within seconds; one that crashes during the watch is rolled back as soon as that is seen.
 

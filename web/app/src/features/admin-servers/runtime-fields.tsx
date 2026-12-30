@@ -2,11 +2,14 @@
 // server, and what the stored OOM setting means on today's nodes.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { RotateCcwIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TimezoneCombobox } from "@/features/account/timezone-combobox";
+import type { NodeGap } from "@/features/admin-servers/lifecycle-model";
 import { checkboxClass } from "@/features/eggs/form-fields";
+import { NodeGapNote } from "@/features/nodes/locked-fields";
 import { cn } from "@/lib/utils";
 
 /** One checkbox with its help below the label. */
@@ -15,6 +18,8 @@ export function CheckRow({
   label,
   hint,
   error,
+  locked,
+  note,
   ...input
 }: {
   id: string;
@@ -23,9 +28,18 @@ export function CheckRow({
   error?: string | undefined;
   checked: boolean;
   disabled?: boolean;
+  /** It keeps its value but stays reachable, so that `note` can say why. */
+  locked?: boolean;
+  /** Below the help, with the id `${id}-note`. */
+  note?: ReactNode;
   onChange?: (checked: boolean) => void;
 }) {
   const { onChange, ...state } = input;
+  const describedBy = [
+    `${id}-hint`,
+    ...(note !== undefined ? [`${id}-note`] : []),
+    ...(error !== undefined ? [`${id}-error`] : []),
+  ].join(" ");
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex items-start gap-2">
@@ -33,11 +47,14 @@ export function CheckRow({
           {...state}
           id={id}
           type="checkbox"
-          className={cn(checkboxClass, "mt-0.5")}
-          readOnly={onChange === undefined}
-          onChange={(event) => onChange?.(event.currentTarget.checked)}
+          className={cn(checkboxClass, "mt-0.5 aria-disabled:opacity-50")}
+          readOnly={onChange === undefined || locked === true}
+          aria-disabled={locked === true ? true : undefined}
+          onChange={(event) => {
+            if (locked !== true) onChange?.(event.currentTarget.checked);
+          }}
           aria-invalid={error !== undefined}
-          aria-describedby={error !== undefined ? `${id}-hint ${id}-error` : `${id}-hint`}
+          aria-describedby={describedBy}
         />
         <Label htmlFor={id} className="leading-snug">
           {label}
@@ -46,6 +63,7 @@ export function CheckRow({
       <p id={`${id}-hint`} className="ps-6 text-sm break-words text-muted-foreground">
         {hint}
       </p>
+      {note !== undefined && <div className="ps-6">{note}</div>}
       {error !== undefined && (
         <p id={`${id}-error`} className="ps-6 text-sm break-words text-destructive">
           {error}
@@ -59,11 +77,14 @@ export function AutostartField({
   id,
   checked,
   onChange,
+  gap,
   error,
 }: {
   id: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /** The node always starts the server again; a stored "no" can still go. */
+  gap: NodeGap | undefined;
   error?: string | undefined;
 }) {
   const { t } = useLingui();
@@ -74,6 +95,12 @@ export function AutostartField({
       hint={t`Only when the server was running before. A stopped, suspended or crash-locked server stays offline.`}
       checked={checked}
       onChange={onChange}
+      locked={gap !== undefined && checked}
+      note={
+        gap !== undefined ? (
+          <NodeGapNote id={`${id}-note`} field="autostart" gap={gap} />
+        ) : undefined
+      }
       error={error}
     />
   );
@@ -84,29 +111,44 @@ export function ServerTimezoneField({
   id,
   value,
   onChange,
+  gap,
   error,
 }: {
   id: string;
   value: string;
   onChange: (zone: string) => void;
+  /** The node cannot take a time zone; a stored one can still go. */
+  gap: NodeGap | undefined;
   error: string | undefined;
 }) {
   const { t } = useLingui();
   const [resets, setResets] = useState(0);
+  const describedBy = `${id}-hint${gap !== undefined ? ` ${id}-gap` : ""}${error !== undefined ? ` ${id}-error` : ""}`;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={id}>{t`Time zone`}</Label>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 basis-56">
-          {/* Remounted by the reset, which also clears a half-typed search. */}
-          <TimezoneCombobox
-            key={resets}
-            id={id}
-            value={value}
-            onChange={onChange}
-            invalid={error !== undefined}
-            describedBy={error !== undefined ? `${id}-hint ${id}-error` : `${id}-hint`}
-          />
+          {gap !== undefined ? (
+            <Input
+              id={id}
+              readOnly
+              value={value === "" ? t`From the node` : value}
+              className="h-10 max-w-sm read-only:bg-muted dark:read-only:bg-muted"
+              aria-invalid={error !== undefined}
+              aria-describedby={describedBy}
+            />
+          ) : (
+            // Remounted by the reset, which also clears a half-typed search.
+            <TimezoneCombobox
+              key={resets}
+              id={id}
+              value={value}
+              onChange={onChange}
+              invalid={error !== undefined}
+              describedBy={describedBy}
+            />
+          )}
         </div>
         {value !== "" && (
           <Button
@@ -130,6 +172,7 @@ export function ServerTimezoneField({
           ? t`The server uses the time zone of its node.`
           : t`This server has its own time zone. It applies at the next start.`}
       </p>
+      {gap !== undefined && <NodeGapNote id={`${id}-gap`} field="timezone" gap={gap} />}
       {error !== undefined && (
         <p id={`${id}-error`} className="text-sm break-words text-destructive">
           {error}

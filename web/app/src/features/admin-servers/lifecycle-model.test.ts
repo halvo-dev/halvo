@@ -1,17 +1,19 @@
 // Task: TASK-0597 AC-02 (the rules behind the fields; no page).
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { NEW_SETTINGS, readCreateSettings } from "@/features/admin-servers/create-settings-model";
 import {
   BUILT_IN_CRASH,
+  crashBeyondOldNodes,
   crashDraft,
   crashOverrides,
   crashProblems,
   FOLLOW_NODE,
+  forcedIpRefusal,
   hasOwnAddress,
   networkModes,
   nodeCrashDefaults,
+  nodeGap,
 } from "@/features/admin-servers/lifecycle-model";
-import { mockLifecycleSupport } from "@/features/admin-servers/lifecycle-support";
 import { isReservedTarget, nodesSkippingTarget, pathProblem } from "@/features/mounts/mount-model";
 import type { Node, NodeSettings } from "@/lib/api";
 import { makeNode } from "@/mocks/fixtures";
@@ -26,8 +28,6 @@ const NETWORKS = [
   { name: "proxy", driver: "bridge" },
   { name: "lan", driver: "ipvlan" },
 ] as NonNullable<Node["custom_networks"]>;
-
-afterEach(() => mockLifecycleSupport(false));
 
 describe("crash policy", () => {
   const policy = { enabled: true, clean_exit_is_crash: false, lock_seconds: 0, excerpt_lines: 5 };
@@ -79,8 +79,29 @@ describe("crash policy", () => {
   });
 });
 
+describe("what a node cannot apply yet", () => {
+  // Task: TASK-0708 AC-02
+  it("tells an older node and one that never connected from the others", () => {
+    expect(nodeGap(undefined)).toBeUndefined();
+    // Without the settings the viewer may not see them: nothing is claimed.
+    expect(nodeGap(makeNode())).toBeUndefined();
+    expect(nodeGap(makeNode({ settings: SETTINGS }))).toBe("outdated");
+    expect(nodeGap(makeNode({ settings: SETTINGS, last_seen_at: null }))).toBe("not_connected");
+    expect(nodeGap(makeNode({ settings: SETTINGS, host_network_allowed: false }))).toBeUndefined();
+  });
+
+  // Task: TASK-0708 AC-02
+  it("takes the built-in lock window and excerpt for every node", () => {
+    expect(crashBeyondOldNodes(FOLLOW_NODE)).toEqual([]);
+    expect(
+      crashBeyondOldNodes({ ...FOLLOW_NODE, lock_seconds: " 60", excerpt_lines: "2" }),
+    ).toEqual([]);
+    expect(crashBeyondOldNodes({ ...FOLLOW_NODE, lock_seconds: "0" })).toEqual(["lock_seconds"]);
+  });
+});
+
 describe("network modes", () => {
-  const all = { lifecycle: true, mayAllocate: true };
+  const all = { mayAllocate: true };
   const allowing = makeNode({
     settings: SETTINGS,
     docker_mode: "root",
@@ -108,17 +129,52 @@ describe("network modes", () => {
       { mode: "host", reason: "node_outdated" },
       { mode: "custom", reason: "node_outdated" },
     ]);
-    expect(networkModes({ ...all, node: { ...allowing, docker_mode: "rootless" } })).toEqual({
-      offered: ["bridge", "custom"],
-      refused: [
-        { mode: "macvlan", reason: "rootless" },
-        { mode: "host", reason: "rootless" },
-      ],
-    });
     expect(networkModes({ ...all, node: undefined }).refused).toEqual([
       { mode: "host", reason: "node_unknown" },
       { mode: "custom", reason: "node_unknown" },
     ]);
+  });
+
+  // Such a node reports no network that it allows; its operator cannot change that.
+  // Task: TASK-0731 AC-01
+  it.each([[[]], [null], [NETWORKS]])(
+    "names a rootless Docker for every mode but bridge",
+    (custom_networks) => {
+      const node = {
+        ...allowing,
+        docker_mode: "rootless" as const,
+        host_network_allowed: false,
+        custom_networks,
+      };
+      expect(networkModes({ ...all, node })).toEqual({
+        offered: ["bridge"],
+        refused: [
+          { mode: "macvlan", reason: "rootless" },
+          { mode: "host", reason: "rootless" },
+          { mode: "custom", reason: "rootless" },
+        ],
+      });
+      // A stored mode stays in the list.
+      expect(networkModes({ ...all, node, current: "custom" }).offered).toEqual([
+        "bridge",
+        "custom",
+      ]);
+    },
+  );
+
+  // Task: TASK-0731 AC-02
+  it("knows why a server cannot force its outgoing IP", () => {
+    const rootless = { ...allowing, docker_mode: "rootless" as const };
+    expect(forcedIpRefusal("bridge", rootless)).toBe("rootless");
+    expect(forcedIpRefusal("host", rootless)).toBe("rootless");
+    expect(forcedIpRefusal(undefined, rootless)).toBe("rootless");
+    for (const node of [allowing, makeNode(), makeNode({ docker_mode: null }), undefined]) {
+      expect(forcedIpRefusal("bridge", node)).toBeUndefined();
+      expect(forcedIpRefusal(undefined, node)).toBeUndefined();
+      for (const mode of ["macvlan", "host", "custom"] as const) {
+        expect(forcedIpRefusal(mode, node)).toBe("mode");
+      }
+    }
   });
 
   // Task: TASK-0597 AC-02
@@ -139,7 +195,7 @@ describe("network modes", () => {
 
 describe("settings of a new server", () => {
   const context = {
-    lifecycle: true,
+    outdated: false,
     ownLine: true,
     definition: { variables: [] },
     takesPort: true,
@@ -169,11 +225,13 @@ describe("settings of a new server", () => {
       network_mode: "custom",
       network_name: "proxy",
     });
-    // A panel without the settings gets only what it accepts.
-    expect(readCreateSettings(changed, { ...context, lifecycle: false }).body).toEqual({
-      start_on_completion: true,
-      force_outgoing_ip: true,
-    });
+    // A node before NodeLink v1.13 applies none of these three.
+    expect(readCreateSettings(changed, context).beyondNode).toEqual([]);
+    expect(readCreateSettings(changed, { ...context, outdated: true }).beyondNode).toEqual([
+      "crash:excerpt_lines",
+      "autostart",
+      "timezone",
+    ]);
     expect(readCreateSettings(changed, { ...context, ownLine: false }).body).not.toHaveProperty(
       "startup_command",
     );
@@ -182,9 +240,7 @@ describe("settings of a new server", () => {
 
 describe("mount targets", () => {
   // Task: TASK-0597 AC-02
-  it("allows only paths below /mnt/ until the panel has the denylist", () => {
-    expect(pathProblem("/data/maps", "target")).toBe("not_below_mnt");
-    mockLifecycleSupport(true);
+  it("allows any container path outside the denylist", () => {
     expect(pathProblem("/data/maps", "target")).toBeUndefined();
     expect(pathProblem("/tmp/x", "target")).toBe("reserved");
     expect(pathProblem("/tmp/x", "source")).toBeUndefined();
@@ -206,10 +262,12 @@ describe("mount targets", () => {
     const old = makeNode({ name: "old" });
     const closed = makeNode({ name: "closed", data_mount_targets_allowed: false });
     const open = makeNode({ name: "open", data_mount_targets_allowed: true });
-    const names = (path: string) =>
-      nodesSkippingTarget(path, [old, closed, open]).map((node) => node.name);
-    expect(names("/mnt/maps")).toEqual([]);
-    expect(names("/data")).toEqual(["old"]);
-    expect(names("/home/container/maps")).toEqual(["old", "closed"]);
+    const names = (path: string) => {
+      const { outdated, refusing } = nodesSkippingTarget(path, [old, closed, open]);
+      return [outdated.map((node) => node.name), refusing.map((node) => node.name)];
+    };
+    expect(names("/mnt/maps")).toEqual([[], []]);
+    expect(names("/data")).toEqual([["old"], []]);
+    expect(names("/home/container/maps")).toEqual([["old"], ["closed"]]);
   });
 });

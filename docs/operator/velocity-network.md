@@ -1,6 +1,6 @@
 # Velocity networks
 
-A Velocity network is one Velocity proxy in front of one or more Paper backends. With the default eggs (`internal/panel/eggs/defaults/`, imported in the setup wizard or under **Servers & games → Eggs** in the sidebar) Halvo sets the network up from the create form: nobody edits `velocity.toml`, `server.properties` or `config/paper-global.yml` by hand, and nobody copies `forwarding.secret` between servers.
+A Velocity network is one Velocity proxy in front of one or more Paper backends. With the default eggs (`internal/panel/eggs/defaults/`, imported in the setup wizard or under **Management → Eggs** in the sidebar) Halvo sets the network up from the create form: nobody edits `velocity.toml`, `server.properties` or `config/paper-global.yml` by hand, and nobody copies `forwarding.secret` between servers.
 
 The proxy and its backends must run on the **same node**: Velocity reaches a backend through its bridge address (`srv-<id>:<port>`) on the Halvo bridge, which only exists inside one node (see [Mounts and macvlan](mounts-and-macvlan.md#the-default-the-halvo-bridge)). Backends need no host port; only the proxy needs one for the players.
 
@@ -23,7 +23,7 @@ The Paper egg also sets `proxies.velocity.online-mode: true` (the proxy authenti
 
 The field names **Forwarding secret**, **Forwarding mode**, **Backend address**, **Online mode**, **Behind a Velocity proxy** and **Velocity forwarding secret** are the eggs' variable names; they stay English in the German interface.
 
-1. **Create the proxy.** Under **Servers & games → All servers**, select **Create a server** (**Einen Server anlegen**), pick the node and the Velocity egg. The form fills the egg variable **Forwarding secret** with a new random secret (32 characters); **Generate a secret** (**Secret erzeugen**) replaces it. Keep the default **Forwarding mode** `modern` for Paper 1.13 and later.
+1. **Create the proxy.** Under **Management → All servers**, select **Create server** (**Server anlegen**), pick the node and the Velocity egg. The form fills the egg variable **Forwarding secret** with a new random secret (32 characters); **Generate a secret** (**Secret erzeugen**) replaces it. Keep the default **Forwarding mode** `modern` for Paper 1.13 and later.
 2. **Create each backend.** Pick the same node and the Paper egg. Under **Use the secret of a Velocity proxy on this node** (**Secret eines Velocity-Proxys auf diesem Knoten verwenden**), choose the proxy. The form copies the proxy's secret into **Velocity forwarding secret**, turns **Behind a Velocity proxy** on and **Online mode** off. Turn on **Accept the Minecraft EULA** and create the server.
 3. **Point the proxy at the backend.** On the proxy's **Startup** tab (**Start**) set **Backend address** (`BACKEND_ADDRESS`) to the backend's bridge address, then restart the proxy. The bridge address is on the backend's **Overview** (**Übersicht**) in the collapsed **Diagnostics** section (**Diagnose**), with **Copy the bridge address** (**Bridge-Adresse kopieren**).
 

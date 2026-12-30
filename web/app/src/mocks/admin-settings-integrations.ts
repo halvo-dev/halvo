@@ -1,9 +1,8 @@
 // The integrations of the admin settings in the preview (TASK-0598, TASK-0543):
 // telemetry with its payload preview, the paste target with the uploads of a
-// panel log and a diagnostics bundle, and, before the panel implements them,
-// reCAPTCHA, avatars and the three newer sign-in providers. `?integrations=on`
-// next to `?mock=…` shows what NOT_SHOWN_YET and IDP_KINDS hide on a real
-// panel; the choice stays for the tab. The mail services answer the test mail
+// panel log and a diagnostics bundle, reCAPTCHA and avatars. `?integrations=on`
+// next to `?mock=…` shows what NOT_SHOWN_YET hides on a real panel; the choice
+// stays for the tab. The mail services answer the test mail
 // here too, with the texts of the panel (internal/panel/mail/providers.go).
 //
 // Test steering:
@@ -13,7 +12,6 @@
 import { delay, getResponse, HttpHandler, type WebSocketHandler } from "msw";
 import { NOT_SHOWN_YET } from "@/features/admin-settings/settings-groups";
 import type { SettingKey } from "@/features/admin-settings/settings-model";
-import { IDP_KINDS } from "@/features/identity-providers/idp-form";
 import type { Schemas } from "@/lib/api";
 import { json, onGet, onPatch, onPost, problem } from "@/mocks/http";
 
@@ -133,9 +131,6 @@ export function createIntegrationsHandlers(ctx: IntegrationsMockContext): HttpHa
   save();
   if (state.mode !== "off") {
     NOT_SHOWN_YET.length = 0;
-    for (const kind of ["facebook", "x", "bitbucket"] as const) {
-      if (!IDP_KINDS.includes(kind)) IDP_KINDS.push(kind);
-    }
   }
 
   /** The SHA-256 stands for the payload; any text of its form does. */

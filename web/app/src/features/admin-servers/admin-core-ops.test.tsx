@@ -3,7 +3,7 @@
 // AC-35 W (delete dialog), TASK-0045 AC-6 (pointers and 409 messages).
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { AdminServer, Schemas } from "@/lib/api";
+import type { AdminServer, Node, Schemas } from "@/lib/api";
 import {
   makeAdminServer,
   makeAllocation,
@@ -11,6 +11,7 @@ import {
   makeEggRecord,
   makeEggSummary,
   makePaperDefinition,
+  makeResourceNode,
   makeServer,
   makeServerAllocation,
   makeUser,
@@ -237,6 +238,80 @@ describe("/admin/servers/$serverId allocations (D9, D10)", () => {
     const section = await screen.findByRole("region", { name: "Allocations" });
     await user.click(within(section).getByRole("button", { name: "Save allocations" }));
     expect(await within(section).findByRole("alert")).toHaveTextContent(text);
+  });
+});
+
+describe("the forced outgoing IP on a rootless node", () => {
+  const REASON = "Not available on this node, because its Docker runs without root rights.";
+
+  async function open(value: AdminServer, node: Partial<Node>, options?: { locale: "de" }) {
+    signIn();
+    serveAdmin(value);
+    const bodies: Schemas["ServerAllocationsUpdate"][] = [];
+    network.use(
+      onGet("/api/application/nodes/{node_id}", () => json(makeResourceNode(node))),
+      onPatch("/api/application/servers/{server_id}/allocations", async ({ request }) => {
+        bodies.push(await request.json());
+        return problem("validation_failed", {
+          errors: [{ pointer: "/force_outgoing_ip", code: "validation_failed" }],
+        });
+      }),
+    );
+    const { user } = renderApp(`/servers/${SERVER_ID}/network`, options);
+    const force = await screen.findByLabelText(
+      options === undefined ? "Force the outgoing IP" : "Ausgehende IP erzwingen",
+    );
+    return { user, force, bodies };
+  }
+
+  // Task: TASK-0731 AC-02
+  it("says why before saving", async () => {
+    const { force } = await open(admin(), { docker_mode: "rootless" });
+    await waitFor(() => expect(force).toBeDisabled());
+    expect(force).toHaveAccessibleDescription(REASON);
+  });
+
+  // Task: TASK-0731 AC-02
+  it("says it in German", async () => {
+    const { force } = await open(admin(), { docker_mode: "rootless" }, { locale: "de" });
+    await waitFor(() => expect(force).toBeDisabled());
+    expect(force).toHaveAccessibleDescription(
+      "Auf diesem Knoten nicht verfügbar, weil sein Docker ohne Root-Rechte läuft.",
+    );
+  });
+
+  // Task: TASK-0731 AC-02
+  it("lets a server that has it keep it or switch it off", async () => {
+    const { user, force, bodies } = await open(admin({ force_outgoing_ip: true }), {
+      docker_mode: "rootless",
+    });
+    await waitFor(() =>
+      expect(force).toHaveAccessibleDescription(
+        `${REASON} The server does not start until this is off.`,
+      ),
+    );
+    expect(force).toBeChecked();
+    await user.click(force);
+    expect(force).not.toBeChecked();
+    // A click by mistake can be taken back.
+    expect(force).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Save allocations" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.force_outgoing_ip).toBe(false);
+  });
+
+  // Who may not see the node learns it from the refusal.
+  // Task: TASK-0731 AC-02
+  it.each([null, "root"] as const)("leaves the choice open when the mode is %s", async (mode) => {
+    const { user, force, bodies } = await open(admin(), { docker_mode: mode });
+    expect(force).toBeEnabled();
+    await user.click(force);
+    await user.click(screen.getByRole("button", { name: "Save allocations" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.force_outgoing_ip).toBe(true);
+    await waitFor(() =>
+      expect(force).toHaveAccessibleDescription(/and a node whose Docker runs as root\.$/),
+    );
   });
 });
 

@@ -93,6 +93,7 @@ export function NodeOverview({ node }: { node: Node }) {
 function useCheckText(node: Node) {
   const { t, i18n } = useLingui();
   const minimum = formatMiB(2048, i18n.locale);
+  const rootless = runsRootless(node);
   return (check: NodeCheck): { name: string; detail: string } => {
     const ok = check.status === "ok";
     switch (check.id) {
@@ -119,7 +120,9 @@ function useCheckText(node: Node) {
           name: t`Docker userland proxy`,
           detail: ok
             ? t`The userland proxy is off.`
-            : t`The userland proxy is on, which slows down game traffic. Set "userland-proxy": false in /etc/docker/daemon.json.`,
+            : rootless
+              ? t`The userland proxy is on, which slows down game traffic. Set "userland-proxy": false in the daemon.json of the rootless Docker. Run halvod doctor on the node to see where it is.`
+              : t`The userland proxy is on, which slows down game traffic. Set "userland-proxy": false in /etc/docker/daemon.json.`,
         };
       case "transparent_huge_pages":
         return {
@@ -164,7 +167,9 @@ function useCheckText(node: Node) {
         return {
           name: t`Firewall`,
           detail: ok
-            ? t`No active ufw or firewalld blocks the daemon's ports. Game ports published by Docker bypass ufw.`
+            ? rootless
+              ? t`No active ufw or firewalld blocks the daemon's ports. An active one also filters the game ports of a rootless Docker: allow the ports of your servers in it.`
+              : t`No active ufw or firewalld blocks the daemon's ports. Game ports published by Docker bypass ufw.`
             : manager === undefined || ports === ""
               ? t`A firewall blocks the daemon's ports, or its rules could not be read. Run halvod doctor on the node for the exact commands.`
               : t`${manager} does not allow ${ports}, or its rules could not be read: the console, the file manager and SFTP do not work from outside. Run these commands on the node:`,

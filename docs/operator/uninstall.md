@@ -38,7 +38,7 @@ Deletes:
 - the package (`dpkg --purge`);
 - if the database is local: the panel database, the roles `halvo_activity_owner` and `halvo_maintenance` that the migrations create, and the logins named in the database URLs (`halvo` and `halvo_owner` after `install.sh`). The roles are dropped by exact name. A remote database is named and kept, along with its roles.
 
-It first lists exactly what it will delete, names the node's files it keeps and asks you to type `delete everything`. Anything else aborts with nothing removed. After a plain `halvo uninstall` the `halvo` binary is gone: reinstall the package first if you want to purge later. Export the master key and the recovery words before you purge, if you might need the backups later ([Backups](backups.md)).
+It first lists exactly what it will delete, names the node's files it keeps and asks you to type `delete everything`. Anything else aborts with nothing removed. After a plain `halvo uninstall` the `halvo` binary is gone: reinstall the package first if you want to purge later. The warning about the master key names only `/var/lib/halvo`; the key itself is in `/etc/halvo/credentials/`, which the purge deletes as well. Export the master key and the recovery words before you purge, if you might need the backups later ([Backups](backups.md)).
 
 The purge reads the database from `HALVO_DATABASE_URL` or, by itself, from the installer's credential files in `/etc/halvo/credentials`. The credentials are deleted last, so a re-run after a partial purge still finds the database. If it cannot name the database while panel files are still there, it refuses and removes nothing.
 

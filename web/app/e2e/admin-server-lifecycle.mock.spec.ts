@@ -2,7 +2,9 @@
 // command of its own only for an egg in shell mode, with the substituted
 // preview. AC-02: every setting validates and shows the node's default, and
 // the network mode lists only what the node allows. Keyboard, reflow at 320
-// CSS px in German, axe in both colour schemes, screenshots.
+// CSS px in German, axe in both colour schemes, screenshots. TASK-0708: the same
+// forms for a node before NodeLink v1.13 (`mock-lifecycle=old`), and the backup
+// downloads of a node.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
 
@@ -11,6 +13,7 @@ const MOCK = "mock=servers&mock-lifecycle=on";
 // opens the admin sections of the server page.
 const SERVER = "/admin/servers/srv_01jd0000000000000000000002?tab=startup";
 const STARTUP = `${SERVER}&${MOCK}`;
+const OLD = "mock=servers&mock-lifecycle=old";
 const NODE = `/admin/nodes/node_01jd0000000000000000000001`;
 const CREATE = `/admin/servers/new?${MOCK}`;
 const SHOTS = process.env.HALVO_SHOTS_DIR;
@@ -152,6 +155,82 @@ test.describe("keyboard and flows", () => {
     await expect(mode.locator("[data-refused-modes]")).toContainText("--custom-network");
     await expect(mode.getByRole("radio", { name: /^(Host|Custom)/ })).toHaveCount(0);
   });
+
+  // Task: TASK-0708 AC-04
+  test("the backup downloads of a node are read and changed", async ({ page }) => {
+    await page.goto(`${NODE}?tab=settings&${MOCK}`);
+    const form = page.locator("[data-node-backup-downloads]");
+    const space = form.getByLabel("Space for prepared archives (GiB)");
+    await expect(space).toHaveValue("");
+    await space.focus();
+    await page.keyboard.type("1.5");
+    await page.keyboard.press("Enter");
+    await expect(space).toBeFocused();
+    await expect(space).toHaveAccessibleDescription(/Enter a whole number from 0/);
+    await space.fill("50");
+    await form.getByLabel("Prepare the archive and its SHA-256").selectOption("after_backup");
+    await space.focus();
+    await page.keyboard.press("Enter");
+    await expect(form.getByRole("status")).toHaveText("The settings were saved.");
+
+    await page.goto(`${NODE}?tab=settings`);
+    await expect(space).toHaveValue("50");
+    await expect(form.getByLabel("Prepare the archive and its SHA-256")).toHaveValue(
+      "after_backup",
+    );
+  });
+
+  // Task: TASK-0708 AC-02
+  test("an older node: the fields say what helps, and the others still save", async ({ page }) => {
+    await page.goto(`${SERVER}&${OLD}`);
+    const form = page.locator("[data-runtime-settings]");
+    const lock = form.getByLabel("Seconds between two crashes");
+    await expect(lock).toHaveAccessibleDescription(/Update the node to use it\./);
+    await lock.focus();
+    await page.keyboard.type("5");
+    await expect(lock).toHaveValue("");
+    const autostart = form.getByLabel("Start again after the node restarts");
+    await autostart.focus();
+    await page.keyboard.press("Space");
+    await expect(autostart).toBeChecked();
+    await form.getByLabel("Restart after a crash").selectOption("off");
+    await form.getByRole("button", { name: "Save runtime settings" }).click();
+    await expect(form.getByRole("status")).toContainText("saved");
+
+    await page.goto(SERVER);
+    await expect(form.getByLabel("Restart after a crash")).toHaveValue("off");
+  });
+
+  // Task: TASK-0708 AC-02
+  test("a value typed for a newer node is not lost on an older one", async ({ page }) => {
+    await page.goto(`/admin/servers/new?${OLD}`);
+    const node = page.getByLabel("Node", { exact: true });
+    await expect(node.locator("option").nth(1)).toBeAttached();
+    await more(page).locator("summary").click();
+    const lock = more(page).getByLabel("Seconds between two crashes");
+    await lock.fill("90");
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill("Lobby");
+    await node.selectOption({ index: 1 });
+    await page.getByRole("button", { name: "Create server" }).click();
+    await expect(lock).toHaveValue("90");
+    await expect(lock).toHaveAccessibleDescription(/Use the default, or select another node\./);
+  });
+
+  // Task: TASK-0708 AC-01, AC-02
+  test("a mount outside /mnt names the nodes that leave it out", async ({ page }) => {
+    await page.goto(`/admin/mounts/new?${OLD}`);
+    const target = page.getByRole("textbox", { name: "Path in the container" });
+    await target.fill("/opt/maps");
+    await expect(page.locator("[data-skipping-nodes=outdated]")).toContainText("until you update");
+    await page.goto(`/admin/mounts/new?${MOCK}`);
+    await target.fill("/home/container/maps");
+    await expect(page.locator("[data-skipping-nodes=refusing]")).toContainText(
+      "do not allow this path",
+    );
+    await target.fill("/etc/passwd");
+    await page.getByRole("button", { name: "Create mount" }).click();
+    await expect(target).toHaveAccessibleDescription(/belongs to the system or to Halvo/);
+  });
 });
 
 const LONG_LINE =
@@ -220,6 +299,55 @@ const STATES: { name: string; path: string; ready: (page: Page) => Promise<void>
       await page.locator("[data-reduced-isolation]").scrollIntoViewIfNeeded();
     },
   },
+  // TASK-0708: an older node, and the forms that are new.
+  {
+    name: "old-node-runtime",
+    path: `${SERVER}&${OLD}`,
+    ready: async (page) => {
+      const form = page.locator("[data-runtime-settings]");
+      await expect(form.locator("[data-node-gap]").first()).toBeVisible();
+      await form.scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "old-node-create",
+    path: `/admin/servers/new?${OLD}`,
+    ready: async (page) => {
+      const node = page.getByLabel(/^(Node|Knoten)$/);
+      await expect(node.locator("option").nth(1)).toBeAttached();
+      await node.selectOption({ index: 1 });
+      await more(page).locator("summary").click();
+      await expect(more(page).locator("[data-node-gap]").first()).toBeVisible();
+      await more(page).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "old-node-settings",
+    path: `${NODE}?tab=settings&${OLD}`,
+    ready: async (page) => {
+      const form = page.locator("[data-node-backup-downloads]");
+      await expect(form.locator("[data-node-gap]")).toHaveCount(2);
+      await form.scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "backup-downloads-error",
+    path: `${NODE}?tab=settings&${MOCK}`,
+    ready: async (page) => {
+      const form = page.locator("[data-node-backup-downloads]");
+      await form.locator("input").fill("viel");
+      await form.locator("button[type=submit]").click();
+      await expect(form.locator("input")).toBeFocused();
+    },
+  },
+  {
+    name: "mount-outside-mnt",
+    path: `/admin/mounts/new?${OLD}`,
+    ready: async (page) => {
+      await page.getByRole("textbox", { name: "Pfad im Container" }).fill("/opt/weltkarten");
+      await expect(page.locator("[data-skipping-nodes=outdated]")).toBeVisible();
+    },
+  },
 ];
 
 test.describe("reflow at 320 CSS px in German", () => {
@@ -237,6 +365,7 @@ test.describe("reflow at 320 CSS px in German", () => {
           boxes.filter((box) => box.scrollWidth > box.clientWidth + 1).map((box) => box.className),
         );
       expect(cut).toEqual([]);
+      await expect(page.locator("main")).not.toContainText(/\b(du|dein|deine|dich|dir)\b/i);
     });
   }
 });

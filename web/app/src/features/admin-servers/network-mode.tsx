@@ -148,6 +148,7 @@ export function NetworkModeField({
               className={cn(checkboxClass, "mt-0.5")}
               checked={value === choice.mode}
               disabled={locked === true && value !== choice.mode}
+              aria-disabled={locked === true ? true : undefined}
               onChange={() =>
                 onChange(
                   choice.mode,

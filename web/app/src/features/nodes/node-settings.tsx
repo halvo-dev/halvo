@@ -11,10 +11,10 @@ import {
   SettingsSection,
 } from "@/components/layout/settings-layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
 import { NodeBackups } from "@/features/backups/node-backups";
 import { useMayEnrollNodes, useMayManageNode } from "@/features/nodes/node-access";
 import { NodeAddressesForm } from "@/features/nodes/node-addresses-form";
+import { NodeBackupDownloadsForm } from "@/features/nodes/node-backup-downloads-form";
 import { NodeContainerForm } from "@/features/nodes/node-container-form";
 import { NODE_DAEMON_SECTION, NodeDaemonSettings } from "@/features/nodes/node-daemon-settings";
 import { NodeDecommissionSection } from "@/features/nodes/node-decommission";
@@ -35,16 +35,16 @@ export function NodeSettings({ node }: { node: Node }) {
   const user = useCurrentUser();
   const mayManage = useMayManageNode(node.id);
   const mayEnroll = useMayEnrollNodes();
-  const lifecycle = lifecycleSupported();
   const sections: SettingsNavSection[] = [
     { id: "node-general", title: t`General` },
     { id: "node-capacity", title: t`Capacity` },
     { id: "node-containers", title: t`Container defaults` },
-    ...(lifecycle ? [{ id: "node-server-defaults", title: t`Server defaults` }] : []),
+    { id: "node-server-defaults", title: t`Server defaults` },
     { id: "node-sftp", title: t`SFTP and uploads` },
     { id: "node-pulls", title: t`Downloads from a URL` },
     { id: NODE_DAEMON_SECTION, title: t`Daemon` },
     { id: "node-backups", title: t`Backups` },
+    { id: "node-backup-downloads", title: t`Backup downloads` },
     ...(mayEnroll ? [{ id: "node-panel-address", title: t`Panel address` }] : []),
     ...(mayManage ? [{ id: "node-maintenance", title: t`Maintenance mode` }] : []),
     // The section itself is for root admins only.
@@ -104,15 +104,13 @@ export function NodeSettings({ node }: { node: Node }) {
             </SettingsPanel>
           </section>
         </SettingsSection>
-        {lifecycle && (
-          <SettingsSection
-            id="node-server-defaults"
-            title={t`Server defaults`}
-            description={<Trans>For servers of this node without a value of their own.</Trans>}
-          >
-            <NodeServerDefaultsForm node={node} />
-          </SettingsSection>
-        )}
+        <SettingsSection
+          id="node-server-defaults"
+          title={t`Server defaults`}
+          description={<Trans>For servers of this node without a value of their own.</Trans>}
+        >
+          <NodeServerDefaultsForm node={node} />
+        </SettingsSection>
         <SettingsSection id="node-sftp" title={t`SFTP and uploads`}>
           <NodeSftpForm node={node} />
         </SettingsSection>
@@ -121,6 +119,9 @@ export function NodeSettings({ node }: { node: Node }) {
         </SettingsSection>
         <NodeDaemonSettings node={node} />
         <NodeBackups node={node} />
+        <SettingsSection id="node-backup-downloads" title={t`Backup downloads`}>
+          <NodeBackupDownloadsForm node={node} />
+        </SettingsSection>
         {mayEnroll && <RepointNode node={node} />}
         {mayManage && <NodeMaintenanceSection node={node} />}
         <NodeDecommissionSection node={node} />

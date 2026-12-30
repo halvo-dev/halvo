@@ -14,9 +14,11 @@ import {
   type NetworkMode,
   networkModes,
   nodeCrashDefaults,
+  nodeGap,
   wholeNumber,
 } from "@/features/admin-servers/lifecycle-model";
 import { NetworkModeField } from "@/features/admin-servers/network-mode";
+import { NodeGapNote } from "@/features/nodes/locked-fields";
 import { useMayManageNode } from "@/features/nodes/node-access";
 import { useNodeDraft } from "@/features/nodes/node-drafts";
 import { nodeKeys } from "@/features/nodes/node-queries";
@@ -69,6 +71,7 @@ export function NodeServerDefaultsForm({ node }: { node: Node }) {
   const queryClient = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
   const stored = draftOf(node.settings);
+  const gap = nodeGap(node);
   const [draft, setDraft] = useState(stored);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
@@ -256,12 +259,16 @@ export function NodeServerDefaultsForm({ node }: { node: Node }) {
             inputMode="numeric"
             value={draft[field]}
             onChange={(event) => edit({ [field]: event.currentTarget.value })}
-            readOnly={!editable}
+            // A value stored before the node went back to an older version can still go.
+            readOnly={
+              !editable || (gap !== undefined && stored[field] === String(BUILT_IN_CRASH[field]))
+            }
             autoComplete="off"
             className={numberFieldClass}
             aria-invalid={errors[field] !== undefined}
-            aria-describedby={`${id}-${field}-hint${errors[field] !== undefined ? ` ${id}-${field}-error` : ""}`}
+            aria-describedby={`${id}-${field}-hint${gap !== undefined ? ` ${id}-${field}-gap` : ""}${errors[field] !== undefined ? ` ${id}-${field}-error` : ""}`}
           />
+          {gap !== undefined && <NodeGapNote id={`${id}-${field}-gap`} field={field} gap={gap} />}
         </FieldRow>
       ))}
       <div className={plainRowClass}>
@@ -273,7 +280,7 @@ export function NodeServerDefaultsForm({ node }: { node: Node }) {
           onChange={(mode, networkName) => {
             if (mode !== "node") edit({ mode, networkName });
           }}
-          options={networkModes({ node, lifecycle: true, mayAllocate, current: stored.mode })}
+          options={networkModes({ node, mayAllocate, current: stored.mode })}
           networks={node.custom_networks}
           locked={!editable}
           networkLocked={!mayAllocate}

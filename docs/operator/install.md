@@ -32,18 +32,11 @@ curl -fsSL https://get.halvo.dev/install.sh | sudo bash
 
 `https://get.halvo.dev` redirects to the GitHub Release assets of `halvo-dev/halvo` (ADR-0041); the scripts follow those redirects only to GitHub's hosts and verify everything they install with the Halvo release keys.
 
-The fresh-install acceptance target is a usable panel within two minutes
-and the first Paper server reachable over TCP within five minutes of the
-install command, on a fresh system with a 100 Mbit/s class connection and
-low host load (SPEC-0012 D59, D60). The release candidate's fresh-VPS run
-records both times and its hardware, storage, resources, link and load in
-the RC-INSTALL-BUDGET row of the maintainers' release checklist.
-The panel's 120-second limit is hard; Jonas has made the 300-second Paper
-target nonblocking for release for now. The nested fresh-VM test uses a
-900-second Paper regression ceiling, which is not the performance target.
-Both installers print phase durations and
-record them in their install logs without credentials. Package mirrors,
-image downloads and Paper's first world generation affect the total time.
+On a fresh system with a connection of about 100 Mbit/s, the panel should be
+usable within two minutes, and the first Paper server should be reachable
+within five minutes of the install command. Package mirrors, image downloads
+and the first world generation of Paper affect the time. Both installers print
+how long each phase took and write it to their install logs.
 
 ## Verify the script first (recommended)
 
@@ -86,21 +79,16 @@ A build without production release keys refuses with `release_keys_missing` befo
 
 ### Install a prerelease
 
-Betas and release candidates are published to the `beta` channel. This
-installs the newest one; the command stays the same for every beta:
+Betas and release candidates are published to the `beta` channel. The first
+command on this page installs the newest one and stays the same for every
+beta. To install a particular version, name it in the address and the options:
 
 ```sh
-curl -fsSL https://get.halvo.dev/channels/install.sh | sudo bash -s -- --channel beta
+HALVO_VERSION='<version>'
+curl -fsSL "https://get.halvo.dev/releases/$HALVO_VERSION/install.sh" | sudo bash -s -- --channel beta --version "$HALVO_VERSION"
 ```
 
-To install a particular version, name it in the address and the options:
-
-```sh
-curl -fsSL https://get.halvo.dev/releases/1.0.0-beta.1/install.sh | sudo bash -s -- --channel beta --version 1.0.0-beta.1
-```
-
-The short `install.sh` URL tracks the latest stable release and is
-unavailable before the first stable release. A beta does not yet have every feature of Pelican and
+A beta does not yet have every feature of Pelican and
 Pterodactyl; its release notes list the known gaps. You do not need to pass
 anything extra for the nodes: the node install command the panel shows
 already carries the panel's channel and version ([Node](#node)). A fresh package install sets the panel's
@@ -158,9 +146,7 @@ If the first install stopped after installing the package, use the
 
 The panel's install command downloads the script for the installed panel
 version and pins that version and its publishing channel (`beta` for a
-prerelease, `stable` otherwise). On a `1.0.0-beta.1` panel it reads
-`https://get.halvo.dev/releases/1.0.0-beta.1/node.sh` and passes
-`--channel beta --version 1.0.0-beta.1`, so copy it as shown. Reading the installed version
+prerelease, `stable` otherwise), so copy it as shown. Reading the installed version
 information requires `admin.updates.read`. The `halvod enroll` command
 remains available for a node that already has the daemon installed.
 
@@ -170,7 +156,7 @@ Put the token into a file only root can read and run the script on the node:
 
 ```sh
 sudo sh -c 'umask 077; cat > /root/halvo-token'    # paste the token, then press Ctrl-D
-HALVO_VERSION='<version>'    # the panel's version, for example 1.0.0-beta.1
+HALVO_VERSION='<version>'    # the panel's version, from the Updates page
 curl -fsSL "https://get.halvo.dev/releases/$HALVO_VERSION/node.sh" | sudo bash -s -- --channel beta --version "$HALVO_VERSION" \
   --panel https://panel.example.com --token-file /root/halvo-token \
   [--fingerprint <sha256>] [--public-host node1.example.com] [--tls-acme-domain node1.example.com | --tls-cert FILE --tls-key FILE] [--local] [--open-firewall]

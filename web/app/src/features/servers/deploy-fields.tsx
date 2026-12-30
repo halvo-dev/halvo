@@ -11,7 +11,6 @@ import { Callout } from "@/components/ui/callout";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MAX_PORT_RANGES } from "@/features/admin-servers/lifecycle-model";
-import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
 import { parseTags } from "@/features/nodes/node-remainder";
 import type { Schemas } from "@/lib/api";
 
@@ -140,7 +139,6 @@ function PortRanges({
 }) {
   const { t } = useLingui();
   const id = `${formId}-deploy_port_range`;
-  const several = lifecycleSupported();
   const [rows, setRows] = useState(["0"]);
   const next = useRef(1);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -157,9 +155,7 @@ function PortRanges({
 
   return (
     <fieldset className="flex min-w-0 flex-col gap-3" aria-describedby={`${id}-hint`}>
-      <legend className="mb-1 text-sm font-medium">
-        {several ? t`Port ranges (optional)` : t`Port range (optional)`}
-      </legend>
+      <legend className="mb-1 text-sm font-medium">{t`Port ranges (optional)`}</legend>
       {rows.map((row, index) => {
         const error = errors[`deploy_port_range${suffix(row)}`];
         const errorId = `${id}-error${suffix(row)}`;
@@ -209,30 +205,22 @@ function PortRanges({
           </div>
         );
       })}
-      {several && (
-        <Button
-          ref={addRef}
-          type="button"
-          variant="outline"
-          className="self-start"
-          aria-disabled={full}
-          onClick={add}
-        >
-          <PlusIcon aria-hidden="true" />
-          <Trans>Add port range</Trans>
-        </Button>
-      )}
+      <Button
+        ref={addRef}
+        type="button"
+        variant="outline"
+        className="self-start"
+        aria-disabled={full}
+        onClick={add}
+      >
+        <PlusIcon aria-hidden="true" />
+        <Trans>Add port range</Trans>
+      </Button>
       <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-        {several ? (
-          <Trans>
-            The primary port is taken from one of these ranges, at most {MAX_PORT_RANGES}. Leave
-            them empty for any free port.
-          </Trans>
-        ) : (
-          <Trans>
-            The primary port is taken from this range. Leave both empty for any free port.
-          </Trans>
-        )}
+        <Trans>
+          The primary port is taken from one of these ranges, at most {MAX_PORT_RANGES}. Leave them
+          empty for any free port.
+        </Trans>
       </p>
     </fieldset>
   );

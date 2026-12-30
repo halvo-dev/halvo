@@ -340,13 +340,12 @@ test.describe("admin server page", () => {
   // AC: SPEC-0014 AC-10
   test("crash policy and IO weight save with their state", async ({ page }) => {
     await page.goto(`${LOBBY_ADMIN}?tab=startup&${MOCK}`);
-    const policy = page.locator("[data-crash-policy]");
-    const restart = policy.getByRole("checkbox", { name: /Restart the server after a crash/ });
-    await expect(restart).toBeChecked();
-    await restart.focus();
-    await page.keyboard.press("Space");
-    await pressButton(page, "Save crash policy");
-    await expect(policy.getByRole("status")).toHaveText("Crash policy saved.");
+    const policy = page.locator("[data-runtime-settings]");
+    const restart = policy.getByLabel("Restart after a crash");
+    await expect(restart).toHaveValue("node");
+    await restart.selectOption("off");
+    await pressButton(page, "Save runtime settings");
+    await expect(policy.getByRole("status")).toHaveText("Settings saved.");
 
     const weight = page.locator("[data-io-weight]");
     await expect(weight).toContainText("IO weight not supported on this node");
@@ -565,7 +564,7 @@ test.describe("reflow at 320 CSS px with long German text", () => {
       name: "admin server page",
       open: async (page) => {
         await page.goto(`${LOBBY_ADMIN}?tab=startup&${MOCK}`);
-        await expect(page.getByText("Absturzbehandlung und IO-Gewicht")).toBeVisible();
+        await expect(page.locator("[data-runtime-settings]")).toBeVisible();
       },
     },
   ];

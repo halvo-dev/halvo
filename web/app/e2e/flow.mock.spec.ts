@@ -43,8 +43,8 @@ test("log in → node → enrollment → server → start → console → stop �
   await expect(page.getByRole("heading", { level: 1, name: "Create server" })).toBeFocused();
   await page.getByLabel("Name", { exact: true }).focus();
   await page.keyboard.type("Lobby");
-  await page.getByLabel("Node").focus();
-  await page.getByLabel("Node").selectOption({ label: "node-1" });
+  await page.getByLabel("Node", { exact: true }).focus();
+  await page.getByLabel("Node", { exact: true }).selectOption({ label: "node-1" });
   await pressButton(page, "Create server");
   await expect(page.getByRole("heading", { level: 1, name: "Lobby" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Start", exact: true })).toBeEnabled({

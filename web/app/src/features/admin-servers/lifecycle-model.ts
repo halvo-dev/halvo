@@ -32,6 +32,21 @@ export function nodeCrashDefaults(
   return settings === undefined ? undefined : (settings.crash_defaults ?? BUILT_IN_CRASH);
 }
 
+/**
+ * Why a node cannot apply the settings that came with NodeLink v1.13: a time
+ * zone, no start after a restart of the node, and another lock window or
+ * excerpt than the built-in ones. The panel refuses such a value for it. Only a
+ * node with that contract reports what its operator allows, so the missing
+ * report tells. Undefined also for a node the viewer may not read.
+ */
+export type NodeGap = "outdated" | "not_connected";
+
+export function nodeGap(node: Node | undefined): NodeGap | undefined {
+  // Without its settings the panel left out what the viewer may not read.
+  if (node?.settings === undefined || node.host_network_allowed != null) return undefined;
+  return node.last_seen_at == null ? "not_connected" : "outdated";
+}
+
 export type Choice = "node" | "on" | "off";
 
 /** The form's values: "node" and an empty number follow the node. */
@@ -90,6 +105,14 @@ export function crashProblems(draft: CrashDraft): CrashNumberField[] {
   );
 }
 
+/** The number fields with a value only a node with NodeLink v1.13 applies. */
+export function crashBeyondOldNodes(draft: CrashDraft): CrashNumberField[] {
+  return (Object.keys(CRASH_BOUNDS) as CrashNumberField[]).filter((field) => {
+    const value = draft[field].trim();
+    return value !== "" && Number(value) !== BUILT_IN_CRASH[field];
+  });
+}
+
 /** What changes `current` into `next`; null gives a value back to the node. */
 export function crashOverrides(current: CrashDraft, next: CrashDraft): CrashOverrides | undefined {
   const overrides: CrashOverrides = {};
@@ -130,13 +153,10 @@ export interface ModeOptions {
  */
 export function networkModes({
   node,
-  lifecycle,
   mayAllocate,
   current,
 }: {
   node: Node | undefined;
-  /** Host and custom exist on this panel (lifecycle-support.ts). */
-  lifecycle: boolean;
   /** `admin.servers.allocations`, which host and custom need in addition (S-01). */
   mayAllocate: boolean;
   current?: NetworkMode | undefined;
@@ -152,18 +172,15 @@ export function networkModes({
     }
     if (!mayAllocate) return "no_permission";
     if (node === undefined) return "node_unknown";
+    if (rootless) return "rootless";
     if (mode === "host") {
-      if (rootless) return "rootless";
       if (node.host_network_allowed == null) return "node_outdated";
       return node.host_network_allowed ? undefined : "host_not_allowed";
     }
     if (node.custom_networks == null) return "node_outdated";
     return node.custom_networks.length > 0 ? undefined : "no_custom_network";
   };
-  const modes: NetworkMode[] = lifecycle
-    ? ["bridge", "macvlan", "host", "custom"]
-    : ["bridge", "macvlan"];
-  if (current !== undefined && !modes.includes(current)) modes.push(current);
+  const modes: readonly NetworkMode[] = ["bridge", "macvlan", "host", "custom"];
   const options: ModeOptions = { offered: [], refused: [] };
   for (const mode of modes) {
     const reason = refusal(mode);
@@ -171,6 +188,19 @@ export function networkModes({
     else options.refused.push({ mode, reason });
   }
   return options;
+}
+
+/**
+ * Why a server in `mode` on `node` cannot force its outgoing IP: a rootless
+ * Docker has no such address in any mode, and with root only bridge has one.
+ * What is not known does not refuse it; the panel checks it again.
+ */
+export function forcedIpRefusal(
+  mode: NetworkMode | undefined,
+  node: Node | undefined,
+): "rootless" | "mode" | undefined {
+  if (node?.docker_mode === "rootless") return "rootless";
+  return mode === undefined || mode === "bridge" ? undefined : "mode";
 }
 
 /** A mode with an address of its own on the LAN: it uses no host port of the node. */

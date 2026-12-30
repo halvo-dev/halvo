@@ -432,7 +432,7 @@ export function NewTransferBatchPage() {
       const first = [...next.keys()][0];
       if (first !== undefined) document.getElementById(fieldId(formId, first))?.focus();
       if (next.size === 0 || fieldErrors.unmapped) {
-        setFormError(failureFor(error, t`The servers could not be moved. Try again.`));
+        setFormError(failureFor(error, t`The servers could not be moved. Try again.`, chosen));
       }
     } finally {
       setPending(false);

@@ -7,7 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { type CrashErrors, CrashFields } from "@/features/admin-servers/crash-fields";
 import { type CreateSettings, effectiveMode } from "@/features/admin-servers/create-settings-model";
-import { networkModes, nodeCrashDefaults } from "@/features/admin-servers/lifecycle-model";
+import {
+  forcedIpRefusal,
+  networkModes,
+  nodeCrashDefaults,
+  nodeGap,
+} from "@/features/admin-servers/lifecycle-model";
 import { NetworkModeField, useNetworkModeName } from "@/features/admin-servers/network-mode";
 import {
   AutostartField,
@@ -77,23 +82,19 @@ export function CreateSettingsFields({
   settings,
   onChange,
   errors,
-  lifecycle,
   node,
   mayAllocate,
   takesPort,
-  forcible,
   command,
 }: {
   formId: string;
   settings: CreateSettings;
   onChange: (change: Partial<CreateSettings>) => void;
   errors: Errors;
-  lifecycle: boolean;
   /** The chosen node, where the viewer may read it. */
   node: Node | undefined;
   mayAllocate: boolean;
   takesPort: boolean;
-  forcible: boolean;
   /** The egg's command, for an egg in shell mode that the viewer may override. */
   command: { eggLine: string; known: (key: string) => KnownValue } | undefined;
 }) {
@@ -103,7 +104,9 @@ export function CreateSettingsFields({
   const described = (name: string, hint: boolean) =>
     describedBy(field(name), hint, errors[name] !== undefined);
   const standard = effectiveMode({ mode: "node", networkName: "" }, node).mode;
+  const gap = nodeGap(node);
   const standardName = standard === undefined ? undefined : modeName(standard);
+  const forceRefused = forcedIpRefusal(effectiveMode(settings, node).mode, node);
 
   return (
     <>
@@ -161,56 +164,57 @@ export function CreateSettingsFields({
           known={command.known}
         />
       )}
-      {lifecycle && (
-        <>
-          <CrashFields
-            id={field("crash")}
-            draft={settings.crash}
-            onChange={(crash) => onChange({ crash })}
-            defaults={nodeCrashDefaults(node?.settings)}
-            errors={crashErrors(errors)}
-          />
-          <AutostartField
-            id={field("autostart")}
-            checked={settings.autostart}
-            onChange={(autostart) => onChange({ autostart })}
-            error={errors.autostart}
-          />
-          <ServerTimezoneField
-            id={field("timezone")}
-            value={settings.timezone}
-            onChange={(timezone) => onChange({ timezone })}
-            error={errors.timezone}
-          />
-          <NetworkModeField
-            id={field("network")}
-            value={settings.mode}
-            networkName={settings.networkName}
-            onChange={(mode, networkName) => onChange({ mode, networkName })}
-            options={networkModes({ node, lifecycle, mayAllocate })}
-            networks={node?.custom_networks}
-            nodeDefault={
-              standardName === undefined
-                ? t`The default of the node`
-                : t`The default of the node (currently ${standardName})`
-            }
-            error={errors.network_mode}
-            networkError={errors.network_name}
-          />
-        </>
-      )}
+      <CrashFields
+        id={field("crash")}
+        draft={settings.crash}
+        onChange={(crash) => onChange({ crash })}
+        defaults={nodeCrashDefaults(node?.settings)}
+        gap={gap}
+        errors={crashErrors(errors)}
+      />
+      <AutostartField
+        id={field("autostart")}
+        checked={settings.autostart}
+        onChange={(autostart) => onChange({ autostart })}
+        gap={gap}
+        error={errors.autostart}
+      />
+      <ServerTimezoneField
+        id={field("timezone")}
+        value={settings.timezone}
+        onChange={(timezone) => onChange({ timezone })}
+        gap={gap}
+        error={errors.timezone}
+      />
+      <NetworkModeField
+        id={field("network")}
+        value={settings.mode}
+        networkName={settings.networkName}
+        onChange={(mode, networkName) => onChange({ mode, networkName })}
+        options={networkModes({ node, mayAllocate })}
+        networks={node?.custom_networks}
+        nodeDefault={
+          standardName === undefined
+            ? t`The default of the node`
+            : t`The default of the node (currently ${standardName})`
+        }
+        error={errors.network_mode}
+        networkError={errors.network_name}
+      />
       <CheckRow
         id={field("force_outgoing_ip")}
         label={t`Force the outgoing IP`}
         hint={
-          !forcible
-            ? t`Not available with this network mode.`
-            : !takesPort
-              ? t`Needs a chosen node and a host port, because the address comes from that port.`
-              : t`Traffic from the server leaves the node from the address of its host port. That has to be a concrete address, not loopback.`
+          forceRefused === "rootless"
+            ? t`Not available on this node, because its Docker runs without root rights.`
+            : forceRefused === "mode"
+              ? t`Not available with this network mode.`
+              : !takesPort
+                ? t`Needs a chosen node and a host port, because the address comes from that port.`
+                : t`Traffic from the server leaves the node from the address of its host port. That has to be a concrete address, not loopback.`
         }
-        checked={settings.forceOutgoingIp && forcible && takesPort}
-        disabled={!forcible || !takesPort}
+        checked={settings.forceOutgoingIp && forceRefused === undefined && takesPort}
+        disabled={forceRefused !== undefined || !takesPort}
         onChange={(forceOutgoingIp) => onChange({ forceOutgoingIp })}
         error={errors.force_outgoing_ip}
       />

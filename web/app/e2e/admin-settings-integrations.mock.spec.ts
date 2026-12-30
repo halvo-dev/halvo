@@ -1,7 +1,8 @@
 // TASK-0598, TASK-0543: the mail transports, the Servers area, the integrations
 // (paste target with the upload dialog, telemetry with its payload, profile
 // pictures, reCAPTCHA) and the sign-in providers. `integrations=on` shows in the
-// preview what a real panel hides until it implements it. Each view: axe in light and dark, no
+// preview what a real panel hides until it implements it; the providers need no
+// such switch (TASK-0708). Each view: axe in light and dark, no
 // horizontal scroll at 320 CSS px with German text, the main path by keyboard.
 //
 // HALVO_SHOTS=<dir> also writes screenshots (1280 and 390 px, light and dark).
@@ -13,7 +14,7 @@ const MAIL = "/admin/settings/mail?mock=servers";
 const SERVERS = "/admin/settings?mock=servers#servers";
 const INTEGRATIONS = "/admin/settings?mock=servers&integrations=on#integrations";
 const STALE = "/admin/settings?mock=servers&integrations=stale#integrations";
-const PROVIDER = "/admin/identity-providers/new?mock=servers&integrations=on";
+const PROVIDER = "/admin/identity-providers/new?mock=servers";
 const TARGET = "https://telemetry.example.com/v1";
 const PASTE = "https://paste.example.com/upload";
 const SHOTS = process.env.HALVO_SHOTS;
@@ -150,7 +151,8 @@ test.describe("areas", () => {
     await page.goto("/admin/settings?mock=servers#sign-in");
     await expect(page.getByLabel("Captcha", { exact: true }).locator("option")).toHaveCount(4);
     await page.goto("/admin/identity-providers/new?mock=servers");
-    await expect(page.getByLabel("Kind").locator("option")).toHaveCount(4);
+    // Task: TASK-0708 AC-03
+    await expect(page.getByLabel("Kind").locator("option")).toHaveCount(7);
   });
 });
 
@@ -259,6 +261,20 @@ test.describe("integrations", () => {
     await expect(page.locator("[data-warning=idp]")).toContainText("api.x.com");
     await expect(page.getByLabel("Create an account for new users")).toHaveCount(0);
     await check(page, "provider-x");
+  });
+
+  // Task: TASK-0708 AC-03
+  test("the form says which provider confirms no email address", async ({ page }) => {
+    await page.goto(PROVIDER);
+    const form = page.locator("form");
+    await expect(form).toContainText(
+      "Facebook, X and Steam tell the panel no confirmed email address.",
+    );
+    for (const kind of ["facebook", "bitbucket"]) {
+      await page.getByLabel("Kind").focus();
+      await page.getByLabel("Kind").selectOption(kind);
+      await check(page, `provider-${kind}`);
+    }
   });
 });
 

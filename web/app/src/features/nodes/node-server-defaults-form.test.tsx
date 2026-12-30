@@ -3,7 +3,6 @@
 // panel without these settings shows none of the fields.
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockLifecycleSupport } from "@/features/admin-servers/lifecycle-support";
 import type { Node, NodeSettings, Schemas } from "@/lib/api";
 import * as permissions from "@/lib/permissions";
 import { makeResourceNode, makeResourceServer } from "@/mocks/fixtures";
@@ -63,18 +62,16 @@ function denyAllocations() {
 const section = async () => within(await screen.findByRole("region", { name: "Server defaults" }));
 
 beforeEach(() => {
-  mockLifecycleSupport(true);
   signIn();
 });
 afterEach(() => {
-  mockLifecycleSupport(false);
   vi.restoreAllMocks();
 });
 
 describe("server defaults of a node", () => {
   // Task: TASK-0597 AC-02
   it("shows the built-in values and saves the four crash settings together", async () => {
-    const bodies = serve();
+    const bodies = serve({ host_network_allowed: false });
     const { user } = renderApp(PAGE);
     const form = await section();
     expect(form.getByRole("switch", { name: "Restart after a crash" })).toBeChecked();
@@ -103,7 +100,7 @@ describe("server defaults of a node", () => {
 
   // Task: TASK-0597 AC-02
   it("refuses values out of range at their fields and sends nothing", async () => {
-    const bodies = serve();
+    const bodies = serve({ host_network_allowed: false });
     const { user } = renderApp(PAGE);
     const form = await section();
     const lock = form.getByLabelText("Seconds between two crashes");
@@ -183,39 +180,42 @@ describe("server defaults of a node", () => {
     expect(form.queryByRole("button", { name: "Save server defaults" })).not.toBeInTheDocument();
   });
 
-  // Task: TASK-0597 AC-02
-  it("is not offered on a panel that does not accept the settings", async () => {
-    mockLifecycleSupport(false);
-    serve({ host_network_allowed: true });
-    renderApp(PAGE);
-    expect(await screen.findByRole("region", { name: "Container defaults" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Server defaults" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Server defaults" })).not.toBeInTheDocument();
-  });
-});
-
-describe("separation of the servers on the overview", () => {
-  // Task: TASK-0597 AC-02
-  it("marks reduced isolation and names the custom networks", async () => {
-    serve({ reduced_isolation: true, custom_networks: NETWORKS });
-    renderApp(NODE);
-    const region = within(await screen.findByRole("region", { name: "Separation of the servers" }));
-    expect(region.getByText("Reduced isolation")).toBeInTheDocument();
-    const items = region.getAllByRole("listitem");
-    expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent("proxy-net");
-    expect(items[0]).toHaveTextContent(
-      "Servers in this network reach every other container in it.",
-    );
+  // Task: TASK-0708 AC-01, AC-02
+  it("says what an older node cannot apply and saves the rest", async () => {
+    const bodies = serve();
+    const { user } = renderApp(PAGE);
+    const form = await section();
+    expect(screen.getAllByRole("link", { name: "Server defaults" })).not.toHaveLength(0);
+    for (const label of ["Seconds between two crashes", "Console lines after a crash"]) {
+      expect(form.getByLabelText(label)).toHaveAttribute("readonly");
+      expect(form.getByLabelText(label)).toHaveAccessibleDescription(
+        /too old for this setting\. Update the node to use it\./,
+      );
+    }
+    await user.click(form.getByRole("switch", { name: "Exit code 0 counts as a crash" }));
+    await user.click(form.getByRole("button", { name: "Save server defaults" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.crash_defaults).toEqual({
+      enabled: true,
+      clean_exit_is_crash: false,
+      lock_seconds: 60,
+      excerpt_lines: 2,
+    });
   });
 
-  // Task: TASK-0597 AC-02
-  it("is absent while the node reports neither", async () => {
-    serve({ custom_networks: null, host_network_allowed: null });
-    renderApp(NODE);
-    expect(await screen.findByRole("tab", { name: "Overview" })).toBeInTheDocument();
-    await waitFor(() => expect(document.querySelector("[data-node-usage]")).not.toBeNull());
-    expect(screen.queryByText("Separation of the servers")).not.toBeInTheDocument();
-    expect(screen.queryByText("Reduced isolation")).not.toBeInTheDocument();
+  // Task: TASK-0708 AC-02
+  it("keeps a value from before the node went back, and lets it go", async () => {
+    const crash = { enabled: true, clean_exit_is_crash: true, lock_seconds: 120, excerpt_lines: 2 };
+    const bodies = serve({}, { crash_defaults: crash });
+    const { user } = renderApp(PAGE);
+    const form = await section();
+    const lock = form.getByLabelText("Seconds between two crashes");
+    expect(lock).toHaveValue("120");
+    expect(lock).not.toHaveAttribute("readonly");
+    await user.clear(lock);
+    await user.type(lock, "60");
+    await user.click(form.getByRole("button", { name: "Save server defaults" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.crash_defaults).toEqual({ ...crash, lock_seconds: 60 });
   });
 });

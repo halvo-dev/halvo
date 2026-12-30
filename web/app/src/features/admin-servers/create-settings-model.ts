@@ -4,6 +4,7 @@
 import { EXTERNAL_ID_PATTERN } from "@/features/admin-servers/details-form";
 import {
   type CrashDraft,
+  crashBeyondOldNodes,
   crashOverrides,
   crashProblems,
   FOLLOW_NODE,
@@ -66,29 +67,34 @@ export type SettingsProblem =
   | "crash:lock_seconds"
   | "crash:excerpt_lines";
 
+/** The settings a node before NodeLink v1.13 cannot apply. */
+export type GapProblem = "crash:lock_seconds" | "crash:excerpt_lines" | "autostart" | "timezone";
+
 export interface SettingsRead {
   body: Partial<CreateRequest>;
   problems: SettingsProblem[];
+  /** What the chosen node cannot apply; the panel would refuse the server. */
+  beyondNode: GapProblem[];
   lineProblem: LineProblem | undefined;
 }
 
 export function readCreateSettings(
   settings: CreateSettings,
   {
-    lifecycle,
+    outdated,
     ownLine,
     definition,
     takesPort,
     forcible,
   }: {
-    /** The panel accepts the settings behind lifecycle-support.ts. */
-    lifecycle: boolean;
+    /** The chosen node has no NodeLink v1.13 (see `nodeGap`). */
+    outdated: boolean;
     /** The viewer may give the server its own startup line and the egg takes one. */
     ownLine: boolean;
     definition: Pick<EggDefinition, "variables"> | undefined;
     /** The server gets a host port on a chosen node. */
     takesPort: boolean;
-    /** The network mode allows a forced outgoing IP. */
+    /** The network mode and the node allow a forced outgoing IP (see `forcedIpRefusal`). */
     forcible: boolean;
   },
 ): SettingsRead {
@@ -103,12 +109,17 @@ export function readCreateSettings(
     // The address is the one of the host port; without one the choice is off.
     ...(settings.forceOutgoingIp && forcible && takesPort ? { force_outgoing_ip: true } : {}),
   };
-  if (!lifecycle) return { body, problems, lineProblem: undefined };
-
   for (const field of crashProblems(settings.crash)) problems.push(`crash:${field}`);
   if (settings.mode === "custom" && settings.networkName === "") problems.push("network_name");
   const crash = crashOverrides(FOLLOW_NODE, settings.crash);
   const own = ownLine ? settings.own : null;
+  const beyondNode: GapProblem[] = outdated
+    ? [
+        ...crashBeyondOldNodes(settings.crash).map((field) => `crash:${field}` as const),
+        ...(settings.autostart ? [] : ["autostart" as const]),
+        ...(settings.timezone === "" ? [] : ["timezone" as const]),
+      ]
+    : [];
   return {
     body: {
       ...body,
@@ -120,6 +131,7 @@ export function readCreateSettings(
       ...(settings.mode === "custom" ? { network_name: settings.networkName } : {}),
     },
     problems,
+    beyondNode,
     lineProblem:
       own === null
         ? undefined

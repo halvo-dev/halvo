@@ -20,6 +20,7 @@ import {
   crashOverrides,
   crashProblems,
   nodeCrashDefaults,
+  nodeGap,
 } from "@/features/admin-servers/lifecycle-model";
 import {
   AutostartField,
@@ -61,7 +62,9 @@ export function RuntimeSettingsForm({
   const { t, i18n } = useLingui();
   const id = useId();
   const crashText = useCrashErrorText();
-  const defaults = nodeCrashDefaults(useServerNode(admin.server)?.settings);
+  const node = useServerNode(admin.server);
+  const defaults = nodeCrashDefaults(node?.settings);
+  const gap = nodeGap(node);
   const stored = draftOf(admin);
   const [draft, setDraft] = useState(stored);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -160,18 +163,21 @@ export function RuntimeSettingsForm({
         draft={draft.crash}
         onChange={(next) => edit({ crash: next })}
         defaults={defaults}
+        gap={gap}
         errors={errors}
       />
       <AutostartField
         id={`${id}-autostart`}
         checked={draft.autostart}
         onChange={(autostart) => edit({ autostart })}
+        gap={gap}
         error={errors.autostart}
       />
       <ServerTimezoneField
         id={`${id}-timezone`}
         value={draft.timezone}
         onChange={(timezone) => edit({ timezone })}
+        gap={gap}
         error={errors.timezone}
       />
       <OomKillerFact id={`${id}-oom`} requested={admin.server.oom_killer !== false} />

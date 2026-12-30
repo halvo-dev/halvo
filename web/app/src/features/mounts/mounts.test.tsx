@@ -154,10 +154,10 @@ describe("/admin/mounts", () => {
     await user.clear(source);
     await user.type(source, "/srv/Größe/Übersicht");
     await user.clear(target);
-    await user.type(target, "/home/container/maps");
+    await user.type(target, "/etc/hosts");
     await user.click(screen.getByRole("button", { name: "Create mount" }));
     expect(target).toHaveFocus();
-    expect(target).toHaveAccessibleDescription(/The container path must be below \/mnt\//);
+    expect(target).toHaveAccessibleDescription(/belongs to the system or to Halvo/);
 
     await user.clear(target);
     await user.type(target, "/mnt/karten");

@@ -30,7 +30,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AdminResourcesSection } from "@/features/admin-servers/admin-resources-section";
 import { AdminServerSection, AdminTag } from "@/features/admin-servers/admin-server-sections";
 import { type NetworkMode, networkModes } from "@/features/admin-servers/lifecycle-model";
-import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
 import { NetworkModeField } from "@/features/admin-servers/network-mode";
 import { CheckRow } from "@/features/admin-servers/runtime-fields";
 import { RuntimePolicySection } from "@/features/admin-servers/runtime-policy";
@@ -303,7 +302,6 @@ function StartupEditor({ source }: { source: Source }) {
   const server = source.server;
   const isAdmin = source.kind === "admin";
   const offline = server.runtime_state === "offline";
-  const lifecycle = isAdmin && lifecycleSupported();
   // A line of the server's own exists only for an egg in shell mode (AC-01).
   const shell = source.kind === "admin" && isShellMode(source.definition);
   const node = useServerNode(server);
@@ -644,9 +642,7 @@ function StartupEditor({ source }: { source: Source }) {
   const reinstallId = `${formId}-reinstall`;
   const networkHint = !offline
     ? t`The network mode can be changed only while the server is offline. Stop it first.`
-    : lifecycle
-      ? t`Macvlan and custom networks with the driver macvlan or ipvlan give the server an address of its own and replace its allocations. The other modes keep them.`
-      : t`Switching takes an address from the node's macvlan pool or gives it back, and replaces the server's allocations.`;
+    : t`Macvlan and custom networks with the driver macvlan or ipvlan give the server an address of its own and replace its allocations. The other modes keep them.`;
 
   let imageField: ReactNode;
   if (source.kind === "admin") {
@@ -761,7 +757,7 @@ function StartupEditor({ source }: { source: Source }) {
 
   /** The egg's command; with an egg in shell mode the server can have its own. */
   function commandField(select: ReactNode) {
-    if (source.kind !== "admin" || !(shell && lifecycle)) {
+    if (source.kind !== "admin" || !shell) {
       return (
         <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor={startupId}>{t`Startup command`}</Label>
@@ -892,12 +888,12 @@ function StartupEditor({ source }: { source: Source }) {
           )}
           {imageField}
           {/* An egg in shell mode has its preview beside the choice of the command. */}
-          {!(shell && lifecycle) && (
+          {!shell && (
             <div className="flex min-w-0 flex-col gap-2">
               <h3 className="text-sm font-medium">
                 <Trans>Command template</Trans>
               </h3>
-              <CommandLine argv={argv} shell={shell} />
+              <CommandLine argv={argv} />
               <p className="text-sm text-muted-foreground">
                 <Trans>
                   Highlighted placeholders such as{" "}
@@ -948,7 +944,6 @@ function StartupEditor({ source }: { source: Source }) {
                 }}
                 options={networkModes({
                   node,
-                  lifecycle,
                   mayAllocate: canPerform(user, "admin.servers.allocations", server),
                   current: initialNetwork,
                 })}
@@ -992,16 +987,14 @@ function StartupEditor({ source }: { source: Source }) {
                   </Trans>
                 </p>
               </div>
-              {lifecycle && (
-                <CheckRow
-                  id={`${formId}-skip`}
-                  label={t`Skip install scripts on this server`}
-                  hint={t`An installation or reinstallation then runs no script and leaves the files as they are. Changing this starts nothing.`}
-                  checked={skipInstall}
-                  onChange={setSkipInstall}
-                  error={errors.get("/skip_install")}
-                />
-              )}
+              <CheckRow
+                id={`${formId}-skip`}
+                label={t`Skip install scripts on this server`}
+                hint={t`An installation or reinstallation then runs no script and leaves the files as they are. Changing this starts nothing.`}
+                checked={skipInstall}
+                onChange={setSkipInstall}
+                error={errors.get("/skip_install")}
+              />
             </>
           )}
         </PreviewSection>

@@ -55,7 +55,7 @@ These rules hold for the place where the mount ends up. An image can have a syml
 
 The daemon log names the path when it differs from the target (`the image leads a mount target to another path`). For the lookup the daemon creates a container named `halvo-<server>-look-<command>`, which never starts, and removes it at once.
 
-A target below `/home/container` needs the consent of the node, see the next section. Every other path is possible. A mount hides what the image has at that path, so a target such as `/usr` can keep the server from starting.
+A target below `/home/container` needs the consent of the node, see the next section. Every other path is possible, but a target outside `/mnt/` needs a daemon with protocol version 1.13. The form of the mount names the nodes that start their servers without it, and whether an update helps. A mount hides what the image has at that path, so a target such as `/usr` can keep the server from starting.
 
 ### Mounts among the files of a server
 

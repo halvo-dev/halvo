@@ -674,6 +674,10 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 		requireLifecycleSupport(node, DefaultLifecycle(), life) != nil {
 		return Transfer{}, errTargetUnavailable
 	}
+	if srv.ForceOutgoingIP && !hasForcedEgress(node) {
+		return Transfer{}, errForceRootless("Server " + srv.ID + " has a forced outgoing IP, which the target node does not have, because its Docker runs without root rights. " +
+			"Switch the forced outgoing IP off, or choose another node.")
+	}
 	if err := s.checkTransferMounts(ctx, tx, srv, in.TargetNodeID); err != nil {
 		return Transfer{}, err
 	}
