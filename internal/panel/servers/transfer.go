@@ -438,27 +438,38 @@ func (s *Service) ListTransfers(ctx context.Context, subj authz.Subject, f Trans
 	return list, false, nil
 }
 
-// lockTransferNodes takes the node rows of a start in ID order (doc.go):
-// the target with LockNode (the admission counts and inserts under it,
-// S-11), every source FOR SHARE. The transfer row references its source, so
-// without the share lock a forced delete or a decommission that holds the
-// source would not see a start that is about to commit. A source that is
-// gone is skipped: its server moved or is gone, too (admitTransfer).
-func (s *Service) lockTransferNodes(ctx context.Context, tx pgx.Tx, target string, sources ...string) error {
-	nodes := append(slices.Clone(sources), target)
+// lockTransferStart takes the node rows of a start in ID order and then the
+// servers (doc.go), every node with LockNode:
+//
+//   - the target, because the admission counts and inserts under its row (S-11);
+//   - the sources, because the transfer row references them: a forced delete or a
+//     decommission that holds the source would not see a start that is about to
+//     commit;
+//   - the nodes with an open resource update of one of the servers: a server may
+//     have left that node. The start inserts cores that name the command of the
+//     update. Whoever ends the update holds that command and waits for the
+//     server, and some hold the node row only FOR SHARE. A new update opens on
+//     the source, whose row is locked by then.
+//
+// A node other than the target that is gone is skipped: its servers moved or are
+// gone, too (admitTransfer), and its updates have ended.
+func (s *Service) lockTransferStart(ctx context.Context, tx pgx.Tx, target string, sources []string, serverIDs ...string) error {
+	rows, err := tx.Query(ctx, `SELECT node_id FROM servers.resource_updates WHERE server_id = ANY($1) AND state IN ('pending', 'uncertain')`, serverIDs)
+	if err != nil {
+		return dbErr("nodes of open updates", err)
+	}
+	updating, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return dbErr("nodes of open updates", err)
+	}
+	nodes := slices.Concat(sources, updating, []string{target})
 	slices.Sort(nodes)
 	for _, id := range slices.Compact(nodes) {
-		if id == target {
-			if err := s.Infra.LockNode(ctx, tx, id); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := s.Infra.LockNodeShare(ctx, tx, id); err != nil && !errors.Is(err, infra.ErrNodeNotFound) {
+		if err := s.Infra.LockNode(ctx, tx, id); err != nil && (id == target || !errors.Is(err, infra.ErrNodeNotFound)) {
 			return err
 		}
 	}
-	return nil
+	return lockServers(ctx, tx, serverIDs...)
 }
 
 // lockServers locks servers in ID order. One that is gone is skipped: the
@@ -475,7 +486,7 @@ func lockServers(ctx context.Context, tx pgx.Tx, serverIDs ...string) error {
 }
 
 // StartTransfer starts a transfer of a server (startServerTransfer, D2):
-// in one transaction under the node rows (lockTransferNodes) the target
+// in one transaction under the node rows (lockTransferStart) the target
 // admission, the pending target holds, the transfer row and, when a stream
 // slot is free, the first PrepareTransferIn.
 func (s *Service) StartTransfer(ctx context.Context, subj authz.Subject, serverID string, in TransferInput, idemKey *string, encode TransferEncoder) (TransferResult, error) {
@@ -497,10 +508,7 @@ func (s *Service) StartTransfer(ctx context.Context, subj authz.Subject, serverI
 	var res TransferResult
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() error {
-			if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, srv.NodeID); err != nil {
-				return err
-			}
-			return lockServers(ctx, tx, serverID)
+			return s.lockTransferStart(ctx, tx, in.TargetNodeID, []string{srv.NodeID}, serverID)
 		}); err != nil || replay != nil {
 			if replay != nil {
 				res = TransferResult{Body: replay.Body, Replayed: true}
@@ -559,7 +567,7 @@ func transferUniqueViolation(err error) bool {
 }
 
 // admitTransfer is the part of a start that runs under the node rows and the
-// server row (lockTransferNodes, lockServers; D2, D26, S-11): the target checks,
+// server row (lockTransferStart; D2, D26, S-11): the target checks,
 // the target allocations, the server's state, the admission of
 // memory, disk, cores and the node-local repository, the transfer row, the
 // pending target holds and the start event. activeCode is the refusal for
@@ -650,7 +658,7 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 		return Transfer{}, denied(err)
 	}
 	// Again with an open resource update, which may succeed during the transfer.
-	next, err := s.withOpenUpdate(ctx, tx, srv)
+	next, updateID, err := s.withOpenUpdate(ctx, tx, srv)
 	if err != nil {
 		return Transfer{}, err
 	}
@@ -744,11 +752,9 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 		return Transfer{}, err
 	}
 	// D2, S-11: memory, disk and cores on the target, the transfer counted
-	// as pending (NodeClaims counts the server on the target from now on;
-	// admit adds it with its values).
-	target := srv
-	target.NodeID = in.TargetNodeID
-	if err := s.admit(ctx, tx, subj, r, Server{ID: srv.ID, NodeID: in.TargetNodeID}, target, false, nil); err != nil {
+	// as pending (NodeClaims counts the server on the target from now on,
+	// also with an open update; the admission adds it with these values).
+	if err := s.admitTransferTarget(ctx, tx, r, in.TargetNodeID, srv, next, updateID); err != nil {
 		return Transfer{}, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE servers.dedicated_cores SET transfer_id=$3, transfer_role='target'
@@ -939,7 +945,7 @@ type BatchInput struct {
 type BatchEncoder func(Batch) ([]byte, error)
 
 // CreateBatch creates one pending transfer per server in one transaction
-// under the node rows (lockTransferNodes, D12): any refusal refuses the whole
+// under the node rows (lockTransferStart, D12): any refusal refuses the whole
 // batch; a server with a non-terminal transfer is 409 transfer_exists.
 func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchInput, idemKey *string, encode BatchEncoder) (TransferResult, error) {
 	if err := s.Authz.Check(ctx, subj, permissions.AdminServersTransfer, authz.AdminNode(in.TargetNodeID)); err != nil {
@@ -979,10 +985,7 @@ func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchI
 		// Every server before the first row that names the requester: the
 		// key, the batch, a transfer.
 		if replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() error {
-			if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, slices.Collect(maps.Values(sources))...); err != nil {
-				return err
-			}
-			return lockServers(ctx, tx, in.ServerIDs...)
+			return s.lockTransferStart(ctx, tx, in.TargetNodeID, slices.Collect(maps.Values(sources)), in.ServerIDs...)
 		}); err != nil || replay != nil {
 			if replay != nil {
 				res = TransferResult{Body: replay.Body, Replayed: true}

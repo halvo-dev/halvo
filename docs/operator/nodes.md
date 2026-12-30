@@ -326,7 +326,7 @@ The editor in the browser opens and saves files up to 4 MiB. Change the limit un
 
 ## Moving or removing a node
 
-Servers move between nodes with a transfer: **Move to another node** (**Auf anderen Knoten verschieben**) in the **Transfer** section of the server's admin page (**Servers & games → All servers**, then the server), or several at once under **Servers & games → Transfers** (**Server & Spiele → Übertragungen**). To retire a node, transfer or delete its servers, then [uninstall](uninstall.md#node) `halvod` and delete the node in the panel.
+Servers move between nodes with a transfer: **Move to another node** (**Auf anderen Knoten verschieben**) in the **Transfer** section of the server's admin page (**Servers & games → All servers**, then the server), or several at once under **Servers & games → Transfers** (**Server & Spiele → Übertragungen**). The target needs the same free memory, disk and CPU cores as for a new server of that size. While a node has not yet answered a change of the server's limits, either the old or the new limits can end up applying, so the target needs room for both; what is not needed is free again after the answer. To retire a node, transfer or delete its servers, then [uninstall](uninstall.md#node) `halvod` and delete the node in the panel.
 
 Deleting a node (**Delete node…** (**Knoten löschen …**) in the node page's **Decommission node** section, or `DELETE /api/application/nodes/{node_id}`) needs a root admin in sudo mode. The panel refuses it while the node is online and not decommissioned, while any server (including a force-deleted one still waiting for the node) is on it, while one of its transfers is not finished, while a backup repository is still bound to it, or while a database host is restricted to this node alone (change the host's nodes first). Deleting removes the node's ports, its bindings to mounts (a mount restricted to this node alone is deleted with it, because an empty node list would make it apply to every node) and its backup-target binding.
 
@@ -340,6 +340,8 @@ When a node's host is lost permanently (disk or hardware failure, deleted VM), i
 4. Delete the node once nothing is left on it. If backup repositories are still bound to it, move them to another node, or delete their backups first.
 
 Owners whose servers were removed this way can delete their accounts again. Decommissioning can be repeated safely; a server whose deletion still waits for another node's transfer cleanup is removed as soon as that node answers.
+
+A server that had already moved to another node stays. If the lost node never confirmed a change of this server's limits, the decommission ends that change as lost (`command_lost`): the server keeps its present limits, what the change had reserved is free, and you can change the limits again. While a transfer of the server is still running, the change stays open. Decommission the node once more (**Decommission again…**, **Erneut stilllegen …**) when the transfer has ended.
 
 ### Recovering from a lost node
 

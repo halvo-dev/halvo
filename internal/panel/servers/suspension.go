@@ -71,7 +71,10 @@ func (s *Service) SetSuspension(ctx context.Context, subj authz.Subject, serverI
 }
 
 // checkSuspension decides whether the locked server cur can take the state
-// suspended. It writes nothing; change is false when cur has that state.
+// suspended. It writes nothing; change is false when cur has that state. An open
+// resource update holds nobody back: the success of the node counts for the new
+// generation (applyUpdateResult), and with an offline node it can take days
+// (TASK-0724).
 func (s *Service) checkSuspension(ctx context.Context, tx pgx.Tx, cur Server, suspended bool) (change bool, err error) {
 	// SPEC-0011 D29: 409 server_transferring before any change.
 	if err := transferstate.Conflict(ctx, tx, cur.ID); err != nil {
@@ -82,13 +85,6 @@ func (s *Service) checkSuspension(ctx context.Context, tx pgx.Tx, cur Server, su
 	}
 	if (cur.SuspendedAt != nil) == suspended {
 		return false, nil
-	}
-	// The generation bump would make an open resource update's success
-	// outdated (as an egg update, SPEC-0004 D88).
-	if _, open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
-		return false, err
-	} else if open {
-		return false, problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
 	}
 	return true, nil
 }
@@ -148,11 +144,11 @@ const ownedAttempts = 3
 // SetOwnerSuspension suspends or unsuspends every server that ownerID owns
 // (TASK-0545, setAdminUserServersSuspension) by the rules of SetSuspension. One
 // transaction decides and writes: every check of every server comes before the
-// first write, so one refused server (in a transfer, in a deletion or with an
-// open resource update) refuses the call, and the answer names it. A server
-// that has the requested state is not touched and refuses nothing, so a repeated
-// call succeeds and changes nothing. Each changed server records its own event,
-// and admin:user.servers-suspension counts them.
+// first write, so one refused server (in a transfer or in a deletion) refuses the
+// call, and the answer names it. A server that has the requested state is not
+// touched and refuses nothing, so a repeated call succeeds and changes nothing.
+// Each changed server records its own event, and admin:user.servers-suspension
+// counts them.
 //
 // authorize is the decision of the auth module about the caller and the owner
 // (auth.Admin.ServersSuspension); it locks both accounts. admin.servers.suspend

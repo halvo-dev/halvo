@@ -124,7 +124,7 @@ func TestUninstallPurgeUnmountsBelowDataFirst(t *testing.T) {
 	}}
 	sys := &loggedSystem{log: &log}
 	var out bytes.Buffer
-	o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: loggedContainers(&log), PanelInstalled: noPanel,
+	o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: loggedContainers(&log), PanelInstalled: noPanel,
 		EnvFile: filepath.Join(base, "missing.env"), TLSDir: filepath.Join(base, "missing-tls")}
 	mounts.attach(&o)
 	if code := Uninstall(t.Context(), o); code != 0 {
@@ -175,7 +175,7 @@ func TestUninstallPurgeUnmountIdempotent(t *testing.T) {
 	mounts := &fakeMounts{points: []string{servers + "/srv_a", servers + "/srv_b"}, gone: map[string]bool{servers + "/srv_a": true}}
 	for run := range 2 {
 		var out bytes.Buffer
-		o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: &recordSystem{}, Containers: &fakeContainers{}, PanelInstalled: noPanel,
+		o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: &recordSystem{}, Containers: &fakeContainers{}, PanelInstalled: noPanel,
 			EnvFile: filepath.Join(base, "missing.env"), TLSDir: filepath.Join(base, "missing-tls")}
 		mounts.attach(&o)
 		if code := Uninstall(t.Context(), o); code != 0 {
@@ -205,7 +205,7 @@ func TestUninstallPurgeUnmountFailureNamesTheMount(t *testing.T) {
 		m.log = &log
 		sys := &recordSystem{}
 		var out bytes.Buffer
-		o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &fakeContainers{}, PanelInstalled: noPanel,
+		o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &fakeContainers{}, PanelInstalled: noPanel,
 			EnvFile: filepath.Join(base, "missing.env"), TLSDir: filepath.Join(base, "missing-tls")}
 		m.attach(&o)
 		if code := Uninstall(t.Context(), o); code != 1 {
@@ -233,7 +233,7 @@ func TestUninstallPurgeRefusesWithoutMountTable(t *testing.T) {
 	c, base := purgeHost(t)
 	sys := &recordSystem{}
 	var out bytes.Buffer
-	o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &fakeContainers{}, PanelInstalled: noPanel,
+	o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &fakeContainers{}, PanelInstalled: noPanel,
 		EnvFile: filepath.Join(base, "missing.env"), TLSDir: filepath.Join(base, "missing-tls"),
 		Mountinfo: func() (io.ReadCloser, error) { return nil, os.ErrPermission }}
 	if code := Uninstall(t.Context(), o); code != 1 || len(sys.calls) != 0 || !strings.Contains(out.String(), "reading the mount table failed") {
@@ -249,7 +249,7 @@ func TestUninstallKeepsMounts(t *testing.T) {
 	var log []string
 	mounts := &fakeMounts{log: &log, points: []string{servers + "/srv_a"}}
 	var out bytes.Buffer
-	o := UninstallOptions{Config: c, In: strings.NewReader(""), Out: &out, System: &recordSystem{}}
+	o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader(""), Out: &out, System: &recordSystem{}}
 	mounts.attach(&o)
 	if code := Uninstall(t.Context(), o); code != 0 || len(log) != 0 || mounts.reads != 0 {
 		t.Fatalf("exit %d, unmounts %q, reads %d: %s", code, log, mounts.reads, out.String())

@@ -49,6 +49,8 @@ type DecommissionResult struct {
 	Transfers int
 	// LocalLost counts the forgotten node-local repositories.
 	LocalLost int
+	// Updates counts the open resource updates ended as lost.
+	Updates int
 }
 
 var (
@@ -68,8 +70,9 @@ func (s *Service) nodeBackups() NodeBackups {
 // (lockForPurge): the fence (infra.FenceNodeTx: refused while online), the
 // node's transfers, then every server of the node purged in the deletion
 // order of D45 (revocation, databases orphaned, repositories kept or deleted
-// per keepBackups), the node-local repositories forgotten, and
-// admin:node.decommission.
+// per keepBackups), the open updates of the servers that have left the node
+// ended (loseUpdatesOfMovedServers), the node-local repositories forgotten,
+// and admin:node.decommission.
 func (s *Service) DecommissionNode(ctx context.Context, subj authz.Subject, nodeID, confirmName string, keepBackups bool) (DecommissionResult, error) {
 	if err := adminDecision(nodescope.Independent(ctx, s.Authz, subj, permissions.AdminNodesManage)); err != nil {
 		return DecommissionResult{}, err
@@ -81,7 +84,7 @@ func (s *Service) DecommissionNode(ctx context.Context, subj authz.Subject, node
 	if confirmName != node.Name {
 		return DecommissionResult{}, errDecommissionConfirm
 	}
-	others, err := transferPeers(ctx, s.Pool, nodeID)
+	others, err := decommissionPeers(ctx, s.Pool, nodeID)
 	if err != nil {
 		return DecommissionResult{}, err
 	}
@@ -97,7 +100,7 @@ func (s *Service) DecommissionNode(ctx context.Context, subj authz.Subject, node
 				return err
 			}
 		}
-		peers, err := transferPeers(ctx, tx, nodeID)
+		peers, err := decommissionPeers(ctx, tx, nodeID)
 		if err != nil {
 			return err
 		}
@@ -124,6 +127,9 @@ func (s *Service) DecommissionNode(ctx context.Context, subj authz.Subject, node
 		if err := s.purgeNodeServers(ctx, tx, nodeID, keepBackups, &res); err != nil {
 			return err
 		}
+		if err := s.loseUpdatesOfMovedServers(ctx, tx, nodeID, &res); err != nil {
+			return err
+		}
 		if nb := s.nodeBackups(); nb != nil {
 			if res.LocalLost, err = nb.ForgetNodeLocalRepositoriesTx(ctx, tx, nodeID); err != nil {
 				return err
@@ -141,15 +147,18 @@ func (s *Service) DecommissionNode(ctx context.Context, subj authz.Subject, node
 	}
 	s.Infra.AfterFence(nodeID)
 	s.Logger.InfoContext(ctx, "node decommissioned", "node_id", nodeID, "servers_purged", res.Purged,
-		"servers_waiting", res.Waiting, "servers_kept", res.Kept, "transfers", res.Transfers, "node_local_repositories_lost", res.LocalLost)
+		"servers_waiting", res.Waiting, "servers_kept", res.Kept, "transfers", res.Transfers, "node_local_repositories_lost", res.LocalLost, "updates_lost", res.Updates)
 	return res, nil
 }
 
-// transferPeers returns the other node of every transfer of nodeID that is
-// not terminal, in ID order.
-func transferPeers(ctx context.Context, q db.DBTX, nodeID string) ([]string, error) {
-	rows, err := q.Query(ctx, `SELECT DISTINCT CASE WHEN source_node_id=$1 THEN target_node_id ELSE source_node_id END AS peer
- FROM servers.transfers WHERE (source_node_id=$1 OR target_node_id=$1) AND state NOT IN ('done','failed','canceled','reverted') ORDER BY peer`, nodeID)
+// decommissionPeers returns, in ID order, the other nodes whose rows a
+// decommission of nodeID changes: the other node of every transfer that is not
+// terminal, and the node of every server that has left with an open update,
+// whose cores there become free.
+func decommissionPeers(ctx context.Context, q db.DBTX, nodeID string) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT CASE WHEN source_node_id=$1 THEN target_node_id ELSE source_node_id END AS peer
+ FROM servers.transfers WHERE `+openNodeTransfers+`
+ UNION SELECT node_id FROM servers.servers WHERE id IN (`+movedWithOpenUpdate+`) ORDER BY peer`, nodeID)
 	if err != nil {
 		return nil, err
 	}
@@ -158,6 +167,11 @@ func transferPeers(ctx context.Context, q db.DBTX, nodeID string) ([]string, err
 
 // openNodeTransfers selects the transfers of the node $1 that are not terminal.
 const openNodeTransfers = `(source_node_id=$1 OR target_node_id=$1) AND state NOT IN ` + transferstate.Terminal
+
+// movedWithOpenUpdate selects the servers on another node that still have an
+// open resource update of the node $1.
+const movedWithOpenUpdate = `SELECT u.server_id FROM servers.resource_updates u JOIN servers.servers m ON m.id=u.server_id
+ WHERE u.node_id=$1 AND u.state IN ('pending', 'uncertain') AND m.node_id<>$1`
 
 // finishNodeTransfers is SPEC-0011 D50 inside the decommission (the node is
 // fenced and decommissioned already, so every cleanup record of it created
@@ -262,20 +276,48 @@ func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string
 	return nil
 }
 
+// loseUpdatesOfMovedServers ends every open resource update of the node whose
+// server has left it, as a Hello that no longer knows the command does
+// (loseUpdate): the node never answers, so the server could not be changed
+// again, and what the update reserved on its new node would stay taken. An
+// update of a server that is still moving stays open. The caller holds the node
+// rows (decommissionPeers) and the servers (lockForPurge).
+func (s *Service) loseUpdatesOfMovedServers(ctx context.Context, tx pgx.Tx, nodeID string, res *DecommissionResult) error {
+	rows, err := tx.Query(ctx, `SELECT command_id FROM servers.resource_updates
+ WHERE node_id=$1 AND state IN ('pending', 'uncertain') AND server_id IN (`+movedWithOpenUpdate+`)
+ AND server_id NOT IN (SELECT server_id FROM servers.transfers WHERE state NOT IN `+transferstate.Settled+`) ORDER BY command_id`, nodeID)
+	if err != nil {
+		return dbErr("open updates of moved servers", err)
+	}
+	open, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return dbErr("open updates of moved servers", err)
+	}
+	for _, id := range open {
+		if err := s.loseUpdate(ctx, tx, nodeID, id); err != nil {
+			return err
+		}
+	}
+	res.Updates = len(open)
+	return nil
+}
+
 // lockForPurge locks everything a decommission waits for on the servers of the
 // node and of its open transfers, each kind in ID order (D37): their
 // allocations (desired and held), the server rows, then their owners together
-// with the requesters of the open transfers (lockTransfers). Among the server
-// rows are those that were restored from a node-local repository of the node
-// and are on another node by now: forgetting the repository writes them.
+// with the requesters of the open transfers (lockTransfers), and at last the
+// dedicated cores of these servers on every node. Among the server
+// rows are those on another node that the decommission writes as well: with an
+// open update of the node (loseUpdatesOfMovedServers), or restored from a
+// node-local repository of the node (forgetting the repository).
 //
 // All of it comes before the first repository (the fence), before the first
 // write that reaches a server through a foreign key (a cleanup command), and
 // before the first purge, because that one takes the global revocation head,
 // for which other holders of these rows wait: a suspension with its server
 // row, a password change with its user row. The purge needs the owners FOR KEY SHARE (it
-// updates a server row twice, doc.go). They come last, because an account
-// deletion locks the servers of its memberships before the user. The purge
+// updates a server row twice, doc.go). They come after the servers, because an
+// account deletion locks the servers of its memberships before the user. The purge
 // reaches the eggs the same way, but nobody holds an egg against a foreign key
 // and waits for a server; an egg locked here, before the servers, would close
 // a cycle with an import that changes the egg's source UUID.
@@ -285,6 +327,13 @@ func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, nodeID string) er
 		return err
 	}
 	serverIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	if rows, err = tx.Query(ctx, movedWithOpenUpdate, nodeID); err != nil {
+		return err
+	}
+	updated, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return err
 	}
@@ -312,10 +361,10 @@ func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, nodeID string) er
 		return err
 	}
 	q := store.New(tx)
-	locks := slices.Concat(serverIDs, restored)
+	locks := slices.Concat(serverIDs, updated, restored)
 	slices.Sort(locks)
 	for _, id := range slices.Compact(locks) {
-		if !slices.Contains(serverIDs, id) {
+		if !slices.Contains(serverIDs, id) && !slices.Contains(updated, id) {
 			// Its node row is not held, so it may be gone by now.
 			if _, err := tx.Exec(ctx, `SELECT id FROM servers.servers WHERE id=$1 FOR NO KEY UPDATE`, id); err != nil {
 				return dbErr("lock restored server", err)
@@ -331,7 +380,8 @@ func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, nodeID string) er
  ORDER BY id FOR KEY SHARE`, serverIDs); err != nil {
 		return dbErr("lock owners and requesters", err)
 	}
-	return nil
+	_, err = lockServerCores(ctx, tx, slices.Concat(serverIDs, updated)...)
+	return err
 }
 
 // purgeLostServer marks one server of a decommissioned node forced (its
@@ -451,8 +501,13 @@ func (s *Service) DeleteNode(ctx context.Context, subj authz.Subject, nodeID str
 		}
 		for _, stmt := range []string{
 			`DELETE FROM servers.resource_updates WHERE node_id=$1 OR command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
+			// The cores on this node and those on other nodes that one of its updates
+			// reserved, locked at once in the order of doc.go. The update ended
+			// without an answer, so its cores go like those of a failed one.
+			`SELECT 1 FROM servers.dedicated_cores WHERE node_id=$1 OR pending_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1) ORDER BY node_id, core_index FOR UPDATE`,
 			`DELETE FROM servers.dedicated_cores WHERE node_id=$1`,
-			`UPDATE servers.dedicated_cores SET pending_command_id=NULL WHERE pending_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
+			`DELETE FROM servers.dedicated_cores WHERE NOT running AND pending_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
+			`UPDATE servers.dedicated_cores SET desired=false, pending_command_id=NULL WHERE pending_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
 			`DELETE FROM servers.commands WHERE node_id=$1`,
 			`DELETE FROM servers.transfers WHERE source_node_id=$1 OR target_node_id=$1`,
 			`DELETE FROM servers.transfer_batches WHERE target_node_id=$1`,

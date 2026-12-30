@@ -3,6 +3,7 @@ package servers
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"time"
@@ -201,39 +202,65 @@ func (s *Service) storeApplied(ctx context.Context, tx pgx.Tx, nodeID string, a 
 
 // syncRunning sets the running flag of a server's core rows: true for a
 // core whose logical CPUs all run in the server's dedicated container,
-// false otherwise; rows neither desired nor running are deleted.
+// false otherwise; rows neither desired nor running are deleted. A core that
+// the container uses without a row (after an update that counted as lost and
+// ran after all) gets one that is only running, so no other server gets the
+// core until the container stops or leaves it. If another server has it by
+// then, it stays with that one.
 func (s *Service) syncRunning(ctx context.Context, tx pgx.Tx, nodeID, serverID string, ap *Applied) error {
-	rows, err := lockCores(ctx, tx, nodeID)
+	rows, err := serverCoresOn(ctx, tx, nodeID, serverID)
 	if err != nil {
 		return err
 	}
-	var r infra.Resources
-	if ap.running() && ap.CPUMode == CPUDedicated {
-		if r, err = s.Infra.NodeResources(ctx, tx, nodeID); err != nil {
-			return err
-		}
-	}
-	set := map[uint32]bool{}
-	for _, c := range ap.Cpuset {
-		set[c] = true
+	used, err := s.usedCores(ctx, tx, nodeID, ap)
+	if err != nil {
+		return err
 	}
 	snap := snapshot(rows)
 	for _, c := range rows {
-		if c.server != serverID {
-			continue
-		}
-		run := false
-		if ap.running() && ap.CPUMode == CPUDedicated {
-			if core, ok := r.Core(c.index); ok {
-				run = true
-				for _, l := range core.LogicalCPUs {
-					run = run && set[uint32(l)] //nolint:gosec // ≥ 0
-				}
-			}
-		}
-		c.running = run
+		c.running = used[c.index]
+		delete(used, c.index)
 	}
-	return writeCores(ctx, tx, nodeID, rows, snap)
+	if err := writeCores(ctx, tx, nodeID, rows, snap); err != nil {
+		return err
+	}
+	for _, i := range slices.Sorted(maps.Keys(used)) {
+		if _, err := store.New(tx).InsertRunningCore(ctx, store.InsertRunningCoreParams{NodeID: nodeID, CoreIndex: int32(i), ServerID: serverID}); err != nil { //nolint:gosec // ≤ 255
+			return dbErr("keep a running core", err)
+		}
+	}
+	return nil
+}
+
+// usedCores are the cores of the node whose logical CPUs all run in the
+// dedicated container of ap.
+func (s *Service) usedCores(ctx context.Context, tx pgx.Tx, nodeID string, ap *Applied) (map[int]bool, error) {
+	used := map[int]bool{}
+	if !ap.running() || ap.CPUMode != CPUDedicated {
+		return used, nil
+	}
+	r, err := s.Infra.NodeResources(ctx, tx, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range r.Cores {
+		if !slices.ContainsFunc(c.LogicalCPUs, func(l int) bool { return !slices.Contains(ap.Cpuset, uint32(l)) }) { //nolint:gosec // ≥ 0
+			used[c.Index] = true
+		}
+	}
+	return used, nil
+}
+
+// usesCoreOfAnother reports whether the container of srv runs on a core that
+// belongs to another server. The caller holds the node row.
+func (s *Service) usesCoreOfAnother(ctx context.Context, tx pgx.Tx, srv Server) (bool, error) {
+	used, err := s.usedCores(ctx, tx, srv.NodeID, srv.Applied)
+	if err != nil || len(used) == 0 {
+		return false, err
+	}
+	rows, err := store.New(tx).NodeCores(ctx, srv.NodeID)
+	return slices.ContainsFunc(rows, func(c store.NodeCoresRow) bool { return c.ServerID != srv.ID && used[int(c.CoreIndex)] }),
+		dbErr2("cores of node", err)
 }
 
 // ApplyApplied stores the AppliedResources and MigrationStatus lists of a

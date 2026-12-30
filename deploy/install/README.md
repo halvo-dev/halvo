@@ -98,6 +98,14 @@ paste, TASK-0186); with "use this server as a node" in the setup wizard it carri
   settings and Docker restarts once. An existing Docker and its
   `daemon.json` are never changed; `halvod doctor` shows its warnings
   instead. No device is ever formatted.
+- **Rootless Docker only on request (SPEC-0017 D15).** `node.sh
+  --docker-mode rootless` runs Docker as the user `halvo-docker`, with a
+  range of subordinate IDs and a systemd user service, and masks the Docker
+  that runs as root. A re-run keeps the mode; it cannot be changed on an
+  existing node. Without the option nothing of this is installed.
+  `test/install/rootless.sh` proves it against a real Docker, and
+  [`docs/operator/rootless.md`](../../docs/operator/rootless.md) has the
+  differences.
 - **The firewall changes only on request (audit J-10).** With an active
   `ufw` or `firewalld`, each script checks the ports it configured (panel:
   `HALVO_LISTEN` and `HALVO_HTTP_LISTEN`, default 443 and 80; node:

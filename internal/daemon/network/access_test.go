@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -72,6 +73,57 @@ func TestVerifySettingsOwnsBudgetAndInterruptedChecksNeverQuarantine(t *testing.
 			if q.calls != 0 || g.Require() != nil {
 				t.Fatal("periodic retry failed", q.calls)
 			}
+		}
+	})
+}
+
+// A Docker that does not say of which kind it is has changed nothing: starts are
+// refused, running servers stay, and the next check decides. Only the answer
+// that it is another kind cuts them off.
+//
+// Task: TASK-0585 AC-02
+func TestUnreadableDockerModeNeverQuarantines(t *testing.T) {
+	g, d, _, q := guard()
+	var mode error
+	g.Mode = func(context.Context) error { return mode }
+	if _, _, err := g.Start(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	mode = errors.New("docker info: 500 Internal Server Error")
+	g.Tick(t.Context(), false)
+	if q.calls != 0 || d.disconnected != 0 || g.Require() == nil {
+		t.Fatal("quarantined or admitted starts", q.calls, d.disconnected, g.Require())
+	}
+	mode = nil
+	g.Tick(t.Context(), false)
+	if q.calls != 0 || g.Require() != nil {
+		t.Fatal("the next check did not recover", q.calls, g.Require())
+	}
+	mode = fmt.Errorf("%w: rootless", ErrOtherDocker)
+	g.Tick(t.Context(), false)
+	if q.calls != 1 || d.disconnected != 1 || g.Require() == nil {
+		t.Fatal("another kind of Docker went on", q.calls, d.disconnected, g.Require())
+	}
+}
+
+// A check that hangs ends after CheckTimeout, refuses starts and stops nothing.
+//
+// Task: TASK-0585 AC-02
+func TestHangingCheckEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g, d, nft, q := guard()
+		if _, _, err := g.Start(t.Context(), ""); err != nil {
+			t.Fatal(err)
+		}
+		g.NFT = &slowVerificationNFT{NFT: nft, delay: time.Hour, masked: true}
+		began := time.Now()
+		g.Tick(t.Context(), false)
+		if took := time.Since(began); took != CheckTimeout || q.calls != 0 || d.disconnected != 0 || g.Require() == nil {
+			t.Fatal(took, q.calls, d.disconnected, g.Require())
+		}
+		g.NFT = nft
+		if g.Tick(t.Context(), false); q.calls != 0 || g.Require() != nil {
+			t.Fatal("the next check did not recover", q.calls, g.Require())
 		}
 	})
 }

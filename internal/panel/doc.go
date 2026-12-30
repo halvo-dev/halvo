@@ -22,7 +22,14 @@
 //     FOR SHARE for message processing, GetServer and the command sweep; a
 //     message that updates the node row itself, i.e. a resource report, the
 //     node runtime, an answer to the node settings and the backup directory
-//     usage, takes LockNode; node rows of several nodes in ID order;
+//     usage, takes LockNode; node rows of several nodes in ID order: a
+//     decommission takes its own node together with the other nodes of its
+//     open transfers and the nodes of the servers that have left it with an
+//     open resource update, whose cores there it frees; a transfer start takes
+//     the target, the source and the node of an open resource update, which the
+//     server may have left: the start reserves cores that name the command of
+//     the update, and whoever ends the update holds that command and waits for
+//     the server;
 //     infra.node_daemon_settings is only written under LockNode);
 //  2. infra.enrollment_tokens (Enroll, IssueEnrollmentToken);
 //  3. nodelink.event_cursors;
@@ -49,7 +56,9 @@
 //     node and those of its open transfers, which can be on another node:
 //     their allocations, all of the servers and then the auth.users rows of
 //     their owners and of the requesters of these transfers, each in ID
-//     order, before the fence, which writes the node's backup repositories
+//     order; the servers that have left the node with an open resource update
+//     are locked among the servers, without their allocations and owners; all
+//     of it comes before the fence, which writes the node's backup repositories
 //     and its enrollment tokens (nobody waits for a token without the node
 //     row), before it ends a transfer, because a cleanup command reaches its
 //     server through a foreign key, and before the first revocation, which
@@ -59,10 +68,10 @@
 //     order, see below). The rows of servers.server_mounts are only written
 //     under the lock of their server;
 //     6a. servers.resource_updates and servers.dedicated_cores (SPEC-0004
-//     D49: node row, then server row, then the node's core rows; server
-//     create, resource update, node settings update, results and Hello
-//     follow it; infra.node_usage is locked right after the node row by a
-//     resource report);
+//     D49: node row, then server row, then the core rows; server create,
+//     resource update, node settings update, results and Hello follow it;
+//     core rows by node ID, then core index, see below; infra.node_usage is
+//     locked right after the node row by a resource report);
 //     6b. servers.transfers, after its server and after the auth.users rows of
 //     its requester and of the owner (see below); several of them in ID order.
 //     A transaction that only needs their state reads it under the server
@@ -107,6 +116,18 @@
 // so a refused entry does not give one back. It locks the transfers of its
 // entries in the same way (LockCommandTransfers).
 //
+// The dedicated cores are locked by node ID, then core index, and a transaction
+// locks all that it can reach before it changes the first one. Only an admission
+// counts the cores of a node: it holds the node row with LockNode and locks every
+// core row of the node (lockCores). Every other transaction locks the rows of the
+// servers that it holds, on all nodes and no others (lockServerCores): a step of a
+// transfer and the result of an update those of one server, a Hello those of every
+// server it has locked (LockNodeServersAndCores), a decommission those of its
+// servers and of the ones that have left the node with an open resource update
+// (lockForPurge). The deletion of a node locks the rows on the node and those
+// that one of its updates has reserved elsewhere. A new row needs the row of its
+// node and that of its server, so none appears behind such a lock.
+//
 // The suspension of every server of a user (SetOwnerSuspension) reaches servers
 // on several nodes and updates each of them twice. It locks the nodes of these
 // servers and of the commands they name FOR SHARE (a server keeps the install
@@ -132,8 +153,8 @@
 //     command). FOR UPDATE there closes a node, server, node cycle. The rows
 //     such a count reads are therefore inserted only by transactions that
 //     hold the node row FOR SHARE or with LockNode themselves (a transfer
-//     start holds its source node and a mount restriction its nodes FOR
-//     SHARE for this reason), or under a second row that the reader locks,
+//     start holds its source node and a mount restriction its nodes for this
+//     reason), or under a second row that the reader locks,
 //     too: the server row for servers.commands, the repository row for
 //     backups.repository_leases;
 //   - LockNodeExclusive (FOR UPDATE) only to delete the node or change its
@@ -241,6 +262,10 @@
 // TestSuspendAllLockOrder, TestSuspendAllVersusHelloLockOrder,
 // TestSuspendAllVersusOtherWriters,
 // TestTransferStartVersusSourceNodeLockOrder,
+// TestTransferStartVersusEndOfAnUpdateLockOrder, TestCoreRowsLockOrder,
+// TestTransferStepLeavesOtherCoresAlone,
+// TestNodeDeletionVersusTransferCommitLockOrder,
+// TestHelloVersusTransferCommitLockOrder,
 // TestStopVersusNodeSettingsLockOrder,
 // TestNodeSettingsVersusMountRestrictionLockOrder,
 // TestStopVersusBackupDownloadLockOrder, TestNodeLockModes,

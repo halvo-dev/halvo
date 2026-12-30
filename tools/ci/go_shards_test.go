@@ -252,6 +252,8 @@ var outsideGate = map[string]string{
 	"ac-coverage":  "waits for this check and every test job, has no entry in the plan, and drafts skip it",
 	"bot-licenses": "never runs on a pull request, where release-gates.yml audits the same licenses",
 	"fresh-vm":     "never runs on a pull request, and waits for this check",
+	// TASK-0705 AC-02
+	"rootless-install": "never runs on a pull request, and waits for this check",
 }
 
 // planTable asks the planner for every job it knows.

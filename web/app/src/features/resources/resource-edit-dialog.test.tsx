@@ -258,6 +258,33 @@ describe("resource edit dialog (SPEC-0004 AC-53)", () => {
     expect(within(region).getByRole("button", { name: "Edit resources" })).toBeEnabled();
   });
 
+  // Task: TASK-0748 AC-03
+  it.each([
+    ["cpu_cores_unavailable", "Not enough free CPU cores on the node"],
+    ["disk_allocation_exceeded", "The node does not have enough disk space left to allocate."],
+  ])(
+    "shows an admin a late change that does not fit and lets them change it: %s",
+    async (code, reason) => {
+      signIn();
+      serve(
+        admin({
+          pending_resource_update: {
+            command_id: "cmd_01jd0000000000000000000009",
+            state: "drift",
+            error_type: `urn:halvo:problem:${code}`,
+            requested_at: "2026-11-23T09:58:00Z",
+            finished_at: "2026-11-23T10:58:00Z",
+          },
+        }),
+      );
+      renderApp(`/servers/${SERVER_ID}/startup`);
+      const region = await screen.findByRole("region", { name: "Resources and limits" });
+      expect(region).toHaveTextContent("The last resource change does not fit on the node");
+      expect(region).toHaveTextContent(reason);
+      expect(within(region).getByRole("button", { name: "Edit resources" })).toBeEnabled();
+    },
+  );
+
   // AC: SPEC-0004 AC-37
   // AC: SPEC-0004 AC-53
   it("is keyboard operable: focus order, Escape closes and focus returns (AC-37 W)", async () => {

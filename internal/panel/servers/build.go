@@ -130,18 +130,9 @@ func (s *Service) UpdateBuild(ctx context.Context, subj authz.Subject, serverID 
 				return err
 			}
 		}
-		// Last of what raises the generation: the update starts from it, and one
-		// that is open already would lose its values with it.
-		started := cur.Generation
+		// Last of what raises the generation: the update starts from it.
 		if cur, err = s.load(ctx, tx, cur.ID); err != nil {
 			return err
-		}
-		if cur.Generation != started {
-			if _, open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
-				return err
-			} else if open {
-				return problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
-			}
 		}
 		update, changed, err := s.requestedResources(ctx, tx, cur, in)
 		if err != nil {
@@ -221,7 +212,7 @@ func (in BuildChange) allocationFields(err error, build BuildInput) error {
 // requestedResources is the part of in that UpdateResources makes, over what
 // the server has or its open update brings.
 func (s *Service) requestedResources(ctx context.Context, tx pgx.Tx, cur Server, in BuildChange) (UpdateInput, bool, error) {
-	base, err := s.withOpenUpdate(ctx, tx, cur)
+	base, _, err := s.withOpenUpdate(ctx, tx, cur)
 	if err != nil {
 		return UpdateInput{}, false, err
 	}

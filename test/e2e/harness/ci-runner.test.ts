@@ -58,8 +58,9 @@ const rootJobs = new Set([
   "e2e",
   "e2e-tiers",
 ]);
-// TASK-0238 AC-02: only the KVM job keeps a GitHub host.
-const hosted = new Set(["fresh-vm"]);
+// TASK-0238 AC-02: the KVM job keeps a GitHub host, and so do the jobs whose
+// privileged container shares the kernel of the runner (TASK-0705).
+const hosted = new Set(["fresh-vm", "rootless", "rootless-install"]);
 // TASK-0325: the GitHub-hosted required check that fails a pull request from
 // a fork, whose self-hosted jobs the guard below skips.
 const forkGate = "in-repo";
@@ -67,9 +68,9 @@ const forkGuard =
   "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)";
 
 // TASK-0209 AC-02, AC-05 and TASK-0238 AC-02: each job follows one of two
-// reversible repository variables, including future CI jobs; only the KVM
-// job keeps an explicit GitHub host (TASK-0264 AC-03).
-it("routes jobs through the two runner switches and keeps only the KVM job hosted", () => {
+// reversible repository variables, including future CI jobs; only the jobs in
+// `hosted` keep an explicit GitHub host (TASK-0264 AC-03).
+it("routes jobs through the two runner switches and keeps only the named jobs hosted", () => {
   const seenRoot = new Set<string>();
   const seenHosted = new Set<string>();
   let seenGate = false;
@@ -115,7 +116,7 @@ it("routes jobs through the two runner switches and keeps only the KVM job hoste
       } else if (hosted.has(name)) {
         seenHosted.add(name);
         assert.equal(runner, "ubuntu-24.04", name);
-        assert.match(job, /# TASK-0247:/);
+        assert.match(job, /# TASK-(0247|0705):/);
       } else {
         assert.equal(runner, switchExpression, `${file}: ${name}`);
       }

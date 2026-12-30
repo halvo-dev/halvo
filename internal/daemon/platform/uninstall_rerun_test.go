@@ -1,3 +1,5 @@
+//go:build !halvo_e2e
+
 package platform
 
 import (
@@ -269,7 +271,7 @@ func TestUninstallPurgeRemovesNetworksAndLeftovers(t *testing.T) {
 	containers := &fakeContainers{log: &order}
 	sys := &scriptSystem{out: map[string]string{"docker network ls": "bridge\nhalvo\nhalvo-macvlan\nhalvo-other\n", "nft list tables": "table inet halvo\ntable inet halvo_other\n"}}
 	var out bytes.Buffer
-	o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: containers, PanelInstalled: noPanel,
+	o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: containers, PanelInstalled: noPanel,
 		EnvFile: filepath.Join(base, "halvod.env"), TLSDir: filepath.Join(base, "tls"), InstallLog: log, DpkgLock: freeLock}
 	(&fakeMounts{}).attach(&o)
 	if code := Uninstall(t.Context(), o); code != 0 {
@@ -322,7 +324,7 @@ func TestUninstallDockerMarkers(t *testing.T) {
 			}
 			sys := &scriptSystem{}
 			var out bytes.Buffer
-			o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys,
+			o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys,
 				Containers: &noContainers{}, PanelInstalled: noPanel, DpkgLock: freeLock,
 				EnvFile: filepath.Join(base, "halvod.env"), TLSDir: filepath.Join(base, "tls"), InstallLog: filepath.Join(base, "install.log")}
 			(&fakeMounts{}).attach(&o)

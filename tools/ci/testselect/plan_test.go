@@ -51,6 +51,8 @@ var unplanned = map[string]string{
 	// Not on pull requests; release-gates.yml audits the licenses there.
 	"bot-licenses": "main, tags, the weekly run",
 	"fresh-vm":     "manual runs and release candidate tags",
+	// TASK-0705 AC-02
+	"rootless-install": "main, tags, manual and weekly runs",
 }
 
 // Task: TASK-0627 AC-01
@@ -200,6 +202,20 @@ var changeSamples = []changeSample{
 		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "dbhost", "daemon-root", e2eJobs), 0},
 	{"one daemon test", []string{"internal/daemon/server/server_test.go"},
 		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-attack", "dbhost", "daemon-root", "release-evidence"), 0},
+	// TASK-0705 AC-01
+	{"the daemon's platform code", []string{"internal/daemon/platform/rootless_kit.go"},
+		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "dbhost", "daemon-root", e2eJobs, "rootless"), 0},
+	{"the daemon's network code", []string{"internal/daemon/network/nft.go"},
+		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "restic-daemon-root", "dbhost", "daemon-root", e2eJobs, "rootless"), 0},
+	{"the daemon's runtime code", []string{"internal/daemon/runtime/docker/docker.go"},
+		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "dbhost", "daemon-root", e2eJobs, "rootless"), 0},
+	{"the daemon's user IDs", []string{"internal/daemon/idmap/idmap.go"},
+		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "restic-daemon-root", "dbhost", "daemon-root", e2eJobs, "rootless"), 0},
+	{"a test against a real rootless Docker", []string{"internal/daemon/platform/rootless_real_linux_test.go"},
+		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-attack", "dbhost", "daemon-root", "rootless", "release-evidence"), 0},
+	{"another test of the platform code", []string{"internal/daemon/platform/egg_test.go"},
+		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-attack", "dbhost", "daemon-root", "release-evidence"), 0},
+	{"script of the rootless tests", []string{"test/install/rootless.sh"}, jobs("go-lint", "go-tests-1", "go-tests-3", "install-scripts", "rootless"), 0},
 	{"one panel package", []string{"internal/panel/mail/new.txt"},
 		jobs("go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack", "restic-panel", "dbhost", "daemon-root", e2eJobs, "release-gates"), 0},
 	{"Compose recipe of the panel", []string{"deploy/compose/init.sh"}, jobs("go-lint", "go-tests-1", "go-tests-3", "go-release", "install-scripts"), 0},
@@ -215,6 +231,7 @@ var changeSamples = []changeSample{
 	{"installer script", []string{"deploy/install/install.sh"}, nil, 0},
 	{"package script", []string{"packaging/scripts/new.sh"}, nil, 0},
 	{"workflow", []string{".github/workflows/e2e-eggs.yml"}, nil, 0},
+	{"workflow of the planned jobs", []string{".github/workflows/ci.yml"}, nil, 0},
 	{"the plan itself", []string{"tools/ci/testselect/rules.go"}, nil, 0},
 	{"lockfile", []string{"pnpm-lock.yaml"}, nil, 0},
 	{"unknown path", []string{"new-directory/file.txt"}, nil, 0},

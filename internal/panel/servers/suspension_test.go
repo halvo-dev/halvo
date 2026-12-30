@@ -572,11 +572,6 @@ func TestAttackSuspendAllRefusesBeforeFirstWrite(t *testing.T) {
 		}, func(srv string) { w.exec("DELETE FROM servers.transfers WHERE server_id = $1", srv) }},
 		{"deletion", apierrors.ServerDeleting, func(srv string) { w.exec("UPDATE servers.servers SET deletion_state = 'pending' WHERE id = $1", srv) },
 			func(srv string) { w.exec("UPDATE servers.servers SET deletion_state = NULL WHERE id = $1", srv) }},
-		{"open resource update", apierrors.ServerBusy, func(srv string) {
-			wantStatus(t, "resource update", w.update(srv, map[string]any{"limits": limits(1024, 50, 1024)}), http.StatusAccepted, "")
-		}, func(srv string) {
-			w.exec("UPDATE servers.resource_updates SET state = 'applied' WHERE server_id = $1", srv)
-		}},
 	} {
 		// The first and the last one in ID order: no server is written before
 		// all of them are checked.

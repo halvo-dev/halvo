@@ -354,11 +354,11 @@ func TestAttackBuildPermissionOfEachPart(t *testing.T) {
 	}
 }
 
-// The answer of the node to an open resource update counts only for the
-// generation that the update started from. A change that raises it meanwhile
-// would report success for limits that are lost.
+// The limits of a build are open until the node has answered. The next build can
+// change the ports meanwhile, with the same limits in its request or without
+// them, and both are there afterwards. Only other limits wait.
 //
-// Task: TASK-0528 AC-02
+// Task: TASK-0528 AC-02, TASK-0719 AC-01
 func TestBuildKeepsTheLimitsOfAnOpenUpdate(t *testing.T) {
 	t.Parallel()
 	w := newBW(t, paneltest.Options{})
@@ -366,24 +366,28 @@ func TestBuildKeepsTheLimitsOfAnOpenUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd, before := w.openUpdate(), w.state()
-	for name, in := range map[string]servers.BuildChange{
-		"one port more, the same limits": {MemoryMiB: ptr[int32](2048), AddAllocations: []string{w.a3}},
-		"one port less":                  {RemoveAllocations: []string{w.a2}},
-		"another primary port":           {PrimaryAllocation: &w.a2},
-	} {
-		if err := w.change(in); problem.CodeOf(err) != apierrors.ServerBusy {
-			t.Errorf("%s: %v", name, err)
-		}
-		w.unchanged(name, before)
+	if err := w.change(servers.BuildChange{MemoryMiB: ptr[int32](1024), AddAllocations: []string{w.a3}}); problem.CodeOf(err) != apierrors.ServerBusy {
+		t.Errorf("other limits: %v", err)
 	}
-	// What the node does not see waits for nothing.
-	if err := w.change(servers.BuildChange{MemoryMiB: ptr[int32](2048), OOMKiller: ptr(false), PrimaryAllocation: &w.a1,
-		AllocationLimit: servers.Override[int32]{Set: true, Value: ptr[int32](4)}, BackupLimit: ptr(3)}); err != nil {
-		t.Errorf("the other parts: %v", err)
+	w.unchanged("other limits", before)
+	for _, tt := range []struct {
+		what string
+		in   servers.BuildChange
+	}{
+		{"one port more, the same limits", servers.BuildChange{MemoryMiB: ptr[int32](2048), AddAllocations: []string{w.a3}}},
+		{"one port less", servers.BuildChange{RemoveAllocations: []string{w.a3}}},
+		{"another primary port", servers.BuildChange{PrimaryAllocation: &w.a2}},
+		{"the other parts", servers.BuildChange{MemoryMiB: ptr[int32](2048), OOMKiller: ptr(false),
+			AllocationLimit: servers.Override[int32]{Set: true, Value: ptr[int32](4)}, BackupLimit: ptr(3)}},
+	} {
+		if err := w.change(tt.in); err != nil {
+			t.Errorf("%s: %v", tt.what, err)
+		}
 	}
 	w.answer(cmd)
-	if mem := w.count(`SELECT memory_mib FROM servers.servers WHERE id = $1`, w.server); mem != 2048 {
-		t.Errorf("%d MiB after the answer of the node, want 2048", mem)
+	if n := w.count(`SELECT count(*) FROM servers.servers s WHERE id = $1 AND memory_mib = 2048 AND primary_allocation_id = $2 AND allocation_limit = 4 AND backup_limit = 3
+AND NOT oom_killer AND (SELECT count(*) FROM infra.allocations a WHERE a.server_id = s.id) = 2`, w.server, w.a2); n != 1 {
+		t.Errorf("a change is lost: %v", w.rw.server(w.server))
 	}
 
 	// An update that only brings the node up to date has no values to lose.

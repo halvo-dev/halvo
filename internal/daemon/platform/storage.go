@@ -174,7 +174,7 @@ func layoutManager(dirs *datadir.Manager, db *store.Store, owner idmap.IDs, logg
 // runChecks computes SystemInfo.checks with the doctor's code (D29).
 func runChecks(ctx context.Context, h hostFacts, root, dataRoot string, images docker.ImageDirs, s *storage, db *store.Store) []doctor.Check {
 	f := doctor.Facts{QuotaMode: modeName(s.quota.Mode()), Probed: true, MemoryBytes: h.MemTotal, DockerReachable: true,
-		Userland: h.Userland, THP: h.THP, Controllers: h.Controllers, ControllersKnown: h.ControllersKnown, Burst: h.Burst, Migrations: map[string]doctor.Migration{}}
+		Userland: h.Userland, DockerSettings: h.DockerSettings, THP: h.THP, Controllers: h.Controllers, ControllersKnown: h.ControllersKnown, Burst: h.Burst, Migrations: map[string]doctor.Migration{}}
 	f.ImageDirs, f.ImageDoubt = imageFacts(root, dataRoot, images)
 	if s.report.ProbeError == quota.ErrProbeIDConflict.Error() {
 		f.ProbeConflict = true

@@ -14,6 +14,7 @@ import (
 
 	"github.com/halvo/halvo/internal/daemon/network/hostnet"
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
+	"github.com/halvo/halvo/internal/daemon/network/nfttest"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 )
 
@@ -35,6 +36,7 @@ func (s *netRootSystem) Run(ctx context.Context, name string, args ...string) ([
 //
 // Task: TASK-0559 AC-05
 func TestRootUninstallNetworkModes(t *testing.T) {
+	nfttest.LockHostTable(t)
 	const unit = "halvo-it-held.service"
 	run := func(name string, args ...string) string {
 		t.Helper()
@@ -50,7 +52,7 @@ func TestRootUninstallNetworkModes(t *testing.T) {
 		for _, args := range [][]string{{"systemctl", "stop", unit}, {"systemctl", "stop", runtime.HostSlice(hostServer), runtime.HostSlice(otherServer), hostnet.ParentSlice, foreignSlice}} {
 			_ = exec.CommandContext(context.Background(), args[0], args[1:]...).Run() //nolint:gosec // names of the test
 		}
-		for _, table := range append([]string{"inet halvo", parentFilter, hostnet.NodeTable, hostTable, "inet halvo_host_" + otherServer}, foreign...) {
+		for _, table := range append([]string{"inet halvo", parentFilter, hostnet.NodeTable, hostServerTable, "inet halvo_host_" + otherServer}, foreign...) {
 			_ = exec.CommandContext(context.Background(), "nft", append([]string{"delete", "table"}, strings.Fields(table)...)...).Run() //nolint:gosec // names of the test
 		}
 	}
@@ -118,7 +120,7 @@ func TestRootUninstallNetworkModes(t *testing.T) {
 	if code, out := uninstall(false); code != 0 || !there(runtime.HostSlice(hostServer)) {
 		t.Fatalf("exit %d: %s", code, out)
 	}
-	tables("inet halvo", hostnet.NodeTable, hostTable, "inet halvo_host_"+otherServer)
+	tables("inet halvo", hostnet.NodeTable, hostServerTable, "inet halvo_host_"+otherServer)
 
 	code, out := uninstall(true)
 	if code != 1 || !strings.Contains(out, "the slice "+runtime.HostSlice(otherServer)+" and its rules stay: a process still runs in it") {

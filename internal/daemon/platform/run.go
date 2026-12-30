@@ -120,7 +120,11 @@ func Run(ctx context.Context, c config.Config) error {
 	// SPEC-0017 D9: the values the panel may change come from remote, not
 	// from c.
 	remote := newRemoteSettings(c, contractVersion, state.NodeID, enrollmentOf(state), slog.Default())
-	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile, Values: remote.containerValues, Identity: rp.accounts, NodeSettings: db.NodeSettings})
+	rootless, err := newRootless(c, true)
+	if err != nil {
+		return err
+	}
+	rt, err := docker.New(ctx, docker.Config{Host: c.DockerHost, Rootless: rootless.adapter(), UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile, Values: remote.containerValues, Identity: rp.accounts, NodeSettings: db.NodeSettings})
 	if err != nil {
 		return err
 	}
@@ -130,6 +134,11 @@ func Run(ctx context.Context, c config.Config) error {
 			return fmt.Errorf("halvod: %w", err)
 		}
 	}
+	// T-C13: before anything touches a container or a network of this Docker.
+	if err = rootless.require(ctx, rt); err != nil {
+		return fmt.Errorf("%w; %s", err, dockerModeFix(err))
+	}
+	rt.Sweep(ctx)
 	cgroups := containerCgroups{own: rt.OwnRunning, seal: rt.SealRunning, again: rt.SealLeft()}
 	cgroups.start(ctx)
 	client, err := link.New(state, key, c.Dev, db)
@@ -162,7 +171,7 @@ func Run(ctx context.Context, c config.Config) error {
 	if err = requireImageDirs(c, dockerPID); err != nil {
 		return err
 	}
-	mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
+	mapping, err := rootless.mapping(ctx, rt, c)
 	if err != nil {
 		return fmt.Errorf("halvod: %w; with Docker userns-remap the remap user needs exactly one range in /etc/subuid and /etc/subgid", err)
 	}
@@ -227,21 +236,23 @@ func Run(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return err
 	}
-	guard := &network.Guard{Docker: rt, NFT: network.ExecNFT{}, Config: guardConfig(c.BridgeIPv4, c.BridgeIPv6, panelPort), Routes: HostRoutes, Interface: interfaceHere, Resolve: resolvePanel(panelHost), Logger: logger,
-		RequireSettings: true,
-		OnApplied:       func(state string) error { return persistFirewallState(c.StateDir, state) },
-		OnAccessStatus: func(err error) {
-			code := ""
-			if err != nil {
-				code = runtime.Code(err)
-			}
-			_ = persistStateFile(c.StateDir, "container-access.status", code)
-		},
-		OnBridge: func(s network.BridgeStatus) {
-			_ = persistBridgeStatus(c.StateDir, s)
-			remote.report()
-		},
-		OnResolved: func(addrs []netip.Addr) { writePanelAddrs(c.StateDir, addrs) }}
+	bridge := guardConfig(c.BridgeIPv4, c.BridgeIPv6, panelPort)
+	guard := rootless.guard(rt, bridge, c.StateDir, logger)
+	guard.Resolve = resolvePanel(panelHost)
+	guard.RequireSettings = true
+	guard.OnApplied = func(state string) error { return persistFirewallState(c.StateDir, state) }
+	guard.OnAccessStatus = func(err error) {
+		code := ""
+		if err != nil {
+			code = runtime.Code(err)
+		}
+		_ = persistStateFile(c.StateDir, "container-access.status", code)
+	}
+	guard.OnBridge = func(s network.BridgeStatus) {
+		_ = persistBridgeStatus(c.StateDir, s)
+		remote.report()
+	}
+	guard.OnResolved = func(addrs []netip.Addr) { writePanelAddrs(c.StateDir, addrs) }
 	if known := readPanelAddrs(c.StateDir); len(known) > 0 {
 		guard.Config.PanelAddrs, guard.PanelKnown = known, true
 	}
@@ -270,12 +281,15 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	// SPEC-0004: host facts, the placement lock and the cgroup seam.
 	root := hostRoot(c.ImageMode, dockerPID)
-	facts := gatherHost(root, rt.RootDir, c.ServersDir)
+	facts, err := rootless.facts(ctx, gatherHost(root, rt.RootDir, c.ServersDir))
+	if err != nil {
+		return fmt.Errorf("halvod: %w", err)
+	}
 	remote.attach(facts, db, guard, admission)
 	dirs.SetScan(scanner(dirs, owner, ledger))
 	placement := &server.Placement{Topology: func() []resources.Core { return facts.Cores }, Runtime: rt, Tasks: rt, Updater: rt}
 	// SPEC-0014 D23, D49: the start-time IO weight probe of the data device.
-	ioWeight := probeIOWeight(c.ServersDir)
+	ioWeight := rootless.ioWeight(probeIOWeight(c.ServersDir), facts)
 	if ioWeight.Supported {
 		logger.Info("IO weight supported", "mode", ioWeight.Mode, "device", ioWeight.Device)
 	} else {
@@ -289,7 +303,7 @@ func Run(ctx context.Context, c config.Config) error {
 			}
 			return dirs.Applied(id), quotaModeProto(storage.quota.Mode()), phase
 		}}
-	ports := server.PortOptions{BridgeIPv6: c.BridgeIPv6.IsValid(), Egress: egressRecorder{guard: guard},
+	ports := server.PortOptions{BridgeIPv6: c.BridgeIPv6.IsValid(), Egress: rootless.egress(egressRecorder{guard: guard}),
 		OwnPorts: remote.ownPorts}
 	if err = ensureDir(c.BackupsDir); err != nil {
 		return err
@@ -442,6 +456,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s.BridgeIpv6 = c.BridgeIPv6.IsValid()
 		s.InstallerScratch = reportedScratch(contractVersion, limit)
 		s.Deployment = reportedDeployment(contractVersion, c.ImageMode)
+		rootless.system(contractVersion, s)
 		return s
 	}
 	monitor := manager.NewMonitor()

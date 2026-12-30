@@ -11535,6 +11535,10 @@ msgid "If the reports stop, the node shows as offline and its servers cannot be 
 msgstr "Bleiben die Meldungen aus, gilt der Knoten als offline und seine Server lassen sich nicht starten. Meist liegt es am Daemon oder am Netzwerk zwischen Knoten und Panel."
 
 #: src/features/resources/server-resources.tsx
+msgid "If the server is running, it keeps the new values until its next start. Then it gets the limits shown here. A new change resolves this: one with lower values, or the same one again once the node has enough free resources."
+msgstr "Wenn der Server läuft, behält er die neuen Werte bis zu seinem nächsten Start. Danach gelten die hier angezeigten Limits. Eine neue Änderung behebt das: eine mit niedrigeren Werten oder dieselbe noch einmal, sobald der Knoten genug freie Ressourcen hat."
+
+#: src/features/resources/server-resources.tsx
 msgid "If the server is slow without being throttled, the node is busy."
 msgstr "Ist der Server langsam, ohne gedrosselt zu werden, ist der Knoten ausgelastet."
 
@@ -23861,6 +23865,10 @@ msgid "The last panel health check found a problem."
 msgstr "Die letzte Zustandsprüfung des Panels hat ein Problem gefunden."
 
 #: src/features/resources/server-resources.tsx
+msgid "The last resource change does not fit on the node"
+msgstr "Die letzte Ressourcenänderung passt nicht auf den Knoten"
+
+#: src/features/resources/server-resources.tsx
 msgid "The last resource change failed"
 msgstr "Die letzte Ressourcenänderung ist fehlgeschlagen"
 
@@ -24209,6 +24217,10 @@ msgstr "Der Knoten kann diesen Wert nicht verwenden, zum Beispiel weil er wenige
 #: src/features/nodes/node-daemon-settings.tsx
 msgid "The node checks a change against its host and applies all of it or nothing. Servers keep running."
 msgstr "Der Knoten prüft eine Änderung gegen seinen Host und übernimmt sie ganz oder gar nicht. Server laufen weiter."
+
+#: src/features/resources/server-resources.tsx
+msgid "The node confirmed the change too late, when the resources for it were no longer reserved."
+msgstr "Der Knoten hat die Änderung zu spät bestätigt, als die Ressourcen dafür nicht mehr reserviert waren."
 
 #: src/lib/problem-messages.ts
 msgid "The node could not be authenticated. Enroll it again."

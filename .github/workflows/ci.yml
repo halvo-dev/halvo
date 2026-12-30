@@ -110,7 +110,7 @@ jobs:
   # lists the other jobs that are not in needs, each with its reason.
   go:
     name: lint and test
-    needs: [changes, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, a11y, daemon-root, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers, install-scripts, release-evidence]
+    needs: [changes, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, a11y, daemon-root, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers, install-scripts, rootless, release-evidence]
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!cancelled())
     runs-on: ${{ fromJSON(vars.HALVO_LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
@@ -183,6 +183,10 @@ jobs:
         env:
           # Inside the saved Go cache: results keyed by file content.
           GOLANGCI_LINT_CACHE: ${{ steps.go.outputs.GOCACHE }}/golangci-lint
+      # TASK-0705: golangci-lint compiles few build tags, and the jobs behind
+      # the other ones run for few changes.
+      - name: Compile every build tag
+        run: go run ./tools/ci/testselect vet
       - run: task vuln
         timeout-minutes: 15
       - run: task build
@@ -1703,6 +1707,98 @@ jobs:
             echo "internal notes not present: runner provisioning shellcheck skipped"
           fi
 
+  # TASK-0705 (T-C13): node.sh sets up a rootless Docker on every supported
+  # system, and the daemon's tests run against it: the S-15 attacks with their
+  # negative control, the quarantine, mounts, limits, quotas and ports.
+  # The legs share the Go cache, so a run on main compiles the tests once.
+  rootless:
+    name: rootless Docker (${{ matrix.distro }})
+    # TASK-0705: the system is a privileged container with systemd on the kernel
+    # of the runner, so the job stays on GitHub's throwaway machines.
+    needs: [changes]
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (fromJSON(needs.changes.outputs.jobs)['rootless'])
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ${{ fromJSON(needs.changes.outputs.distro) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/rootless
+      # Ubuntu allows user namespaces only to programs with an AppArmor
+      # profile. The one for rootlesskit is the runner's own, as on a server.
+      - name: The runner's Docker, kernel and limits
+        run: |
+          docker version --format 'Docker {{.Server.Version}}, {{.Server.Arch}}, kernel {{.Server.KernelVersion}}'
+          sudo sysctl -a --pattern 'userns|unprivileged'
+          sudo awk '/rootlesskit|slirp4netns/' /sys/kernel/security/apparmor/profiles
+      - name: Tests against a real rootless Docker
+        env:
+          DISTRO: ${{ matrix.distro }}
+        run: test/install/rootless.sh daemon "$DISTRO"
+
+  # TASK-0705: the whole path of an operator with a rootless Docker: the
+  # install commands, Paper, the updates with Paper running and the rollback of
+  # a broken release, on a fresh Ubuntu 24.04 in a container. On main and for a
+  # release only, after the required checks.
+  rootless-install:
+    name: rootless Docker install and update
+    # TASK-0705: on GitHub's machines like the job above. ac-coverage waits for
+    # it, so a full run in which it failed is no evidence for a release.
+    needs: [changes, go, web]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    # Ten minutes, of which eight are the waits of the two rollbacks and the
+    # updates, plus the builds.
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The key of the end-to-end jobs, which build the same programs.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' && needs.changes.outputs.go_cache == 'true' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
+      - name: Install, update and roll back
+        run: test/install/rootless.sh install "${RUNNER_TEMP}/rootless-install"
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: |
+          report="${RUNNER_TEMP}/rootless-install/artifacts/report.md"
+          if [ -f "$report" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+      # The report and logs only: the test key is in another directory.
+      - name: Upload the report and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rootless-install-artifacts
+          path: ${{ runner.temp }}/rootless-install/artifacts/
+          retention-days: 7
+          if-no-files-found: warn
+
   # SPEC-0012 AC-09, D25, D38(13), D38(14), D47(4) (TASK-0119): an Ubuntu
   # 24.04 cloud image (pinned by SHA-256) boots under KVM inside the runner,
   # installs panel and node with the one command from artifacts built and
@@ -1809,7 +1905,7 @@ jobs:
   # commit with HEAD.
   ac-coverage:
     name: acceptance-criteria coverage
-    needs: [changes, go, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, bot-licenses, web-gate, web, a11y, release-evidence, daemon-root, install-scripts, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers]
+    needs: [changes, go, go-lint, go-tests-1, go-tests-2, go-tests-3, go-release, go-attack, restic-shared, restic-panel, restic-daemon-root, dbhost, bot-licenses, web-gate, web, a11y, release-evidence, daemon-root, install-scripts, rootless, rootless-install, e2e, e2e-backups, e2e-sched-db, e2e-activity, e2e-auth, e2e-admin, e2e-transfers, e2e-network, e2e-parity, e2e-tiers]
     # Reduced draft runs cannot provide full D15/D24 evidence. TASK-0350: it
     # also runs when a test job failed or was skipped (!cancelled()), so a
     # required check never passes as "skipped" because evidence is missing;

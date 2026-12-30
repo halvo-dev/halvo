@@ -200,24 +200,25 @@ func (w *world) restore() {
 	w.t.Helper()
 	tables := w.tables()
 	var all strings.Builder
-	fmt.Fprintf(&all, "BEGIN; SET LOCAL session_replication_role = replica; TRUNCATE %s;", joined(tables))
+	fmt.Fprintf(&all, "BEGIN; SET LOCAL session_replication_role = replica; SET LOCAL lock_timeout = '100ms'; TRUNCATE %s;", joined(tables))
 	for table, columns := range tables {
 		fmt.Fprintf(&all, "INSERT INTO %s (%s) OVERRIDING SYSTEM VALUE SELECT %s FROM %s;", table, columns, columns, copyOf(table))
 	}
 	all.WriteString("COMMIT")
-	// The panel still runs, and a write of it can hold a table that the restore
-	// waits for. PostgreSQL ends one of the two then. It is mostly the restore:
-	// nothing of it is done, and the write is over.
-	for tries := 1; ; tries++ {
+	// The panel still runs, and a transaction of it can hold a table that the
+	// restore waits for and need one that the restore has. The restore gives all
+	// of them back long before PostgreSQL looks for a deadlock, and tries again.
+	paneltest.Eventually(w.t, 20*time.Second, "the restore has every table", func() bool {
 		_, err := w.p.Pool.Exec(w.t.Context(), all.String())
 		var failed *pgconn.PgError
-		switch {
-		case err == nil:
-			return
-		case tries == 5 || !errors.As(err, &failed) || failed.Code != "40P01":
-			w.t.Fatalf("restore, try %d: %v", tries, err)
+		if errors.As(err, &failed) && failed.Code == "55P03" { // lock_not_available
+			return false
 		}
-	}
+		if err != nil {
+			w.t.Fatal("restore:", err)
+		}
+		return true
+	})
 }
 
 func joined(tables map[string]string) string {

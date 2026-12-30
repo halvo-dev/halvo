@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/activity"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"google.golang.org/protobuf/proto"
 )
 
 // panelAnswer is what the panel answers when the daemon asks for a spec.
@@ -215,6 +217,66 @@ func TestCrashStartWithoutPanel(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// A server is suspended while the panel waits for the answer about new limits.
+// The node is not told, and it keeps the spec of before the limits, whose next
+// generation is also the one of the suspension or of its end. Neither its own
+// start after a crash nor a start of the panel uses that spec.
+//
+// Task: TASK-0724 AC-02
+func TestSuspendedAroundAnUpdate(t *testing.T) {
+	for name, tt := range map[string]struct {
+		before  bool   // suspended before the update reaches the node
+		base    uint64 // the generation that the update starts from
+		crashes bool   // or the node finds the suspension and stops the server
+	}{
+		"limits, then suspended":            {false, 1, true},
+		"suspended, then limits of before":  {true, 1, true},
+		"suspended, then limits since then": {true, 2, false},
+	} {
+		for _, restarted := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, daemon restarted %v", name, restarted), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					h := crashHarness(t, crashPolicyOf(60, 0))
+					defer h.close()
+					panel := h.answers(t)
+					h.send(t, "create")
+					h.send(t, "start")
+					starts := h.rt.count(&h.rt.starts)
+					if tt.before {
+						panel.suspend(true)
+					}
+					limits := proto.Clone(h.spec.GetLimits()).(*daemonv1.ServerLimits)
+					limits.MemoryBytes *= 2
+					update := updateCommand(h.spec.GetServerId(), limits, nil)
+					update.GetUpdateResources().BaseGeneration, update.GetUpdateResources().NewGeneration = tt.base, tt.base+1
+					want(t, h.result(t, h.submit(t, update)), "done", "")
+					if !tt.before {
+						panel.suspend(true)
+					}
+					if restarted {
+						h.restartDaemon(t)
+					}
+					if tt.crashes {
+						h.crash(t, 1)
+					}
+					offline := func(when string) {
+						t.Helper()
+						synctest.Sleep(time.Minute)
+						if got := h.rt.count(&h.rt.starts); got != starts || h.state(t) != daemonv1.ServerState_SERVER_STATE_OFFLINE {
+							t.Fatalf("%s: %d starts, want %d; the server is %v", when, got, starts, h.state(t))
+						}
+					}
+					offline("suspended")
+					panel.suspend(false) // generation 3
+					offline("unsuspended")
+					want(t, h.do(t, "start", 3), "done", "")
+					h.wantState(t, daemonv1.ServerState_SERVER_STATE_RUNNING)
+				})
+			})
+		}
 	}
 }
 
