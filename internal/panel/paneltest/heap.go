@@ -51,7 +51,11 @@ func (p *Panel) HeapOf(r Request) (status int, size, grown int64) {
 			}
 		}
 	}()
-	res, err := p.HTTP.Do(req)
+	// The largest answers have hundreds of MiB: a busy machine needs longer
+	// for them than the limit of p.HTTP.
+	client := *p.HTTP
+	client.Timeout = 5 * time.Minute
+	res, err := client.Do(req)
 	if err == nil {
 		status = res.StatusCode
 		size, err = io.Copy(io.Discard, res.Body)
