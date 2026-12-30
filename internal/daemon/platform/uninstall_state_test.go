@@ -416,7 +416,7 @@ func TestPurgeLeavesNothingOfTheDaemon(t *testing.T) {
 				}
 			}
 			var out bytes.Buffer
-			o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: &deletingSystem{},
+			o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: &deletingSystem{},
 				Containers: &noContainers{}, PanelInstalled: noPanel, DpkgLock: freeLock,
 				EnvFile: filepath.Join(base, "halvod.env"), TLSDir: filepath.Join(base, "tls"), InstallLog: filepath.Join(base, "install.log")}
 			(&fakeMounts{}).attach(&o)
