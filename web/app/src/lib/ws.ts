@@ -50,8 +50,12 @@ const FINAL_CLOSE_CODES = new Set([4400, 4401, 4403, 4410, 1009]);
 export type ConnectionState =
   | { kind: "connecting" }
   | { kind: "open" }
-  /** `cause` is the token request error when that, not the socket, failed. */
-  | { kind: "reconnecting"; inMs: number; cause?: unknown }
+  /**
+   * `cause` is the token request error when that, not the socket, failed;
+   * `nodeAnswered`: the browser reaches the node over TLS, so its certificate
+   * is not the reason.
+   */
+  | { kind: "reconnecting"; inMs: number; cause?: unknown; nodeAnswered?: true }
   /** No automatic reconnect: a final close code, or the token request failed for good. */
   | {
       kind: "closed";
@@ -455,9 +459,12 @@ export class ConsoleSocket {
   #scheduleReconnect(cause?: unknown): void {
     const inMs = Math.min(RECONNECT_MAX_MS, RECONNECT_INITIAL_MS * 2 ** this.#attempt);
     this.#attempt += 1;
-    this.#setState(
-      cause === undefined ? { kind: "reconnecting", inMs } : { kind: "reconnecting", inMs, cause },
-    );
+    this.#setState({
+      kind: "reconnecting",
+      inMs,
+      ...(cause !== undefined && { cause }),
+      ...(this.#nodeAnswered && { nodeAnswered: true }),
+    });
     this.#reconnectTimer = setTimeout(() => {
       this.#reconnectTimer = undefined;
       void this.#connect();

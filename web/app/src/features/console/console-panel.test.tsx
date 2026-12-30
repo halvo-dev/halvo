@@ -548,11 +548,23 @@ describe("ConsolePanel with a self-signed node certificate (audit J-03)", () => 
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(3));
+    // TASK-0760 AC-01: the hint waits with its button until the node was reached.
+    expect(hint).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Trying again…" })).toHaveFocus();
+    act(() => {
+      FakeWebSocket.latest().open();
+      FakeWebSocket.latest().receive({
+        type: "auth_ok",
+        expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+        perms: [],
+      });
+    });
     await waitFor(() =>
       expect(
         screen.queryByText("Your browser does not trust this node yet"),
       ).not.toBeInTheDocument(),
     );
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Console" })).toHaveFocus());
   });
 
   it("keeps the plain reconnect text when the node answers the probe", async () => {

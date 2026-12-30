@@ -33,7 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { NodeTrustHint } from "@/components/node-trust-hint";
+import { ConnectionTrustHint } from "@/components/node-trust-hint";
 import { FirstLightSweep, useFirstLight } from "@/components/state-transition";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -182,9 +182,7 @@ export function ConsolePanel({
           />
         </div>
       )}
-      {live.connection.kind === "closed" && live.connection.untrustedNode !== undefined && (
-        <NodeTrustHint origin={live.connection.untrustedNode.origin} onRetry={live.reconnect} />
-      )}
+      <ConnectionTrustHint connection={live.connection} onRetry={live.reconnect} />
       {crash !== undefined && server !== undefined ? (
         <CrashSummary
           server={server}

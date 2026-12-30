@@ -13,6 +13,8 @@
 // - A control goes away or is disabled later, without a dialog (Start turns
 //   into Stop, a save bar closes): `useFocusKeeper` on the group.
 // - A panel is closed by its own button: `useFocusReturn` in `lib/focus.ts`.
+// - "Try again" succeeds and its message goes away: `focusReplacement` in
+//   `lib/focus-replacement.ts`, which `RetryButton` calls.
 import { type FocusEvent, type RefObject, useId, useLayoutEffect, useRef } from "react";
 
 export type FocusTarget = RefObject<HTMLElement | null>;

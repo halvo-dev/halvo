@@ -22,7 +22,15 @@ import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
 /** Why the file manager cannot open at all (the read token was refused, § 2.2). */
-export function FilesUnavailable({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+export function FilesUnavailable({
+  error,
+  onRetry,
+  retrying,
+}: {
+  error: unknown;
+  onRetry: () => void;
+  retrying?: boolean | undefined;
+}) {
   const { t, i18n } = useLingui();
   const code = errorCode(error);
   let title: string;
@@ -52,7 +60,7 @@ export function FilesUnavailable({ error, onRetry }: { error: unknown; onRetry: 
     <LoadError
       title={title}
       {...(detail ? { description: fileErrorMessage(i18n, error) } : {})}
-      {...(retry ? { onRetry } : {})}
+      {...(retry ? { onRetry, retrying } : {})}
       actions={
         <Link to="/servers" className={buttonVariants({ variant: "outline" })}>
           <Trans>Back to servers</Trans>
@@ -132,7 +140,7 @@ export function FilesPage({ serverId, path }: { serverId: string; path: string }
       </div>
     );
   } else if (state.kind === "error") {
-    body = <FilesUnavailable error={state.error} onRetry={retry} />;
+    body = <FilesUnavailable error={state.error} onRetry={retry} retrying={state.retrying} />;
   } else {
     body = (
       <>

@@ -25951,6 +25951,7 @@ msgstr "Die Einrichtung ist abgeschlossen"
 msgid "The setup only works over an encrypted connection. Open the address that <0>sudo halvo setup code</0> printed; it starts with https://."
 msgstr "Die Einrichtung funktioniert nur über eine verschlüsselte Verbindung. Öffnen Sie die Adresse, die <0>sudo halvo setup code</0> ausgegeben hat; sie beginnt mit https://."
 
+#: src/features/setup/setup-page.tsx
 #: src/features/setup/setup-steps.tsx
 msgid "The setup session ended. Enter the setup code again to continue."
 msgstr "Die Einrichtungssitzung ist beendet. Geben Sie den Einrichtungscode erneut ein, um fortzufahren."
@@ -27834,11 +27835,7 @@ msgstr "Fehlerbehebung für Knoten"
 msgid "Trusted proxies"
 msgstr "Vertrauenswürdige Proxys"
 
-#: src/components/layout/error-page.tsx
-#: src/components/load-error.tsx
-#: src/components/node-trust-hint.tsx
-#: src/features/auth/mfa-page.tsx
-#: src/features/transfers/transfer-dialog.tsx
+#: src/components/retry-button.tsx
 msgid "Try again"
 msgstr "Erneut versuchen"
 
@@ -27863,7 +27860,7 @@ msgstr "Download erneut versuchen"
 msgid "Try the security check again"
 msgstr "Sicherheitsprüfung erneut versuchen"
 
-#: src/components/node-trust-hint.tsx
+#: src/components/retry-button.tsx
 msgid "Trying again…"
 msgstr "Neuer Versuch …"
 

@@ -115,7 +115,7 @@ export function EditServerSheet({
                 <LoadError
                   title={<Trans>The server could not be loaded</Trans>}
                   error={state.error}
-                  onRetry={() => void reload()}
+                  onRetry={reload}
                 />
               )}
             </SideSheetBody>

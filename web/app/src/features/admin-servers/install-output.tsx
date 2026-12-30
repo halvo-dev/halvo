@@ -10,7 +10,7 @@ import type { ServerInstallStateState } from "@halvo/ws-types";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon, DownloadIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { NodeTrustHint } from "@/components/node-trust-hint";
+import { ConnectionTrustHint } from "@/components/node-trust-hint";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TerminalView } from "@/features/console/terminal-view";
@@ -151,7 +151,7 @@ export function InstallOutput({ server }: { server: Server }) {
           {downloadState.text}
         </p>
       )}
-      {open && <InstallStream serverId={server.id} />}
+      {open && <InstallStream key={server.id} serverId={server.id} />}
     </section>
   );
 }
@@ -232,12 +232,10 @@ function InstallStream({ serverId }: { serverId: string }) {
           <AlertDescription>{status}</AlertDescription>
         </Alert>
       )}
-      {connection.kind === "closed" && connection.untrustedNode !== undefined && (
-        <NodeTrustHint
-          origin={connection.untrustedNode.origin}
-          onRetry={() => setGeneration((value) => value + 1)}
-        />
-      )}
+      <ConnectionTrustHint
+        connection={connection}
+        onRetry={() => setGeneration((value) => value + 1)}
+      />
       <TerminalView label={t`Install output`} onReady={stream.attach} />
     </div>
   );

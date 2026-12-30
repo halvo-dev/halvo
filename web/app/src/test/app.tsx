@@ -10,6 +10,7 @@ import type { User } from "@/lib/api";
 import { installUnauthorizedRedirect } from "@/lib/auth-redirect";
 import { activateLocale, i18n, type Locale } from "@/lib/i18n";
 import { installMaintenanceRetry } from "@/lib/maintenance";
+import { keepFailures } from "@/lib/query-client";
 import { makeSession, makeUser } from "@/mocks/fixtures";
 import { json, onGet } from "@/mocks/http";
 import { routeTree } from "@/routeTree.gen";
@@ -33,6 +34,7 @@ export function signIn(user: User = makeUser(), grants: AdminGrants["grants"] = 
 export function renderApp(path: string, { locale = "en" }: { locale?: Locale } = {}) {
   activateLocale(locale);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  keepFailures(queryClient);
   const router = createRouter({
     routeTree,
     context: { queryClient },

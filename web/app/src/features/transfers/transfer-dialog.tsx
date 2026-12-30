@@ -7,6 +7,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeftIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { RetryButton } from "@/components/retry-button";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
@@ -170,11 +171,7 @@ export function TargetNodeSelect({
       >
         {hint}
       </p>
-      {source.failed && (
-        <Button type="button" variant="outline" className="w-fit" onClick={source.retry}>
-          <Trans>Try again</Trans>
-        </Button>
-      )}
+      {source.failed && <RetryButton className="w-fit" onRetry={source.retry} />}
       {error !== undefined && (
         <p id={errorId} className="text-sm break-words text-destructive">
           {error}

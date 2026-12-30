@@ -25951,6 +25951,7 @@ msgstr "The setup is complete"
 msgid "The setup only works over an encrypted connection. Open the address that <0>sudo halvo setup code</0> printed; it starts with https://."
 msgstr "The setup only works over an encrypted connection. Open the address that <0>sudo halvo setup code</0> printed; it starts with https://."
 
+#: src/features/setup/setup-page.tsx
 #: src/features/setup/setup-steps.tsx
 msgid "The setup session ended. Enter the setup code again to continue."
 msgstr "The setup session ended. Enter the setup code again to continue."
@@ -27834,11 +27835,7 @@ msgstr "Troubleshooting nodes"
 msgid "Trusted proxies"
 msgstr "Trusted proxies"
 
-#: src/components/layout/error-page.tsx
-#: src/components/load-error.tsx
-#: src/components/node-trust-hint.tsx
-#: src/features/auth/mfa-page.tsx
-#: src/features/transfers/transfer-dialog.tsx
+#: src/components/retry-button.tsx
 msgid "Try again"
 msgstr "Try again"
 
@@ -27863,7 +27860,7 @@ msgstr "Try the download again"
 msgid "Try the security check again"
 msgstr "Try the security check again"
 
-#: src/components/node-trust-hint.tsx
+#: src/components/retry-button.tsx
 msgid "Trying again…"
 msgstr "Trying again…"
 
