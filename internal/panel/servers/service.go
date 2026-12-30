@@ -703,7 +703,7 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		}
 		// S-11, D42, D46, D49: memory, disk and core admission under the
 		// node row lock, the new server counted with its values.
-		if err := s.admit(ctx, tx, subj, nodeRes, Server{ID: srv.ID, NodeID: srv.NodeID}, srv, in.Confirm, nil); err != nil {
+		if err := s.admit(ctx, tx, subj, nodeRes, Server{ID: srv.ID, NodeID: srv.NodeID}, srv, in.Confirm, nil, false); err != nil {
 			return err
 		}
 		for _, v := range values {
