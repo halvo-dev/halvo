@@ -21,8 +21,9 @@ type fakeMounter struct {
 	prepared  [][]string
 	released  int
 	verified  []int
-	invisible string // a target the container does not see
-	complete  bool   // stages every mount
+	staged    []string // of the last check
+	invisible string   // a target the container does not see
+	complete  bool     // stages every mount
 }
 
 func (f *fakeMounter) Resolve(ctx context.Context, _ string, specs []*daemonv1.Mount, open func(context.Context) (runtime.ImageView, error)) (map[string]string, error) {
@@ -66,10 +67,10 @@ func (f *fakeMounter) Prepare(serverID string, specs []*daemonv1.Mount, at map[s
 	return binds, skipped
 }
 
-func (f *fakeMounter) Verify(_ string, pid int, binds []runtime.Mount) []*daemonv1.SkippedMount {
+func (f *fakeMounter) Verify(_ string, pid int, staged []string, binds []runtime.Mount) []*daemonv1.SkippedMount {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.verified = append(f.verified, pid)
+	f.verified, f.staged = append(f.verified, pid), staged
 	var out []*daemonv1.SkippedMount
 	for _, b := range binds {
 		if b.Target == f.invisible {
@@ -243,6 +244,40 @@ func TestStartReportsInvisibleMounts(t *testing.T) {
 			t.Fatalf("verified %v", mounter.verified)
 		}
 	})
+}
+
+// The check gets the mounts that the start staged, and only these, also when
+// Docker names no mount of the container at all.
+//
+// Task: TASK-0558 AC-02, TASK-0585 AC-01
+func TestStartChecksTheMountsItStaged(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		mounter := &fakeMounter{}
+		h, rec := mountsHarness(t, mounter)
+		defer h.close()
+		h.m.Close()
+		h.o.Runtime = unnamedMounts{rec}
+		var err error
+		if h.m, err = New(context.Background(), h.o); err != nil {
+			t.Fatal(err)
+		}
+		h.send(t, "create")
+		want(t, h.result(t, h.send(t, "start")), "done", "")
+		if !slices.Equal(mounter.verified, []int{4242}) || !slices.Equal(mounter.staged, []string{h.spec.GetMounts()[0].GetMountId()}) {
+			t.Fatalf("verified %v with %v", mounter.verified, mounter.staged)
+		}
+	})
+}
+
+// unnamedMounts is a Docker that does not name the mounts of its containers.
+type unnamedMounts struct{ *launchRecorder }
+
+func (r unnamedMounts) Find(ctx context.Context, id string) (*runtime.Container, error) {
+	c, err := r.launchRecorder.Find(ctx, id)
+	if c != nil {
+		c.Mounts = nil
+	}
+	return c, err
 }
 
 // D16: without a mount stager (no --mount-root) every mount is skipped

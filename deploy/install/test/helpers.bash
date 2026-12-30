@@ -125,6 +125,10 @@ load_script() {
 		INDEX_STATE="$DAEMON_UPDATE_DIR/update-index-state.json"
 		TTY_DEVICE="$T/no-tty"
 		DAEMON_TLS_DIR="$T/etc/halvo/halvod-tls"
+		ROOTLESS_HOME="$T/var/lib/halvo-docker"
+		ROOTLESS_MARKER="$DAEMON_STATE_DIR/.docker-rootless-by-halvo"
+		SYSTEMD_UNIT_DIR="$T/etc/systemd/system"
+		MODULES_LOAD_DIR="$T/etc/modules-load.d"
 	else
 		INDEX_STATE="$UPDATE_DIR/private/index-state.json"
 	fi

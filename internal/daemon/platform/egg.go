@@ -113,12 +113,15 @@ func resolvePanel(host string) func(context.Context) ([]netip.Addr, error) {
 	}
 }
 
-// firewallState persists the canonical table of the last verified run so a
-// deviation made while the daemon was down is found at the next start.
-func firewallState(stateDir string) string { return filepath.Join(stateDir, "firewall.state") }
+// stateFile is a small file of the last run in the state directory.
+func stateFile(stateDir, name string) string { return filepath.Join(stateDir, name) }
 
-func readFirewallState(stateDir string) string {
-	b, err := os.ReadFile(firewallState(stateDir))
+// readFirewallState is the canonical table of the last verified run, so a
+// deviation made while the daemon was down is found at the next start.
+func readFirewallState(stateDir string) string { return readStateFile(stateDir, "firewall.state") }
+
+func readStateFile(stateDir, name string) string {
+	b, err := os.ReadFile(stateFile(stateDir, name))
 	if err != nil || len(b) > 1<<20 {
 		return ""
 	}
@@ -133,7 +136,7 @@ func persistFirewallState(stateDir, state string) error {
 }
 
 func persistStateFile(stateDir, name, state string) error {
-	return atomicfile.WriteFile(filepath.Join(stateDir, name), []byte(state), atomicfile.Options{Perm: 0o600})
+	return atomicfile.WriteFile(stateFile(stateDir, name), []byte(state), atomicfile.Options{Perm: 0o600})
 }
 
 // eggRoots opens a server's data directory through fs for SPEC-0002's

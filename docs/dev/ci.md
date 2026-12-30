@@ -31,7 +31,7 @@ gh workflow run e2e-eggs.yml --ref <branch>
 
 `e2e-eggs` has a path filter of its own: it starts only for files the suite
 builds or runs. The `fresh-VM` job runs only by hand and for release candidate
-tags.
+tags, `rootless Docker install and update` in every run except pull requests.
 
 ## `main`
 
@@ -51,6 +51,7 @@ tags.
 | Job | Draft pull request | Ready pull request and full run |
 |---|---|---|
 | Install scripts | Ubuntu 24.04 | Ubuntu 24.04/26.04, Debian 12/13 |
+| Rootless Docker | Ubuntu 24.04 | Ubuntu 24.04/26.04, Debian 12/13 |
 | Daemon root | userns off, userland proxy on | also userns on, userland proxy off |
 | Filesystem E2E | XFS with project quota, userns on | also ext4 without project quota, userns off |
 | Online eggs | userns off | userns off and on |
@@ -72,7 +73,8 @@ cancelled. A skipped job must therefore not hide a missing test.
   start, except the web tests: Go lint, the three shards, the release tool,
   attack, the Restic, database host and daemon root tests, all end-to-end
   jobs, [the browser suite of the web app](#the-browser-suite-of-the-web-app),
-  the install scripts and `release evidence`.
+  the install scripts, the [rootless Docker](#rootless-docker) tests and
+  `release evidence`.
 - `web checks` (job `web-gate`) covers the web tests.
 - Both always run, read the plan of their own run and compare their jobs with
   it. A job passes if it succeeded, or if it was skipped and the plan left it
@@ -88,6 +90,7 @@ No required check covers these jobs. Look at them before you merge:
 | `acceptance-criteria coverage` | waits for `lint and test` and every test job, has no entry in the plan, and drafts skip it |
 | `bot license audit` | never runs on a pull request; `release gates` audits the same licenses there |
 | `fresh-VM` | never runs on a pull request, and waits for `lint and test` |
+| `rootless Docker install and update` | the same. `acceptance-criteria coverage` waits for it, and a full run on `main` in which it failed has no verdict |
 
 In this table "a job" is one that the check covers:
 
@@ -147,6 +150,27 @@ accessibility checks (`task a11y`, [its README](../../test/e2e/a11y/README.md)):
   the same tests of one part took 1.5 times as long in one run as in another.
   With two parts the slower one took 17 to 32 minutes. Three parts keep a slow
   runner below about 20 minutes, which the slowest end-to-end job takes too.
+
+### Rootless Docker
+
+A node can run a rootless Docker ([operator guide](../operator/rootless.md)).
+Two jobs of `ci.yml` test that with `test/install/rootless.sh`
+([its README](../../test/install/README.md#rootless-docker-task-0585)):
+
+| Job | Runs | When |
+|---|---|---|
+| `rootless Docker (<system>)` (`rootless`) | `node.sh` sets up the rootless Docker, then every test with the build tag `halvo_rootless` runs against it | changes of `internal/daemon/platform`, `network`, `runtime`, `mounts` and `idmap` and of `test/install`, and every full run |
+| `rootless Docker install and update` (`rootless-install`) | the install commands, Paper, updates with Paper running, and the rollback of a broken release, on Ubuntu 24.04 | every run except pull requests, after `lint and test` and `web checks` |
+
+- Unit tests of these packages do not start `rootless`, except for those in
+  `rootless_*_test.go`. Changes of other packages that the daemon imports do not
+  start it either; the full run on `main` does.
+- The systems do not share a build job. They share a Go cache
+  (`tools/ci/go-cache/rootless`), which `main` fills.
+- The system under test is a privileged container, so both jobs run on machines
+  of GitHub only. It uses the kernel of the runner and loads its modules: a boot
+  and the AppArmor profile that lets RootlessKit create user namespaces are the
+  runner's and not tested.
 
 ### Edited pull requests
 
@@ -214,12 +238,27 @@ December 2026 a runner had 85 GiB free or more and a suite kept at most 7 GiB.
 | Check | Runs in | Not repeated in |
 |---|---|---|
 | `task vuln` | `go lint` (part of the required `lint and test`) | release gates |
+| `testselect vet`, every [build tag](#build-tags) | `go lint` | `task lint`, which knows few of the tags |
 | `task i18n:check` | `web checks` (required) and `task lint` | release gates |
 | bot licenses | release gates (`task license:audit`) on pull requests | `bot license audit`, which covers `main`, tags and the weekly run |
 | harness unit tests | the `e2e` job (`HALVO_CI_HARNESS_JOB`) | every other E2E job of the run |
 
 The harness unit tests run whenever one of the E2E jobs runs: the plan then
 always includes `e2e`.
+
+### Build tags
+
+Some tests and builds are behind a build tag, and the job that uses the tag may
+not run for a change that breaks its code. So `go lint` compiles everything,
+tests included, with every list of tags in use, and for macOS:
+
+```sh
+go run ./tools/ci/testselect vet
+```
+
+The lists are in `tools/ci/testselect/vet.go`. `TestEveryGoFileIsCompiled` fails
+for a file that no list compiles, and `TestTagsInUseAreVetted` for a list of a
+workflow, a task or a script that is missing there.
 
 ## Features that are not used
 

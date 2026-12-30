@@ -1,3 +1,5 @@
+//go:build !halvo_e2e
+
 package platform
 
 import (
@@ -39,10 +41,10 @@ func (s *sandboxed) RemoveSandbox(_ context.Context, id string) error {
 }
 
 const (
-	hostServer  = "srv_01mawk6jyvedpvng3mgbq2922z"
-	otherServer = "srv_01mawk6jyvedpvng3mgbq29230"
-	hostTable   = "inet halvo_host_" + hostServer
-	hostSlice   = "halvo-host-" + hostServer + ".slice"
+	hostServer      = "srv_01mawk6jyvedpvng3mgbq2922z"
+	otherServer     = "srv_01mawk6jyvedpvng3mgbq29230"
+	hostServerTable = "inet halvo_host_" + hostServer
+	hostSlice       = "halvo-host-" + hostServer + ".slice"
 )
 
 // foreignTables and foreignSlices have names close to those of the daemon.
@@ -114,7 +116,7 @@ func networkHost(t *testing.T) (UninstallOptions, *netSystem, *bytes.Buffer) {
 			t.Fatal(err)
 		}
 	}
-	sys := &netSystem{root: t.TempDir(), log: new([]string), tables: append(slices.Clone(foreignTables), "inet halvo", "netdev halvo_macvlan", "inet halvo_host", hostTable)}
+	sys := &netSystem{root: t.TempDir(), log: new([]string), tables: append(slices.Clone(foreignTables), "inet halvo", "netdev halvo_macvlan", "inet halvo_host", hostServerTable)}
 	sys.out = map[string]string{"docker network ls": "halvo\nhalvo-macvlan\n"}
 	sys.slice(t, "halvo.slice/halvo-host.slice/"+hostSlice, "0")
 	out := new(bytes.Buffer)
@@ -140,7 +142,7 @@ func TestUninstallPurgeRemovesTheNetworkModes(t *testing.T) {
 	}
 	want := []string{
 		"remove c1", "remove c2", "remove t1", "remove n1", "docker network rm -- halvo", "docker network rm -- halvo-macvlan",
-		"systemctl stop -- " + hostSlice, "nft delete table inet halvo", "nft delete table netdev halvo_macvlan", "nft delete table inet halvo_host", "nft delete table " + hostTable, "dpkg --purge halvod",
+		"systemctl stop -- " + hostSlice, "nft delete table inet halvo", "nft delete table netdev halvo_macvlan", "nft delete table inet halvo_host", "nft delete table " + hostServerTable, "dpkg --purge halvod",
 	}
 	if !slices.Equal(*sys.log, want) {
 		t.Fatalf("steps\n%s\nwant\n%s", strings.Join(*sys.log, "\n"), strings.Join(want, "\n"))
@@ -194,7 +196,7 @@ func TestUninstallPurgeRemovesTheEmptyParentSlices(t *testing.T) {
 				n.slice(t, s, "0")
 			}
 		}, true},
-		{"the table of a server", func(n *netSystem) { n.tables = []string{hostTable} }, false},
+		{"the table of a server", func(n *netSystem) { n.tables = []string{hostServerTable} }, false},
 		{"the table for all servers", func(n *netSystem) { n.tables = []string{"inet halvo_host"} }, false},
 		{"the filter of the parent", func(n *netSystem) { n.tables = []string{"netdev halvo_macvlan"} }, false},
 		{"the slice of a server", func(n *netSystem) { n.slice(t, "halvo.slice/halvo-host.slice/"+hostSlice, "0") }, false},
@@ -239,7 +241,7 @@ func TestUninstallPurgeKeepsASliceInUse(t *testing.T) {
 			if code := Uninstall(t.Context(), o); code != 1 || !strings.Contains(out.String(), "the slice "+hostSlice+" and its rules stay: ") {
 				t.Fatalf("exit %d: %s", code, out)
 			}
-			if want := append(slices.Clone(foreignTables), "inet halvo_host", hostTable); !slices.Equal(sys.tables, want) {
+			if want := append(slices.Clone(foreignTables), "inet halvo_host", hostServerTable); !slices.Equal(sys.tables, want) {
 				t.Fatalf("tables left: %q", sys.tables)
 			}
 			if !sys.exists("halvo.slice/halvo-host.slice/"+hostSlice) || sys.exists("halvo.slice/halvo-host.slice/"+runtime.HostSlice(otherServer)) {

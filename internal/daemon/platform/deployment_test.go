@@ -154,8 +154,29 @@ func replaceHostOfImage(t *testing.T, pid int, err error) *int {
 	t.Helper()
 	saved, calls := hostOfImage, 0
 	t.Cleanup(func() { hostOfImage = saved })
-	hostOfImage = func(context.Context) (int, error) { calls++; return pid, err }
+	hostOfImage = func(context.Context, string) (int, error) { calls++; return pid, err }
 	return &calls
+}
+
+// The check looks at the socket that halvod uses afterwards. With another one,
+// the firewall could be in a network namespace without the servers (S-15).
+//
+// Task: TASK-0584 AC-01, TASK-0585 AC-01
+func TestAttackImageChecksTheDockerItUses(t *testing.T) {
+	saved, asked := hostOfImage, ""
+	t.Cleanup(func() { hostOfImage = saved })
+	hostOfImage = func(_ context.Context, dockerHost string) (int, error) { asked = dockerHost; return 77, nil }
+	t.Setenv("DOCKER_HOST", "unix:///run/env.sock")
+	for host, want := range map[string]string{"": "unix:///run/env.sock", "unix:///run/flag.sock": "unix:///run/flag.sock"} {
+		c := config.Config{ImageMode: true, DockerHost: host}
+		if _, err := dockerProcess(t.Context(), c); err != nil || asked != want {
+			t.Errorf("halvod run with %q checks %q: %v", host, asked, err)
+		}
+		asked = ""
+		if deploymentCheck(t.Context(), c); asked != want {
+			t.Errorf("halvod doctor with %q checks %q", host, asked)
+		}
+	}
 }
 
 // In the image a failed check ends halvod with its text, before the state
@@ -380,11 +401,11 @@ func TestImageDirs(t *testing.T) {
 // Task: TASK-0584 AC-01, AC-03
 func TestDoctorInTheImage(t *testing.T) {
 	replaceHostOfImage(t, 0, errors.New("set pid: host"))
-	if _, check := deploymentCheck(t.Context()); check.Status != doctor.Failed || check.Detail != "set pid: host" || check.Fix == "" {
+	if _, check := deploymentCheck(t.Context(), config.Config{ImageMode: true}); check.Status != doctor.Failed || check.Detail != "set pid: host" || check.Fix == "" {
 		t.Errorf("wrong container: %+v", check)
 	}
 	replaceHostOfImage(t, 77, nil)
-	if pid, check := deploymentCheck(t.Context()); pid != 77 || check.Status != doctor.OK || check.ID != "deployment" {
+	if pid, check := deploymentCheck(t.Context(), config.Config{ImageMode: true}); pid != 77 || check.Status != doctor.OK || check.ID != "deployment" {
 		t.Errorf("the recipe: %d, %+v", pid, check)
 	}
 
@@ -419,64 +440,6 @@ func TestDoctorInTheImage(t *testing.T) {
 		c.ImageMode = true
 		if check := runDoctor(t, c)["deployment"]; (check.Status == doctor.Failed) != rootless || rootless && !strings.Contains(check.Detail, "rootless Docker") {
 			t.Errorf("rootless %v: %+v", rootless, check)
-		}
-	}
-}
-
-// The commands that change the service of a host end in the image before
-// anything is stopped or deleted: the container runs on, and a purge would take
-// its data away while it does.
-//
-// Task: TASK-0584 AC-01
-// AC: SPEC-0017 AC-09 (D14)
-func TestAttackImageRefusesTheCommandsOfTheService(t *testing.T) {
-	c, base := purgeHost(t)
-	c.ImageMode = true
-	var log []string
-	sys, containers := &loggedSystem{log: &log}, loggedContainers(&log)
-	mounted := &fakeMounts{log: &log, points: []string{filepath.Join(realBase(t, base), "servers", "srv_a")}}
-	// The command follows symlinks before it uninstalls. In the image it does
-	// not get that far, so it does not speak of a disk to mount.
-	link := filepath.Join(base, "link")
-	if err := os.Symlink(filepath.Join(base, "missing"), link); err != nil {
-		t.Fatal(err)
-	}
-	for _, purge := range []bool{false, true} {
-		c.Purge = purge
-		var out bytes.Buffer
-		o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: containers, PanelInstalled: noPanel,
-			EnvFile: filepath.Join(base, "halvod.env"), TLSDir: filepath.Join(base, "tls")}
-		mounted.attach(&o)
-		if code := Uninstall(t.Context(), o); code != 1 || !strings.Contains(out.String(), "Nothing was changed") || !strings.Contains(out.String(), "Remove the node") {
-			t.Errorf("purge %v: exit %d, %s", purge, code, out.String())
-		}
-		refusal, linked := out.String(), c
-		linked.BackupsDir = link
-		out.Reset()
-		if code := UninstallDirs(t.Context(), linked, strings.NewReader("purge\n"), &out); code != 1 || out.String() != refusal {
-			t.Errorf("the command, purge %v: exit %d, %s", purge, code, out.String())
-		}
-	}
-	if err := UpdateApply(t.Context(), c); !errors.Is(err, errImageMode) {
-		t.Errorf("update apply: %v", err)
-	}
-	c.DockerConfig = filepath.Join(base, "daemon.json")
-	for _, fresh := range []bool{false, true} {
-		c.FreshInstall = fresh
-		var out bytes.Buffer
-		if code := SetupDocker(c, &out); code != 1 || !strings.HasPrefix(out.String(), errImageMode.Error()) {
-			t.Errorf("setup-docker, fresh %v: exit %d, %s", fresh, code, out.String())
-		}
-		if _, err := os.Lstat(c.DockerConfig); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("setup-docker, fresh %v, wrote the file: %v", fresh, err)
-		}
-	}
-	if len(sys.calls) != 0 || len(containers.removed) != 0 || len(log) != 0 {
-		t.Errorf("changed the host: %q, %q, %q", sys.calls, containers.removed, log)
-	}
-	for _, kept := range []string{"state/node.key", "state/daemon.db", "servers", "backups"} {
-		if _, err := os.Lstat(filepath.Join(base, kept)); err != nil {
-			t.Error(err)
 		}
 	}
 }

@@ -644,6 +644,10 @@ flags:
         disk measurement interval in the measured modes (10s–3600s) (default 1m0s)
   -disk-reserve string
         minimum free disk reserve (default "1GiB")
+  -docker-host string
+        socket of Docker as unix:///<path>; default DOCKER_HOST, then /var/run/docker.sock
+  -docker-mode string
+        root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) (default "root")
   -docker-root-dir string
         dev only: host path whose free space stands for Docker's storage
   -env-file string
@@ -746,6 +750,8 @@ flags:
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |
+| `--docker-host` | string | – | socket of Docker as unix:///&lt;path&gt;; default DOCKER_HOST, then /var/run/docker.sock |
+| `--docker-mode` | string | `root` | root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) |
 | `--docker-root-dir` | string | – | dev only: host path whose free space stands for Docker's storage |
 | `--env-file` | string | `/etc/halvo/halvod.env` | env file with HALVOD_* settings; read if it exists; empty reads none |
 | `--image-max-compressed` | string | `4GiB` | largest declared compressed image size |
@@ -824,6 +830,10 @@ flags:
         disk measurement interval in the measured modes (10s–3600s) (default 1m0s)
   -disk-reserve string
         minimum free disk reserve (default "1GiB")
+  -docker-host string
+        socket of Docker as unix:///<path>; default DOCKER_HOST, then /var/run/docker.sock
+  -docker-mode string
+        root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) (default "root")
   -docker-root-dir string
         dev only: host path whose free space stands for Docker's storage
   -env-file string
@@ -932,6 +942,8 @@ flags:
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |
+| `--docker-host` | string | – | socket of Docker as unix:///&lt;path&gt;; default DOCKER_HOST, then /var/run/docker.sock |
+| `--docker-mode` | string | `root` | root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) |
 | `--docker-root-dir` | string | – | dev only: host path whose free space stands for Docker's storage |
 | `--env-file` | string | `/etc/halvo/halvod.env` | env file with HALVOD_* settings; read if it exists; empty reads none |
 | `--image-max-compressed` | string | `4GiB` | largest declared compressed image size |
@@ -1014,6 +1026,10 @@ flags:
         disk measurement interval in the measured modes (10s–3600s) (default 1m0s)
   -disk-reserve string
         minimum free disk reserve (default "1GiB")
+  -docker-host string
+        socket of Docker as unix:///<path>; default DOCKER_HOST, then /var/run/docker.sock
+  -docker-mode string
+        root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) (default "root")
   -docker-root-dir string
         dev only: host path whose free space stands for Docker's storage
   -dry-run
@@ -1118,6 +1134,8 @@ flags:
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |
+| `--docker-host` | string | – | socket of Docker as unix:///&lt;path&gt;; default DOCKER_HOST, then /var/run/docker.sock |
+| `--docker-mode` | string | `root` | root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) |
 | `--docker-root-dir` | string | – | dev only: host path whose free space stands for Docker's storage |
 | `--dry-run` | bool | `false` | list what image-prune would remove, remove nothing |
 | `--env-file` | string | `/etc/halvo/halvod.env` | env file with HALVOD_* settings; read if it exists; empty reads none |
@@ -1198,6 +1216,10 @@ flags:
         disk measurement interval in the measured modes (10s–3600s) (default 1m0s)
   -disk-reserve string
         minimum free disk reserve (default "1GiB")
+  -docker-host string
+        socket of Docker as unix:///<path>; default DOCKER_HOST, then /var/run/docker.sock
+  -docker-mode string
+        root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) (default "root")
   -docker-root-dir string
         dev only: host path whose free space stands for Docker's storage
   -env-file string
@@ -1300,6 +1322,8 @@ flags:
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |
+| `--docker-host` | string | – | socket of Docker as unix:///&lt;path&gt;; default DOCKER_HOST, then /var/run/docker.sock |
+| `--docker-mode` | string | `root` | root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) |
 | `--docker-root-dir` | string | – | dev only: host path whose free space stands for Docker's storage |
 | `--env-file` | string | `/etc/halvo/halvod.env` | env file with HALVOD_* settings; read if it exists; empty reads none |
 | `--image-max-compressed` | string | `4GiB` | largest declared compressed image size |
@@ -1417,6 +1441,10 @@ flags:
         disk measurement interval in the measured modes (10s–3600s) (default 1m0s)
   -disk-reserve string
         minimum free disk reserve (default "1GiB")
+  -docker-host string
+        socket of Docker as unix:///<path>; default DOCKER_HOST, then /var/run/docker.sock
+  -docker-mode string
+        root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) (default "root")
   -docker-root-dir string
         dev only: host path whose free space stands for Docker's storage
   -env-file string
@@ -1521,6 +1549,8 @@ flags:
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |
+| `--docker-host` | string | – | socket of Docker as unix:///&lt;path&gt;; default DOCKER_HOST, then /var/run/docker.sock |
+| `--docker-mode` | string | `root` | root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) |
 | `--docker-root-dir` | string | – | dev only: host path whose free space stands for Docker's storage |
 | `--env-file` | string | `/etc/halvo/halvod.env` | env file with HALVOD_* settings; read if it exists; empty reads none |
 | `--image-max-compressed` | string | `4GiB` | largest declared compressed image size |

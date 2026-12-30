@@ -238,7 +238,7 @@ func sandboxOptions(s macvlan.SandboxSpec, defaults *daemonv1.NodeSettings) (cli
 // StartSandbox starts a sandbox container. A port that Docker cannot bind has
 // the codes of Start.
 func (r *Runtime) StartSandbox(ctx context.Context, id string) error {
-	if _, err := r.client.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
+	if err := r.start(ctx, id); err != nil {
 		if code := bindFailure(err); code != "" {
 			return code
 		}

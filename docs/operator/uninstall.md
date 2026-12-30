@@ -72,7 +72,7 @@ sudo halvod uninstall --purge
 Stops the daemon, then stops and removes every Halvo container (a container with a copy of Halvo's labels but another name than Halvo's stays) and unmounts the mounts below the paths it deletes and below the mount staging directory (`/run/halvo/mounts`). Then it removes the Docker networks `halvo` (with its bridge `halvo0`) and `halvo-macvlan`, the nftables tables `inet halvo`, `netdev halvo_macvlan`, `inet halvo_host` and `inet halvo_host_<server>`, the systemd slices `halvo-host-<server>.slice` of the servers in [host mode](mounts-and-macvlan.md#host-network-mode) with the empty slices above them, and the images `halvod` built itself for macvlan servers (`halvo/netns-holder:<version>`, label `halvo.netns_holder.sha256`; only images with that label), purges the package and deletes the daemon's own paths:
 
 - the servers, backups, install-log, volume and update directories;
-- the daemon's entries in the state directory, including `panel.pem` (the pinned panel certificate) and the `.docker-installed-by-halvo` and `.docker-configured-by-halvo` markers;
+- the daemon's entries in the state directory, including `panel.pem` (the pinned panel certificate) and the `.docker-installed-by-halvo`, `.docker-configured-by-halvo` and `.docker-rootless-by-halvo` markers;
 - `/etc/halvo/halvod.env`, `/etc/halvo/halvod-tls/` and `/var/log/halvo-node-install.log`;
 - the state directory and `/etc/halvo`, each only once nothing else is left in it.
 
@@ -100,6 +100,7 @@ After a purge, `node.sh` treats any Docker still installed on the host as operat
 | What | Why | Remove it with |
 |---|---|---|
 | Docker CE and `/etc/docker/daemon.json` (unchanged) | Other software may use Docker | `sudo apt purge docker-ce docker-ce-cli containerd.io && sudo apt autoremove` |
+| A [rootless Docker](rootless.md) with its user `halvo-docker` and `/var/lib/halvo-docker`, and the firewall tables `inet halvo` and `inet halvo_host` in its network namespace | Like Docker CE. The tables are gone when that Docker stops | [Removal of a rootless Docker](rootless.md#removal) |
 | The egg images the servers ran on, for example `ghcr.io/pelican-eggs/yolks:java_21` and `ghcr.io/pelican-eggs/installers:alpine` | They are the egg authors' images, carry no Halvo label and may be used by other containers or Docker users on the host | List them with `sudo docker image ls`, then remove the ones nothing else uses: `sudo docker image rm IMAGE...` (Docker refuses an image a container still uses). With nothing but Halvo on the host, `sudo docker image prune -a` removes every image no container uses |
 | The Docker apt source `/etc/apt/sources.list.d/docker.sources` and its key `/etc/apt/keyrings/docker.asc` | They belong to Docker | `sudo rm /etc/apt/sources.list.d/docker.sources /etc/apt/keyrings/docker.asc && sudo apt update` |
 | Anything else in the state directory that is not the daemon's, and the contents of a mount *at* a configured directory's mount point | They are not Halvo's | Check them and delete by hand |

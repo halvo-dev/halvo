@@ -105,7 +105,7 @@ func jobs(groups ...any) []string {
 var planJobs = jobs(
 	"go-lint", "go-tests-1", "go-tests-2", "go-tests-3", "go-release", "go-attack",
 	"restic-shared", "restic-panel", "restic-daemon-root", "dbhost", "daemon-root",
-	"web", e2eJobs, "install-scripts", "release-evidence",
+	"web", e2eJobs, "install-scripts", "rootless", "release-evidence",
 	"release-gates", "a11y",
 )
 
@@ -132,6 +132,12 @@ var pathRules = []rule{
 	{globs{"deploy/demo/**", "deploy/dev/**"}, jobs(e2eJobs), "compositions that share the end-to-end build"},
 
 	{globs{"test/install/**", "deploy/compose/**", "!**/*.md"}, jobs("install-scripts"), "shell scripts checked with the installer"},
+
+	// Not the whole import graph of the daemon: four systems for a change of,
+	// say, the SFTP server would cost much and find little. main runs them.
+	{globs{"internal/daemon/platform/**", "internal/daemon/network/**", "internal/daemon/runtime/**", "internal/daemon/mounts/**", "internal/daemon/idmap/**", "!**/*_test.go", "!**/*.md", "internal/daemon/platform/rootless_*_test.go"},
+		jobs("rootless"), "the daemon's side of a rootless Docker"},
+	{globs{"test/install/**", "!**/*.md"}, jobs("rootless"), "sets up the rootless Docker"},
 
 	{globs{"tools/release/**"}, jobs("go-release"), "the release tool, a module of its own"},
 	{globs{"deploy/compose/**", "!**/*.md", "docs/operator/docker-daemon.md"}, jobs("go-release"), "Compose recipes and the guide that the release tool's tests compare and run"},
@@ -243,7 +249,7 @@ var outsideReads = []outsideRead{
 	{Package: "tools/accheck", Reads: globs{"docs/release/**", "test/**"}, Why: "checks the evidence of the repository's own tests"},
 	{Package: "tools/attackcheck", Reads: globs{"**/*.go", "test/e2e/**/*.ts", "web/app/**/*.test.ts", "web/app/**/*.test.tsx", "docs/architecture/**", "docs/security/**", "docs/release/**", "test/ac-*.yaml", "AGENTS.md"}, Why: "maps tests to threats and CI jobs"},
 	{Package: "tools/ci", Reads: globs{"**/*.go", "test/e2e/**"}, Why: "finds build tags and lists the shards' packages"},
-	{Package: "tools/ci/testselect", Reads: globs{"**/*.go", "test/e2e/**/*.ts", "web/app/**/*.ts", "web/app/**/*.tsx", "web/app/scripts/**", "AGENTS.md"}, Why: "checks this table against the tests"},
+	{Package: "tools/ci/testselect", Reads: globs{"**/*.go", "test/e2e/**/*.ts", "web/app/**/*.ts", "web/app/**/*.tsx", "web/app/scripts/**", "AGENTS.md", "**/*.sh"}, Why: "checks this table against the tests, and the build tags against the scripts"},
 	{Package: "tools/deps", Reads: globs{"renovate.json"}, Why: "checks the update policy"},
 	{Package: "tools/docsref", Reads: globs{"docs/**", "internal/daemon/platform/config/config.go"}, Why: "checks the operator guide against the code"},
 	{Package: "tools/eggcatalog", Reads: globs{"tools/release/**", "docs/release/**", "internal/panel/eggs/importer/testdata/corpus/**"}, Why: "checks the catalog's release steps"},

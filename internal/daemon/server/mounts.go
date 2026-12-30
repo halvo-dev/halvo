@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"slices"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/runtime"
@@ -23,8 +24,9 @@ type Mounter interface {
 	Prepare(serverID string, mounts []*daemonv1.Mount, at map[string]string, ready func(place string) bool) ([]runtime.Mount, []*daemonv1.SkippedMount)
 	Release(serverID string) error
 	// Verify returns the staged binds the started container (pid) does not
-	// see at their targets (dockerd in another mount namespace).
-	Verify(serverID string, pid int, binds []runtime.Mount) []*daemonv1.SkippedMount
+	// see at their targets (dockerd in another mount namespace), and those of
+	// the mounts staged that are not among its binds.
+	Verify(serverID string, pid int, staged []string, binds []runtime.Mount) []*daemonv1.SkippedMount
 }
 
 // prepareMounts stages the mounts of the container about to be created and
@@ -73,10 +75,19 @@ func (a *actor) releaseMounts() {
 // next phase commit journals for the StartOutcome.
 func (a *actor) verifyMounts(observed *runtime.Container) {
 	m := a.manager.options.Mounts
-	if m == nil || observed == nil || len(observed.Mounts) == 0 {
+	if m == nil || observed == nil {
 		return
 	}
-	for _, s := range m.Verify(a.record.ID, observed.Pid, observed.Mounts) {
+	var staged []string
+	for _, s := range a.spec.GetMounts() {
+		if !slices.ContainsFunc(a.record.SkippedMounts, func(m store.SkippedMount) bool { return m.MountID == s.GetMountId() }) {
+			staged = append(staged, s.GetMountId())
+		}
+	}
+	if len(staged) == 0 && len(observed.Mounts) == 0 {
+		return
+	}
+	for _, s := range m.Verify(a.record.ID, observed.Pid, staged, observed.Mounts) {
 		a.record.SkippedMounts = append(a.record.SkippedMounts, store.SkippedMount{MountID: s.GetMountId(), Reason: s.GetReason()})
 	}
 }

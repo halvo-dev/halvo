@@ -266,6 +266,38 @@ func TestStartCreatesAndVerifies(t *testing.T) {
 	}
 }
 
+// movedNFT is a table in a network namespace that Docker can replace.
+type movedNFT struct {
+	*fakeNFT
+	err error
+}
+
+func (n *movedNFT) Located(context.Context) error { return n.err }
+
+// S-15: a restart of a rootless Docker is noticed by the next start, not only
+// by the next Tick, and a start is allowed again once the table is back.
+//
+// Task: TASK-0585 AC-02
+func TestAttackRequireLocatesTheTable(t *testing.T) {
+	g, _, n, _ := guard()
+	moved := &movedNFT{fakeNFT: n}
+	g.NFT = moved
+	if _, _, err := g.Start(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		err, want error
+	}{{nil, nil}, {errors.New("Docker was restarted"), ErrUnavailable}, {nil, nil}} {
+		if moved.err = step.err; !errors.Is(g.Require(), step.want) || !g.Verified() {
+			t.Errorf("%v: Require() = %v, verified %v", step.err, g.Require(), g.Verified())
+		}
+	}
+	g.setVerified(false, netip.Addr{})
+	if err := g.Require(); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("not verified: %v", err)
+	}
+}
+
 // AC-26: an existing halvo network with other settings, or overlapping
 // subnets, fails closed and is reported; it is never adopted or recreated.
 // AC: SPEC-0002 AC-26

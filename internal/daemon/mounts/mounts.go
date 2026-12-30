@@ -113,6 +113,10 @@ func ContainerIdentity(container idmap.IDs, m idmap.Mapping) Identity {
 		id.UIDs = append(id.UIDs, IDRange{First: uint64(m.UIDBase), Size: uint64(m.UIDSize)}) //nolint:gosec // idmap bounds the range
 		id.GIDs = append(id.GIDs, IDRange{First: uint64(m.GIDBase), Size: uint64(m.GIDSize)}) //nolint:gosec // idmap bounds the range
 	}
+	if m.Rootless {
+		id.UIDs = append(id.UIDs, IDRange{First: uint64(max(m.RootUID, 0)), Size: 1})
+		id.GIDs = append(id.GIDs, IDRange{First: uint64(max(m.RootGID, 0)), Size: 1})
+	}
 	return id
 }
 
@@ -381,18 +385,26 @@ func (s *Stager) root(source string) (string, []string, bool) {
 // means that dockerd does not see the staging mounts (it runs in another mount
 // namespace, review L6); the mount is reported as skipped with mount_invalid.
 // The container then sees the empty, root-0700 staging directory, never other
-// data.
-func (s *Stager) Verify(serverID string, pid int, binds []runtime.Mount) []*daemonv1.SkippedMount {
+// data. staged are the mounts that the container was created with: one whose
+// staging point is not among binds is reported as well.
+func (s *Stager) Verify(serverID string, pid int, staged []string, binds []runtime.Mount) []*daemonv1.SkippedMount {
 	if s == nil || pid <= 0 {
 		return nil
 	}
+	var out []*daemonv1.SkippedMount
+	for _, id := range staged {
+		point := filepath.Join(s.cfg.StagingDir, serverID, id)
+		if !slices.ContainsFunc(binds, func(b runtime.Mount) bool { return b.Source == point }) {
+			s.cfg.Logger.Error("Docker does not name the mount among those of the container; run halvod doctor", "server_id", serverID, "mount_id", id)
+			out = append(out, &daemonv1.SkippedMount{MountId: id, Reason: ReasonInvalid})
+		}
+	}
 	binds = slices.DeleteFunc(slices.Clone(binds), func(b runtime.Mount) bool { return !beneath(b.Source, s.cfg.StagingDir) })
 	if len(binds) == 0 {
-		return nil
+		return out
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []*daemonv1.SkippedMount
 	for _, id := range s.os.verifyIn(serverID, "/proc/"+strconv.Itoa(pid)+"/root", binds) {
 		s.cfg.Logger.Error("mount not at its target in the container: dockerd does not run in halvod's mount namespace, or the target changed during the start; run halvod doctor", "server_id", serverID, "mount_id", id)
 		out = append(out, &daemonv1.SkippedMount{MountId: id, Reason: ReasonInvalid})

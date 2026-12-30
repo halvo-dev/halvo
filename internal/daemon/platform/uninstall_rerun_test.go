@@ -1,3 +1,5 @@
+//go:build !halvo_e2e
+
 package platform
 
 import (
