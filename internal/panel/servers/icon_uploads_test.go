@@ -179,6 +179,7 @@ func TestAttackSlowUploads(t *testing.T) {
 					return
 				}
 				_ = res.Body.Close()
+				own.CloseIdleConnections() // its buffers would count
 				out <- answer{res.StatusCode, res.Header.Get("Retry-After")}
 			}()
 		},
