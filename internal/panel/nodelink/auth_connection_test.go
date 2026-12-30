@@ -149,6 +149,17 @@ func TestAttackForgedAssertions(t *testing.T) {
 	known, fresh, attacker := client(), client(), client()
 	p.H2C = known
 	d.MustHello(t)
+	// All forged calls use one connection. Without one that is open, each could
+	// dial, and more than PerKey of them are refused as connections.
+	first, err := http.NewRequestWithContext(t.Context(), http.MethodGet, p.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := attacker.Do(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
 
 	// The lookup of a key waits for the table, and so holds its slot.
 	tx, err := p.Pool.Begin(t.Context())

@@ -187,6 +187,8 @@ test.describe("card and table views (TASK-0587 AC-01, AC-02)", () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await open(page, "/servers?mock=servers-many");
     const row = page.locator(`[data-server-row="${SURVIVAL_ID}"]`);
+    // The name of the node comes with a request of its own.
+    await expect(row.locator("[data-row-meta]")).toContainText("node-1");
     const rowMeta = (await row.locator("[data-row-meta]").textContent()) ?? "";
     const rowAddress =
       (await row.locator('[data-server-address] button [translate="no"]').textContent()) ?? "";
