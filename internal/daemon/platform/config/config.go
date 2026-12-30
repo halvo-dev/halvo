@@ -86,6 +86,11 @@ type Config struct {
 	// writable root filesystem may write outside the server's directory.
 	InstallerScratch uint64
 	UsernsRemapUser  string
+	// DockerMode and DockerHost are --docker-mode and --docker-host (SPEC-0017
+	// D15): with DockerRootless, Docker runs as an unprivileged user behind
+	// DockerHost.
+	DockerMode string
+	DockerHost string
 	// MountRoots are the --mount-root directories admin mounts may come
 	// from (SPEC-0011 D16, D33); none = no mounts.
 	MountRoots []string
@@ -480,6 +485,8 @@ func newFlagSet(c *Config, command string) (*flag.FlagSet, *rawFlags) {
 		f.StringVar(&r.ipv6, "bridge-ipv6-subnet", "fd48:616c:766f::/64", "IPv6 subnet of the halvo bridge")
 		f.StringVar(&r.installerMemory, "installer-memory", "1024m", "minimum installer memory")
 		f.StringVar(&r.installerScratch, "installer-scratch", "4GiB", "what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs")
+		f.StringVar(&c.DockerMode, "docker-mode", DockerRoot, "root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless)")
+		f.StringVar(&c.DockerHost, "docker-host", "", "socket of Docker as unix:///<path>; default DOCKER_HOST, then /var/run/docker.sock")
 		f.StringVar(&c.UsernsRemapUser, "userns-remap-user", "dockremap", "Docker userns-remap user in /etc/subuid and /etc/subgid")
 		f.Var(&r.mountRoots, "mount-root", "directory admin mounts may come from (SPEC-0011); repeatable; default none (no mounts)")
 		f.Var(&r.mountOwners, "mount-owner-uid", "UID besides root that may own directories below a --mount-root; repeatable")
@@ -505,6 +512,40 @@ func newFlagSet(c *Config, command string) (*flag.FlagSet, *rawFlags) {
 		f.BoolVar(&c.NoRemoteDownload, "no-remote-download", false, "refuse pulls from a URL on this node (pull_disabled)")
 	}
 	return f, r
+}
+
+// The values of --docker-mode.
+const (
+	DockerRoot     = "root"
+	DockerRootless = "rootless"
+)
+
+// checkDocker validates --docker-mode, --docker-host and what a rootless Docker
+// excludes.
+func checkDocker(c Config) error {
+	if c.DockerHost != "" {
+		socket, ok := strings.CutPrefix(c.DockerHost, "unix://")
+		if !ok || !filepath.IsAbs(socket) || filepath.Clean(socket) != socket || strings.ContainsAny(socket, "?#%") {
+			return errors.New("--docker-host must be unix:// and a clean absolute path, for example unix:///run/user/995/docker.sock")
+		}
+	}
+	switch c.DockerMode {
+	case DockerRoot:
+		return nil
+	case DockerRootless:
+	default:
+		return errors.New("--docker-mode must be root or rootless")
+	}
+	if c.DockerHost == "" {
+		return errors.New("--docker-mode rootless needs --docker-host with the socket of the rootless Docker")
+	}
+	if c.MacvlanParent != "" {
+		return errors.New("--macvlan-parent cannot be used with --docker-mode rootless: a rootless Docker has no access to the interfaces of this machine")
+	}
+	if c.AllowHostNetwork || len(c.CustomNetworks) > 0 {
+		return errors.New("--allow-host-network and --custom-network cannot be used with --docker-mode rootless: Halvo cannot isolate such servers in the network of a rootless Docker")
+	}
+	return nil
 }
 
 // The range of --installer-scratch (SPEC-0002 D69).
@@ -564,6 +605,9 @@ func finishPaths(c Config, maxCompressed, installerMemory, installerScratch, res
 		if !network.ValidCustomName(name) || network.ReservedName(name) {
 			return Config{}, errors.New("--custom-network takes the name of a Docker network; host, none, default, halvo and halvo-macvlan are reserved")
 		}
+	}
+	if err := checkDocker(c); err != nil {
+		return Config{}, err
 	}
 	if c.UsernsRemapUser == "" || strings.ContainsAny(c.UsernsRemapUser, ":\n/ ") || len(c.UsernsRemapUser) > 32 {
 		return Config{}, errors.New("invalid --userns-remap-user")

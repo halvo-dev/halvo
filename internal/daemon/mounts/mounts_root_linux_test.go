@@ -549,7 +549,7 @@ func TestRootVerifyIn(t *testing.T) {
 			t.Fatalf("verifyIn followed the symlink %q: %v", link, got)
 		}
 	}
-	if got := n.s.Verify(server, os.Getpid(), binds); len(got) != 2 {
+	if got := n.s.Verify(server, os.Getpid(), []string{a.GetMountId(), b.GetMountId()}, binds); len(got) != 2 {
 		t.Fatalf("Verify against the test's own root: %v", got)
 	}
 }

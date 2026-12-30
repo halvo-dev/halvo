@@ -185,6 +185,7 @@ For a stable panel version pass `--channel stable`. Without `--token-file` the s
 | `--public-host HOST` | The node's public IP or DNS name, used for the self-signed data-path certificate. The install command from the panel's **Add a node** dialog passes it. |
 | `--tls-acme-domain NAME` / `--tls-cert`, `--tls-key` | A Let's Encrypt or your own certificate for the data path instead of a self-signed one ([TLS and domains](tls-and-domains.md#node-data-path-certificate)). `--tls-acme-domain` puts the node on port 443; [another port](tls-and-domains.md#lets-encrypt-on-another-port-than-443) is set in `halvod.env`. |
 | `--servers-dir DIR` | Server data directory (default `/var/lib/halvod/servers`); written to `halvod.env` as `HALVOD_SERVERS_DIR`. It may be [a symlink](configuration.md#directories-behind-a-symlink). |
+| `--docker-mode rootless` | Run Docker as an unprivileged user instead of root. Only on a server without Docker, and with some differences: [Rootless Docker](rootless.md). |
 | `--open-firewall` | With an active `ufw` or `firewalld`, allow the data-path and SFTP ports instead of only printing the commands ([Firewall](security.md#ufw-and-firewalld)). |
 
 The script:

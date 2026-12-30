@@ -41,6 +41,9 @@ const NodeInstallLog = "/var/log/halvo-node-install.log"
 // dockerConfiguredMarker records that node.sh configured Docker.
 const dockerConfiguredMarker = ".docker-configured-by-halvo"
 
+// dockerRootlessMarker records that node.sh set up the rootless Docker.
+const dockerRootlessMarker = ".docker-rootless-by-halvo"
+
 // daemonNetworks are the Docker networks the daemon creates: the bridge
 // network with its link halvo0, and the macvlan network (TASK-0263).
 var daemonNetworks = []string{"halvo", "halvo-macvlan"}
@@ -57,12 +60,12 @@ const holderImageLabel = "halvo.netns_holder.sha256"
 // operator may point it at a shared directory (review H1).
 var daemonStateEntries = []string{
 	"node.json", "node.key", "node.key.pending", "daemon.db", "daemon.db-wal", "daemon.db-shm", store.EnrollmentFile, HostKeyName,
-	macvlan.StateFile, hostnet.StateFile, "container-access.status", bridgeStatus, "firewall.state", "panel-addrs", mountNamespaceFile,
+	macvlan.StateFile, hostnet.StateFile, "container-access.status", bridgeStatus, "firewall.state", rootlessFirewallState, "panel-addrs", mountNamespaceFile,
 	"migration", "install-scripts", "config-staging",
 	// D9 accounts, the status files and the D52 ACME cache.
 	"etc", "machine-id", orphansStatus, remoteSettingsStatus, limitsState, doctor.ScratchStateFile, "acme",
 	// The enrolment's pinned panel certificate and node.sh's Docker markers.
-	"panel.pem", ".docker-installed-by-halvo", dockerConfiguredMarker,
+	"panel.pem", ".docker-installed-by-halvo", dockerConfiguredMarker, dockerRootlessMarker,
 }
 
 // updateDirEntries are the self-update entries (SPEC-0012 D16, D38(8)),
@@ -353,6 +356,9 @@ func purgeTargets(c config.Config, envFile, tlsDir, installLog string) ([]string
 	state := filepath.Clean(c.StateDir)
 	entries := daemonStateEntries
 	dirs := []string{c.ServersDir, c.BackupsDir, c.InstallLogDir, c.VolumeDir}
+	if c.DockerMode == config.DockerRootless {
+		dirs = append(dirs, rootlessBindDir) // mounts of the above; --purge unmounts them first
+	}
 	if filepath.Clean(c.UpdateDir) == state {
 		entries = append(slices.Clone(entries), updateDirEntries...)
 	} else {
@@ -399,19 +405,27 @@ func panelInstalled(ctx context.Context, sys selfupdate.System, stateDir string)
 	return false, ""
 }
 
+// dockerArgs points the Docker CLI at the Docker of --docker-host.
+func dockerArgs(c config.Config, args ...string) []string {
+	if c.DockerHost == "" {
+		return args
+	}
+	return append([]string{"--host", c.DockerHost}, args...)
+}
+
 // networkLeftovers names the daemon's Docker networks, labeled images, slices
 // and nftables tables that still exist. A tool that cannot run (no Docker CLI,
 // no nft) finds nothing.
 func networkLeftovers(ctx context.Context, o UninstallOptions) []string {
 	var out []string
-	if names, err := o.System.Run(ctx, "docker", "network", "ls", "--format", "{{.Name}}"); err == nil {
+	if names, err := o.System.Run(ctx, "docker", dockerArgs(o.Config, "network", "ls", "--format", "{{.Name}}")...); err == nil {
 		for _, line := range strings.Split(string(names), "\n") {
 			if n := strings.TrimSpace(line); slices.Contains(daemonNetworks, n) {
 				out = append(out, "network "+n)
 			}
 		}
 	}
-	if refs, err := o.System.Run(ctx, "docker", "image", "ls", "--filter", "label="+holderImageLabel, "--format", "{{.Repository}}:{{.Tag}} {{.ID}}"); err == nil {
+	if refs, err := o.System.Run(ctx, "docker", dockerArgs(o.Config, "image", "ls", "--filter", "label="+holderImageLabel, "--format", "{{.Repository}}:{{.Tag}} {{.ID}}")...); err == nil {
 		for _, line := range strings.Split(string(refs), "\n") {
 			ref, id, ok := strings.Cut(strings.TrimSpace(line), " ")
 			if !ok {
@@ -444,9 +458,9 @@ func removeNetworks(ctx context.Context, o UninstallOptions, code *int) {
 		kind, name, _ := strings.Cut(l, " ")
 		switch kind {
 		case "network":
-			uninstallStep(ctx, o, code, "remove the Docker network "+name, "docker", "network", "rm", "--", name)
+			uninstallStep(ctx, o, code, "remove the Docker network "+name, "docker", dockerArgs(o.Config, "network", "rm", "--", name)...)
 		case "image":
-			uninstallStep(ctx, o, code, "remove the Docker image "+name, "docker", "image", "rm", "--", name)
+			uninstallStep(ctx, o, code, "remove the Docker image "+name, "docker", dockerArgs(o.Config, "image", "rm", "--", name)...)
 		}
 	}
 	removeTables(ctx, o, code, leftoverTables(ctx, o), removeSlices(ctx, o, code))
@@ -507,7 +521,7 @@ var openUninstallRuntime = func(ctx context.Context, c config.Config) (Container
 	if err != nil {
 		return nil, nil, err
 	}
-	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: "10m", LogMaxFile: 1})
+	rt, err := docker.New(ctx, docker.Config{Host: c.DockerHost, UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: "10m", LogMaxFile: 1})
 	if err != nil {
 		return nil, nil, err
 	}

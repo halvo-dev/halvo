@@ -386,7 +386,7 @@ func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string
 	if err = r.restrictImage(ctx, image, config, host, t.Name[len("halvo-"):][:30], t.Labels["halvo.command_id"]); err != nil {
 		return "", err
 	}
-	res, err := r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: t.Name, Config: config, HostConfig: host})
+	res, err := r.create(ctx, client.ContainerCreateOptions{Name: t.Name, Config: config, HostConfig: host})
 	if err != nil {
 		return "", err
 	}
@@ -493,6 +493,7 @@ func (r *Runtime) KillTask(ctx context.Context, id string) error {
 	return err
 }
 func (r *Runtime) RemoveTask(ctx context.Context, id string) error {
+	defer r.Sweep(ctx)
 	_, err := r.client.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true})
 	if isNotFound(err) {
 		return nil

@@ -108,7 +108,7 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // that the node allows mount targets below the data directory.
 // TASK-0559: the network modes host and custom: what the node allows, and the
 // name of the network.
-// TASK-0685: how the daemon is installed.
+// TASK-0685: how the daemon is installed. TASK-0585: whether Docker is rootless.
 // TASK-0691: the editor limit; an older node keeps 4 MiB.
 // TASK-0566: the pattern condition of a config edit and config file names with
 // placeholders.
@@ -129,7 +129,7 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ServerSpec":            {33, 35, 36},
 	"halvo.daemon.v1.ServerNetwork":         {4},
 	"halvo.daemon.v1.InstallSpec":           {5},
-	"halvo.daemon.v1.SystemInfo":            {19, 20},
+	"halvo.daemon.v1.SystemInfo":            {19, 20, 21},
 	"halvo.daemon.v1.StopMethod":            {3},
 	"halvo.daemon.v1.ServerRuntimeReport":   {9, 10},
 	"halvo.daemon.v1.ConfigEdit":            {5},

@@ -71,6 +71,12 @@
 # while the scenario runs, and the test-origin drop-ins (inert once the
 # tunnel is gone).
 #
+# Rootless Docker (TASK-0585): HALVO_FRESH_VM_DOCKER_MODE=rootless installs
+# the node with --docker-mode rootless, in `run` and in `remote`. Without a KVM
+# host, test/install/rootless.sh starts a container that `remote` takes as its
+# host; HALVO_FRESH_VM_ARCH=arm64 builds for one on an arm64 machine (default
+# amd64; `run` boots amd64 only).
+#
 # Persistent test key (TASK-0276): HALVO_FRESH_VM_KEY_DIR names a directory
 # outside the repository (0700) that keeps the minisign test key across
 # builds. `build` reuses the key in it, or creates it there on first use,
@@ -141,6 +147,9 @@ BUILD_MIB=1024
 APT_MIRROR=${HALVO_FRESH_VM_APT_MIRROR:-}
 # The package distribution the build targets (the nested image is noble).
 DISTRO=${HALVO_FRESH_VM_DISTRO:-noble}
+# The packages' architecture and the node's Docker (TASK-0585), see above.
+ARCH=${HALVO_FRESH_VM_ARCH:-amd64}
+DOCKER_MODE=${HALVO_FRESH_VM_DOCKER_MODE:-root}
 # The release host as the guest sees it: the slirp host address (the
 # nested VM's view of this host's loopback) or 127.0.0.1 (a remote host
 # through the ssh reverse tunnel).
@@ -212,7 +221,7 @@ go_build() { # VERSION OUTDIR
 	local commit date
 	commit=$(git -C "$SRC" rev-parse HEAD)
 	date=$(git -C "$SRC" show -s --format=%cI HEAD)
-	(cd "$SRC" && env GOWORK=off CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+	(cd "$SRC" && env GOWORK=off CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" \
 		go build -trimpath -buildvcs=false -tags halvo_testkeys,halvo_e2e \
 		-ldflags "-s -w -X github.com/halvo/halvo/internal/shared/version.Version=v$1 -X github.com/halvo/halvo/internal/shared/version.Commit=$commit -X github.com/halvo/halvo/internal/shared/version.Date=$date" \
 		-o "$2/" ./cmd/halvo ./cmd/halvod)
@@ -267,7 +276,7 @@ build() {
 	fv="$WORK/bin/freshvm-build"
 	say "driver"
 	(cd "$SRC" && go build -o "$fv" ./test/install/freshvm &&
-		env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$WORK/bin/freshvm" ./test/install/freshvm)
+		env CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" go build -trimpath -o "$WORK/bin/freshvm" ./test/install/freshvm)
 	cp "$SRC/web/app/src/features/nodes/install-command.ts" "$WORK/bin/install-command.ts"
 	if [[ -n "$KEY_DIR" ]]; then
 		persistent_key
@@ -289,17 +298,17 @@ build() {
 	git -C "$SRC" clean -fdXq -- internal/panel/webui/dist
 	cp -R "$SRC/web/app/dist/." "$SRC/internal/panel/webui/dist/"
 
-	say "package skeletons (tools/release build, amd64, $DISTRO)"
+	say "package skeletons (tools/release build, $ARCH, $DISTRO)"
 	# GitHub release downloads fail now and then (seen twice on 2026-12-01);
 	# retry the verified fetch instead of failing the whole build.
 	local try
 	for try in 1 2 3; do
-		(cd "$SRC" && go run ./tools/binaries fetch -platform linux/amd64 -dir "$WORK/backup-bin/linux_amd64") && break
+		(cd "$SRC" && go run ./tools/binaries fetch -platform "linux/$ARCH" -dir "$WORK/backup-bin/linux_$ARCH") && break
 		[[ $try == 3 ]] && die "fetching the backup binaries failed three times"
 		say "backup binary fetch failed (attempt $try), retrying"
 		sleep $((try * 10))
 	done
-	(cd "$SRC/tools/release" && go run . build -src ../.. -out "$WORK/skel" -version "${VERSIONS[0]}" -arches amd64 \
+	(cd "$SRC/tools/release" && go run . build -src ../.. -out "$WORK/skel" -version "${VERSIONS[0]}" -arches "$ARCH" \
 		-distros "$DISTRO" -images=false -webui=false -backup-binaries "$WORK/backup-bin" -min-upgrade-from "$MIN_UPGRADE_FROM" >/dev/null)
 
 	for v in "${VERSIONS[@]}"; do
@@ -309,8 +318,8 @@ build() {
 		mkdir -p "$rel"
 		local broken=""
 		[[ "$v" != "${VERSIONS[2]}" ]] || broken=broken
-		repack "$WORK/skel/releases/${VERSIONS[0]}/halvo_${VERSIONS[0]}_${DISTRO}_amd64.deb" "$WORK/bin/$v/halvo" "$v" "$rel/halvo_${v}_${DISTRO}_amd64.deb" $broken
-		repack "$WORK/skel/releases/${VERSIONS[0]}/halvod_${VERSIONS[0]}_${DISTRO}_amd64.deb" "$WORK/bin/$v/halvod" "$v" "$rel/halvod_${v}_${DISTRO}_amd64.deb" $broken
+		repack "$WORK/skel/releases/${VERSIONS[0]}/halvo_${VERSIONS[0]}_${DISTRO}_${ARCH}.deb" "$WORK/bin/$v/halvo" "$v" "$rel/halvo_${v}_${DISTRO}_${ARCH}.deb" $broken
+		repack "$WORK/skel/releases/${VERSIONS[0]}/halvod_${VERSIONS[0]}_${DISTRO}_${ARCH}.deb" "$WORK/bin/$v/halvod" "$v" "$rel/halvod_${v}_${DISTRO}_${ARCH}.deb" $broken
 		cp "$SRC/deploy/install/install.sh" "$SRC/deploy/install/node.sh" "$rel/"
 		(cd "$SRC/tools/release" && go run . assemble -src ../.. -dir "$WORK/site/rel" -version "$v" -min-upgrade-from "$MIN_UPGRADE_FROM" >/dev/null)
 		"$fv" sign -key "$WORK/key" "$rel/manifest.json"
@@ -336,8 +345,8 @@ build() {
 	local t="$WORK/site/tampered/releases/${VERSIONS[0]}"
 	mkdir -p "$t" "$WORK/site/expired/releases"
 	cp "$m0" "$m0.sigs" "$t/"
-	local deb="$t/halvo_${VERSIONS[0]}_${DISTRO}_amd64.deb"
-	cp "$WORK/site/rel/releases/${VERSIONS[0]}/halvo_${VERSIONS[0]}_${DISTRO}_amd64.deb" "$t/"
+	local deb="$t/halvo_${VERSIONS[0]}_${DISTRO}_${ARCH}.deb"
+	cp "$WORK/site/rel/releases/${VERSIONS[0]}/halvo_${VERSIONS[0]}_${DISTRO}_${ARCH}.deb" "$t/"
 	# Same size, one byte changed in the middle: only the SHA-256 differs.
 	local size off
 	size=$(wc -c <"$deb")
@@ -361,6 +370,7 @@ build() {
 			IFS=,
 			echo "${VERSIONS[*]}"
 		)"
+		printf 'ARCH=%s\n' "$ARCH"
 		printf 'DISTRO=%s\nORIGIN=%s\nKEY_DIR=%s\n' "$DISTRO" "$ORIGIN" "$KEY_DIR"
 	} >"$WORK/build.env"
 	say "built into $WORK"
@@ -478,6 +488,9 @@ echo "===== state directories"; ls -la /var/lib/halvo /var/lib/halvod /var/lib/h
 grep -n 'halvo_dir ' /var/lib/dpkg/info/halvo.postinst
 pid=$(systemctl show -p MainPID --value halvo)
 [ "${pid:-0}" != 0 ] && nsenter -t "$pid" -m -- ls -la /var/lib/halvo
+# A node with a rootless Docker (TASK-0585) names its socket.
+DOCKER_HOST=$(sed -n 's/^HALVOD_DOCKER_HOST=//p' /etc/halvo/halvod.env); export DOCKER_HOST
+[ -z "$DOCKER_HOST" ] || { echo "===== rootless Docker"; journalctl --no-pager -n 300 _SYSTEMD_USER_UNIT=docker.service; }
 echo "===== containers"; docker ps -a
 echo "===== docker events"
 docker events --since 0 --until "$(date +%s)" --format '{{.TimeNano}} {{.Type}} {{.Action}} {{json .Actor.Attributes}}'
@@ -499,6 +512,7 @@ run() {
 	[[ -r /dev/kvm && -w /dev/kvm ]] || die "/dev/kvm is not usable: the run needs KVM (D38(14)), never TCG"
 	[[ -f "$WORK/build.env" ]] || die "$WORK has no build; run: fresh-vm.sh build $WORK"
 	build_matches noble "https://10.0.2.2:$RELEASE_PORT"
+	[[ "$(built_arch)" == amd64 ]] || die "$WORK was built for $(built_arch); the nested VM is amd64"
 	[[ -z "$APT_MIRROR" || "$APT_MIRROR" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]] ||
 		die "HALVO_FRESH_VM_APT_MIRROR must be a plain http(s) URL of an Ubuntu mirror"
 	local img versions rc=0
@@ -546,7 +560,7 @@ EOF
 	"$WORK/bin/freshvm" flow -ssh "$WORK/vm/vm-ssh" -panel "https://127.0.0.1:$PANEL_PORT" -origin "$ORIGIN" \
 		-site "$WORK/site" -phases "$WORK/phases" -versions "$versions" \
 		-log "$WORK/artifacts/guest-commands.log" -report "$WORK/artifacts/report.md" -conditions "$conditions" \
-		-node-ui-module "$WORK/bin/install-command.ts" || rc=$?
+		-node-ui-module "$WORK/bin/install-command.ts" -docker-mode "$DOCKER_MODE" || rc=$?
 	say "scenario done (exit $rc, host load $(cut -d' ' -f1-3 /proc/loadavg))"
 	if ((rc != 0)); then
 		collect
@@ -578,6 +592,12 @@ build_matches() {
 	o=$(sed -n 's/^ORIGIN=//p' "$WORK/build.env")
 	[[ "${d:-noble}" == "$1" ]] || die "$WORK was built for $d, this target needs $1 (HALVO_FRESH_VM_DISTRO=$1 fresh-vm.sh build)"
 	[[ "${o:-https://10.0.2.2:$RELEASE_PORT}" == "$2" ]] || die "$WORK was built for the origin $o, this target needs $2"
+}
+
+built_arch() {
+	local a
+	a=$(sed -n 's/^ARCH=//p' "$WORK/build.env")
+	printf '%s' "${a:-amd64}"
 }
 
 # --- remote --------------------------------------------------------------
@@ -682,7 +702,7 @@ for i in $(seq 1 120); do
 done
 EOF
 	) || die "preflight on $target failed: $pre"
-	grep -q "^codename=$distro arch=amd64\$" <<<"$pre" || die "$target is not $distro/amd64 (the build's target): $pre"
+	grep -q "^codename=$distro arch=$(built_arch)\$" <<<"$pre" || die "$target is not $distro/$(built_arch) (the build's target): $pre"
 	! grep -q '^installed=' <<<"$pre" || die "$target is not fresh: $(grep '^installed=' <<<"$pre" | tr '\n' ' ')"
 	! grep -q '^apt=broken' <<<"$pre" || die "apt-get check fails on $target (an interrupted dpkg?); repair the host first"
 
@@ -727,7 +747,7 @@ EOF
 		-ssh "$WORK/vm/vm-ssh" -panel "$panel" -origin "$ORIGIN" \
 		-site "$WORK/site" -phases "$WORK/phases" -versions "$versions" \
 		-log "$WORK/artifacts/guest-commands.log" -report "$WORK/artifacts/report.md" -conditions "$conditions" \
-		-node-ui-module "$WORK/bin/install-command.ts" || rc=$?
+		-node-ui-module "$WORK/bin/install-command.ts" -docker-mode "$DOCKER_MODE" || rc=$?
 	say "scenario done (exit $rc, load here $(host_load))"
 	if ((rc != 0)); then
 		collect

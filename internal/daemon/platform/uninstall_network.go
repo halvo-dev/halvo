@@ -143,7 +143,7 @@ func releaseParent(ctx context.Context, o UninstallOptions, code *int) {
 	if !slices.Contains(leftoverTables(ctx, o), parentFilter) {
 		return
 	}
-	running, err := o.System.Run(ctx, "docker", "ps", "--quiet", "--filter", "label="+macvlan.SandboxLabel, "--filter", "network="+macvlan.NetworkName)
+	running, err := o.System.Run(ctx, "docker", dockerArgs(o.Config, "ps", "--quiet", "--filter", "label="+macvlan.SandboxLabel, "--filter", "network="+macvlan.NetworkName)...)
 	if err == nil && strings.TrimSpace(string(running)) == "" {
 		removeTables(ctx, o, code, []string{parentFilter}, nil)
 		return

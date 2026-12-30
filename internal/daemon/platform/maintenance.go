@@ -52,7 +52,7 @@ func Maintenance(ctx context.Context, c config.Config, w io.Writer) int {
 		_, _ = fmt.Fprintln(w, "halvod maintenance:", err)
 		return 1
 	}
-	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile})
+	rt, err := docker.New(ctx, docker.Config{Host: c.DockerHost, UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile})
 	if err != nil {
 		_, _ = fmt.Fprintln(w, "halvod maintenance:", err)
 		return 1
