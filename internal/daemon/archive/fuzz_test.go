@@ -216,11 +216,11 @@ func FuzzExtractZstd(f *testing.F) {
 
 // FuzzDecompressFile (SPEC-0003 AC-54, S-12): the archive's own name decides
 // where a single file goes; no name leads out of the destination, and the
-// content survives.
+// content survives. Only a name that no entry may have is refused.
 // AC: SPEC-0003 AC-54
 func FuzzDecompressFile(f *testing.F) {
 	format := uint8(0)
-	for _, name := range []string{"dump.sql.gz", "x.BZ2", ".xz", "...zst", "a.out", "\xc3\xa4.gz", "-rf.gz"} {
+	for _, name := range []string{"dump.sql.gz", "x.BZ2", ".xz", "...zst", "a.out", "\xc3\xa4.gz", "-rf.gz", "A:", "c:x.gz"} {
 		f.Add(name, format, []byte("content"))
 		format++ // the target takes it modulo the number of formats
 	}
@@ -247,6 +247,9 @@ func FuzzDecompressFile(f *testing.F) {
 			e.cleanup(t, staging)
 			if errors.Is(err, ErrLimit) {
 				return // too long a name or too good a ratio
+			}
+			if _, bad := entryName(singleName(name), false, false); bad != nil && errors.Is(err, ErrUnsafeEntry) {
+				return // a name that is refused inside an archive too: "A:"
 			}
 			t.Fatalf("%q: %v", name, err)
 		}
