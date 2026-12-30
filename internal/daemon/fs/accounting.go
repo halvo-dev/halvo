@@ -30,6 +30,10 @@ type usageAccount struct {
 	policy          *QuotaPolicy
 	repair          *RepairGate
 	project         uint32 // guarded by the device mutex; updated during repair
+	// dir pins the directory while the account exists. A file system may give
+	// the inode of a removed directory to a new one, and the account would then
+	// be found for the directory of another server.
+	dir *os.File
 }
 type filesystemAccount struct {
 	*sync.Mutex
@@ -68,7 +72,12 @@ func (r *Root) attach(ctx context.Context) (bool, error) {
 	state := fs.roots[r.key]
 	first := state == nil
 	if first {
-		state = &usageAccount{ready: make(chan struct{}), gate: make(chan struct{}, 1), temps: make(map[string]struct{}), policy: r.cfg.Policy, repair: r.cfg.Gate, project: project}
+		pin, err := unix.FcntlInt(r.dir.Fd(), unix.F_DUPFD_CLOEXEC, 0)
+		if err != nil {
+			fs.Unlock()
+			return false, err
+		}
+		state = &usageAccount{ready: make(chan struct{}), gate: make(chan struct{}, 1), temps: make(map[string]struct{}), policy: r.cfg.Policy, repair: r.cfg.Gate, project: project, dir: os.NewFile(uintptr(pin), ".")}
 		if state.repair == nil {
 			state.repair = NewRepairGate()
 		}
@@ -117,10 +126,16 @@ func (r *Root) detach() {
 	fs := r.accounting
 	fs.Lock()
 	r.usageState.refs--
-	if r.usageState.refs == 0 && r.usageState.active == 0 {
-		delete(fs.roots, r.key)
-	}
+	r.dropAccountLocked()
 	fs.Unlock()
+}
+
+// dropAccountLocked ends the account after its last handle and reservation.
+func (r *Root) dropAccountLocked() {
+	if s := r.usageState; s.refs == 0 && s.active == 0 {
+		delete(r.accounting.roots, r.key)
+		_ = s.dir.Close()
+	}
 }
 
 // DiskUsage is the explicit reconciliation path. Scans run without accounting
@@ -369,9 +384,7 @@ func (t *reservation) release() {
 	s.reserved -= t.quota
 	s.active--
 	s.version++
-	if s.refs == 0 && s.active == 0 {
-		delete(fs.roots, r.key)
-	}
+	r.dropAccountLocked()
 }
 
 func (t *reservation) trackTemp(st unix.Stat_t) {
