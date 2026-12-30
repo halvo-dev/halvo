@@ -198,8 +198,8 @@ test/install/rootless.sh down halvo-rootless
   of the build; it must be the one of the container.
 - `HALVO_FRESH_VM_DOCKER_MODE=rootless` adds `--docker-mode rootless` to the
   node command and works for `run` and `remote`, too.
-- A container uses the kernel of the machine that runs it. A real boot,
-  `modprobe nf_tables` and Ubuntu's AppArmor limit on user namespaces are only
+- A container uses the kernel of the machine that runs it, on Linux with its
+  modules. A real boot and Ubuntu's AppArmor limit on user namespaces are only
   tested by `run` under KVM or `remote` on a real server.
 
 ## Destructive VPS purge regression (TASK-0331)

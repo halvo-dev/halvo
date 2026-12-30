@@ -20,8 +20,9 @@
 # IMAGE is ubuntu:24.04 (default), ubuntu:26.04, debian:12 or debian:13.
 #
 # A container is not a server: the kernel, its modules and AppArmor are the ones
-# of the machine that runs it. The boot, `modprobe nf_tables` and Ubuntu's limit
-# on user namespaces are only proven on a virtual machine.
+# of the machine that runs it. On Linux node.sh loads the modules of that machine.
+# The boot and Ubuntu's limit on user namespaces are only proven on a virtual
+# machine.
 set -euo pipefail
 
 SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -49,19 +50,20 @@ RUN set -e; export DEBIAN_FRONTEND=noninteractive; \
 	if systemctl cat ssh.socket >/dev/null 2>&1; then systemctl disable ssh.socket; fi; \
 	systemctl enable ssh.service; rm -f /etc/ssh/ssh_host_*
 # The mounts of a server are shared, and its first ports privileged; Docker
-# starts a container with neither. The module is part of the kernel that runs
-# the container, which its /lib/modules does not say.
-CMD ["sh", "-c", "mount --make-rshared / && sysctl -qw net.ipv4.ip_unprivileged_port_start=1024 && mkdir -p /lib/modules/$(uname -r) && echo kernel/net/netfilter/nf_tables.ko >>/lib/modules/$(uname -r)/modules.builtin && ssh-keygen -A >/dev/null && exec /sbin/init"]
+# starts a container with neither. Without the modules of the machine (see up)
+# they are part of the kernel, which /lib/modules does not say.
+CMD ["sh", "-c", "mount --make-rshared / && sysctl -qw net.ipv4.ip_unprivileged_port_start=1024 && if [ ! -e /lib/modules/$(uname -r) ]; then mkdir -p /lib/modules/$(uname -r) && printf 'kernel/net/%s.ko\\n' netfilter/nf_tables bridge/br_netfilter >/lib/modules/$(uname -r)/modules.builtin; fi && ssh-keygen -A >/dev/null && exec /sbin/init"]
 EOF2
 	printf '%s' "$ref"
 }
 
 up() { # NAME IMAGE
-	local ref i
+	local ref i modules=()
 	ref=$(host_image "$2")
+	if [[ -d "/lib/modules/$(uname -r)" ]]; then modules=(-v /lib/modules:/lib/modules:ro); fi
 	# Docker keeps its images below /var/lib, which must not be an overlay.
 	docker run -d --name "$1" --hostname rootless-host --privileged --cgroupns=private \
-		--tmpfs /run --tmpfs /run/lock --tmpfs /tmp:exec -v /var/lib "$ref" >/dev/null
+		--tmpfs /run --tmpfs /run/lock --tmpfs /tmp:exec -v /var/lib ${modules[@]+"${modules[@]}"} "$ref" >/dev/null
 	for ((i = 0; i < 60; i++)); do
 		case $(docker exec "$1" systemctl is-system-running 2>/dev/null) in
 		running | degraded) return 0 ;;

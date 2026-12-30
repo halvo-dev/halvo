@@ -18,6 +18,7 @@ Compared with the default, the script
 
 - creates the system user `halvo-docker` with the home directory `/var/lib/halvo-docker` (images and container layers are there, so it needs the room that `/var/lib/docker` needs otherwise) and a range of 65536 subordinate IDs for the users in the containers, which no user or group of the server has;
 - also installs `docker-ce-rootless-extras`, `uidmap`, `slirp4netns` and `dbus-user-session`, and masks `docker.service`, `docker.socket` and `containerd.service`, so that no Docker runs as root beside it;
+- loads the kernel modules `nf_tables` and `br_netfilter`, also after a restart of the server, because Docker cannot do that without root rights;
 - starts Docker as a service of that user, also after a restart of the server, and hands it the cgroup controllers for the limits of servers;
 - writes `HALVOD_DOCKER_MODE=rootless` and `HALVOD_DOCKER_HOST=unix:///run/user/<uid>/docker.sock` to `/etc/halvo/halvod.env`.
 

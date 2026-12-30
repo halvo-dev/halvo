@@ -1614,11 +1614,15 @@ write_unit() {
 # setup_rootless_docker starts Docker as the user halvo-docker, also after a
 # restart of the server, and makes halvod wait for it.
 setup_rootless_docker() {
+	local module
 	say "Setting up Docker as the user $ROOTLESS_USER"
-	# The firewall of the containers' network. A user without rights cannot load
-	# the module.
-	write_unit "$MODULES_LOAD_DIR/halvo-rootless.conf" <<<nf_tables
-	run_logged modprobe nf_tables || warn "cannot load the kernel module nf_tables"
+	# The firewall of the containers' network, and the filter for its bridge,
+	# without which Docker does not start when the userland proxy is off. A user
+	# without rights cannot load a module.
+	write_unit "$MODULES_LOAD_DIR/halvo-rootless.conf" <<<$'nf_tables\nbr_netfilter'
+	for module in nf_tables br_netfilter; do
+		run_logged modprobe "$module" || warn "cannot load the kernel module $module"
+	done
 	# Without the controllers the limits of servers would have no effect.
 	write_unit "$SYSTEMD_UNIT_DIR/user@$ROOTLESS_UID.service.d/halvo.conf" <<'EOF'
 # The Halvo node installer: controllers for the limits of servers.

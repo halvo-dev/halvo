@@ -168,7 +168,7 @@ Two jobs of `ci.yml` test that with `test/install/rootless.sh`
 - The systems do not share a build job. They share a Go cache
   (`tools/ci/go-cache/rootless`), which `main` fills.
 - The system under test is a privileged container, so both jobs run on machines
-  of GitHub only. It uses the kernel of the runner: a boot, `modprobe nf_tables`
+  of GitHub only. It uses the kernel of the runner and loads its modules: a boot
   and the AppArmor profile that lets RootlessKit create user namespaces are the
   runner's and not tested.
 

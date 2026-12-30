@@ -65,7 +65,7 @@ line_of() { grep -n -m 1 -- "$1" "$STUBLOG" | cut -d: -f1; }
 	printf 'halvo-test:200000:65536\n' >>/etc/subuid
 	run_main --panel "$PANEL" --token "$TOKEN" --docker-mode rootless
 	[ "$status" -eq 0 ] || fail "$output"
-	local uid mask apt linger start tool enroll
+	local uid mask apt linger start tool enroll module
 	uid=$(getent passwd halvo-docker | cut -d: -f3)
 	((uid > 0))
 	[ "$(getent passwd halvo-docker | cut -d: -f6,7)" = "$T/var/lib/halvo-docker:/usr/sbin/nologin" ]
@@ -97,7 +97,11 @@ line_of() { grep -n -m 1 -- "$1" "$STUBLOG" | cut -d: -f1; }
 	[ "$status" -eq 1 ]
 	grep -qx 'Delegate=cpu cpuset io memory pids' "$T/etc/systemd/system/user@$uid.service.d/halvo.conf"
 	grep -qx "After=user@$uid.service" "$T/etc/systemd/system/halvod.service.d/halvo-rootless.conf"
-	grep -qx nf_tables "$T/etc/modules-load.d/halvo-rootless.conf"
+	# Docker cannot load the modules itself, now and after a restart.
+	[ "$(cat "$T/etc/modules-load.d/halvo-rootless.conf")" = $'nf_tables\nbr_netfilter' ]
+	for module in nf_tables br_netfilter; do
+		(($(line_of "modprobe $module") < tool)) || fail "$module is not loaded before Docker starts"
+	done
 	grep -qx 'HALVOD_DOCKER_MODE=rootless' "$ETC_DIR/halvod.env"
 	grep -qx "HALVOD_DOCKER_HOST=unix:///run/user/$uid/docker.sock" "$ETC_DIR/halvod.env"
 }
