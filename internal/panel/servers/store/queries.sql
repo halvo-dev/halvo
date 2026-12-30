@@ -317,6 +317,12 @@ ORDER BY s.id;
 SELECT core_index, server_id, desired, running, pending_command_id, contention_acknowledged
 FROM servers.dedicated_cores WHERE node_id = $1 ORDER BY core_index FOR UPDATE;
 
+-- name: LockServerCores :many
+-- The dedicated core rows of servers on every node, locked after the server rows
+-- in the order of internal/panel/doc.go.
+SELECT node_id, core_index, server_id, desired, running, pending_command_id, contention_acknowledged
+FROM servers.dedicated_cores WHERE server_id = ANY (sqlc.arg(server_ids)::text[]) ORDER BY node_id, core_index FOR UPDATE;
+
 -- name: NodeCores :many
 SELECT core_index, server_id, desired, running, pending_command_id, contention_acknowledged
 FROM servers.dedicated_cores WHERE node_id = $1 ORDER BY core_index;
@@ -335,6 +341,12 @@ WHERE server_id = ANY (sqlc.arg(ids)::text[]) AND transfer_role IS NULL ORDER BY
 -- name: InsertCore :exec
 INSERT INTO servers.dedicated_cores (node_id, core_index, server_id, desired, running, pending_command_id)
 VALUES (sqlc.arg(node_id), sqlc.arg(core_index), sqlc.arg(server_id), true, false, sqlc.narg(pending_command_id));
+
+-- name: InsertRunningCore :execrows
+-- A core that only a container uses; none if the core is taken.
+INSERT INTO servers.dedicated_cores (node_id, core_index, server_id, desired, running)
+VALUES (sqlc.arg(node_id), sqlc.arg(core_index), sqlc.arg(server_id), false, true)
+ON CONFLICT (node_id, core_index) DO NOTHING;
 
 -- name: SetCoreFlags :exec
 UPDATE servers.dedicated_cores
@@ -624,7 +636,7 @@ SELECT DISTINCT node_id FROM servers.servers
 WHERE deletion_state IS NOT NULL AND node_id > sqlc.arg(after)
 ORDER BY node_id LIMIT sqlc.arg(max);
 
--- name: LockNodeServers :exec
+-- name: LockNodeServers :many
 -- Every server of a node, and each server on another node that the node's
 -- records still reach: one with an open transfer cleanup of this node (the
 -- cleanup command refers to it), one with an uncertain resource update of

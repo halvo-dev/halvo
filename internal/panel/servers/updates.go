@@ -279,20 +279,21 @@ func (s *Service) openUpdate(ctx context.Context, tx pgx.Tx, serverID string) (a
 	return anyOpen, anyOpen && !rows[0].SpecSync, nil
 }
 
-// withOpenUpdate is srv with the values of its open resource update, if any.
-func (s *Service) withOpenUpdate(ctx context.Context, tx pgx.Tx, srv Server) (Server, error) {
+// withOpenUpdate is srv with the values of its open resource update and the
+// command of that update; without one it is srv and nil.
+func (s *Service) withOpenUpdate(ctx context.Context, tx pgx.Tx, srv Server) (Server, *string, error) {
 	rows, err := store.New(tx).LatestResourceUpdates(ctx, []string{srv.ID})
 	if err != nil {
-		return Server{}, dbErr("open update", err)
+		return Server{}, nil, dbErr("open update", err)
 	}
 	if len(rows) == 0 || rows[0].State != updatePending && rows[0].State != updateUncertain {
-		return srv, nil
+		return srv, nil, nil
 	}
 	u, err := store.New(tx).GetResourceUpdate(ctx, rows[0].CommandID)
 	if err != nil {
-		return Server{}, dbErr("get resource update", err)
+		return Server{}, nil, dbErr("get resource update", err)
 	}
-	return updateServer(srv, u), nil
+	return updateServer(srv, u), &u.CommandID, nil
 }
 
 // admit runs the memory, disk and CPU admission of a create (old is the
@@ -306,11 +307,10 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, subj authz.Subject, r in
 		return err
 	}
 	mine := claim{id: old.ID, unlimitedD: true}
-	mine.add(values{memoryMiB: int64(next.Limits.MemoryMiB), cpuPercent: int64(next.Limits.CPUPercent), diskMiB: int64(next.Limits.DiskMiB),
-		unlimitedDisk: next.Limits.UnlimitedDisk, unlimitedCPU: next.Limits.UnlimitedCPU, mode: next.CPU.Mode})
+	mine.add(desiredValues(next))
 	before := claim{id: old.ID, unlimitedD: true}
 	if pending != nil {
-		before.add(values{memoryMiB: int64(old.Limits.MemoryMiB), diskMiB: int64(old.Limits.DiskMiB), unlimitedDisk: old.Limits.UnlimitedDisk, mode: old.CPU.Mode, cpuPercent: int64(old.Limits.CPUPercent), unlimitedCPU: old.Limits.UnlimitedCPU})
+		before.add(desiredValues(old))
 	}
 	if v, ok := appliedValues(old.Applied); ok && pending != nil {
 		mine.add(v)
@@ -375,6 +375,54 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, subj authz.Subject, r in
 	return nil
 }
 
+// admitTransferTarget is the admission of a transfer to the node target, whose
+// row the caller holds (SPEC-0011 D2, S-11). While an update of the resources is
+// open, the source decides whether srv or next applies, also after the move and
+// without another admission. So the target needs room for both. The cores that
+// only next needs carry the update's command, and settleTransferCores releases
+// them if it fails. Without an open update next is srv and updateID nil.
+func (s *Service) admitTransferTarget(ctx context.Context, tx pgx.Tx, r infra.Resources, target string, srv, next Server, updateID *string) error {
+	all, err := nodeClaims(ctx, tx, target, srv.ID)
+	if err != nil {
+		return err
+	}
+	mine := claim{id: srv.ID, unlimitedD: true}
+	mine.add(desiredValues(srv))
+	mine.add(desiredValues(next))
+	all = append(all, mine)
+	if err := admitMemory(r, all); err != nil {
+		return err
+	}
+	if !mine.unlimitedD {
+		u, err := s.Infra.GetUsage(ctx, tx, target)
+		if err != nil {
+			return err
+		}
+		if err := admitDisk(r, u, all); err != nil {
+			return err
+		}
+	}
+	rows, err := lockCores(ctx, tx, target)
+	if err != nil {
+		return err
+	}
+	snap := snapshot(rows)
+	if srv.CPU.Mode == CPUDedicated {
+		if rows, _, err = allocate(r, rows, srv.ID, int(*srv.CPU.DedicatedCores), nil); err != nil {
+			return err
+		}
+	}
+	if next.CPU.Mode == CPUDedicated {
+		if rows, _, err = allocate(r, rows, srv.ID, int(*next.CPU.DedicatedCores), updateID); err != nil {
+			return err
+		}
+	}
+	if err := checkSharedPool(r, all, rows); err != nil {
+		return err
+	}
+	return writeCores(ctx, tx, target, rows, snap)
+}
+
 var restartField = map[daemonv1.ResourceField]string{
 	daemonv1.ResourceField_RESOURCE_FIELD_MEMORY: "memory",
 	daemonv1.ResourceField_RESOURCE_FIELD_CPU:    "cpu",
@@ -385,7 +433,8 @@ var restartField = map[daemonv1.ResourceField]string{
 // applyUpdateResult settles a resource update by its command's result
 // (§ Behavior 17 table): success makes the values the desired resources
 // (generation + 1, restart_required from on_restart); a spec sync or a late
-// success whose base generation is outdated is only recorded. Failure deletes
+// success whose base generation is outdated is only recorded, and so is a late
+// success of a server that moves or has moved. Failure deletes
 // the update's new core rows. The reported AppliedResources are stored either
 // way. The caller has locked the command row of nodeID.
 func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID string, cmd store.LockCommandRow, code *string, out *daemonv1.ResourceUpdateOutcome) error {
@@ -441,8 +490,23 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 	// the changes that the values depend on wait (the startup, the egg: SPEC-0004
 	// D88), so both count (TASK-0719, TASK-0724). A sync of the panel is sent again
 	// instead, and a late success may be older than another update.
-	if srv.Generation != u.BaseGeneration && (u.SpecSync || late) {
-		// A success for an outdated base generation: recorded only.
+	outdated := srv.Generation != u.BaseGeneration && (u.SpecSync || late)
+	if late && !outdated {
+		// The admission below covers only the node that reports the success, and the
+		// caller holds no other node row. So a server that moves or has moved keeps
+		// its values, and its node gets them again.
+		_, moving, err := activeTransfer(ctx, tx, srv.ID, false)
+		if err != nil {
+			return dbErr("active transfer", err)
+		}
+		if outdated = moving || srv.NodeID != u.NodeID; outdated {
+			if err := q.RequestSpecSync(ctx, srv.ID); err != nil {
+				return dbErr("request spec sync", err)
+			}
+		}
+	}
+	if outdated {
+		// Recorded only.
 		if err := s.dropPendingCores(ctx, tx, srv, cmd.ID); err != nil {
 			return err
 		}
@@ -542,6 +606,19 @@ io_weight_state = CASE WHEN io_weight_state = 'unsupported' THEN io_weight_state
 	if err := s.adoptCores(ctx, tx, next, cmd.ID); err != nil {
 		return err
 	}
+	if late {
+		// Another server may have got a core of the container since the update was
+		// lost. The node then gets the cores that the server has now.
+		taken, err := s.usesCoreOfAnother(ctx, tx, srv)
+		if err != nil {
+			return err
+		}
+		if taken {
+			if err := q.RequestSpecSync(ctx, srv.ID); err != nil {
+				return dbErr("request spec sync", err)
+			}
+		}
+	}
 	if s.Backups != nil {
 		if err := s.Backups.RefreshBoundsTx(ctx, tx, cmd.ServerID); err != nil {
 			return err
@@ -552,7 +629,7 @@ io_weight_state = CASE WHEN io_weight_state = 'unsupported' THEN io_weight_state
 
 // dropPendingCores deletes the core rows a failed or outdated update added.
 func (s *Service) dropPendingCores(ctx context.Context, tx pgx.Tx, srv Server, cmdID string) error {
-	rows, err := lockCores(ctx, tx, srv.NodeID)
+	rows, err := serverCoresOn(ctx, tx, srv.NodeID, srv.ID)
 	if err != nil {
 		return err
 	}
@@ -562,7 +639,10 @@ func (s *Service) dropPendingCores(ctx context.Context, tx pgx.Tx, srv Server, c
 			c.pending, c.desired = nil, false
 		}
 	}
-	return writeCores(ctx, tx, srv.NodeID, rows, snap)
+	if err := writeCores(ctx, tx, srv.NodeID, rows, snap); err != nil {
+		return err
+	}
+	return s.wakeForCores(ctx, tx, srv.ID)
 }
 
 // adoptCores makes the rows of an applied update desired and drops the
@@ -570,16 +650,13 @@ func (s *Service) dropPendingCores(ctx context.Context, tx pgx.Tx, srv Server, c
 // dedicated N → the lowest N. A dropped core with a running container stays
 // until its stop event (D54, D74).
 func (s *Service) adoptCores(ctx context.Context, tx pgx.Tx, next Server, cmdID string) error {
-	rows, err := lockCores(ctx, tx, next.NodeID)
+	rows, err := serverCoresOn(ctx, tx, next.NodeID, next.ID)
 	if err != nil {
 		return err
 	}
 	snap := snapshot(rows)
 	var mine []*coreRow
 	for _, c := range rows {
-		if c.server != next.ID {
-			continue
-		}
 		if c.pending != nil && *c.pending == cmdID {
 			c.pending = nil
 		}
@@ -597,7 +674,23 @@ func (s *Service) adoptCores(ctx context.Context, tx pgx.Tx, next Server, cmdID 
 			c.desired = false
 		}
 	}
-	return writeCores(ctx, tx, next.NodeID, rows, snap)
+	if err := writeCores(ctx, tx, next.NodeID, rows, snap); err != nil {
+		return err
+	}
+	return s.wakeForCores(ctx, tx, next.ID)
+}
+
+// wakeForCores wakes the server's transfer, if there is one, for its cores on
+// the other node (settleTransferCores).
+func (s *Service) wakeForCores(ctx context.Context, tx pgx.Tx, serverID string) error {
+	t, moving, err := activeTransfer(ctx, tx, serverID, false)
+	if err != nil {
+		return dbErr("active transfer", err)
+	}
+	if !moving {
+		return nil
+	}
+	return s.wake(ctx, tx, t.ID)
 }
 
 // updateCommandLost marks an accepted update without result uncertain
@@ -627,8 +720,8 @@ func (s *Service) updateReaccepted(ctx context.Context, tx pgx.Tx, cmdID string)
 }
 
 // updateFailedBy fails an open update with code (command_expired before
-// acceptance; command_lost when a Hello no longer knows it) and deletes its
-// new core rows.
+// acceptance; command_lost when a Hello no longer knows it or its node is
+// decommissioned) and deletes its new core rows.
 func (s *Service) updateFailedBy(ctx context.Context, tx pgx.Tx, cmdID, code string) error {
 	q := store.New(tx)
 	u, err := q.GetResourceUpdate(ctx, cmdID)
@@ -665,22 +758,29 @@ func (s *Service) SettleUncertain(ctx context.Context, tx pgx.Tx, nodeID string,
 		if listed[id] {
 			continue
 		}
-		lostCode := string(apierrors.CommandLost)
-		cmd, err := store.New(tx).LockCommand(ctx, store.LockCommandParams{ID: id, NodeID: nodeID})
-		if err != nil && !db.IsNoRows(err) {
-			return dbErr("lock command", err)
-		}
-		if err == nil && cmd.Status != StatusFailed {
-			now := s.Clock.Now()
-			if err := store.New(tx).CompleteCommand(ctx, store.CompleteCommandParams{ID: id, Status: StatusFailed, ErrorCode: &lostCode, CompletedAt: &now}); err != nil {
-				return dbErr("lose command", err)
-			}
-		}
-		if err := s.updateFailedBy(ctx, tx, id, lostCode); err != nil {
+		if err := s.loseUpdate(ctx, tx, nodeID, id); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// loseUpdate ends the open update cmdID of the node as command_lost, together
+// with its command: the node will not answer. The caller holds the node row and
+// the server.
+func (s *Service) loseUpdate(ctx context.Context, tx pgx.Tx, nodeID, cmdID string) error {
+	q, code := store.New(tx), string(apierrors.CommandLost)
+	cmd, err := q.LockCommand(ctx, store.LockCommandParams{ID: cmdID, NodeID: nodeID})
+	if err != nil && !db.IsNoRows(err) {
+		return dbErr("lock command", err)
+	}
+	if err == nil && cmd.Status != StatusFailed {
+		now := s.Clock.Now()
+		if err := q.CompleteCommand(ctx, store.CompleteCommandParams{ID: cmdID, Status: StatusFailed, ErrorCode: &code, CompletedAt: &now}); err != nil {
+			return dbErr("lose command", err)
+		}
+	}
+	return s.updateFailedBy(ctx, tx, cmdID, code)
 }
 
 // resourcesChanged names the resource fields next changes against cur (D3).

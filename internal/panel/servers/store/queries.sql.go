@@ -1645,6 +1645,27 @@ func (q *Queries) InsertResourceUpdate(ctx context.Context, arg InsertResourceUp
 	return err
 }
 
+const insertRunningCore = `-- name: InsertRunningCore :execrows
+INSERT INTO servers.dedicated_cores (node_id, core_index, server_id, desired, running)
+VALUES ($1, $2, $3, false, true)
+ON CONFLICT (node_id, core_index) DO NOTHING
+`
+
+type InsertRunningCoreParams struct {
+	NodeID    string
+	CoreIndex int32
+	ServerID  string
+}
+
+// A core that only a container uses; none if the core is taken.
+func (q *Queries) InsertRunningCore(ctx context.Context, arg InsertRunningCoreParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertRunningCore, arg.NodeID, arg.CoreIndex, arg.ServerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertServer = `-- name: InsertServer :exec
 INSERT INTO servers.servers (id, name, node_id, owner_id, egg, memory_mib, cpu_percent, disk_mib,
                              generation, provisioning, runtime_state, observed_generation, last_command_id, created_at,
@@ -2074,7 +2095,7 @@ func (q *Queries) LockNodeCores(ctx context.Context, nodeID string) ([]LockNodeC
 	return items, nil
 }
 
-const lockNodeServers = `-- name: LockNodeServers :exec
+const lockNodeServers = `-- name: LockNodeServers :many
 SELECT s.id FROM servers.servers s
 WHERE s.node_id = $1
    OR s.id IN (SELECT c.server_id FROM servers.transfer_cleanups c WHERE c.node_id = $1 AND c.done_at IS NULL)
@@ -2101,9 +2122,24 @@ type LockNodeServersParams struct {
 // operation of this node that is not final (lockOwnCommand, commandOpen;
 // backups lockReportedTx). In ID order; the mode is that of the updates that
 // follow.
-func (q *Queries) LockNodeServers(ctx context.Context, arg LockNodeServersParams) error {
-	_, err := q.db.Exec(ctx, lockNodeServers, arg.NodeID, arg.CommandIds)
-	return err
+func (q *Queries) LockNodeServers(ctx context.Context, arg LockNodeServersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockNodeServers, arg.NodeID, arg.CommandIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockServer = `-- name: LockServer :one
@@ -2117,6 +2153,51 @@ func (q *Queries) LockServer(ctx context.Context, id string) (string, error) {
 	var id_2 string
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockServerCores = `-- name: LockServerCores :many
+SELECT node_id, core_index, server_id, desired, running, pending_command_id, contention_acknowledged
+FROM servers.dedicated_cores WHERE server_id = ANY ($1::text[]) ORDER BY node_id, core_index FOR UPDATE
+`
+
+type LockServerCoresRow struct {
+	NodeID                 string
+	CoreIndex              int32
+	ServerID               string
+	Desired                bool
+	Running                bool
+	PendingCommandID       *string
+	ContentionAcknowledged bool
+}
+
+// The dedicated core rows of servers on every node, locked after the server rows
+// in the order of internal/panel/doc.go.
+func (q *Queries) LockServerCores(ctx context.Context, serverIds []string) ([]LockServerCoresRow, error) {
+	rows, err := q.db.Query(ctx, lockServerCores, serverIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockServerCoresRow{}
+	for rows.Next() {
+		var i LockServerCoresRow
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.CoreIndex,
+			&i.ServerID,
+			&i.Desired,
+			&i.Running,
+			&i.PendingCommandID,
+			&i.ContentionAcknowledged,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockServerForShare = `-- name: LockServerForShare :one

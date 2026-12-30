@@ -136,6 +136,12 @@ type values struct {
 	mode          string
 }
 
+// desiredValues are the values srv has in the panel.
+func desiredValues(srv Server) values {
+	return values{memoryMiB: int64(srv.Limits.MemoryMiB), cpuPercent: int64(srv.Limits.CPUPercent), diskMiB: int64(srv.Limits.DiskMiB),
+		unlimitedDisk: srv.Limits.UnlimitedDisk, unlimitedCPU: srv.Limits.UnlimitedCPU, mode: srv.CPU.Mode}
+}
+
 func (c *claim) add(v values) {
 	c.memoryMiB = max(c.memoryMiB, v.memoryMiB)
 	if !v.unlimitedDisk {
@@ -261,6 +267,7 @@ func admitDisk(r infra.Resources, u *infra.Usage, cs []claim) error {
 
 // coreRow is one dedicated core row, as planned in a transaction.
 type coreRow struct {
+	node    string
 	index   int
 	server  string
 	desired bool
@@ -271,6 +278,9 @@ type coreRow struct {
 	deleted bool
 }
 
+// lockCores locks every core row of the node for an admission, which counts
+// them. The caller holds the node row. Everything else locks only the rows of
+// its servers (lockServerCores).
 func lockCores(ctx context.Context, tx pgx.Tx, nodeID string) ([]*coreRow, error) {
 	rows, err := store.New(tx).LockNodeCores(ctx, nodeID)
 	if err != nil {
@@ -278,10 +288,34 @@ func lockCores(ctx context.Context, tx pgx.Tx, nodeID string) ([]*coreRow, error
 	}
 	out := make([]*coreRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, &coreRow{index: int(r.CoreIndex), server: r.ServerID, desired: r.Desired, running: r.Running,
+		out = append(out, &coreRow{node: nodeID, index: int(r.CoreIndex), server: r.ServerID, desired: r.Desired, running: r.Running,
 			pending: r.PendingCommandID, acked: r.ContentionAcknowledged})
 	}
 	return out, nil
+}
+
+// lockServerCores locks the core rows of the servers on every node, by node and
+// core index (doc.go). The caller holds the servers, so nobody else adds or
+// changes one of these rows meanwhile. A transaction that reaches several
+// servers calls it for all of them before the first change.
+func lockServerCores(ctx context.Context, tx pgx.Tx, serverIDs ...string) ([]*coreRow, error) {
+	rows, err := store.New(tx).LockServerCores(ctx, serverIDs)
+	if err != nil {
+		return nil, dbErr("lock cores of servers", err)
+	}
+	out := make([]*coreRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, &coreRow{node: r.NodeID, index: int(r.CoreIndex), server: r.ServerID, desired: r.Desired, running: r.Running,
+			pending: r.PendingCommandID, acked: r.ContentionAcknowledged})
+	}
+	return out, nil
+}
+
+// serverCoresOn locks the core rows of the server (lockServerCores) and returns
+// those on the node.
+func serverCoresOn(ctx context.Context, tx pgx.Tx, nodeID, serverID string) ([]*coreRow, error) {
+	rows, err := lockServerCores(ctx, tx, serverID)
+	return slices.DeleteFunc(rows, func(c *coreRow) bool { return c.node != nodeID }), err
 }
 
 // freeCores are the topology indexes without a row (any role, D54).
@@ -345,9 +379,9 @@ func checkSharedPool(r infra.Resources, cs []claim, rows []*coreRow) error {
 }
 
 // allocate plans N dedicated cores for serverID: the server's current
-// desired cores are kept up to N (lowest first), the rest are the lowest
-// free indexes. pending marks the rows of a resource update. It reports
-// whether the core set changed.
+// desired cores are kept up to N (lowest first), then come those that only its
+// container still uses, and the rest are the lowest free indexes. pending marks
+// the rows of a resource update. It reports whether the core set changed.
 func allocate(r infra.Resources, rows []*coreRow, serverID string, n int, pending *string) ([]*coreRow, bool, error) {
 	if len(r.Cores) == 0 {
 		return rows, false, problem.New(apierrors.CpuCoresUnavailable, "The node has not reported its CPU topology.")
@@ -365,12 +399,23 @@ func allocate(r infra.Resources, rows []*coreRow, serverID string, n int, pendin
 		// the update is applied, which keeps the lowest n (applyCores).
 		return rows, changed, nil
 	}
+	var used []*coreRow
+	for _, c := range rows {
+		if c.server == serverID && !c.desired && !c.deleted {
+			used = append(used, c)
+		}
+	}
 	free := freeCores(r, rows)
 	need := n - len(mine)
-	if need > len(free) {
+	if need > len(used)+len(free) {
 		return rows, false, errCores
 	}
-	for _, idx := range free[:need] {
+	slices.SortFunc(used, func(a, b *coreRow) int { return a.index - b.index })
+	used = used[:min(need, len(used))]
+	for _, c := range used {
+		c.desired, c.pending = true, pending
+	}
+	for _, idx := range free[:need-len(used)] {
 		rows = append(rows, &coreRow{index: idx, server: serverID, desired: true, pending: pending, added: true})
 	}
 	return rows, changed, nil
