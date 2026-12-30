@@ -134,7 +134,7 @@ var pathRules = []rule{
 
 	{globs{"tools/release/**"}, jobs("go-release"), "the release tool, a module of its own"},
 	{globs{"deploy/compose/**", "!**/*.md", "docs/operator/docker-daemon.md"}, jobs("go-release"), "Compose recipes and the guide that the release tool's tests compare and run"},
-	{globs{"docs/release/**", "deploy/advisories/**", "test/e2e/playwright.config.ts", "test/e2e/a11y/playwright.config.ts"}, jobs("go-release"), "read by the release tool's tests"},
+	{globs{"docs/release/**", "docs/licenses.md", "deploy/advisories/**", "test/e2e/playwright.config.ts", "test/e2e/a11y/playwright.config.ts"}, jobs("go-release"), "read by the release tool's tests"},
 	{globs{"tools/licaudit/**", "tools/i18ncheck/**", "docs/licenses.md", "test/perf/bots/**"}, jobs("release-gates"), "license and text gates"},
 
 	{globs{"**/*_test.go", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.bats", "test/ac-*.yaml", "docs/architecture/**", "docs/security/**", "AGENTS.md"},

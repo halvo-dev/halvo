@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -42,7 +43,8 @@ func debianPackages(t *testing.T) []debianPackage {
 }
 
 // fakeSourcePackages writes a small source package for every Debian package
-// of a fixture's daemon image, always the same, and returns the matching list.
+// of a fixture's images that needs one, always the same, and returns the
+// matching list.
 func fakeSourcePackages(t *testing.T) (dir, lock string) {
 	t.Helper()
 	dir = t.TempDir()
@@ -52,6 +54,8 @@ func fakeSourcePackages(t *testing.T) (dir, lock string) {
 			ids = append(ids, p.Source)
 		}
 	}
+	// Of the panel image; glibc is in both.
+	ids = append(ids, sourceID{"keyutils", "1.6.3-6"})
 	for _, s := range ids {
 		file := s.Name + "_" + s.Version[strings.Index(s.Version, ":")+1:]
 		source := "source of " + s.String() + "\n"
@@ -70,10 +74,11 @@ func fakeSourcePackages(t *testing.T) (dir, lock string) {
 // Task: TASK-0684 AC-01
 func TestSourceLock(t *testing.T) {
 	t.Parallel()
-	lock, err := readSourceLock(repoRoot)
+	sources, err := readImageSources(repoRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
+	lock := sources.Lock
 	_, rest, ok := strings.Cut(imageDockerfile(t, daemonImage), "; day=")
 	day, _, _ := strings.Cut(rest, ";")
 	if !ok || day == "" {
@@ -91,6 +96,7 @@ func TestSourceLockRefusals(t *testing.T) {
 	hash := strings.Repeat("ab", 32)
 	good := "libmd 1.1.0-2 5 " + hash + " debian/20260101T000000Z/pool/main/libm/libmd/libmd_1.1.0-2.dsc\n"
 	const pkgs = "libmd0 1.1.0-2+b1 libmd 1.1.0-2\n"
+	const panel = "libmd0 1.1.0-2+b1 libmd 1.1.0-2\nzlib1g 1:1.3-1+b1 zlib 1:1.3-1\n"
 	for name, c := range map[string]struct{ lock, packages, err string }{
 		"good":                       {good, pkgs, ""},
 		"empty":                      {"", pkgs, "no source packages"},
@@ -106,7 +112,9 @@ func TestSourceLockRefusals(t *testing.T) {
 			dir := t.TempDir()
 			writeFile(t, filepath.Join(dir, daemonImage.Dir, sourceLockName), c.lock)
 			writeFile(t, filepath.Join(dir, daemonImage.Dir, "packages.txt"), c.packages)
-			_, err := readSourceLock(dir)
+			writeFile(t, filepath.Join(dir, panelImage.Dir, "packages.txt"), panel)
+			writeFile(t, filepath.Join(dir, panelImage.Dir, permissiveSourcesName), "zlib Zlib\n")
+			_, err := readImageSources(dir)
 			if c.err == "" {
 				if err != nil {
 					t.Fatal(err)
@@ -115,6 +123,81 @@ func TestSourceLockRefusals(t *testing.T) {
 			}
 			mustContain(t, err, c.err)
 		})
+	}
+}
+
+// A Debian package of the panel image needs its source package in the list, in
+// its version, unless the source is named as permissive.
+// Task: TASK-0706 AC-01
+func TestPanelSourceRefusals(t *testing.T) {
+	t.Parallel()
+	lock := "libmd 1.1.0-2 5 " + strings.Repeat("ab", 32) + " debian/20260101T000000Z/pool/main/libm/libmd/libmd_1.1.0-2.dsc\n"
+	for name, c := range map[string]struct{ packages, permissive, err string }{
+		"in the list":         {"libmd0 1.1.0-2+b1 libmd 1.1.0-2\n", "zlib Zlib\n", ""},
+		"permissive":          {"zlib1g 1:1.3-1+b1 zlib 1:1.3-1\n", "zlib Zlib\n", ""},
+		"neither":             {"libkeyutils1 1.6.3-6 keyutils 1.6.3-6\n", "zlib Zlib\n", "no source package keyutils 1.6.3-6, which libkeyutils1 1.6.3-6 in the panel image"},
+		"another version":     {"libmd0 1.1.0-3 libmd 1.1.0-3\n", "zlib Zlib\n", "no source package libmd 1.1.0-3"},
+		"of another version":  {"libmd0 1.1.0-3 libmd 1.1.0-2\n", "zlib Zlib\n", "does not come from version 1.1.0-2"},
+		"without the license": {"zlib1g 1:1.3-1+b1 zlib 1:1.3-1\n", "zlib\n", "malformed line"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, daemonImage.Dir, sourceLockName), lock)
+			writeFile(t, filepath.Join(dir, daemonImage.Dir, "packages.txt"), "libmd0 1.1.0-2+b1 libmd 1.1.0-2\n")
+			writeFile(t, filepath.Join(dir, panelImage.Dir, "packages.txt"), c.packages)
+			writeFile(t, filepath.Join(dir, panelImage.Dir, permissiveSourcesName), c.permissive)
+			_, err := readImageSources(dir)
+			if c.err == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			mustContain(t, err, c.err)
+		})
+	}
+}
+
+// permissive-sources.txt says the same as the license table of the panel image
+// in docs/licenses.md: it names every source of a package of the image, except
+// those under a copyleft license.
+// Task: TASK-0706 AC-01
+func TestPermissiveSources(t *testing.T) {
+	t.Parallel()
+	read := func(p string) string {
+		data, err := os.ReadFile(filepath.Join(repoRoot, p)) //nolint:gosec // source file
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	_, table, _ := strings.Cut(read("docs/licenses.md"), "\n### Panel image")
+	table, _, _ = strings.Cut(table, "\n### ")
+	licenses := map[string]string{} // by source name
+	for _, m := range regexp.MustCompile("(?m)^\\| `.*` \\| `[^`]*` \\| `([a-z0-9.+-]+) [^`]*` \\| (.*) \\|$").FindAllStringSubmatch(table, -1) {
+		licenses[m[1]] = m[2]
+	}
+	named := map[string]bool{}
+	for line := range strings.Lines(read(filepath.Join(panelImage.Dir, permissiveSourcesName))) {
+		named[strings.Fields(line)[0]] = true
+	}
+	copyleft := 0
+	for line := range strings.Lines(read(filepath.Join(panelImage.Dir, "packages.txt"))) {
+		source := strings.Fields(line)[2]
+		license, ok := licenses[source]
+		if !ok {
+			t.Errorf("docs/licenses.md has no license of %s", source)
+		}
+		// The first license named is the one Halvo uses.
+		first := strings.Trim(strings.Fields(license + " ?")[0], "`")
+		if need := strings.Contains(first, "GPL") || strings.HasPrefix(first, "MPL"); need == named[source] {
+			t.Errorf("%s is under %s, named as permissive: %t", source, license, named[source])
+		} else if need {
+			copyleft++
+		}
+	}
+	if copyleft != 2 { // libc6 and libkeyutils1
+		t.Errorf("%d copyleft packages, want 2", copyleft)
 	}
 }
 
@@ -139,7 +222,7 @@ func TestSourceArchive(t *testing.T) {
 		if err := writeSourceArchive(t.Context(), o, rel, dir, io.Discard); err != nil {
 			return nil, err
 		}
-		return os.ReadFile(filepath.Join(rel, "halvod-sources_1.2.0.tar")) //nolint:gosec // test file
+		return os.ReadFile(filepath.Join(rel, "halvo-sources_1.2.0.tar")) //nolint:gosec // test file
 	}
 	first, err := build()
 	if err != nil {
@@ -166,17 +249,26 @@ func TestSourceArchive(t *testing.T) {
 		got[h.Name] = sha256Hex(data)
 	}
 	for _, f := range lock.files() {
-		if got["halvod-sources_1.2.0/"+f.name()] != f.SHA256 {
+		if got["halvo-sources_1.2.0/"+f.name()] != f.SHA256 {
 			t.Errorf("%s is missing or changed", f.name())
 		}
 	}
-	// The directory itself, README.txt and the two lists.
-	if len(got) != len(lock.files())+4 {
+	for _, m := range []struct{ member, file string }{
+		{"source-packages.txt", "packaging/image-halvod/source-packages.txt"},
+		{"packages-halvod.txt", "packaging/image-halvod/packages.txt"},
+		{"packages-halvo-panel.txt", "packaging/image/packages.txt"},
+	} {
+		if want, err := os.ReadFile(filepath.Join(src, m.file)); err != nil || got["halvo-sources_1.2.0/"+m.member] != sha256Hex(want) { //nolint:gosec // test file
+			t.Errorf("%s is not %s (%v)", m.member, m.file, err)
+		}
+	}
+	// The directory itself, README.txt and the three lists.
+	if len(got) != len(lock.files())+5 {
 		t.Errorf("%d members for %d source files", len(got), len(lock.files()))
 	}
 
 	// The publish gate takes the files back out of the archive.
-	archive := filepath.Join(t.TempDir(), "halvod-sources_1.2.0.tar")
+	archive := filepath.Join(t.TempDir(), "halvo-sources_1.2.0.tar")
 	writeFile(t, archive, string(first))
 	out := t.TempDir()
 	if err := unpackSources(archive, lock, out); err != nil {
@@ -236,7 +328,9 @@ func TestSourcePackageDescription(t *testing.T) {
 // Task: TASK-0684 AC-01
 func TestImageSources(t *testing.T) {
 	t.Parallel()
-	lock := sourceLock{{"libmd", "1.1.0-2"}: nil, {"tzdata", "2026f-0+deb13u1"}: nil, {"netbase", "6.5"}: nil}
+	// keyutils is only in the panel image.
+	panel := sourceID{"keyutils", "1.6.3-6"}
+	lock := sourceLock{{"libmd", "1.1.0-2"}: nil, {"tzdata", "2026f-0+deb13u1"}: nil, {"netbase", "6.5"}: nil, panel: nil}
 	for s := range lock {
 		lock[s] = []sourceFile{{}}
 	}
@@ -245,8 +339,9 @@ func TestImageSources(t *testing.T) {
 		"tzdata-legacy": "Package: tzdata-legacy\nSource: tzdata\nVersion: 2026f-0+deb13u1\n",
 		"netbase":       "Package: netbase\nVersion: 6.5\n",
 	}
+	img, panelSources := daemonImage, map[sourceID]bool{panel: true}
 	check := func(change map[string]string) error {
-		v := &imageView{Files: map[string]pkgEntry{
+		v := &imageView{Spec: img, Files: map[string]pkgEntry{
 			"/var/lib/dpkg/status.d/netbase.md5sums": {Type: tar.TypeReg, Data: []byte("x\n")},
 			"/etc/passwd":                            {Type: tar.TypeReg, Data: []byte("Package: passwd\n")},
 		}}
@@ -258,7 +353,7 @@ func TestImageSources(t *testing.T) {
 				}
 			}
 		}
-		return checkImageSources(v, lock)
+		return checkImageSources(v, imageSources{Lock: lock, Panel: panelSources})
 	}
 	if err := check(nil); err != nil {
 		t.Fatal(err)
@@ -267,6 +362,14 @@ func TestImageSources(t *testing.T) {
 	mustContain(t, check(map[string]string{"libmd0": "Package: libmd0\nSource: libmd\nVersion: 1.1.0-2+b1\n"}), "no source package libmd 1.1.0-2+b1")
 	mustContain(t, check(map[string]string{"new": "Package: new\nVersion: 1\n"}), "no source package new 1")
 	mustContain(t, check(map[string]string{"netbase": ""}), "the image has no package of it")
+	panelSources = nil
+	mustContain(t, check(nil), "lists the source package keyutils 1.6.3-6, but the image has no package of it")
+	// The panel image has the dpkg entries of the base only.
+	img = panelImage
+	if err := check(map[string]string{"libmd0": ""}); err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, check(map[string]string{"netbase": "Package: netbase\nVersion: 6.6\n"}), "no source package netbase 6.6")
 }
 
 // Without the archive, or with another one, neither the rebuild nor the

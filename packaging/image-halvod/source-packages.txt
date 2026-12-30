@@ -15,6 +15,9 @@ iptables 1.8.11-2 833 bb1775b8a1b978ef96c0bde2e597d9f375848b38bc25143a91357e61e5
 jansson 2.14-2 141500 c739578bf6b764aa0752db9a2fdadcfe921c78f1228c7ec0bb47fa804c55d17b debian/20261104T212339Z/pool/main/j/jansson/jansson_2.14.orig.tar.gz
 jansson 2.14-2 1980 6296ddd9c0a022bd1b70074aefb171cfcdf5694a04ffd32b35fd66097621af87 debian/20261104T212339Z/pool/main/j/jansson/jansson_2.14-2.dsc
 jansson 2.14-2 5428 e89fe4fd8221f6934ddb50f2e7f8404311928d0e23e49a5599f3d3d14ee8cb88 debian/20261104T212339Z/pool/main/j/jansson/jansson_2.14-2.debian.tar.xz
+keyutils 1.6.3-6 137022 a61d5706136ae4c05bd48f86186bcfdbd88dd8bd5107e3e195c924cfc1b39bb4 debian/20261104T212339Z/pool/main/k/keyutils/keyutils_1.6.3.orig.tar.gz
+keyutils 1.6.3-6 16588 6fc3c1217b8e92df9dff73e4919c45dff4ada5fd414ab57329af487f4476466a debian/20261104T212339Z/pool/main/k/keyutils/keyutils_1.6.3-6.debian.tar.xz
+keyutils 1.6.3-6 2100 e63869474c390d5d5bdee8492f7b2f4d6034ff10d8190da18593620c0f35fbf8 debian/20261104T212339Z/pool/main/k/keyutils/keyutils_1.6.3-6.dsc
 libbsd 0.12.2-2 18688 36c878a32c1f190ca2cb474de5c6139990a6c029906493d3566770b1ebd569bf debian/20261104T212339Z/pool/main/libb/libbsd/libbsd_0.12.2-2.debian.tar.xz
 libbsd 0.12.2-2 2446 01eb1d0c896096f9038213f5f00376ecfd1c0d1def21b7042f28ae070e4837e3 debian/20261104T212339Z/pool/main/libb/libbsd/libbsd_0.12.2-2.dsc
 libbsd 0.12.2-2 446032 b88cc9163d0c652aaf39a99991d974ddba1c3a9711db8f1b5838af2a14731014 debian/20261104T212339Z/pool/main/libb/libbsd/libbsd_0.12.2.orig.tar.xz

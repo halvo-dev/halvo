@@ -11,7 +11,7 @@ replaced.
 
 The Debian source packages of all of them, and of the packages of the base
 image, are published with every release of Halvo, next to the image archive:
-halvod-sources_<version>.tar at https://github.com/halvo-dev/halvo/releases
+halvo-sources_<version>.tar at https://github.com/halvo-dev/halvo/releases
 ("halvod version" prints the version).
 
 The packages under the GPL and the LGPL, with their source at Debian:

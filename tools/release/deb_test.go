@@ -5,12 +5,15 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/halvo/halvo/internal/shared/binaries"
 )
 
 // debianImage is the Debian 13 image already pinned for the e2e node
@@ -80,7 +83,7 @@ func TestDebContents(t *testing.T) {
 			"/usr/lib/systemd/system/halvo-backup-gateway@.service": 0o644, "/usr/lib/systemd/system/halvo-backup-gateway-proxy@.service": 0o644,
 			"/usr/lib/systemd/system/halvo-gateway.path": 0o644, "/usr/lib/systemd/system/halvo-gateway.service": 0o644,
 			"/usr/share/halvo/halvo.env": 0o644, "/usr/share/halvo/update.env": 0o644,
-			"/usr/share/doc/halvo/copyright": 0o644, "/usr/share/doc/halvo/rclone.NOTICE.0": 0o644,
+			"/usr/share/doc/halvo/copyright": 0o644, "/usr/share/doc/halvo/rclone.NOTICE.0": 0o644, "/usr/share/doc/halvo/rest-server.NOTICE.0": 0o644,
 			"/usr/share/doc/halvo/restic-license.txt": 0o644,
 		},
 		"halvod": {
@@ -152,6 +155,28 @@ func TestDebResticLicense(t *testing.T) {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s: the license text of restic lacks %q", name, want)
 			}
+		}
+	}
+}
+
+// The panel's package ships the license text of rest-server, which comes from
+// the pinned archive of the project (TASK-0706).
+func TestDebRestServerLicense(t *testing.T) {
+	t.Parallel()
+	d := parseTestDeb(t, buildTestDebs(t)["halvo"])
+	if _, ok := d.Data["/usr/lib/halvo/bin/rest-server"]; !ok {
+		t.Error("the package has no rest-server")
+	}
+	if got := string(d.Data["/usr/share/doc/halvo/rest-server.NOTICE.0"].Data); got != "rest-server license\n" {
+		t.Errorf("the license text is %q", got)
+	}
+	pins, err := binaries.Pins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for platform, a := range pins["rest-server"].Assets {
+		if len(a.Notices) != 1 || path.Base(a.Notices[0]) != "LICENSE" {
+			t.Errorf("%s: the pinned archive gives %q, want its LICENSE", platform, a.Notices)
 		}
 	}
 }

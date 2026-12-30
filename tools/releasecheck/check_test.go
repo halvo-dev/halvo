@@ -75,7 +75,7 @@ func (f *fixture) run(name string, args ...string) (string, error) {
 	if version, ok := strings.CutPrefix(call, "task release:build VERSION="); ok {
 		dir := filepath.Join(f.c.root, "dist", "releases", version)
 		writeArtifact(f.t, dir, "manifest.json", []byte(`{"version":"`+version+`"}`+"\n"))
-		writeArtifact(f.t, dir, "halvod-sources_"+version+".tar", sourceArchive(f.t, "halvod-sources_"+version, sourceMembers()))
+		writeArtifact(f.t, dir, "halvo-sources_"+version+".tar", sourceArchive(f.t, "halvo-sources_"+version, sourceMembers()))
 	}
 	if strings.HasPrefix(call, "git ") {
 		return "", errors.New("unrelated evidence commit")

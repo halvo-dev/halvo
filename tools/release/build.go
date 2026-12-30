@@ -46,7 +46,7 @@ type buildOptions struct {
 	Arches         []string
 	Distros        []string
 	BackupBinaries string // directory with linux_<arch>/ subdirectories
-	// SourcePackages holds the Debian source packages of the daemon image;
+	// SourcePackages holds the Debian source packages of the images;
 	// missing files are downloaded into it ("": a temporary directory).
 	SourcePackages string
 	Images         bool
@@ -82,7 +82,7 @@ func runBuild(ctx context.Context, args []string, stdout io.Writer) error {
 	arches := fs.String("arches", strings.Join(defaultArches, ","), "architectures")
 	distros := fs.String("distros", strings.Join(defaultDistros, ","), "distribution codenames")
 	fs.StringVar(&o.BackupBinaries, "backup-binaries", "", "directory with linux_<arch>/{restic,rest-server,rclone} from `go run ./tools/binaries fetch`")
-	fs.StringVar(&o.SourcePackages, "source-packages", "", "directory with the Debian source packages of the daemon image; missing files are downloaded into it (default: a temporary directory)")
+	fs.StringVar(&o.SourcePackages, "source-packages", "", "directory with the Debian source packages of the images; missing files are downloaded into it (default: a temporary directory)")
 	noBackup := fs.Bool("no-backup-binaries", false, "build packages without the backup executables (tests only; release:verify refuses them)")
 	fs.BoolVar(&o.Images, "images", true, "build the image archives with docker (never pushed)")
 	fs.BoolVar(&o.WebUI, "webui", true, "build the SPA and embed it (pnpm)")
@@ -413,16 +413,21 @@ func buildImages(ctx context.Context, o buildOptions, rel, bins, backupDir, arch
 			return fmt.Errorf("%s: %w", img.Title, err)
 		}
 	}
-	// The release carries the source of every Debian package in the image.
-	v, err := readImage(filepath.Join(rel, daemonImage.archiveName(o.Version, arch)), keepSmall)
-	if err != nil {
-		return fmt.Errorf("%s: %w", daemonImage.Title, err)
-	}
-	lock, err := readSourceLock(o.Src)
+	// The release carries the source packages of the images.
+	sources, err := readImageSources(o.Src)
 	if err != nil {
 		return err
 	}
-	return checkImageSources(v, lock)
+	for _, img := range releaseImages {
+		v, err := readImage(filepath.Join(rel, img.archiveName(o.Version, arch)), keepSmall)
+		if err == nil {
+			err = checkImageSources(v, sources)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", img.Title, err)
+		}
+	}
+	return nil
 }
 
 // buildImage builds the image img for linux/arch and saves it as a

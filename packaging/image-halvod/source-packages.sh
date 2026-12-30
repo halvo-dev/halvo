@@ -1,8 +1,9 @@
 #!/bin/sh
-# Prints source-packages.txt for the daemon image: the files of the Debian
-# source package of every package in packages.txt and in the distroless base,
-# from the snapshot that the Dockerfile names (docs/release.md, "Re-pinning
-# the image bases"). apt checks the signatures of the archive, so the SHA-256
+# Prints source-packages.txt for both images: the files of the Debian source
+# package of every package in packages.txt and in the distroless base, and of
+# those in packages.txt of the panel image whose source is not in
+# permissive-sources.txt, from the snapshot that the Dockerfile names
+# (docs/release.md, "Re-pinning the image bases"). apt checks the signatures of the archive, so the SHA-256
 # of every file comes from Debian. Needs Docker.
 #
 #   packaging/image-halvod/source-packages.sh > /tmp/source-packages.txt
@@ -15,6 +16,7 @@ list=$(mktemp)
 trap 'docker rm "$base" >/dev/null; rm -f "$list"' EXIT
 {
 	cut -d' ' -f3,4 packages.txt
+	awk 'NR == FNR { skip[$1] = 1; next } !($3 in skip) { print $3, $4 }' ../image/permissive-sources.txt ../image/packages.txt
 	docker cp "$base:/var/lib/dpkg/status.d" - | tar -xO --exclude '*.md5sums' -f - | awk '
 		function out() { if (package) print (name ? name : package), (source ? source : version) }
 		/^Package: / { out(); package = $2; name = source = "" }

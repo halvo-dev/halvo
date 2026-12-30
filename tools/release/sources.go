@@ -22,37 +22,49 @@ import (
 	"github.com/halvo/halvo/internal/shared/safehttp"
 )
 
-// Every release carries the Debian source packages of the daemon image
-// (TASK-0684): of the packages whose files the Dockerfile copies and of those
-// in the distroless base. source-packages.txt pins every file by SHA-256, so
-// the archive follows from the source tree and the epoch alone, and the
-// rebuild compares it byte for byte.
+// Every release carries the Debian source packages of its images: of the
+// daemon image all of them (TASK-0684), of the packages whose files the
+// Dockerfile copies and of those in the distroless base; of the panel image
+// those under a copyleft license (TASK-0706). source-packages.txt pins every
+// file by SHA-256, so the archive follows from the source tree and the epoch
+// alone, and the rebuild compares it byte for byte.
 
 const (
-	// sourceLockName is the list of source files in the image's directory, one
-	// per line: source package, version, size, SHA-256, path below
-	// snapshotURL.
+	// sourceLockName is the list of source files in the directory of the
+	// daemon image, one per line: source package, version, size, SHA-256, path
+	// below snapshotURL.
 	sourceLockName = "source-packages.txt"
-	snapshotURL    = "https://snapshot.debian.org/archive/"
+	// permissiveSourcesName lists, in the directory of the panel image, the
+	// source packages that the archive leaves out: name and license.
+	permissiveSourcesName = "permissive-sources.txt"
+	snapshotURL           = "https://snapshot.debian.org/archive/"
 	// sourceAttempts bounds the downloads of one file.
 	sourceAttempts = 4
 )
 
 // sourceArchiveName is the archive in the release.
-func sourceArchiveName(v string) string { return daemonImage.Name + "-sources_" + v + ".tar" }
+func sourceArchiveName(v string) string { return "halvo-sources_" + v + ".tar" }
+
+// packagesMember is the name of packages.txt of img in the archive.
+func packagesMember(img imageSpec) string { return "packages-" + img.Name + ".txt" }
 
 // sourceArchiveReadme is README.txt of the archive.
-const sourceArchiveReadme = `Source code of the Debian packages in the Halvo daemon image
+const sourceArchiveReadme = `Source code of the Debian packages in the Halvo images
 
-This archive belongs to the images halvod_<version>_linux_<arch>.tar of the
-same release. It holds the unmodified Debian source package of every Debian
-package that a file in the image comes from.
+This archive belongs to the images halvod_<version>_linux_<arch>.tar (node
+daemon) and halvo-panel_<version>_linux_<arch>.tar (panel) of the same release.
+It holds the unmodified Debian source packages of
 
-  packages.txt         the packages of the files that Halvo copied into the
-                       image: package, version, source package, source version.
-                       The other source packages belong to the base image.
-  source-packages.txt  every source file: source package, version, size,
-                       SHA-256, path below ` + snapshotURL + `
+  - every Debian package that a file in the image of the node daemon comes from;
+  - every Debian package under a copyleft license (GPL, LGPL, MPL) that a file
+    in the image of the panel comes from.
+
+  packages-halvod.txt       the packages of the files that Halvo copied into
+  packages-halvo-panel.txt  each image: package, version, source package,
+                            source version. The other source packages belong to
+                            the base image, which is the same for both.
+  source-packages.txt       every source file: source package, version, size,
+                            SHA-256, path below ` + snapshotURL + `
 
 "dpkg-source -x <file>.dsc" unpacks a source package.
 `
@@ -83,36 +95,65 @@ var (
 	binNMU = regexp.MustCompile(`\+b[0-9]+$`)
 )
 
-// readSourceLock reads the source files of the daemon image from the source
-// tree src. Every package of packages.txt must have its source package in
-// the list, in the version its binary was built from.
-func readSourceLock(src string) (sourceLock, error) {
-	dir := filepath.Join(src, filepath.FromSlash(daemonImage.Dir))
-	data, err := os.ReadFile(filepath.Join(dir, sourceLockName)) //nolint:gosec // source file
+// imageSources are the source packages of the images.
+type imageSources struct {
+	Lock sourceLock
+	// Panel are those of the files that the panel image copies.
+	Panel map[sourceID]bool
+}
+
+// readImageSources reads the list from the source tree src. Every package of
+// packages.txt of the daemon image must have its source package in it, in the
+// version its binary was built from; so must every one of the panel image,
+// unless permissive-sources.txt names its source.
+func readImageSources(src string) (imageSources, error) {
+	out := imageSources{Panel: map[sourceID]bool{}}
+	read := func(img imageSpec, name string) ([]byte, error) {
+		return os.ReadFile(filepath.Join(src, filepath.FromSlash(img.Dir), name)) //nolint:gosec // source file
+	}
+	data, err := read(daemonImage, sourceLockName)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
-	lock, err := parseSourceLock(data)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", sourceLockName, err)
+	if out.Lock, err = parseSourceLock(data); err != nil {
+		return out, fmt.Errorf("%s: %w", sourceLockName, err)
 	}
-	if data, err = os.ReadFile(filepath.Join(dir, "packages.txt")); err != nil { //nolint:gosec // source file
-		return nil, err
+	if data, err = read(panelImage, permissiveSourcesName); err != nil {
+		return out, err
 	}
+	permissive := map[string]bool{}
 	for line := range strings.Lines(string(data)) {
-		f := strings.Fields(line)
-		if len(f) != 4 {
-			return nil, fmt.Errorf("packages.txt: malformed line %q", line)
+		name, license, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if !sourceField.MatchString(name) || license == "" {
+			return out, fmt.Errorf("%s: malformed line %q", permissiveSourcesName, line)
 		}
-		s := sourceID{f[2], f[3]}
-		if binNMU.ReplaceAllString(f[1], "") != s.Version {
-			return nil, fmt.Errorf("packages.txt: %s %s does not come from version %s of its source", f[0], f[1], s.Version)
+		permissive[name] = true
+	}
+	for _, img := range releaseImages {
+		if data, err = read(img, "packages.txt"); err != nil {
+			return out, err
 		}
-		if lock[s] == nil {
-			return nil, fmt.Errorf("%s has no source package %s, which %s %s comes from", sourceLockName, s, f[0], f[1])
+		for line := range strings.Lines(string(data)) {
+			f := strings.Fields(line)
+			if len(f) != 4 {
+				return out, fmt.Errorf("%s: packages.txt: malformed line %q", img.Title, line)
+			}
+			s := sourceID{f[2], f[3]}
+			if binNMU.ReplaceAllString(f[1], "") != s.Version {
+				return out, fmt.Errorf("%s: packages.txt: %s %s does not come from version %s of its source", img.Title, f[0], f[1], s.Version)
+			}
+			if img.Name == panelImage.Name {
+				if permissive[s.Name] {
+					continue
+				}
+				out.Panel[s] = true
+			}
+			if out.Lock[s] == nil {
+				return out, fmt.Errorf("%s has no source package %s, which %s %s in the %s comes from", sourceLockName, s, f[0], f[1], img.Title)
+			}
 		}
 	}
-	return lock, nil
+	return out, nil
 }
 
 func parseSourceLock(data []byte) (sourceLock, error) {
@@ -206,11 +247,13 @@ func controlFields(data []byte) map[string]string {
 	return out
 }
 
-// checkImageSources compares the Debian packages of a daemon image, by their
-// dpkg entries, with the list: the source package of every one is in it, in
-// the version the entry names (Source; without a version, or without the
-// field, the source has that of the package), and nothing else is.
-func checkImageSources(v *imageView, lock sourceLock) error {
+// checkImageSources compares the Debian packages of an image, by their dpkg
+// entries, with the list: the source package of every one is in it, in the
+// version the entry names (Source; without a version, or without the field, the
+// source has that of the package). The dpkg entries of the daemon image are
+// complete, so the list has nothing else than its packages and the copied ones
+// of the panel image, which has the dpkg entries of the same base.
+func checkImageSources(v *imageView, sources imageSources) error {
 	found := map[sourceID]bool{}
 	for p, e := range v.Files {
 		if !isDpkgStatus(p, e) {
@@ -225,13 +268,16 @@ func checkImageSources(v *imageView, lock sourceLock) error {
 				s.Version = strings.TrimSuffix(version, ")")
 			}
 		}
-		if lock[s] == nil {
+		if sources.Lock[s] == nil {
 			return fmt.Errorf("%s has no source package %s, which %s %s in the image comes from", sourceLockName, s, field["Package"], field["Version"])
 		}
 		found[s] = true
 	}
-	for s := range lock {
-		if !found[s] {
+	if v.Spec.Name != daemonImage.Name {
+		return nil
+	}
+	for s := range sources.Lock {
+		if !found[s] && !sources.Panel[s] {
 			return fmt.Errorf("%s lists the source package %s, but the image has no package of it", sourceLockName, s)
 		}
 	}
@@ -245,20 +291,28 @@ func isDpkgStatus(p string, e pkgEntry) bool {
 // writeSourceArchive writes the archive of the source packages into rel. The
 // files come from dir; missing ones are downloaded into it.
 func writeSourceArchive(ctx context.Context, o buildOptions, rel, dir string, stdout io.Writer) error {
-	lock, err := readSourceLock(o.Src)
+	sources, err := readImageSources(o.Src)
 	if err != nil {
 		return err
 	}
+	lock := sources.Lock
 	if err := fetchSources(ctx, nil, lock.files(), dir, stdout); err != nil {
 		return err
 	}
 	entries := []tarEntry{{"README.txt", 0o644, []byte(sourceArchiveReadme)}}
-	for _, n := range []string{"packages.txt", sourceLockName} {
-		data, err := os.ReadFile(filepath.Join(o.Src, filepath.FromSlash(daemonImage.Dir), n)) //nolint:gosec // source file
+	for _, f := range []struct {
+		img          imageSpec
+		file, member string
+	}{
+		{daemonImage, sourceLockName, sourceLockName},
+		{daemonImage, "packages.txt", packagesMember(daemonImage)},
+		{panelImage, "packages.txt", packagesMember(panelImage)},
+	} {
+		data, err := os.ReadFile(filepath.Join(o.Src, filepath.FromSlash(f.img.Dir), f.file))
 		if err != nil {
 			return err
 		}
-		entries = append(entries, tarEntry{n, 0o644, data})
+		entries = append(entries, tarEntry{f.member, 0o644, data})
 	}
 	content := map[string][]byte{}
 	for _, f := range lock.files() {

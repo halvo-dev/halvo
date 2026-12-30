@@ -1,0 +1,10 @@
+cyrus-sasl2 BSD-style, Cyrus SASL
+e2fsprogs MIT-style, only libcom_err
+krb5 MIT-style, MIT Kerberos
+libzstd BSD-3-Clause, chosen from BSD-3-Clause or GPL-2.0-only
+lz4 BSD-2-Clause, only liblz4
+openldap OLDAP-2.8
+openssl Apache-2.0
+postgresql-18 PostgreSQL
+xxhash BSD-2-Clause, only libxxhash
+zlib Zlib

@@ -99,7 +99,7 @@ docker load --input halvod_<version>_linux_<arch>.tar
 # .env: HALVOD_IMAGE=halvod:<version>-<arch>
 ```
 
-The image contains programs of Debian, for example `nft`. Their source packages are in `halvod-sources_<version>.tar` on the same release page. You do not need them to run the node; pass them on if you pass the image on.
+The image contains programs of Debian, for example `nft`. Their source packages are in `halvo-sources_<version>.tar` on the same release page. You do not need them to run the node; pass them on if you pass the image on.
 
 ### Update
 

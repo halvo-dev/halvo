@@ -189,7 +189,7 @@ func verifyRelease(ctx context.Context, o verifyOptions) error {
 	}
 	// The archive's own files, checked against the pins of the tagged source:
 	// the gate does not depend on the snapshot archive.
-	lock, err := readSourceLock(o.Src)
+	images, err := readImageSources(o.Src)
 	if err != nil {
 		return err
 	}
@@ -197,7 +197,7 @@ func verifyRelease(ctx context.Context, o verifyOptions) error {
 	if err := os.Mkdir(sources, 0o700); err != nil {
 		return err
 	}
-	if err := unpackSources(filepath.Join(rel, sourceArchiveName(o.Version)), lock, sources); err != nil {
+	if err := unpackSources(filepath.Join(rel, sourceArchiveName(o.Version)), images.Lock, sources); err != nil {
 		return fmt.Errorf("verify: %w", err)
 	}
 	bo := buildOptions{

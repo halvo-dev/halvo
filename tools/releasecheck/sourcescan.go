@@ -26,12 +26,12 @@ import (
 // sourceArchives maps the name of a source archive, without
 // "_<version>.tar", to the list of its pinned files in the source tree.
 var sourceArchives = map[string]string{
-	"halvod-sources": "packaging/image-halvod/source-packages.txt",
+	"halvo-sources": "packaging/image-halvod/source-packages.txt",
 }
 
 // sourceDocuments are the other members of a source archive. They are scanned
 // like every other file.
-var sourceDocuments = []string{"README.txt", "packages.txt", "source-packages.txt"}
+var sourceDocuments = []string{"README.txt", "packages-halvod.txt", "packages-halvo-panel.txt", "source-packages.txt"}
 
 // pinnedFile is what the list says about one file.
 type pinnedFile struct {
