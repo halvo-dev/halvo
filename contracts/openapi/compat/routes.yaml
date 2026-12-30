@@ -390,9 +390,10 @@ routes:
     dialects: [pterodactyl, pelican]
     method: POST
     path: /api/client/servers/{server}/schedules
-    mapping: mapped
+    mapping: mapped_with_difference
     native: [createSchedule]
     permissions: [server.schedules.create]
+    note: a schedule without month is 422 for both dialects; Pterodactyl answers 500
     task: TASK-0531
   - id: C43
     dialects: [pterodactyl, pelican]
@@ -406,9 +407,10 @@ routes:
     dialects: [pterodactyl, pelican]
     method: POST
     path: /api/client/servers/{server}/schedules/{schedule}
-    mapping: mapped
+    mapping: mapped_with_difference
     native: [updateSchedule]
     permissions: [server.schedules.update]
+    note: a schedule without month is 422 for both dialects; Pterodactyl answers 500
     task: TASK-0531
   - id: C45
     dialects: [pterodactyl, pelican]
@@ -1263,17 +1265,19 @@ routes:
     dialects: [pelican]
     method: DELETE
     path: /api/application/mounts/{mount}/eggs/{egg_id}
-    mapping: mapped
+    mapping: mapped_with_difference
     native: [updateMount]
     permissions: [admin.mounts.manage]
+    note: the last egg of a mount stays (409), because a mount without one is open to every egg
     task: TASK-0529
   - id: A70
     dialects: [pelican]
     method: DELETE
     path: /api/application/mounts/{mount}/nodes/{node_id}
-    mapping: mapped
+    mapping: mapped_with_difference
     native: [updateMount]
     permissions: [admin.mounts.manage]
+    note: the last node of a mount stays (409), because a mount without one is open to every node
     task: TASK-0529
   - id: A71
     dialects: [pelican]

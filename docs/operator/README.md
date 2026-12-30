@@ -29,6 +29,7 @@ The daemon connects outbound to the panel (ADR-0019); browsers talk to the node 
 | Backup targets, recovery words, the master key and restore drills | [Backups and recovery](backups.md) |
 | Rebuild a lost panel host from the database dump, the master key and the configuration | [Panel disaster recovery](disaster-recovery.md) |
 | API keys, externally managed accounts and console commands for billing systems and scripts | [API automation](api.md) |
+| Billing modules, bots and scripts made for Pterodactyl or Pelican: keys, differences and limits | [Tools made for Pterodactyl or Pelican](api-compat.md) |
 | Panel and node updates, maintenance mode and rollback | [Updates and rollback](updates.md) |
 | Game servers after a restart of the host | [Cold boot](cold-boot.md) |
 | `halvo doctor` and `halvod doctor` output | [Doctor output reference](doctor.md) |

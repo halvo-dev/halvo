@@ -1,18 +1,17 @@
 // TASK-0614 AC-06 (SPEC-0016 § Setup): API keys for tools made for Pterodactyl
 // and Pelican (the format choice, the resource matrix, the identifier column)
-// and the settings card "API compatibility". `compat=on` shows in the preview
-// what a real panel hides until it answers such keys. Each view: axe in light
-// and dark, the main path by keyboard, and no horizontal scroll at 320 CSS px
-// with German text.
+// and the settings card "API compatibility". Each view: axe in light and dark,
+// the main path by keyboard, and no horizontal scroll at 320 CSS px with German
+// text.
 //
 // HALVO_SHOTS=<dir> also writes screenshots (1280 and 390 px, light and dark).
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
 import { MOCK_PASSWORD } from "./helpers";
 
-const ACCOUNT = "/account/api-keys?mock=servers&compat=on";
-const APPLICATION = "/admin/api-keys?mock=servers&compat=on";
-const SETTINGS = "/admin/settings?mock=servers&compat=on#settings-compat";
+const ACCOUNT = "/account/api-keys?mock=servers";
+const APPLICATION = "/admin/api-keys?mock=servers";
+const SETTINGS = "/admin/settings?mock=servers#settings-compat";
 const SHOTS = process.env.HALVO_SHOTS;
 
 async function shoot(page: Page, name: string) {
@@ -72,17 +71,6 @@ const row = (page: Page, name: string): Locator =>
   page.getByRole("radiogroup", { name, exact: true });
 
 // Task: TASK-0614 AC-06
-test("without the preview switch neither the choice nor the card is there", async ({ page }) => {
-  await page.goto("/admin/api-keys?mock=servers");
-  await page.getByRole("button", { name: "New API key" }).click();
-  await expect(page.getByRole("textbox", { name: "Description" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Format" })).toHaveCount(0);
-  await page.goto("/admin/settings?mock=servers#network");
-  await expect(page.getByRole("region", { name: "API rate limits" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "API compatibility" })).toHaveCount(0);
-});
-
-// Task: TASK-0614 AC-06
 test("an account key for Pterodactyl by keyboard, shown once and listed by its identifier", async ({
   page,
 }) => {
@@ -118,7 +106,7 @@ test("an account key for Pterodactyl by keyboard, shown once and listed by its i
     await page.setViewportSize({ width, height: 720 });
     await expectWholeList(page);
   }
-  // A fresh load without the switches keeps the key and shows nothing more of it.
+  // A fresh load keeps the key and shows nothing more of it.
   await page.goto("/account/api-keys");
   await expect(listed).toContainText(`${secret.slice(0, 16)}…`);
   expect(await page.content()).not.toContain(secret);

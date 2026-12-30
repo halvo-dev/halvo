@@ -516,7 +516,7 @@ func Routes() []Route {
 			Resource: "Schedule",
 		},
 		{
-			ID: "C42", Dialects: Both, Method: "POST", Path: "/api/client/servers/{server}/schedules", Mapping: Mapped,
+			ID: "C42", Dialects: Both, Method: "POST", Path: "/api/client/servers/{server}/schedules", Mapping: MappedWithDifference,
 			Native:      []string{"createSchedule"},
 			Permissions: []permissions.Permission{permissions.ServerSchedulesCreate},
 			Status:      200,
@@ -552,7 +552,7 @@ func Routes() []Route {
 			Resource: "Schedule",
 		},
 		{
-			ID: "C44", Dialects: Both, Method: "POST", Path: "/api/client/servers/{server}/schedules/{schedule}", Mapping: Mapped,
+			ID: "C44", Dialects: Both, Method: "POST", Path: "/api/client/servers/{server}/schedules/{schedule}", Mapping: MappedWithDifference,
 			Native:      []string{"updateSchedule"},
 			Permissions: []permissions.Permission{permissions.ServerSchedulesUpdate},
 			Status:      200,
@@ -1992,7 +1992,7 @@ func Routes() []Route {
 			},
 		},
 		{
-			ID: "A69", Dialects: Pelican, Method: "DELETE", Path: "/api/application/mounts/{mount}/eggs/{egg_id}", Mapping: Mapped,
+			ID: "A69", Dialects: Pelican, Method: "DELETE", Path: "/api/application/mounts/{mount}/eggs/{egg_id}", Mapping: MappedWithDifference,
 			Native:      []string{"updateMount"},
 			Permissions: []permissions.Permission{permissions.AdminMountsManage},
 			Status:      204,
@@ -2002,7 +2002,7 @@ func Routes() []Route {
 			},
 		},
 		{
-			ID: "A70", Dialects: Pelican, Method: "DELETE", Path: "/api/application/mounts/{mount}/nodes/{node_id}", Mapping: Mapped,
+			ID: "A70", Dialects: Pelican, Method: "DELETE", Path: "/api/application/mounts/{mount}/nodes/{node_id}", Mapping: MappedWithDifference,
 			Native:      []string{"updateMount"},
 			Permissions: []permissions.Permission{permissions.AdminMountsManage},
 			Status:      204,

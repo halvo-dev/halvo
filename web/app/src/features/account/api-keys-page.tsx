@@ -57,7 +57,6 @@ import {
 } from "@/features/account/api-key-compat";
 import { CompatMatrix, KeyFormatField } from "@/features/account/api-key-compat-fields";
 import { stackedLines } from "@/features/admin/admin-ui";
-import { compatShown } from "@/features/admin-settings/settings-groups";
 import { useSudo } from "@/features/auth/sudo";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { permissionDescription, useGroupLabel } from "@/features/subusers/permission-matrix";
@@ -833,18 +832,16 @@ function UsageRail({ kind }: { kind: Kind }) {
                 A request from an address outside the allowed list is refused, as is an expired key.
               </Trans>
             </li>
-            {compatShown() && (
-              <li className="break-words">
-                <Trans>
-                  A key in the format of Pterodactyl or Pelican works only in tools for that panel.
-                  Enter{" "}
-                  <span translate="no" className="break-all text-foreground">
-                    {window.location.origin}
-                  </span>{" "}
-                  there as the address of the panel.
-                </Trans>
-              </li>
-            )}
+            <li className="break-words">
+              <Trans>
+                A key in the format of Pterodactyl or Pelican works only in tools for that panel.
+                Enter{" "}
+                <span translate="no" className="break-all text-foreground">
+                  {window.location.origin}
+                </span>{" "}
+                there as the address of the panel.
+              </Trans>
+            </li>
           </ul>
           <Link
             to="/api-docs"
@@ -1040,18 +1037,16 @@ function CreateKeyForm({
           />
           {errorText("description")}
         </div>
-        {compatShown() && (
-          <KeyFormatField
-            id={`${id}-format`}
-            value={format}
-            onChange={(next) => {
-              setFormat(next);
-              setErrors({});
-            }}
-            describedBy={described("format")}
-            error={errorText("format")}
-          />
-        )}
+        <KeyFormatField
+          id={`${id}-format`}
+          value={format}
+          onChange={(next) => {
+            setFormat(next);
+            setErrors({});
+          }}
+          describedBy={described("format")}
+          error={errorText("format")}
+        />
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-expiry`}>{t`Expires`}</Label>
           <select id={`${id}-expiry`} name="expiry" defaultValue="365" className={selectClass}>

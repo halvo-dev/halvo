@@ -1,0 +1,332 @@
+{
+  "integration": "Blesta module",
+  "sources": [
+    "https://docs.blesta.com/integrations/modules/pterodactyl"
+  ],
+  "documented": "Two keys, one of an account and one of the application API with read and write for everything, the options of a package (location, nest, egg, dedicated IP, memory, swap, CPU, disk, block IO weight, startup, image, limits of databases and allocations, port range), one account for all services of a customer, suspension, its end and cancellation, and start, stop and restart from the page of the customer.",
+  "assumed": "The order of the calls, the values in the bodies, that the account of the second key is an administrator, and all calls on a Pelican panel, which the documentation does not name.",
+  "steps": [
+    {
+      "name": "test of the connection",
+      "basis": "documented",
+      "request": "GET /api/application/nodes",
+      "status": 200,
+      "expect": {
+        "object": "list"
+      }
+    },
+    {
+      "name": "choice of a location",
+      "only": "pterodactyl-1.15.3",
+      "basis": "documented",
+      "request": "GET /api/application/locations",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.long": "Frankfurt"
+      }
+    },
+    {
+      "name": "choice of a nest",
+      "only": "pterodactyl-1.15.3",
+      "basis": "assumed",
+      "request": "GET /api/application/nests",
+      "status": 200,
+      "expect": {
+        "object": "list"
+      }
+    },
+    {
+      "name": "the egg of the package",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nests/{nest_games}/eggs/{egg_echo}?include=variables",
+      "status": 200,
+      "expect": {
+        "attributes.relationships.variables.data.0.attributes.env_variable": "GREETING"
+      }
+    },
+    {
+      "name": "the egg of the package",
+      "only": "pelican-1.0.0",
+      "basis": "assumed",
+      "request": "GET /api/application/eggs/{egg_echo}?include=variables",
+      "status": 200,
+      "expect": {
+        "attributes.relationships.variables.data.0.attributes.env_variable": "GREETING"
+      }
+    },
+    {
+      "name": "the customer has no account yet",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users/external/bl-7",
+      "status": 404
+    },
+    {
+      "name": "nor one with this address",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users?filter[email]=client@example.net",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 0
+      }
+    },
+    {
+      "name": "account of the customer",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/users",
+      "body": {
+        "username": "client",
+        "email": "client@example.net",
+        "first_name": "Client",
+        "last_name": "Example",
+        "external_id": "bl-7",
+        "password": "correct horse battery staple"
+      },
+      "status": 201,
+      "save": {
+        "user": "attributes.id"
+      }
+    },
+    {
+      "name": "the service",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers",
+      "body": {
+        "external_id": "bl-7001",
+        "name": "Service 7001",
+        "user": "{user}",
+        "nest": "{nest_games}",
+        "egg": "{egg_echo}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "limits": {
+          "memory": 256,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 1,
+          "backups": 1
+        },
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "deploy": {
+          "locations": [
+            "{loc_fra}"
+          ],
+          "dedicated_ip": false,
+          "port_range": [
+            "25570-25573"
+          ]
+        },
+        "start_on_completion": true
+      },
+      "status": 201,
+      "save": {
+        "server": "attributes.id",
+        "identifier": "attributes.identifier",
+        "allocation": "attributes.allocation"
+      }
+    },
+    {
+      "name": "the service",
+      "only": "pelican-1.0.0",
+      "basis": "assumed",
+      "request": "POST /api/application/servers",
+      "body": {
+        "external_id": "bl-7001",
+        "name": "Service 7001",
+        "user": "{user}",
+        "egg": "{egg_echo}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "limits": {
+          "memory": 256,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 1,
+          "backups": 1
+        },
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "deploy": {
+          "tags": [
+            "fra"
+          ],
+          "dedicated_ip": false,
+          "port_range": [
+            "25570-25573"
+          ]
+        },
+        "start_on_completion": true
+      },
+      "status": 201,
+      "save": {
+        "server": "attributes.id",
+        "identifier": "attributes.identifier",
+        "allocation": "attributes.allocation"
+      }
+    },
+    {
+      "name": "the server of the service",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/servers/external/bl-7001",
+      "status": 200,
+      "expect": {
+        "attributes.id": "{server}"
+      }
+    },
+    {
+      "name": "the usage on the page of the customer",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "GET /api/client/servers/{identifier}/resources",
+      "status": 200,
+      "expect": {
+        "object": "stats",
+        "attributes.is_suspended": false
+      }
+    },
+    {
+      "name": "start",
+      "basis": "documented",
+      "key": "client_admin",
+      "request": "POST /api/client/servers/{identifier}/power",
+      "body": {
+        "signal": "start"
+      },
+      "status": 204
+    },
+    {
+      "name": "restart",
+      "basis": "documented",
+      "key": "client_admin",
+      "request": "POST /api/client/servers/{identifier}/power",
+      "body": {
+        "signal": "restart"
+      },
+      "status": 204
+    },
+    {
+      "name": "stop",
+      "basis": "documented",
+      "key": "client_admin",
+      "request": "POST /api/client/servers/{identifier}/power",
+      "body": {
+        "signal": "stop"
+      },
+      "status": 204
+    },
+    {
+      "name": "another name",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/servers/{server}/details",
+      "body": {
+        "external_id": "bl-7001",
+        "name": "Service 7001 renamed",
+        "user": "{user}",
+        "description": "Changed in the shop"
+      },
+      "status": 200,
+      "expect": {
+        "attributes.name": "Service 7001 renamed"
+      }
+    },
+    {
+      "name": "other resources",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/servers/{server}/build",
+      "body": {
+        "allocation": "{allocation}",
+        "limits": {
+          "memory": 512,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 2,
+          "allocations": 2,
+          "backups": 2
+        }
+      },
+      "status": 200,
+      "expect": {
+        "attributes.limits.memory": 512
+      }
+    },
+    {
+      "name": "another start",
+      "basis": "SPEC-0016",
+      "request": "PATCH /api/application/servers/{server}/startup",
+      "body": {
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "egg": "{egg_echo}",
+        "image": "ghcr.io/pterodactyl/yolks:alpine",
+        "skip_scripts": false
+      },
+      "status": 200
+    },
+    {
+      "name": "suspension",
+      "basis": "documented",
+      "request": "POST /api/application/servers/{server}/suspend",
+      "status": 204
+    },
+    {
+      "name": "a suspended server does not start",
+      "basis": "assumed",
+      "key": "client_admin",
+      "request": "POST /api/client/servers/{identifier}/power",
+      "body": {
+        "signal": "start"
+      },
+      "status": 409
+    },
+    {
+      "name": "the end of the suspension",
+      "basis": "documented",
+      "request": "POST /api/application/servers/{server}/unsuspend",
+      "status": 204
+    },
+    {
+      "name": "the server of the service",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/servers/{server}",
+      "status": 200,
+      "expect": {
+        "attributes.suspended": false
+      }
+    },
+    {
+      "name": "cancellation",
+      "basis": "documented",
+      "request": "DELETE /api/application/servers/{server}",
+      "status": 204
+    },
+    {
+      "name": "the server is gone",
+      "basis": "assumed",
+      "request": "GET /api/application/servers/external/bl-7001",
+      "status": 404
+    }
+  ]
+}

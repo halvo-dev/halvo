@@ -90,17 +90,10 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
  * section, its area and the captcha kind appear. Only tests and the mock panel
  * change the list at run time.
  */
-export const NOT_SHOWN_YET: string[] = [
-  "compat.", // TASK-0528 to TASK-0530, with the format choice on the key pages (compatShown)
-];
+export const NOT_SHOWN_YET: string[] = [];
 
 function isHidden(key: string): boolean {
   return NOT_SHOWN_YET.some((prefix) => key.startsWith(prefix));
-}
-
-/** Whether this panel answers tools made for Pterodactyl and Pelican, so that a key for them is of use. */
-export function compatShown(): boolean {
-  return !isHidden("compat.enabled");
 }
 
 /**

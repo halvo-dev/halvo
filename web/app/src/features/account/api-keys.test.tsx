@@ -1,7 +1,6 @@
 // SPEC-0009 AC-15, T-B07 (TASK-0088): account and application API keys.
 import { screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NOT_SHOWN_YET } from "@/features/admin-settings/settings-groups";
+import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "@/lib/api";
 import { formatListTime } from "@/lib/format";
 import { makeUser } from "@/mocks/fixtures";
@@ -425,14 +424,6 @@ it("names the identifier in the confirmation, for keys with the same description
 });
 
 describe("keys in the format of another panel (SPEC-0016 D5 to D7)", () => {
-  const hidden = [...NOT_SHOWN_YET];
-  beforeEach(() => {
-    NOT_SHOWN_YET.splice(0, NOT_SHOWN_YET.length, ...hidden.filter((key) => key !== "compat."));
-  });
-  afterEach(() => {
-    NOT_SHOWN_YET.splice(0, NOT_SHOWN_YET.length, ...hidden);
-  });
-
   /** Serves the list and the creation; the key comes back with the parts of its format. */
   function serveKeys(kind: "account" | "application", refusal?: () => Response) {
     const bodies: Schemas["ApiKeyCreate"][] = [];
@@ -469,18 +460,6 @@ describe("keys in the format of another panel (SPEC-0016 D5 to D7)", () => {
     return bodies;
   }
   const resource = (name: string) => within(screen.getByRole("radiogroup", { name }));
-
-  // Task: TASK-0614 AC-06
-  it("are not offered while the panel does not answer them", async () => {
-    NOT_SHOWN_YET.push("compat.");
-    signIn();
-    serveKeys("account");
-    const { user } = renderApp("/account/api-keys");
-    await user.click(await screen.findByRole("button", { name: "New API key" }));
-    expect(screen.getByLabelText("Description")).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Format" })).not.toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent("Pterodactyl");
-  });
 
   // Task: TASK-0614 AC-06
   it("creates an account key for Pterodactyl and says how to use it", async () => {

@@ -1,0 +1,326 @@
+{
+  "integration": "Nodeactyl, a library of many bots",
+  "sources": [
+    "https://github.com/nodeactyl/nodeactyl",
+    "https://docs.nodeactyl.dev/api/client.html",
+    "https://docs.nodeactyl.dev/api/application.html",
+    "https://docs.nodeactyl.dev/guides/creating-servers.html"
+  ],
+  "documented": "The methods of both classes; the name of a step is the method. For the creation of a server also the body.",
+  "assumed": "The request behind each method, as the documentation names no routes, and all calls on a Pelican panel, which it does not name.",
+  "steps": [
+    {
+      "name": "createUser",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/users",
+      "body": {
+        "username": "member2",
+        "email": "member2@example.net",
+        "first_name": "Member2",
+        "last_name": "Example",
+        "password": "correct horse battery staple"
+      },
+      "status": 201,
+      "save": {
+        "user": "attributes.id"
+      }
+    },
+    {
+      "name": "getUserDetails",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users/{user}",
+      "status": 200,
+      "expect": {
+        "attributes.email": "member2@example.net"
+      }
+    },
+    {
+      "name": "getUserPage",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/users?page=2",
+      "status": 200,
+      "expect": {
+        "meta.pagination.current_page": 2
+      }
+    },
+    {
+      "name": "getAllLocations",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/locations",
+      "status": 200,
+      "expect": {
+        "object": "list"
+      }
+    },
+    {
+      "name": "getNestDetails",
+      "only": "pterodactyl-1.15.3",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nests/{nest_games}",
+      "status": 200,
+      "expect": {
+        "attributes.name": "games"
+      }
+    },
+    {
+      "name": "getAllNodes",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/nodes",
+      "status": 200,
+      "expect": {
+        "meta.pagination.total": 2
+      }
+    },
+    {
+      "name": "createRawServer",
+      "only": "pterodactyl-1.15.3",
+      "basis": "documented",
+      "request": "POST /api/application/servers",
+      "body": {
+        "name": "Library server",
+        "user": "{user}",
+        "egg": "{egg_echo}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "limits": {
+          "memory": 256,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 1,
+          "backups": 2
+        },
+        "deploy": {
+          "locations": [
+            "{loc_fra}"
+          ],
+          "dedicated_ip": false,
+          "port_range": []
+        },
+        "start_on_completion": true,
+        "oom_disabled": true
+      },
+      "status": 201,
+      "save": {
+        "server": "attributes.id",
+        "identifier": "attributes.identifier"
+      }
+    },
+    {
+      "name": "createRawServer",
+      "only": "pelican-1.0.0",
+      "basis": "assumed",
+      "request": "POST /api/application/servers",
+      "body": {
+        "name": "Library server",
+        "user": "{user}",
+        "egg": "{egg_echo}",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "environment": {
+          "GREETING": "hello",
+          "BUILD_NUMBER": "7"
+        },
+        "limits": {
+          "memory": 256,
+          "swap": 0,
+          "io": 500,
+          "cpu": 50,
+          "disk": 1024
+        },
+        "feature_limits": {
+          "databases": 1,
+          "allocations": 1,
+          "backups": 2
+        },
+        "deploy": {
+          "tags": [
+            "fra"
+          ],
+          "dedicated_ip": false,
+          "port_range": []
+        },
+        "start_on_completion": true,
+        "oom_disabled": true
+      },
+      "status": 201,
+      "save": {
+        "server": "attributes.id",
+        "identifier": "attributes.identifier"
+      }
+    },
+    {
+      "name": "getServerPage",
+      "basis": "SPEC-0016",
+      "request": "GET /api/application/servers?page=1",
+      "status": 200,
+      "expect": {
+        "data.0.attributes.id": "{server}"
+      }
+    },
+    {
+      "name": "getAccountDetails",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "GET /api/client/account",
+      "status": 200,
+      "expect": {
+        "attributes.email": "admin@example.com"
+      }
+    },
+    {
+      "name": "getServerDetails",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "GET /api/client/servers/{identifier}",
+      "status": 200,
+      "expect": {
+        "attributes.identifier": "{identifier}"
+      }
+    },
+    {
+      "name": "getServerUsages",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "GET /api/client/servers/{identifier}/resources",
+      "status": 200,
+      "expect": {
+        "object": "stats"
+      }
+    },
+    {
+      "name": "startServer",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "POST /api/client/servers/{identifier}/power",
+      "body": {
+        "signal": "start"
+      },
+      "status": 204
+    },
+    {
+      "name": "sendServerCommand",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "POST /api/client/servers/{identifier}/command",
+      "body": {
+        "command": "say hello"
+      },
+      "status": 204
+    },
+    {
+      "name": "getConsoleWebSocket",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "GET /api/client/servers/{identifier}/websocket",
+      "status": 200,
+      "expect": {
+        "data.socket": "*",
+        "data.token": "*"
+      }
+    },
+    {
+      "name": "setServerStartup",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "PUT /api/client/servers/{identifier}/startup/variable",
+      "body": {
+        "key": "GREETING",
+        "value": "hi"
+      },
+      "status": 200,
+      "expect": {
+        "attributes.server_value": "hi"
+      }
+    },
+    {
+      "name": "createServerBackup",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "POST /api/client/servers/{identifier}/backups",
+      "body": {},
+      "status": 200,
+      "save": {
+        "backup": "attributes.uuid"
+      }
+    },
+    {
+      "name": "getBackupDownload",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "GET /api/client/servers/{identifier}/backups/{backup}/download",
+      "status": 200,
+      "expect": {
+        "object": "signed_url",
+        "attributes.url": "*"
+      }
+    },
+    {
+      "name": "deleteBackup",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "DELETE /api/client/servers/{identifier}/backups/{backup}",
+      "status": 204
+    },
+    {
+      "name": "createSubUser",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "POST /api/client/servers/{identifier}/users",
+      "body": {
+        "email": "owner@example.com",
+        "permissions": [
+          "control.console",
+          "control.start"
+        ]
+      },
+      "status": 200,
+      "expect": {
+        "object": "server_subuser"
+      }
+    },
+    {
+      "name": "killServer",
+      "basis": "SPEC-0016",
+      "key": "client_admin",
+      "request": "POST /api/client/servers/{identifier}/power",
+      "body": {
+        "signal": "kill"
+      },
+      "status": 204
+    },
+    {
+      "name": "suspendServer",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers/{server}/suspend",
+      "status": 204
+    },
+    {
+      "name": "unsuspendServer",
+      "basis": "SPEC-0016",
+      "request": "POST /api/application/servers/{server}/unsuspend",
+      "status": 204
+    },
+    {
+      "name": "deleteServer",
+      "basis": "SPEC-0016",
+      "request": "DELETE /api/application/servers/{server}",
+      "status": 204
+    },
+    {
+      "name": "deleteUser",
+      "basis": "SPEC-0016",
+      "request": "DELETE /api/application/users/{user}",
+      "status": 204
+    }
+  ]
+}
