@@ -11,13 +11,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func freeBytes(t *testing.T, dir string) int64 {
+// diskBytes is the size of the filesystem of dir. The tests of other packages
+// write and delete on it at the same time, so what is free changes from one
+// call to the next, but it is never more than this.
+func diskBytes(t *testing.T, dir string) uint64 {
 	t.Helper()
 	var st unix.Statfs_t
 	if err := unix.Statfs(dir, &st); err != nil {
 		t.Fatal(err)
 	}
-	return int64(st.Bavail) * int64(st.Bsize) //nolint:gosec,unconvert,nolintlint // test arithmetic
+	return st.Blocks * uint64(st.Bsize) //nolint:gosec,unconvert,nolintlint // test arithmetic
 }
 
 // AC-22 (S1): after a low-disk restart the container headroom and the holds
@@ -28,13 +31,12 @@ func freeBytes(t *testing.T, dir string) int64 {
 func TestLedgerAdmissionRestoresCommitmentsBeforeNewReservations(t *testing.T) {
 	dir := t.TempDir()
 	ledger := fs.NewLedger()
-	free := freeBytes(t, dir)
 	lock := &sync.Mutex{}
-	headroom := uint64(free/2 + 1) //nolint:gosec // positive
-	a := NewLedgerAdmission(lock, ledger, dir, 1<<20, headroom)
+	a := NewLedgerAdmission(lock, ledger, dir, 1<<20, 1<<20)
 	holds := NewLedgerAdmission(lock, ledger, dir, 1<<20, 0)
-	// Two existing containers: together more than the free space.
-	a.Recount([]Container{{ServerID: "a"}, {ServerID: "b"}})
+	// Two existing containers: each alone may still write more than can be free.
+	logs := diskBytes(t, dir)
+	a.Recount([]Container{{ServerID: "a", LogBytes: logs}, {ServerID: "b", LogBytes: logs}})
 	holds.Restore("install:c1", 1<<20)
 	if _, err := a.Acquire(context.Background(), "new"); Code(err) != "disk_reserve_exceeded" {
 		t.Fatal("new container admitted on a negative account", err)
@@ -59,7 +61,11 @@ func TestLedgerAdmissionRestoresCommitmentsBeforeNewReservations(t *testing.T) {
 	if err = root.WriteFile(context.Background(), "f", strings.NewReader("x"), 1, 0); !errors.Is(err, fs.ErrNoSpace) {
 		t.Fatal("root write admitted on a negative account")
 	}
+	// The other container alone keeps the account negative.
 	a.Release("a")
+	if err := holds.Hold(context.Background(), "pull:x", 1); Code(err) != "disk_reserve_exceeded" {
+		t.Fatal("new hold admitted after the first release", err)
+	}
 	a.Release("b")
 	holds.Unhold("install:c1")
 	if err = root.WriteFile(context.Background(), "f", strings.NewReader("x"), 1, 0); err != nil {
