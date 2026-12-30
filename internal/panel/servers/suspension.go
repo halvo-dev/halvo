@@ -83,8 +83,8 @@ func (s *Service) checkSuspension(ctx context.Context, tx pgx.Tx, cur Server, su
 	if (cur.SuspendedAt != nil) == suspended {
 		return false, nil
 	}
-	// The generation bump would make an open resource update's success
-	// outdated (as an egg update, SPEC-0004 D88).
+	// It waits for an open resource update, as an egg update does (SPEC-0004
+	// D88).
 	if _, open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
 		return false, err
 	} else if open {
