@@ -221,6 +221,7 @@ var outsideReads = []outsideRead{
 	{Package: "internal/panel/profile", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/backups", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports the egg corpus"},
 	{Package: "internal/panel/eggs", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports two eggs of the corpus"},
+	{Package: "internal/panel/eggs/defaults", Reads: globs{"internal/panel/eggs/defaults/upstream/SOURCES.md"}, Why: "compares the page with the bundled eggs"},
 	{Package: "internal/panel/eggs/export", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "exports the egg corpus"},
 	{Package: "internal/panel/eggs/importer", Reads: globs{"internal/panel/eggs/format/testdata/**"}, Why: "shares the format's fixtures"},
 	{Package: "internal/daemon/egg/configfile", Reads: globs{"internal/panel/eggs/format/testdata/**"}, Why: "shares the format's fixtures"},

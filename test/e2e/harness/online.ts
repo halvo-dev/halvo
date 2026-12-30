@@ -277,6 +277,7 @@ export async function imageResults(
 
 export interface EggRunReport {
   egg: string;
+  /** The egg's file, usually one of the corpus. */
   corpusFile: string;
   importedBy: string;
   outcome: string;
@@ -304,7 +305,7 @@ export function writeReport(report: EggRunReport, header: string): void {
   const lines = [
     `### ${report.egg}: ${report.outcome}`,
     "",
-    `Corpus file \`${relative(REPO_ROOT, report.corpusFile)}\`, imported by ${report.importedBy}; ` +
+    `Egg file \`${relative(REPO_ROOT, report.corpusFile)}\`, imported by ${report.importedBy}; ` +
       `import → running: ${report.importToRunningSeconds === null ? "not reached" : `${report.importToRunningSeconds.toFixed(1)} s`}.`,
     "",
     "| Kind | Upstream | Result |",

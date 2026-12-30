@@ -1,30 +1,39 @@
-// SteamCMD online suite (TASK-0567 AC-02): community eggs that install a
-// game with SteamCMD, imported unchanged from the importer corpus, against
-// the real internet. An anonymous Steam login, no credentials. Runs after
-// the M1 flow, on the node it enrolled, only with HALVO_E2E_STEAMCMD=1:
+// SteamCMD online suite (TASK-0567 AC-02, TASK-0573 AC-02): eggs that install
+// a whole game, against the real internet. An anonymous Steam login, no
+// credentials. Runs after the M1 flow, on the node it enrolled, only with
+// HALVO_E2E_STEAMCMD=1:
 //
 //   HALVO_E2E_STEAMCMD=1 task e2e:eggs       (.github/workflows/nightly.yml)
 //
-// Rust fits a free GitHub-hosted runner (Steam lists about 1.5 GB to download
-// and 5.6 GB installed; the runner has about 85 GiB free) and starts in shell
-// mode. Necesse is one of the smallest games (about 0.1 GB and 0.3 GB) and
-// starts without a shell, so a failure of both points at SteamCMD or the
-// installer and not at a game.
+// Rust and Forge are the bundled eggs, which the panel imported by itself when
+// it started. Rust fits a free GitHub-hosted runner (Steam lists about 1.5 GB
+// to download and 5.6 GB installed; the runner has about 85 GiB free) and
+// starts in shell mode, as Forge does. Forge installs the newest version there
+// is, so this run also finds a version that its install script cannot handle.
+// Necesse is a community egg, imported unchanged from the importer corpus. It
+// is one of the smallest games (about 0.1 GB and 0.3 GB) and starts without a
+// shell, so a failure of Necesse and Rust points at SteamCMD or the installer
+// and not at a game.
 //
 // An install script that ends with exit code 0 proves little: it runs its
 // last lines also after SteamCMD failed. The proof is the egg's done string,
 // which the daemon looks for: only it takes the server to `running`.
 
 import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
 import { daemonProblems } from "../harness/daemon.ts";
 import {
+  apiJSON,
   confirmPreviewWithRequest,
   createServer,
   type EggDefinition,
+  type EggRecord,
   importPreview,
   waitForInstallDone,
   waitForRuntime,
 } from "../harness/eggs.ts";
+import { filesToken, fsFetch, q } from "../harness/files.ts";
 import { expect, login, test } from "../harness/fixtures.ts";
 import { deleteServer } from "../harness/network.ts";
 import {
@@ -36,36 +45,55 @@ import {
   writeReport,
 } from "../harness/online.ts";
 import { capture } from "../harness/proc.ts";
-import { ONLINE_MEMORY_OVERALLOCATION, patchNodeSettings } from "../harness/resources.ts";
-import { readState, registerSecret } from "../harness/run-state.ts";
+import {
+  eggIdByName,
+  ONLINE_MEMORY_OVERALLOCATION,
+  patchNodeSettings,
+} from "../harness/resources.ts";
+import { readState, registerSecret, REPO_ROOT } from "../harness/run-state.ts";
 import { power as powerButtons, routes } from "../harness/ui.ts";
 
-interface SteamEgg {
+/** A community egg of the corpus that the admin imports, or a bundled egg that the panel has. */
+type EggSource = { corpus: string; name: RegExp } | { bundled: string; file: string };
+
+interface GameEgg {
   title: string;
-  name: RegExp;
-  corpusFile: string;
+  source: EggSource;
   /** The egg's done string, as its file has it. */
   done: string;
   limits: { memory_mib: number; cpu_percent: number; disk_mib: number };
   /** Values an operator sets; the egg itself stays as it is. */
   variables: () => Record<string, string>;
+  /** Files an operator writes before the first start. */
+  files?: Record<string, string>;
   startTimeout: number;
 }
 
-const EGGS: SteamEgg[] = [
+const EGGS: GameEgg[] = [
   {
     title: "Necesse",
-    name: /^necesse$/i,
-    corpusFile: "pelican-eggs-games-steamcmd/necesse--egg-pterodactyl-necesse.json",
+    source: {
+      corpus: "pelican-eggs-games-steamcmd/necesse--egg-pterodactyl-necesse.json",
+      name: /^necesse$/i,
+    },
     done: "Type help for list of commands.",
     limits: { memory_mib: 2048, cpu_percent: 200, disk_mib: 3072 },
     variables: () => ({}),
     startTimeout: 10 * 60_000,
   },
   {
+    title: "Forge",
+    source: { bundled: "Forge Minecraft", file: "egg-forge-minecraft.json" },
+    done: ")! For help, type ",
+    limits: { memory_mib: 3072, cpu_percent: 200, disk_mib: 3072 },
+    // No version: the default is the newest one.
+    variables: () => ({}),
+    files: { "eula.txt": "eula=true\n" },
+    startTimeout: 10 * 60_000,
+  },
+  {
     title: "Rust",
-    name: /^rust$/i,
-    corpusFile: "pelican-eggs-games-steamcmd/rust--vanilla--egg-pterodactyl-rust.json",
+    source: { bundled: "Rust", file: "egg-rust.json" },
     done: "Server startup complete",
     limits: { memory_mib: 10_240, cpu_percent: 400, disk_mib: 14_336 },
     // The egg requires an RCON password and has none. The smallest map keeps
@@ -92,6 +120,28 @@ function nodeId(): string {
   return id;
 }
 
+/** The file an egg comes from; it goes into the report. */
+const eggFile = (source: EggSource): string =>
+  "corpus" in source
+    ? findCorpusEgg(source.name, "", source.corpus)
+    : join(REPO_ROOT, "internal", "panel", "eggs", "defaults", "upstream", source.file);
+
+/** Imports the corpus egg in the browser and saves it without an edit, or finds the bundled egg. */
+async function savedEgg(page: Page, egg: GameEgg, file: string): Promise<EggRecord> {
+  if ("bundled" in egg.source) {
+    const id = await eggIdByName(page, egg.source.bundled);
+    return apiJSON<EggRecord>(page, `/api/application/eggs/${id}`);
+  }
+  const preview = await importPreview(page, { file });
+  expect(
+    preview.issues.filter((i) => i.severity === "error").map((i) => i.code),
+    `${egg.title} import errors`,
+  ).toEqual([]);
+  const { egg: saved, sent } = await confirmPreviewWithRequest(page);
+  expect(sent.definition, "the preview is confirmed without an edit").toBeNull();
+  return saved;
+}
+
 /** Free space of the runner's root file system in MiB: what a game takes is part of the report. */
 async function freeMiB(): Promise<number> {
   const out = await capture("df", ["-Pm", "/"], { log: "steamcmd-disk.log", timeoutMs: 30_000 });
@@ -99,13 +149,13 @@ async function freeMiB(): Promise<number> {
 }
 
 for (const egg of EGGS) {
-  // Task: TASK-0567 AC-02
-  test(`AC-02: ${egg.title} from its unmodified SteamCMD egg: import, install, start to the done string`, async ({
+  // Task: TASK-0567 AC-02, TASK-0573 AC-02
+  test(`AC-02: ${egg.title} from its ${"bundled" in egg.source ? "bundled" : "unmodified community"} egg: install, start to the done string`, async ({
     run: state,
     openSession,
   }) => {
     test.setTimeout(INSTALL_TIMEOUT + egg.startTimeout + STOP_TIMEOUT + 10 * 60_000);
-    const corpusFile = findCorpusEgg(egg.name, "", egg.corpusFile);
+    const file = eggFile(egg.source);
     const session = await openSession(`steamcmd-${egg.title.toLowerCase()}`, {
       access: "privileged",
     });
@@ -114,8 +164,8 @@ for (const egg of EGGS) {
 
     const report: EggRunReport = {
       egg: egg.title,
-      corpusFile,
-      importedBy: "file upload",
+      corpusFile: file,
+      importedBy: "bundled" in egg.source ? "the panel at its start" : "file upload",
       outcome: "failed before the import",
       importToRunningSeconds: null,
       images: [],
@@ -128,14 +178,8 @@ for (const egg of EGGS) {
     const variables = egg.variables();
     try {
       const importedAt = Date.now();
-      await test.step("import without errors and save it as it is", async () => {
-        const preview = await importPreview(page, { file: corpusFile });
-        expect(
-          preview.issues.filter((i) => i.severity === "error").map((i) => i.code),
-          `${egg.title} import errors`,
-        ).toEqual([]);
-        const { egg: saved, sent } = await confirmPreviewWithRequest(page);
-        expect(sent.definition, "the preview is confirmed without an edit").toBeNull();
+      await test.step("the egg as it is, and a server of it", async () => {
+        const saved = await savedEgg(page, egg, file);
         definition = saved.definition;
         expect(definition.started.substrings, "the egg's done string").toEqual([egg.done]);
         report.outcome = "saved";
@@ -166,6 +210,16 @@ for (const egg of EGGS) {
         ).toEqual(["ready", "succeeded"]);
       });
       const installedMiB = freeBefore - (await freeMiB());
+
+      for (const [path, content] of Object.entries(egg.files ?? {})) {
+        const token = await filesToken(page, state.panelURL, serverId, "write");
+        const res = await fsFetch(token, `/content?path=${q(path)}&mode=create`, {
+          method: "PUT",
+          body: content,
+          headers: { "Content-Type": "application/octet-stream" },
+        });
+        expect(res.status, `create ${path}`).toBe(201);
+      }
 
       await test.step(`start: the done string "${egg.done}" takes the server to running`, async () => {
         await page.goto(routes.server(serverId));

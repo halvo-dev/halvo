@@ -1,7 +1,8 @@
-# Nightly SteamCMD run (TASK-0567 AC-02): installs and starts Rust and
-# Necesse from their unmodified community eggs, to the eggs' done strings
-# (test/e2e/specs/eggs-steamcmd-online.spec.ts). It downloads whole games, so
-# it runs on no pull request; the Minecraft eggs have e2e-eggs.yml.
+# Nightly SteamCMD run (TASK-0567 AC-02, TASK-0573 AC-02): installs and starts
+# the bundled eggs Rust and Forge, and Necesse from its unmodified community
+# egg, to the eggs' done strings (test/e2e/specs/eggs-steamcmd-online.spec.ts).
+# It downloads whole games, so it runs on no pull request; the other Minecraft
+# eggs have e2e-eggs.yml.
 #
 # GitHub-hosted runners only. No credentials: SteamCMD logs in anonymously,
 # images come anonymously from the trusted prefixes (D46), and the job token

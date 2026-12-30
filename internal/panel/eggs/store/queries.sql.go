@@ -485,6 +485,28 @@ func (q *Queries) GetPreview(ctx context.Context, arg GetPreviewParams) (EggsImp
 	return i, err
 }
 
+const hasEggLike = `-- name: HasEggLike :one
+SELECT EXISTS (
+    SELECT 1 FROM eggs.eggs
+    WHERE definition ->> 'name' = $1::text OR source_sha256 = $2::text
+       OR source_uuid = $3::text OR export_uuid = $3::text
+)
+`
+
+type HasEggLikeParams struct {
+	Name         string
+	SourceSha256 string
+	SourceUuid   *string
+}
+
+// The setup wizard compares the names too.
+func (q *Queries) HasEggLike(ctx context.Context, arg HasEggLikeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasEggLike, arg.Name, arg.SourceSha256, arg.SourceUuid)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertEgg = `-- name: InsertEgg :exec
 INSERT INTO eggs.eggs (id, version, definition, source_format, source_uuid, source_update_url, source_sha256,
                        source_definition_sha256, source_imported_at, created_at, updated_at)
@@ -892,6 +914,31 @@ func (q *Queries) ResetNewerEggUpdateCheck(ctx context.Context, id string) error
 	return err
 }
 
+const seededBundledEggs = `-- name: SeededBundledEggs :many
+SELECT key FROM eggs.bundled_eggs
+`
+
+// TASK-0573
+func (q *Queries) SeededBundledEggs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, seededBundledEggs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setEggExportUUID = `-- name: SetEggExportUUID :exec
 UPDATE eggs.eggs SET export_uuid = $1::text WHERE id = $2
 `
@@ -955,6 +1002,24 @@ type SetEggUpdateCheckFailedParams struct {
 func (q *Queries) SetEggUpdateCheckFailed(ctx context.Context, arg SetEggUpdateCheckFailedParams) error {
 	_, err := q.db.Exec(ctx, setEggUpdateCheckFailed, arg.Now, arg.ID, arg.Version)
 	return err
+}
+
+const settleBundledEgg = `-- name: SettleBundledEgg :execrows
+INSERT INTO eggs.bundled_eggs (key, seeded_at) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING
+`
+
+type SettleBundledEggParams struct {
+	Key string
+	Now time.Time
+}
+
+// No row: another panel process was faster. The statement waits for its commit.
+func (q *Queries) SettleBundledEgg(ctx context.Context, arg SettleBundledEggParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleBundledEgg, arg.Key, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateEgg = `-- name: UpdateEgg :exec

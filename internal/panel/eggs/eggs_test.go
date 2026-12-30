@@ -1977,7 +1977,7 @@ func TestEggUpdateCheckSpread(t *testing.T) {
 	if err := river.AddWorkerSafely(workers, &eggsjobs.CheckUpdatesWorker{}); err == nil {
 		t.Error("the update check has no worker")
 	}
-	if len(eggsjobs.Periodic()) != 2 {
+	if len(eggsjobs.Periodic()) != 3 {
 		t.Error("the update check is not scheduled")
 	}
 	if to := (&eggsjobs.CheckUpdatesWorker{}).Timeout(nil); to <= eggs.UpdateCheckBatch*eggs.FetchTimeout || to >= eggs.UpdateCheckInterval {
