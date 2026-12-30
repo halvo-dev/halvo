@@ -25,6 +25,7 @@ type hostFacts struct {
 	ControllersKnown   bool
 	MemTotal           uint64
 	Userland           resources.Userland
+	DockerSettings     string // see doctor.Facts
 	DockerRootSeparate *bool
 	ServersDirSeparate *bool
 	Kernel             string

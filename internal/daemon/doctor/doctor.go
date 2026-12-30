@@ -4,6 +4,7 @@
 package doctor
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -54,7 +55,10 @@ type Facts struct {
 	ImageDoubt string
 
 	Userland resources.Userland
-	THP      resources.THP
+	// DockerSettings is the daemon.json of a rootless Docker; "" is
+	// /etc/docker/daemon.json.
+	DockerSettings string
+	THP            resources.THP
 
 	Controllers      []string // cgroup.controllers of the root cgroup
 	ControllersKnown bool
@@ -159,7 +163,7 @@ func userland(f Facts) Check {
 	if f.Userland == resources.UserlandUnknown {
 		detail = "unknown"
 	}
-	return Check{ID: "userland_proxy", Status: Warning, Detail: detail, Fix: `set "userland-proxy": false in /etc/docker/daemon.json and restart Docker`}
+	return Check{ID: "userland_proxy", Status: Warning, Detail: detail, Fix: `set "userland-proxy": false in ` + cmp.Or(f.DockerSettings, "/etc/docker/daemon.json") + ` and restart Docker`}
 }
 
 func thp(f Facts) Check {

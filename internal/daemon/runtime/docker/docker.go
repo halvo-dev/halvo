@@ -32,6 +32,10 @@ import (
 )
 
 type Config struct {
+	// Host is the address of Docker; "" is DOCKER_HOST or the default socket.
+	Host string
+	// Rootless is set for a Docker that does not run as root.
+	Rootless   Rootless
 	UID, GID   uint
 	Policy     runtime.Policy
 	LogMaxSize string
@@ -86,7 +90,11 @@ func New(ctx context.Context, cfg Config) (*Runtime, error) {
 	if cfg.UID == 0 || cfg.GID == 0 || cfg.LogMaxSize == "" || cfg.LogMaxFile < 1 {
 		return nil, errors.New("docker: invalid local policy")
 	}
-	c, err := client.New(client.FromEnv)
+	options := []client.Opt{client.FromEnv}
+	if cfg.Host != "" {
+		options = append(options, client.WithHost(cfg.Host))
+	}
+	c, err := client.New(options...)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +256,7 @@ func (r *Runtime) inspect(ctx context.Context, id string) (*runtime.Container, e
 			// (coverVolumes).
 			if m.Type == mount.TypeBind && !seen[m.Source] {
 				seen[m.Source] = true
-				out.Mounts = append(out.Mounts, runtime.Mount{Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly})
+				out.Mounts = append(out.Mounts, runtime.Mount{Source: r.mountSource(m.Source), Target: m.Target, ReadOnly: m.ReadOnly})
 			}
 		}
 	}
@@ -317,7 +325,7 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 	if !r.SwapAccountingSupported() {
 		slog.WarnContext(ctx, "Docker host lacks swap accounting", "server_id", spec.GetServerId(), "swap_mib", spec.GetLimits().GetSwapMib())
 	}
-	res, err := r.client.ContainerCreate(ctx, options)
+	res, err := r.create(ctx, options)
 	if err != nil {
 		if ambiguousCreate(err) {
 			return r.reobserveCreate(ctx, spec, l, err)
@@ -608,6 +616,7 @@ func validCpuset(s string) bool {
 func hostname(id string) string { return strings.ReplaceAll(id, "_", "-") }
 
 func (r *Runtime) Remove(ctx context.Context, id string) error {
+	defer r.Sweep(ctx)
 	_, err := r.client.ContainerRemove(ctx, id, client.ContainerRemoveOptions{})
 	if isNotFound(err) {
 		return nil
@@ -625,7 +634,12 @@ func isNotFound(err error) bool {
 // host does not have allocation_unavailable (SPEC-0005 § Behavior 3); the
 // container is removed in both cases and the start fails.
 func (r *Runtime) Start(ctx context.Context, id string) error {
-	_, err := r.client.ContainerStart(ctx, id, client.ContainerStartOptions{})
+	done, err := r.restage(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer done()
+	err = r.start(ctx, id)
 	if err == nil {
 		return r.sealStarted(ctx, id)
 	}
@@ -870,8 +884,7 @@ func (r *Runtime) Update(ctx context.Context, id string, res runtime.Resources, 
 	if setCpuset {
 		resources.CpusetCpus = res.Cpuset
 	}
-	_, err := r.client.ContainerUpdate(ctx, id, client.ContainerUpdateOptions{Resources: resources})
-	return err
+	return r.update(ctx, id, client.ContainerUpdateOptions{Resources: resources})
 }
 
 // Resources reads the container's current live resources.

@@ -4,6 +4,7 @@
 #
 #   curl -fsSL https://get.halvo.dev/node.sh | sudo bash -s -- --panel <url> [--fingerprint <sha256>] [--token-file <file> | --token <token>] [--local]
 #     [--tls-cert <file> --tls-key <file> | --tls-acme-domain <name>] [--public-host <host>] [--open-firewall]
+#     [--docker-mode rootless]
 #
 # Checks the system, refuses Docker from snap, installs Docker CE from
 # Docker's repository only if no Docker is present (then halvod setup-docker
@@ -18,6 +19,10 @@
 # only with --open-firewall) and prints `halvod doctor`. An existing Docker and its
 # daemon.json are never changed; no device is formatted. Every step is logged
 # to /var/log/halvo-node-install.log without secrets.
+#
+# With --docker-mode rootless (SPEC-0017 D15, TASK-0585; only on a server
+# without Docker) the same Docker CE runs as the user halvo-docker instead of
+# root, and halvod is set up for it.
 #
 # To check this script before running it (D7):
 #   curl -fsSLO https://get.halvo.dev/releases/<version>/node.sh
@@ -1207,6 +1212,20 @@ OPT_TLS_ACME_DOMAIN=""
 OPT_PUBLIC_HOST=""
 DAEMON_TLS_DIR="/etc/halvo/halvod-tls"
 PACKAGE_INSTALLED=0
+# The rootless Docker (--docker-mode rootless): its user, that user's home with
+# the images, and the marker that this script set it up.
+OPT_DOCKER_MODE=""
+ROOTLESS_USER="halvo-docker"
+ROOTLESS_HOME="/var/lib/halvo-docker"
+ROOTLESS_UID=""
+ROOTLESS_MARKER="$DAEMON_STATE_DIR/.docker-rootless-by-halvo"
+ROOTLESS_PACKAGES=(docker-ce-rootless-extras uidmap slirp4netns dbus-user-session)
+# The services of a Docker that runs as root.
+ROOT_RUNTIME_UNITS=(docker.service docker.socket containerd.service)
+SYSTEMD_UNIT_DIR="/etc/systemd/system"
+MODULES_LOAD_DIR="/etc/modules-load.d"
+SUBUID_FILE="/etc/subuid"
+SUBGID_FILE="/etc/subgid"
 
 usage() {
 	cat <<'EOF'
@@ -1237,6 +1256,10 @@ Options:
                          (default: the first address of `hostname -I`)
   --open-firewall        allow the data-path and SFTP ports in an active ufw or firewalld;
                          without it the script only prints the commands
+  --docker-mode root|rootless
+                         rootless runs Docker as the user halvo-docker instead of root; only on a
+                         server without Docker (default root; differences:
+                         docs/operator/rootless.md). A re-run keeps the mode of the node
   --release-url URL      download host (default the Halvo download host)
   --channel stable|beta  release channel (default stable)
   --version VERSION      install this version instead of the channel's latest
@@ -1273,7 +1296,7 @@ parse_args() {
 			shift
 			;;
 		--panel | --token | --token-file | --fingerprint | --servers-dir | --release-url | --channel | --version | --self-update | \
-			--tls-cert | --tls-key | --tls-acme-domain | --public-host)
+			--tls-cert | --tls-key | --tls-acme-domain | --public-host | --docker-mode)
 			(($# >= 2)) || die "$1 needs a value"
 			case "$1" in
 			--panel) OPT_PANEL=${2%/} ;;
@@ -1292,6 +1315,10 @@ parse_args() {
 			--tls-key) OPT_TLS_KEY=$2 ;;
 			--tls-acme-domain) OPT_TLS_ACME_DOMAIN=$2 ;;
 			--public-host) OPT_PUBLIC_HOST=$2 ;;
+			--docker-mode)
+				[[ "$2" == root || "$2" == rootless ]] || die "--docker-mode must be root or rootless"
+				OPT_DOCKER_MODE=$2
+				;;
 			esac
 			shift 2
 			;;
@@ -1460,12 +1487,190 @@ docker_present() {
 	command -v dockerd >/dev/null 2>&1 || command -v docker >/dev/null 2>&1 || pkg_installed docker-ce || pkg_installed docker.io
 }
 
+# check_docker_mode settles --docker-mode before anything is changed. The mode
+# of a node never changes: its servers' files belong to the user IDs of one
+# Docker. A rootless Docker is set up only by this script, never beside another
+# Docker and never on top of one.
+check_docker_mode() {
+	local env="$ETC_DIR/halvod.env" mode=""
+	if [[ -e "$env" ]]; then
+		mode=$(env_value HALVOD_DOCKER_MODE "$env") || mode=root
+	elif [[ -n "$(enrolled_marker)" ]]; then
+		mode=root
+	fi
+	if [[ -n "$mode" && -n "$OPT_DOCKER_MODE" && "$mode" != "$OPT_DOCKER_MODE" ]]; then
+		die "this node is set up with --docker-mode $mode, which cannot be changed. For a node with --docker-mode $OPT_DOCKER_MODE use a new server"
+	fi
+	OPT_DOCKER_MODE=${mode:-${OPT_DOCKER_MODE:-root}}
+	[[ "$OPT_DOCKER_MODE" == rootless ]] || return 0
+	check_root_runtime
+	# The user gets rights and a home that the images go to: never one that
+	# somebody else made, whose password, keys or files would stay.
+	[[ ! -e "$ROOTLESS_MARKER" ]] || return 0
+	if getent passwd "$ROOTLESS_USER" >/dev/null || getent group "$ROOTLESS_USER" >/dev/null; then
+		die "the user or group $ROOTLESS_USER exists already, but this script did not create it. Remove it (userdel $ROOTLESS_USER), or use a new server"
+	fi
+	if [[ -e "$ROOTLESS_HOME" || -L "$ROOTLESS_HOME" ]]; then
+		die "$ROOTLESS_HOME exists already, but this script did not create it. Remove or rename it, or use a new server"
+	fi
+}
+
+# check_root_runtime refuses a Docker or containerd of somebody else, because
+# the rootless mode takes their services away. What belongs to an earlier run
+# of this script is masked.
+check_root_runtime() {
+	local unit state found="" advice="Use a new server, or run this command without --docker-mode rootless"
+	for unit in "${ROOT_RUNTIME_UNITS[@]}"; do
+		state=$(systemctl is-active "$unit" 2>/dev/null) || true
+		[[ "$state" != active && "$state" != activating && "$state" != reloading ]] ||
+			die "--docker-mode rootless needs a server without Docker and containerd, and $unit runs here. $advice"
+	done
+	if docker_present; then
+		found=Docker
+	elif command -v containerd >/dev/null 2>&1 || pkg_installed containerd.io || pkg_installed containerd; then
+		found=containerd
+	fi
+	[[ -n "$found" ]] || return 0
+	[[ -e "$ROOTLESS_MARKER" ]] ||
+		die "--docker-mode rootless needs a server without Docker and containerd, and $found is installed here. $advice"
+	for unit in "${ROOT_RUNTIME_UNITS[@]}"; do
+		state=$(systemctl is-enabled "$unit" 2>/dev/null) || true
+		[[ "$state" == masked ]] ||
+			die "$found was installed or enabled here after an earlier run with --docker-mode rootless: $unit is not masked. If nothing else uses it: sudo systemctl mask --now ${ROOT_RUNTIME_UNITS[*]}, then run this command again"
+	done
+}
+
+# taken_ids prints the users and groups of this server and the entries of FILES
+# as name:first:count.
+taken_ids() {
+	getent passwd | awk -F: '{ print $1 ":" $3 ":1"; print $1 ":" $4 ":1" }' || return 1
+	getent group | awk -F: '{ print $1 ":" $3 ":1" }' || return 1
+	cat -- "$@" 2>/dev/null || true
+}
+
+# free_subid_range prints the first ID of a range of 65536 subordinate IDs that
+# is free in standard input, the output of taken_ids.
+free_subid_range() {
+	awk -F: '
+		BEGIN { next_id = 100000 }
+		$2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $2 + $3 > next_id { next_id = $2 + $3 }
+		END {
+			next_id = int((next_id + 65535) / 65536) * 65536
+			if (next_id + 65536 > 2147483647) exit 1
+			printf "%d", next_id
+		}'
+}
+
+# subid_ranges FILE counts the ranges of the rootless Docker's user in FILE.
+subid_ranges() {
+	awk -F: -v user="$ROOTLESS_USER" '$1 == user { n++ } END { print n + 0 }' "$1" 2>/dev/null || printf 0
+}
+
+# create_rootless_user creates the user that Docker runs as, with one range of
+# subordinate IDs, which become the users in the containers.
+create_rootless_user() {
+	local first
+	# Before Docker, so that a run that fails in between can be repeated.
+	: >"$ROOTLESS_MARKER" || die "cannot record the rootless Docker"
+	if ! getent passwd "$ROOTLESS_USER" >/dev/null; then
+		run_logged useradd --system --user-group --create-home --home-dir "$ROOTLESS_HOME" --shell /usr/sbin/nologin -- "$ROOTLESS_USER" ||
+			die "cannot create the user $ROOTLESS_USER"
+		say "Created the user $ROOTLESS_USER for Docker"
+	fi
+	ROOTLESS_UID=$(getent passwd "$ROOTLESS_USER" | cut -d: -f3) || die "cannot read the user $ROOTLESS_USER"
+	[[ "$ROOTLESS_UID" =~ ^[1-9][0-9]*$ ]] || die "the user $ROOTLESS_USER must not be root"
+	run_logged chmod 0700 -- "$ROOTLESS_HOME" || die "cannot protect $ROOTLESS_HOME"
+	if [[ "$(subid_ranges "$SUBUID_FILE")" == 0 && "$(subid_ranges "$SUBGID_FILE")" == 0 ]]; then
+		first=$(taken_ids "$SUBUID_FILE" "$SUBGID_FILE" | free_subid_range) || die "no free range of 65536 IDs beside the users, the groups, $SUBUID_FILE and $SUBGID_FILE"
+		run_logged usermod --add-subuids "$first-$((first + 65535))" --add-subgids "$first-$((first + 65535))" -- "$ROOTLESS_USER" ||
+			die "cannot give $ROOTLESS_USER a range of IDs"
+	fi
+	[[ "$(subid_ranges "$SUBUID_FILE")" == 1 && "$(subid_ranges "$SUBGID_FILE")" == 1 ]] ||
+		die "$ROOTLESS_USER needs exactly one range in $SUBUID_FILE and in $SUBGID_FILE"
+}
+
+# mask_root_docker keeps the Docker that runs as root from starting with its
+# package. None runs now, see check_root_runtime.
+mask_root_docker() {
+	run_logged systemctl mask "${ROOT_RUNTIME_UNITS[@]}" ||
+		die "cannot mask the services of the Docker that runs as root"
+}
+
+# as_rootless runs a command as the user of the rootless Docker. Root never
+# writes below that user's home.
+as_rootless() {
+	runuser -u "$ROOTLESS_USER" -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$ROOTLESS_HOME" \
+		XDG_RUNTIME_DIR="/run/user/$ROOTLESS_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$ROOTLESS_UID/bus" "$@"
+}
+
+# write_unit TARGET installs standard input as a file of systemd.
+write_unit() {
+	cat >"$WORK/unit"
+	ensure_dir "$(dirname -- "$1")" 0755
+	[[ ! -L "$1" ]] || die "refusing the symbolic link $1"
+	install -m 0644 -o root -g root -- "$WORK/unit" "$1"
+}
+
+# setup_rootless_docker starts Docker as the user halvo-docker, also after a
+# restart of the server, and makes halvod wait for it.
+setup_rootless_docker() {
+	local module
+	say "Setting up Docker as the user $ROOTLESS_USER"
+	# The firewall of the containers' network, and the filter for its bridge,
+	# without which Docker does not start when the userland proxy is off. A user
+	# without rights cannot load a module.
+	write_unit "$MODULES_LOAD_DIR/halvo-rootless.conf" <<<$'nf_tables\nbr_netfilter'
+	for module in nf_tables br_netfilter; do
+		run_logged modprobe "$module" || warn "cannot load the kernel module $module"
+	done
+	# Without the controllers the limits of servers would have no effect.
+	write_unit "$SYSTEMD_UNIT_DIR/user@$ROOTLESS_UID.service.d/halvo.conf" <<'EOF'
+# The Halvo node installer: controllers for the limits of servers.
+[Service]
+Delegate=cpu cpuset io memory pids
+EOF
+	write_unit "$SYSTEMD_UNIT_DIR/halvod.service.d/halvo-rootless.conf" <<EOF
+# The Halvo node installer: Docker runs as the user $ROOTLESS_USER.
+[Unit]
+After=user@$ROOTLESS_UID.service
+Wants=user@$ROOTLESS_UID.service
+EOF
+	run_logged systemctl daemon-reload || die "systemctl daemon-reload failed"
+	run_logged loginctl enable-linger "$ROOTLESS_USER" || die "cannot start Docker with the server (loginctl enable-linger)"
+	run_logged systemctl start "user@$ROOTLESS_UID.service" || die "cannot start the services of $ROOTLESS_USER"
+	# Without the userland proxy servers see the addresses of the players. The
+	# drivers are the ones halvod accepts.
+	run_logged as_rootless sh -eu <<'SCRIPT' || die "cannot write the settings of Docker"
+umask 077
+mkdir -p "$HOME/.config/docker" "$HOME/.config/systemd/user/docker.service.d"
+[ -e "$HOME/.config/docker/daemon.json" ] || printf '{\n  "userland-proxy": false\n}\n' >"$HOME/.config/docker/daemon.json"
+cat >"$HOME/.config/systemd/user/docker.service.d/halvo.conf" <<'EOF'
+# The Halvo node installer: the network drivers that halvod accepts.
+[Service]
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin
+EOF
+SCRIPT
+	run_logged as_rootless dockerd-rootless-setuptool.sh install ||
+		die "Docker cannot run as $ROOTLESS_USER on this server; $LOG_FILE says why. Correct it and run this command again"
+}
+
+all_installed() {
+	local p
+	for p in "$@"; do
+		pkg_installed "$p" || return 1
+	done
+}
+
 # install_docker installs Docker CE and the verified daemon together only
 # if no Docker is present (D22). It returns 1 when Docker was already there.
 install_docker() {
 	local distro=$OS_ID
 	local packages=(docker-ce docker-ce-cli containerd.io) install_daemon=0 apt_rc=0
-	if docker_present; then
+	if [[ "$OPT_DOCKER_MODE" == rootless ]]; then
+		packages+=("${ROOTLESS_PACKAGES[@]}")
+		mask_root_docker
+	fi
+	if { [[ "$OPT_DOCKER_MODE" == root ]] && docker_present; } || { [[ "$OPT_DOCKER_MODE" == rootless ]] && all_installed "${packages[@]}"; }; then
 		say "Docker is installed already; it is not changed"
 		return 1
 	fi
@@ -1495,7 +1700,7 @@ EOF
 	# APT may have installed Docker before halvod's postinst failed. Keep
 	# that provenance so a retry still applies the fresh-Docker security
 	# settings instead of treating our partial install as an existing one.
-	if docker_present; then
+	if [[ "$OPT_DOCKER_MODE" == root ]] && docker_present; then
 		: >"$DAEMON_STATE_DIR/.docker-installed-by-halvo" || die "cannot record the fresh Docker installation"
 	fi
 	((apt_rc == 0)) || die "installing ${packages[*]} failed"
@@ -1600,6 +1805,10 @@ write_daemon_env() {
 		printf '# form; secrets do not belong here (use credential files).\n'
 		printf 'HALVOD_RELEASE_URL=%s\n' "$OPT_RELEASE_URL"
 		[[ "$OPT_SERVERS_DIR" == "$DEFAULT_SERVERS_DIR" ]] || printf 'HALVOD_SERVERS_DIR=%s\n' "$OPT_SERVERS_DIR"
+		if [[ "$OPT_DOCKER_MODE" == rootless ]]; then
+			printf 'HALVOD_DOCKER_MODE=rootless\n'
+			printf 'HALVOD_DOCKER_HOST=unix:///run/user/%s/docker.sock\n' "$ROOTLESS_UID"
+		fi
 		cat -- "$WORK/halvod-tls.env"
 		printf 'HALVOD_SELF_UPDATE=%s\n' "${OPT_SELF_UPDATE:-enabled}"
 	} >"$WORK/halvod.env"
@@ -1914,7 +2123,9 @@ check_node_firewall() {
 		[[ " ${ports[*]} " == *" $p "* ]] || ports+=("$p")
 	done
 	check_firewall "${ports[@]}"
-	if [[ "$FIREWALL_MANAGER" == ufw ]]; then
+	if [[ "$OPT_DOCKER_MODE" == rootless ]]; then
+		[[ -z "$FIREWALL_MANAGER" ]] || say "  Game ports: a rootless Docker does not open them in $FIREWALL_MANAGER; allow the ports of your servers there."
+	elif [[ "$FIREWALL_MANAGER" == ufw ]]; then
 		say "  Game ports: Docker publishes each server's allocations itself, so they bypass ufw; ufw rules neither open nor block them (operator guide: Security hardening)."
 	fi
 }
@@ -1955,6 +2166,7 @@ main() {
 	check_memory 2048
 	check_disk "$DAEMON_STATE_DIR" 5
 	check_docker_snap
+	check_docker_mode
 	# Before the first apt-get and before anything is changed (TASK-0251).
 	check_dpkg_state
 	make_work_dir
@@ -1968,13 +2180,18 @@ main() {
 	# added (review F2).
 	timed_step release-verification release_resolve "$OPT_RELEASE_URL" "$OPT_CHANNEL" "$OPT_VERSION" halvod
 	refuse_downgrade halvod
+	[[ "$OPT_DOCKER_MODE" == root ]] || create_rootless_user
 	write_daemon_env
 	timed_step docker-and-daemon-packages install_docker || true
 	if ((PACKAGE_INSTALLED == 0)) && install_package halvod; then
 		PACKAGE_INSTALLED=1
 	fi
 	seed_index_state
-	timed_step docker-configuration setup_fresh_docker
+	if [[ "$OPT_DOCKER_MODE" == rootless ]]; then
+		timed_step docker-configuration setup_rootless_docker
+	else
+		timed_step docker-configuration setup_fresh_docker
+	fi
 	timed_step enrollment enroll
 	cleanup_panel_trust
 	timed_step daemon-start start_daemon

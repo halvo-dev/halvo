@@ -563,3 +563,30 @@ func ignoreBusy(err error) error {
 	}
 	return ignoreGone(err)
 }
+
+// limits are the files that a change of the resources of a container writes.
+var limits = []string{
+	"cpu.idle", "cpu.max", "cpu.max.burst", "cpu.weight", "cpuset.cpus", "cpuset.mems",
+	"io.bfq.weight", "io.max", "io.weight", "memory.high", "memory.low", "memory.max", "memory.swap.max", "pids.max",
+}
+
+// Lend gives the limits of a container's cgroup to uid while fn runs. A
+// rootless Docker can change them only then. The cgroup itself and its core
+// files stay with root.
+func Lend(ctx context.Context, pid int, containerID string, uid int, fn func() error) (err error) {
+	c, err := open(pid, containerID)
+	if err != nil {
+		return err
+	}
+	if c == nil {
+		return fn() // the container has ended; Docker says so
+	}
+	defer c.close()
+	defer func() { err = errors.Join(err, ignoreGone(chown(c.dir, limits))) }()
+	for _, name := range limits {
+		if err := unix.Fchownat(c.dir, name, uid, -1, unix.AT_SYMLINK_NOFOLLOW); ignoreGone(err) != nil {
+			return fmt.Errorf("cgroup: lend %s: %w", name, err)
+		}
+	}
+	return errors.Join(fn(), ctx.Err())
+}

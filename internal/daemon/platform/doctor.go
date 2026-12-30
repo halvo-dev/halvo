@@ -55,15 +55,16 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	var mappingErr error
 	var components componentVersions
 	var cgroupChecks, imageChecks []doctor.Check
+	rootless, rootlessErr := newRootless(c, false)
 	// SPEC-0017 D14: in the Docker image the facts of the host come from the
 	// process of Docker.
 	var dockerPID int
 	var deployment doctor.Check
 	if c.ImageMode {
-		dockerPID, deployment = deploymentCheck(ctx)
+		dockerPID, deployment = deploymentCheck(ctx, c)
 	}
 	root := hostRoot(c.ImageMode, dockerPID)
-	if rt, err := openDoctorRuntime(ctx, c); err == nil {
+	if rt, err := openDoctorRuntime(ctx, c); err == nil && rootlessErr == nil {
 		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
 		// SPEC-0002 D33: read now, like the daemon does at every pull.
 		images := &imageStorage{docker: rt, dataRoot: cmp.Or(c.DockerRootDir, dockerRoot), host: localHost()}
@@ -73,7 +74,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 			dirs.Doubt = err
 		}
 		f.ImageDirs, f.ImageDoubt = imageFacts(root, images.dataRoot, dirs)
-		mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
+		mapping, err := rootless.mapping(ctx, rt, c)
 		remapped, mappingErr = mapping.Remapped, err
 		cgroupChecks = append(cgroupChecks, containerCgroupsCheck(ctx, rt.Unsealed))
 		if c.ImageMode && deployment.Status == doctor.OK {
@@ -81,10 +82,17 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 				deployment = failedDeployment(err)
 			}
 		}
+		if !c.ImageMode { // there it is part of the deployment
+			cgroupChecks = append(cgroupChecks, rootless.check(ctx, rt))
+		}
+		if check, ok := rootless.clientAddressCheck(ctx, rt); ok {
+			cgroupChecks = append(cgroupChecks, check)
+		}
 		defer func() { _ = rt.Close() }()
 	}
-	h := gatherHost(root, dockerRoot, c.ServersDir)
+	h, _ := rootless.facts(ctx, gatherHost(root, dockerRoot, c.ServersDir)) // unknown facts are findings below
 	f.MemoryBytes, f.Userland, f.THP, f.Controllers, f.ControllersKnown, f.Burst = h.MemTotal, h.Userland, h.THP, h.Controllers, h.ControllersKnown, h.Burst
+	f.DockerSettings = h.DockerSettings
 	if c.Probe {
 		f.QuotaMode = probeMode(ctx, c, remapped, &f)
 	} else {
@@ -154,6 +162,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 type doctorRuntime interface {
 	idmap.DockerInfo
 	componentVersions
+	componentReader
 	ImageStore(ctx context.Context) (docker.ImageStore, error)
 	Root() string
 	Version() string
@@ -178,7 +187,7 @@ var openDoctorRuntime = func(ctx context.Context, c config.Config) (doctorRuntim
 	if err != nil {
 		return nil, err
 	}
-	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: "10m", LogMaxFile: 1})
+	rt, err := docker.New(ctx, docker.Config{Host: c.DockerHost, UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: "10m", LogMaxFile: 1})
 	if err != nil {
 		return nil, err
 	}
@@ -191,13 +200,15 @@ var openDoctorRuntime = func(ctx context.Context, c config.Config) (doctorRuntim
 func quickDoctor(ctx context.Context, c config.Config, w io.Writer, extra ...doctor.Check) int {
 	q := doctor.QuickFacts{}
 	_, _, q.Enrollment = enroll.Load(c.StateDir)
-	if rt, err := openDoctorRuntime(ctx, c); err == nil {
+	rootless, rootlessErr := newRootless(c, false)
+	if rt, err := openDoctorRuntime(ctx, c); err == nil && rootlessErr == nil {
 		q.Docker = RequireDocker(rt.Version())
+		extra = append(extra, rootless.check(ctx, rt))
 		_ = rt.Close()
 	} else {
-		q.Docker = err
+		q.Docker = errors.Join(err, rootlessErr)
 	}
-	h := gatherHost("/", "", c.ServersDir)
+	h, _ := rootless.facts(ctx, gatherHost("/", "", c.ServersDir))
 	q.Controllers, q.ControllersKnown, q.Burst = h.Controllers, h.ControllersKnown, h.Burst
 	checks := append(doctor.QuickChecks(q), extra...)
 	checks = append(checks, quotaDirectoryCheck(c))

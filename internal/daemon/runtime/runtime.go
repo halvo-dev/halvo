@@ -62,7 +62,8 @@ type Container struct {
 	// IOWeight is the BlkioWeight Docker kept for the container (0 when
 	// none was asked for or Docker discarded it; SPEC-0014 D49).
 	IOWeight uint32
-	// Mounts are the bind mounts it was created with.
+	// Mounts are the bind mounts it was created with. Source is "" where a
+	// rootless Docker names a path that halvod did not prepare.
 	Mounts []Mount
 }
 

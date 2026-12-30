@@ -114,7 +114,7 @@ func TestUninstallKeepsData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code := Uninstall(t.Context(), UninstallOptions{Config: c, In: strings.NewReader(""), Out: &out, System: sys}); code != 0 {
+	if code := Uninstall(t.Context(), UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader(""), Out: &out, System: sys}); code != 0 {
 		t.Fatalf("exit %d: %s", code, out.String())
 	}
 	if !slices.Equal(sys.calls, []string{"systemctl disable --now halvod.service", "dpkg --remove halvod"}) {
@@ -132,7 +132,7 @@ func TestUninstallPurgeDeletesOnlyDaemonPaths(t *testing.T) {
 	for _, typed := range []string{"", "yes\n", "PURGE\n", "purge all\n"} {
 		sys := &recordSystem{}
 		var out bytes.Buffer
-		if code := Uninstall(t.Context(), UninstallOptions{Config: c, In: strings.NewReader(typed), Out: &out, System: sys, Containers: &fakeContainers{}, PanelInstalled: noPanel, EnvFile: filepath.Join(base, "halvod.env")}); code != 1 || len(sys.calls) != 0 {
+		if code := Uninstall(t.Context(), UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader(typed), Out: &out, System: sys, Containers: &fakeContainers{}, PanelInstalled: noPanel, EnvFile: filepath.Join(base, "halvod.env")}); code != 1 || len(sys.calls) != 0 {
 			t.Fatalf("%q: exit %d, calls %q", typed, code, sys.calls)
 		}
 	}
@@ -150,7 +150,7 @@ func TestUninstallPurgeDeletesOnlyDaemonPaths(t *testing.T) {
 	sys := &recordSystem{}
 	containers := &fakeContainers{log: &order}
 	var out bytes.Buffer
-	o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: containers, PanelInstalled: noPanel, EnvFile: env, TLSDir: tlsDir}
+	o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: containers, PanelInstalled: noPanel, EnvFile: env, TLSDir: tlsDir}
 	(&fakeMounts{}).attach(&o)
 	if code := Uninstall(t.Context(), o); code != 0 {
 		t.Fatalf("exit %d: %s", code, out.String())
@@ -215,7 +215,7 @@ func TestUninstallPurgeDefaultLayout(t *testing.T) {
 	}
 	sys := &recordSystem{}
 	var out bytes.Buffer
-	o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &fakeContainers{}, PanelInstalled: noPanel,
+	o := UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &fakeContainers{}, PanelInstalled: noPanel,
 		EnvFile: filepath.Join(state, "missing.env"), TLSDir: filepath.Join(state, "missing-tls")}
 	(&fakeMounts{}).attach(&o)
 	if code := Uninstall(t.Context(), o); code != 0 {
@@ -261,7 +261,7 @@ func TestUninstallPurgeRefusesWithAPanel(t *testing.T) {
 	}
 	sys := &recordSystem{}
 	var out bytes.Buffer
-	if code := Uninstall(t.Context(), UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &fakeContainers{}}); code != 1 {
+	if code := Uninstall(t.Context(), UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: &fakeContainers{}}); code != 1 {
 		t.Fatalf("exit %d: %s", code, out.String())
 	}
 	for _, call := range sys.calls {
@@ -305,7 +305,7 @@ func TestUninstallPurgeNeedsDocker(t *testing.T) {
 	} {
 		sys := &recordSystem{}
 		var out bytes.Buffer
-		o.Config, o.In, o.Out, o.System, o.PanelInstalled = c, strings.NewReader("purge\n"), &out, sys, noPanel
+		o.Config, o.In, o.Out, o.System, o.PanelInstalled, o.CgroupRoot = c, strings.NewReader("purge\n"), &out, sys, noPanel, t.TempDir()
 		if code := Uninstall(t.Context(), o); code != 1 {
 			t.Fatalf("%s: exit %d", name, code)
 		}
@@ -318,7 +318,7 @@ func TestUninstallPurgeNeedsDocker(t *testing.T) {
 	// The daemon still running aborts too.
 	running := &runningSystem{}
 	var out bytes.Buffer
-	if code := Uninstall(t.Context(), UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: running, Containers: &fakeContainers{}, PanelInstalled: noPanel}); code != 1 {
+	if code := Uninstall(t.Context(), UninstallOptions{Config: c, CgroupRoot: t.TempDir(), In: strings.NewReader("purge\n"), Out: &out, System: running, Containers: &fakeContainers{}, PanelInstalled: noPanel}); code != 1 {
 		t.Fatalf("running daemon: exit %d", code)
 	}
 }

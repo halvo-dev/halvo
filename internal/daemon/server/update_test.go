@@ -12,6 +12,7 @@ import (
 	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/datadir"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
@@ -524,4 +525,102 @@ func TestUpdateSurvivesMonitorTick(t *testing.T) {
 			t.Fatal("a tick after the update reverted it", u.cg.files)
 		}
 	})
+}
+
+// startDisk is the storage step of a start, which sets the disk limit as
+// datadir.Manager.Prepare does.
+type startDisk struct{ *fakeDisk }
+
+func (d startDisk) Prepare(ctx context.Context, id string, limit int64) error {
+	return d.SetLimit(ctx, id, limit)
+}
+func (startDisk) Blocked(string) datadir.Failure { return "" }
+
+// An update changes the running container, not the spec that the daemon keeps.
+// If the panel does not take the new values over (SPEC-0004 D87), the server
+// runs on with them, and the next start uses the values of the panel again.
+//
+// Task: TASK-0748 AC-01, AC-02
+func TestStartAfterAnUpdateThatThePanelDidNotTake(t *testing.T) {
+	const mib = 1 << 20
+	shared := &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_SHARED}
+	dedicated := func(cpus ...uint32) *daemonv1.CpuPlacement {
+		return &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_DEDICATED, DedicatedCpus: cpus}
+	}
+	for cpu, c := range map[string]struct {
+		present, update *daemonv1.CpuPlacement
+		cpuset          string // of the container before the update and after the start
+	}{
+		"shared":              {shared, shared, ""},
+		"dedicated":           {dedicated(0, 1), dedicated(0, 1, 2, 3), "0-1"},
+		"shared to dedicated": {shared, dedicated(0, 1, 2, 3), ""},
+		"dedicated to shared": {dedicated(0, 1), shared, "0-1"},
+	} {
+		for how, again := range map[string]func(t *testing.T, u *updateHarness){
+			"stop and start": func(t *testing.T, u *updateHarness) { u.do(t, "stop", 1); u.do(t, "start", 1) },
+			"restart":        func(t *testing.T, u *updateHarness) { u.do(t, "restart", 1) },
+			"daemon restarts while the server runs": func(t *testing.T, u *updateHarness) {
+				u.restart(t)
+				u.do(t, "stop", 1)
+				u.do(t, "start", 1)
+			},
+			"daemon restarts while the server is stopped": func(t *testing.T, u *updateHarness) {
+				u.do(t, "stop", 1)
+				u.restart(t)
+				u.do(t, "start", 1)
+			},
+		} {
+			t.Run(cpu+"/"+how, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					u := newUpdateHarness(t)
+					defer u.close()
+					rt := &planRuntime{u.upd}
+					u.o.Runtime, u.o.Egg.Storage = rt, startDisk{u.disk}
+					u.o.Resources.Placement = &Placement{Runtime: rt, Updater: rt, Topology: smtTopology}
+					u.restart(t)
+					u.spec.Cpu, u.spec.Limits.CpuPercent = c.present, 200
+					u.send(t, "create")
+					u.send(t, "start")
+
+					type values struct {
+						memory, disk int64
+						cpu          uint32
+						cpuset       string
+						container    int
+					}
+					has := func(what string, want values) {
+						t.Helper()
+						p, err := u.s.RunningPlan(t.Context(), u.spec.GetServerId())
+						if err != nil || p == nil {
+							t.Fatalf("%s: plan %v, error %v", what, p, err)
+						}
+						if got := (values{p.MemoryBytes / mib, u.disk.Applied("") / mib, p.CPUPercent, p.Cpuset, u.rt.creates}); got != want {
+							t.Errorf("%s: the server runs with %+v, want %+v", what, got, want)
+						}
+						if got := u.state(t); got != daemonv1.ServerState_SERVER_STATE_RUNNING {
+							t.Errorf("%s: %s", what, got)
+						}
+					}
+					container := u.rt.creates
+					present := values{128, 256, 200, c.cpuset, container}
+					has("before", present)
+					r := u.update(t, updateCommand(u.spec.GetServerId(), u.limits(func(l *daemonv1.ServerLimits) {
+						l.MemoryBytes, l.CpuPercent, l.DiskBytes = 256*mib, 400, 512*mib
+					}), c.update))
+					if r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+						t.Fatal("update", r)
+					}
+					// Only a server that is and stays shared gets the CPU limit at once.
+					late := values{256, 512, 200, c.cpuset, container}
+					if cpu == "shared" {
+						late.cpu = 400
+					}
+					has("after the update", late)
+					again(t, u)
+					present.container++
+					has("after the start", present)
+				})
+			})
+		}
+	}
 }

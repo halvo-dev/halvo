@@ -19,6 +19,8 @@ const (
 	CheckInterval      = 10 * time.Second
 	ResolveInterval    = time.Hour
 	DisconnectDeadline = 5 * time.Second
+	// CheckTimeout bounds one periodic check, and one repair after it.
+	CheckTimeout = 30 * time.Second
 )
 
 // NetworkInfo is the observed Docker network.
@@ -62,6 +64,14 @@ type NFT interface {
 	List(ctx context.Context) ([]byte, error)
 }
 
+// Locator is an NFT whose table is in a network namespace that Docker replaces
+// when it restarts (SPEC-0017 D15).
+type Locator interface {
+	// Located fails unless the containers that Docker starts now are in the
+	// namespace that Apply wrote to last.
+	Located(ctx context.Context) error
+}
+
 // Quarantiner stops servers (stop method, kill at the stop timeout) and kills
 // installers and fixups with network_unavailable (D42).
 type Quarantiner interface {
@@ -72,10 +82,21 @@ type Quarantiner interface {
 // but is not evidence of firewall tampering and must not stop running servers.
 var errCheckpoint = errors.New("network: firewall checkpoint failed")
 
+// ErrOtherDocker is a Docker of another kind than the one that NFT writes for.
+var ErrOtherDocker = errors.New("network: Docker is of another kind")
+
+// errModeUnknown is a Docker that did not say of which kind it is. That proves
+// no change.
+var errModeUnknown = errors.New("network: the kind of Docker could not be read")
+
 // Guard keeps the bridge and the table verified.
 type Guard struct {
 	Docker Docker
 	NFT    NFT
+	// Mode fails with ErrOtherDocker when Docker is not the kind that NFT writes
+	// for. A Docker can be replaced behind its socket. Any other error means that
+	// Docker did not say.
+	Mode   func(ctx context.Context) error
 	Config Config
 	// Routes lists the host routes for overlap checks, without the ones of the
 	// interface except.
@@ -204,7 +225,26 @@ func (g *Guard) SetBridgeMTU(mtu uint32) {
 // SetEgress or ClearEgress) is waited for, at most EgressTimeout; a pending
 // change nobody is writing (after a failed rewrite) refuses until Tick has
 // installed it, so no container starts while a stale SNAT rule may apply.
+// The answer of a Locator is never an earlier one: Docker can have restarted
+// since the last Tick.
 func (g *Guard) Require() error {
+	if err := g.requireVerified(); err != nil {
+		return err
+	}
+	l, ok := g.NFT.(Locator)
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), EgressTimeout)
+	defer cancel()
+	if err := l.Located(ctx); err != nil {
+		g.logger().Warn("the halvo firewall is not where Docker starts containers now; starts and installs are refused until it is written there", "error", err.Error())
+		return ErrUnavailable
+	}
+	return nil
+}
+
+func (g *Guard) requireVerified() error {
 	deadline := time.NewTimer(EgressTimeout)
 	defer deadline.Stop()
 	for {
@@ -242,6 +282,14 @@ func (g *Guard) ensureNetwork(ctx context.Context) (*NetworkInfo, error) {
 		return nil, err
 	}
 	defer unlock()
+	if g.Mode != nil {
+		if err = g.Mode(ctx); errors.Is(err, ErrOtherDocker) {
+			g.bridgeUnusable(err)
+			return nil, err
+		} else if err != nil {
+			return nil, fmt.Errorf("%w: %w", errModeUnknown, err)
+		}
+	}
 	config := g.config()
 	n, err := g.Docker.Network(ctx, NetworkName)
 	if err != nil {
@@ -783,30 +831,9 @@ func (g *Guard) quarantine(ctx context.Context) {
 // re-resolved when resolve is true. Interrupted observations refuse starts and
 // retry without quarantining a node whose rules were not proven to deviate.
 func (g *Guard) Tick(ctx context.Context, resolve bool) {
-	err := g.check(ctx)
-	if err == nil && resolve && g.Resolve != nil {
-		g.mu.Lock()
-		old := slices.Clone(g.Config.PanelAddrs)
-		g.mu.Unlock()
-		rerr := g.resolve(ctx)
-		g.mu.Lock()
-		changed := !slices.Equal(old, g.Config.PanelAddrs)
-		g.mu.Unlock()
-		if rerr == nil && changed {
-			// A changed panel address is a configuration change, not a
-			// deviation: apply and verify.
-			err = g.refresh(ctx)
-		}
-	}
+	err := bounded(ctx, func(ctx context.Context) error { return g.verify(ctx, resolve) })
 	if err == nil {
-		if !g.Verified() || g.egressPending() {
-			if err = g.refresh(ctx); err == nil {
-				g.logger().Info("halvo bridge and firewall verified again")
-			}
-		}
-		if err == nil {
-			return
-		}
+		return
 	}
 	if ctx.Err() != nil || interrupted(err) {
 		// An incomplete observation proves no deviation. Refuse starts and
@@ -826,14 +853,58 @@ func (g *Guard) Tick(ctx context.Context, resolve bool) {
 		g.logger().Error("halvo bridge or firewall deviates; quarantining", "error", err.Error())
 		g.quarantine(ctx)
 	}
-	if rerr := g.refresh(ctx); rerr != nil {
+	if rerr := bounded(ctx, g.refresh); rerr != nil {
 		g.logger().Error("re-applying the halvo firewall failed; starts and installs stay refused", "error", rerr.Error())
 	}
 }
 
+// bounded runs f for at most CheckTimeout. A command that the end of the time
+// killed counts as interrupted, whatever it reports.
+func bounded(ctx context.Context, f func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, CheckTimeout)
+	defer cancel()
+	err := f(ctx)
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
+}
+
+// verify is the check of a Tick, with a new resolution of the panel if resolve
+// is true, and the way back for a guard that is not verified.
+func (g *Guard) verify(ctx context.Context, resolve bool) error {
+	if err := g.check(ctx); err != nil {
+		return err
+	}
+	if resolve && g.Resolve != nil {
+		g.mu.Lock()
+		old := slices.Clone(g.Config.PanelAddrs)
+		g.mu.Unlock()
+		rerr := g.resolve(ctx)
+		g.mu.Lock()
+		changed := !slices.Equal(old, g.Config.PanelAddrs)
+		g.mu.Unlock()
+		if rerr == nil && changed {
+			// A changed panel address is a configuration change, not a
+			// deviation: apply and verify.
+			if err := g.refresh(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	if g.Verified() && !g.egressPending() {
+		return nil
+	}
+	err := g.refresh(ctx)
+	if err == nil {
+		g.logger().Info("halvo bridge and firewall verified again")
+	}
+	return err
+}
+
 func interrupted(err error) bool {
 	var timeout interface{ Timeout() bool }
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout())
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errModeUnknown) || (errors.As(err, &timeout) && timeout.Timeout())
 }
 
 // Run ticks every CheckInterval, re-resolves the panel hourly and recreates the

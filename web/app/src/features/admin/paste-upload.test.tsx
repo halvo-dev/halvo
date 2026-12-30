@@ -177,7 +177,20 @@ describe("the upload of a panel log", () => {
     const dialog = await openDialog(user);
     await waitFor(() => expect(confirmButton(dialog)).toBeEnabled());
     state.preview = textOf('{"msg":"second"}\n{"msg":"third line"}\n');
+    const reading = deferred();
+    const read = deferred();
+    network.use(
+      onGet("/api/application/logs/{date}/upload-preview", async () => {
+        reading.resolve();
+        await read.promise;
+        return json(state.preview);
+      }),
+    );
     await user.click(confirmButton(dialog));
+    // It keeps the focus while the new text is read, so Enter works afterwards.
+    await reading.promise;
+    expect(within(dialog).getByRole("button", { name: "Uploading…" })).toBeEnabled();
+    read.resolve();
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "The data has changed since the preview.",
     );

@@ -154,6 +154,8 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_DEV` | `--dev` | `false` | enroll, run, doctor, uninstall | allow cleartext on loopback |
 | `HALVOD_DISK_CHECK_INTERVAL` | `--disk-check-interval` | `1m0s` | run, doctor, uninstall | disk measurement interval in the measured modes (10s–3600s) |
 | `HALVOD_DISK_RESERVE` | `--disk-reserve` | `1GiB` | run, doctor, uninstall | minimum free disk reserve |
+| `HALVOD_DOCKER_HOST` | `--docker-host` | – | run, doctor, uninstall | socket of Docker as unix:///&lt;path&gt;; default DOCKER_HOST, then /var/run/docker.sock |
+| `HALVOD_DOCKER_MODE` | `--docker-mode` | `root` | run, doctor, uninstall | root, or rootless for a Docker that runs as an unprivileged user (needs --docker-host; set up by node.sh --docker-mode rootless) |
 | `HALVOD_DOCKER_ROOT_DIR` | `--docker-root-dir` | – | run, doctor, uninstall | dev only: host path whose free space stands for Docker's storage |
 | `HALVOD_IMAGE_MAX_COMPRESSED` | `--image-max-compressed` | `4GiB` | run, doctor, uninstall | largest declared compressed image size |
 | `HALVOD_INSTALLER_MEMORY` | `--installer-memory` | `1024m` | run, doctor, uninstall | minimum installer memory |

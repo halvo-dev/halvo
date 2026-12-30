@@ -162,6 +162,27 @@ func TestNodeInstallUsesOnlyTheUIPin(t *testing.T) {
 	}
 }
 
+// The node gets a rootless Docker only when the run asks for it.
+//
+// Task: TASK-0585 AC-01
+func TestNodeInstallDockerMode(t *testing.T) {
+	module, err := filepath.Abs("../../../web/app/src/features/nodes/install-command.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enroll := openapi.Enrollment{Command: "halvod enroll --panel https://panel.example.com --token token", Token: "token"}
+	for mode, want := range map[string]string{"": "", "root": "", "rootless": " --docker-mode 'rootless'"} {
+		f := &flow{nodeUIModule: module, origin: "https://release.example.com", dockerMode: mode}
+		command, err := f.nodeInstallCommand(context.Background(), enroll, "https://node.example.com:8443", openapi.InstalledVersion{Version: "1.0.0"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, got, _ := strings.Cut(command, shellQuote(f.origin+"/rel")); got != want {
+			t.Errorf("mode %q: %s", mode, command)
+		}
+	}
+}
+
 func TestNestedVMLimitsRemainHardWhilePaperTargetIsReported(t *testing.T) {
 	f := &flow{report: &report{}, paperCeiling: 15 * time.Minute}
 	f.recordBudget("panel", 2*time.Minute, 2*time.Minute)
