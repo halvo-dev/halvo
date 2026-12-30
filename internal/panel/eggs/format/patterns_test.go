@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"regexp/syntax"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,9 +30,10 @@ func TestSharedConfigEditRules(t *testing.T) {
 	var rules struct {
 		Keys      struct{ Valid, Invalid []string } `json:"ini_keys"`
 		Costs     []repeated                        `json:"pattern_costs"`
+		TooLarge  []repeated                        `json:"patterns_too_large"`
 		TooCostly []repeated                        `json:"patterns_too_costly"`
 	}
-	if err := json.Unmarshal(data, &rules); err != nil || len(rules.Keys.Valid) == 0 || len(rules.Keys.Invalid) == 0 || len(rules.Costs) == 0 || len(rules.TooCostly) == 0 {
+	if err := json.Unmarshal(data, &rules); err != nil || len(rules.Keys.Valid) == 0 || len(rules.Keys.Invalid) == 0 || len(rules.Costs) == 0 || len(rules.TooLarge) == 0 || len(rules.TooCostly) == 0 {
 		t.Fatalf("%+v %v", rules, err)
 	}
 	for _, k := range rules.Keys.Valid {
@@ -48,6 +50,11 @@ func TestSharedConfigEditRules(t *testing.T) {
 		var p Patterns
 		if err := p.Check(c.pattern()); err != nil || p.cost != c.Cost {
 			t.Errorf("%.30q × %d: cost %d (%v), want %d", c.pattern(), c.Count, p.cost, err, c.Cost)
+		}
+	}
+	for _, c := range rules.TooLarge {
+		if err := new(Patterns).Check(c.pattern()); !errors.Is(err, ErrPatternCost) {
+			t.Errorf("%.30q × %d: %v", c.pattern(), c.Count, err)
 		}
 	}
 	for _, c := range rules.TooCostly {
@@ -95,7 +102,7 @@ func TestPatternsOfAnEggAreBoundedTogether(t *testing.T) {
 //
 // Task: TASK-0566 AC-02
 func TestPatternsCheckValue(t *testing.T) {
-	r := Rules{Type: "string", Patterns: []string{"^" + strings.Repeat("x{0,1000}", 111) + "$"}}
+	r := Rules{Type: "string", Patterns: []string{"^" + strings.Repeat("x{0,1000}", 6) + "$"}}
 	var p Patterns
 	if err := p.CheckValue(r, strings.Repeat("x", MaxValueBytes-1)+"y"); err != nil || p.matched != 0 {
 		t.Errorf("a costly search: %v, work %d", err, p.matched)
@@ -131,5 +138,139 @@ func TestValidateUpdateKeepsStoredKeys(t *testing.T) {
 	}
 	if errs := Validate(stored); len(errs) != 1 {
 		t.Errorf("a new egg: %v", errs)
+	}
+}
+
+// A pattern that the panel took before stays in the egg that has it, in its
+// rules and its started detection.
+//
+// Task: TASK-0662 AC-02
+func TestValidateUpdateKeepsStoredPatterns(t *testing.T) {
+	large := func(i int) string { return strings.Repeat("x{0,1000}", 7) + strconv.Itoa(i) }
+	egg := func(started, rule string) Definition {
+		d := TestServer()
+		d.Started.Regexes = []string{started}
+		d.Variables = []Variable{{EnvName: "V", Name: "V", UserAccess: "read", Rules: Rules{Type: "string", Patterns: []string{rule}, Values: []string{}}}}
+		return d
+	}
+	stored := egg(large(1), large(2))
+	if errs := Validate(stored); len(errs) != 2 {
+		t.Errorf("a new egg: %v", errs)
+	}
+	d := stored.Clone()
+	d.Name = "Renamed"
+	if errs := ValidateUpdate(d, stored); len(errs) != 0 {
+		t.Errorf("the stored patterns: %v", errs)
+	}
+	if errs := ValidateUpdate(egg(large(1), large(3)), stored); len(errs) != 1 || errs[0].Pointer != "/variables/0/rules/patterns/0" {
+		t.Errorf("another pattern: %v", errs)
+	}
+	// A condition has a smaller limit of its own, which no stored rule lifts.
+	d.ConfigFiles = []ConfigFile{{Path: "a.yml", Parser: "yaml", Edits: []ConfigEdit{{Key: "k", Type: "auto", WhenCurrentMatches: new(large(2))}}}}
+	if errs := ValidateUpdate(d, stored); len(errs) != 1 || errs[0].Pointer != "/config_files/0/edits/0/when_current_matches" {
+		t.Errorf("the pattern of a rule as a condition: %v", errs)
+	}
+}
+
+// The patterns that stay in an egg count before the new ones, so an egg does
+// not grow beyond the bound with every update. One that is beyond it already
+// stays editable and takes no new pattern, until it has room again.
+//
+// Task: TASK-0662 AC-02
+func TestUpdatesShareThePatternBound(t *testing.T) {
+	costly := func(i int) string { return "(?i)[" + strings.Repeat(`\pL`, 220) + strconv.Itoa(i) + "]" } // about 230,000 each: four fit
+	egg := func(condition string, rules ...string) Definition {
+		d := TestServer()
+		d.Variables = []Variable{}
+		for i, p := range rules {
+			name := "V" + strconv.Itoa(i)
+			d.Variables = append(d.Variables, Variable{EnvName: name, Name: name, UserAccess: "read", Rules: Rules{Type: "string", Patterns: []string{p}, Values: []string{}}})
+		}
+		d.ConfigFiles = []ConfigFile{{Path: "a.yml", Parser: "yaml", Edits: []ConfigEdit{{Key: "k", Type: "auto", WhenCurrentMatches: &condition}}}}
+		return d
+	}
+	pointers := func(errs []problem.FieldError) (out string) {
+		for _, e := range errs {
+			out += e.Pointer + " "
+		}
+		return out
+	}
+
+	stored := egg("^a$", costly(1), costly(2))
+	for i, step := range []struct {
+		next Definition
+		want string
+	}{
+		{egg("^a$", costly(1), costly(2), costly(3), costly(4)), ""},
+		// The new pattern stands first and is refused all the same.
+		{egg("^a$", costly(5), costly(1), costly(2), costly(3), costly(4)), "/variables/0/rules/patterns/0 "},
+		{egg("^a$", costly(5), costly(6), costly(3), costly(4)), ""},
+		{egg("^a$", costly(5), costly(6), costly(3), costly(4), costly(7)), "/variables/4/rules/patterns/0 "},
+	} {
+		got := pointers(ValidateUpdate(step.next, stored))
+		if got != step.want {
+			t.Errorf("update %d: %q, want %q", i+1, got, step.want)
+		}
+		if got == "" {
+			stored = step.next
+		}
+	}
+
+	over := egg("^a$", costly(1), costly(2), costly(3), costly(4), costly(5), costly(6))
+	if len(Validate(over)) == 0 {
+		t.Fatal("the egg is within the bound")
+	}
+	d := over.Clone()
+	d.Name = "Renamed"
+	if got := pointers(ValidateUpdate(d, over)); got != "" {
+		t.Errorf("an egg beyond the bound cannot be edited: %q", got)
+	}
+	d.Started.Regexes = []string{"new"}
+	d.ConfigFiles[0].Edits = append(d.ConfigFiles[0].Edits, ConfigEdit{Key: "l", Type: "auto", WhenCurrentMatches: new(costly(6))})
+	if got := pointers(ValidateUpdate(d, over)); got != "/started/regexes/0 /config_files/0/edits/1/when_current_matches " {
+		t.Errorf("new patterns in an egg beyond the bound: %q", got)
+	}
+	d = egg("^a$", costly(1), costly(2), costly(3), costly(7))
+	if got := pointers(ValidateUpdate(d, over)); got != "" {
+		t.Errorf("an egg with room again: %q", got)
+	}
+}
+
+// What a check of a value costs at most, counted and not measured: a search
+// visits each instruction of the compiled pattern at most once per character.
+// The largest accepted pattern of each shape has at most MaxPatternProgram
+// instructions, so the limit and the length of the value bound the work.
+//
+// Task: TASK-0662 AC-01
+func TestWorkOfAValueIsBounded(t *testing.T) {
+	for _, c := range []struct{ prefix, repeat, suffix string }{
+		{"^", "x{0,1000}", "$"}, {"", "x{1000}", ""}, {"", ".{0,1000}", "y"}, {"(?:", "x*", "){1000}y"}, {"(?:", "x?", "){1000}y"},
+		{"(?:", "(?:x|y)", "){1000}"}, {"(?:", "(?:|x)", "){1000}"}, {"(?:", "(x)", "){1000}"}, {"(?:", "[a-z]+?", "){1000}"},
+		{"(?i)(?:", "k", "){1000}"}, {"(?:", `\b`, "){1000}"}, {"", "(?:(?:x{0,10}){0,10}){0,10}", ""}, {"", "(?:x*y+z?)", ""}, {`^(?:`, `\pL{1,64}\.`, `){0,15}$`},
+	} {
+		largest := 0
+		for n := 1; ; n++ {
+			pattern := c.prefix + strings.Repeat(c.repeat, n) + c.suffix
+			if len(pattern) > MaxPatternBytes || new(Patterns).Check(pattern) != nil {
+				break
+			}
+			tree, err := syntax.Parse(pattern, syntax.Perl)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prog, err := syntax.Compile(tree.Simplify())
+			if err != nil {
+				t.Fatal(err)
+			}
+			largest = len(prog.Inst)
+			// The start, the match and the unanchored prefix are not in the estimate.
+			if size := programSize(tree, MaxPatternCost); largest > size+4 || size > MaxPatternProgram {
+				t.Fatalf("%.30q × %d: %d instructions, estimated %d", c.repeat, n, largest, size)
+			}
+		}
+		if largest == 0 {
+			t.Errorf("%q: no pattern of this shape is accepted", c.repeat)
+		}
+		t.Logf("%-32q at most %6d instructions, %4d million steps for a value of %d bytes", c.repeat, largest, largest*(MaxValueBytes+1)/1e6, MaxValueBytes)
 	}
 }

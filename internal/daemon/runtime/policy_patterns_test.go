@@ -45,3 +45,35 @@ func TestPatternsOfASpecAreBoundedTogether(t *testing.T) {
 		}
 	}
 }
+
+// The panel's limit of one pattern holds for a spec that is new on this node. A
+// pattern that the held spec has already stays valid, so that a server of an
+// egg from before the limit goes on (S-07).
+// Task: TASK-0662 AC-02
+func TestValidateNewKeepsHeldPatterns(t *testing.T) {
+	policy := testPolicy("halvo/test-server:m1")
+	spec := func(pattern string) *daemonv1.ServerSpec {
+		s := validSpec()
+		s.Started.Regexes = []string{pattern}
+		return s
+	}
+	large, other, small := strings.Repeat("x{0,1000}", 7), strings.Repeat("y{0,1000}", 7), strings.Repeat("x{0,1000}", 6)
+	for _, c := range []struct {
+		name       string
+		next, held *daemonv1.ServerSpec
+		refused    bool
+	}{
+		{"within the limit", spec(small), nil, false},
+		{"no held spec", spec(large), nil, true},
+		{"another held pattern", spec(large), spec(other), true},
+		{"the held pattern", spec(large), spec(large), false},
+		{"not valid in itself", spec("("), spec("("), true},
+	} {
+		if err := policy.ValidateNew(c.next, c.held); (err != nil) != c.refused || err != nil && Code(err) != "validation_failed" {
+			t.Errorf("%s: %v, want refused %v", c.name, err, c.refused)
+		}
+	}
+	if err := policy.Validate(spec(large)); err != nil {
+		t.Errorf("a held spec: %v", err)
+	}
+}

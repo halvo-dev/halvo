@@ -149,7 +149,7 @@ func (a *actor) pullSpec(generation uint64) error {
 	if err != nil {
 		return err
 	}
-	if err = a.manager.options.Policy.Validate(s); err != nil {
+	if err = a.manager.options.Policy.ValidateNew(s, a.spec); err != nil {
 		return err
 	}
 	if s.GetServerId() != a.record.ID || s.GetGeneration() < generation && !stale {

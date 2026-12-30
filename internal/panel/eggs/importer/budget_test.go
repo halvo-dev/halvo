@@ -113,6 +113,89 @@ func TestLargestEggStaysWithinBudget(t *testing.T) {
 	}
 }
 
+// nativeEgg is a halvo.egg/v1 source with as many patterns as an egg may have,
+// and with a default for each variable to match against its patterns.
+func nativeEgg(t *testing.T, pattern string) []byte {
+	t.Helper()
+	d := format.Definition{
+		Format: format.FormatV1, Name: "Costly", Author: "test@example.test", Tags: []string{}, Features: []string{},
+		Images:      []format.Image{{Label: "Java 21", Ref: "ghcr.io/pterodactyl/yolks:java_21"}},
+		Startup:     []format.StartupCommand{{Label: "Default", Argv: []string{"./server"}}},
+		DefaultPort: 25565, Stop: format.Stop{Kind: format.StopNative}, StopTimeoutSeconds: 30, StartupTimeoutSeconds: 300,
+		Started:     format.Started{Substrings: []string{}, Regexes: slices.Repeat([]string{pattern}, format.MaxStartedEntries)},
+		ConfigFiles: []format.ConfigFile{}, FileDenylist: []string{},
+	}
+	for i := range format.MaxVariables {
+		d.Variables = append(d.Variables, format.Variable{EnvName: fmt.Sprintf("V%d", i), Name: fmt.Sprintf("V%d", i), Default: "aaaa", UserAccess: "write",
+			Rules: format.Rules{Type: "string", Patterns: slices.Repeat([]string{pattern}, format.MaxPatterns), Values: []string{}}})
+	}
+	data, err := format.Canonical(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// S-07: the cost of the patterns bounds the final validation of a native egg, not
+// the clock: with as many patterns as an egg may have, and a clock on which the
+// deadline passes after a few reads, the result is the same.
+//
+// Task: TASK-0662 AC-01
+func TestValidationOfPatternsReadsNoClock(t *testing.T) {
+	start := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	repeats := func(n int) string { return strings.Repeat(".{0,1000}", n) } // about 4000 each
+	largest := format.MaxPatternProgram / 4000
+	for pattern, valid := range map[string]bool{"a": true, repeats(largest): true, repeats(largest + 1): false} {
+		for _, step := range []time.Duration{0, Deadline / 40} {
+			reads := 0
+			res, err := Import(nativeEgg(t, pattern), Options{Now: func() time.Time { reads++; return start.Add(time.Duration(reads) * step) }})
+			if err != nil || res.ErrorCount == 0 != valid {
+				t.Errorf("%d bytes of patterns, %v each read: %v, %d errors, want valid %v", len(pattern), step, err, res.ErrorCount, valid)
+			}
+			if most := 3 + MaxNodes/64; reads > most {
+				t.Errorf("%d clock reads, want at most %d", reads, most)
+			}
+		}
+	}
+}
+
+// An egg with a pattern over the size limit is still imported: the pattern is
+// dropped with a warning, like one that RE2 does not take.
+//
+// Task: TASK-0662 AC-02
+func TestTooLargePatternIsDropped(t *testing.T) {
+	large := strings.Repeat("x{1000}", 7)
+	data, err := json.Marshal(map[string]any{
+		"meta": map[string]any{"version": FormatPTDLv2}, "name": "Large", "author": "test@example.test", "startup": "./server",
+		"docker_images": map[string]any{"Java 21": "ghcr.io/pterodactyl/yolks:java_21"},
+		"config":        map[string]any{"files": "{}", "logs": "{}", "stop": "stop", "startup": `{"done": ["Done", "regex:` + large + `", "regex:up$"]}`},
+		"variables": []map[string]any{{"name": "V", "env_variable": "V", "default_value": "x", "user_viewable": true, "user_editable": true,
+			"rules": []string{"required", "regex:/" + large + "/", "regex:/x/"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Import(data, Options{})
+	if err != nil || res.ErrorCount != 0 {
+		t.Fatalf("not imported: %v, %v", err, res.Issues)
+	}
+	if got := res.Definition.Started.Regexes; !slices.Equal(got, []string{"up$"}) {
+		t.Errorf("started patterns %q", got)
+	}
+	if got := res.Definition.Variables[0].Rules.Patterns; !slices.Equal(got, []string{"x"}) {
+		t.Errorf("rule patterns %q", got)
+	}
+	dropped := 0
+	for _, i := range res.Issues {
+		if i.Severity == SeverityWarning && strings.Contains(i.Detail, "too complex") {
+			dropped++
+		}
+	}
+	if dropped != 2 {
+		t.Errorf("%d warnings about the size, want 2: %v", dropped, res.Issues)
+	}
+}
+
 // freeText answers without compiling a pattern what the translated rules say.
 //
 // Task: TASK-0565 AC-00

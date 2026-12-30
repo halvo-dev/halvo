@@ -23,17 +23,50 @@ var (
 func Validate(d Definition) []problem.FieldError { return (&validator{}).validate(d) }
 
 // ValidateUpdate is Validate for a definition that replaces a stored one. A key
-// of a config edit that the stored definition has in the same file is kept,
-// also if a later version of the panel no longer takes it: the egg must stay
-// editable without repairing that edit first.
+// of a config edit that the stored definition has in the same file is kept, and
+// so are its patterns, also if a later version of the panel no longer takes
+// them: the egg must stay editable without repairing them first. The patterns
+// that d still has count towards MaxPatternCost before the new ones do, so an
+// egg does not grow beyond the bound one update at a time.
 func ValidateUpdate(d, stored Definition) []problem.FieldError {
-	v := &validator{kept: map[storedKey]bool{}}
+	v := &validator{kept: map[storedKey]bool{}, conditions: map[string]bool{}}
 	for _, f := range stored.ConfigFiles {
 		for _, e := range f.Edits {
 			v.kept[storedKey{f.Path, f.Parser, e.Key}] = true
 		}
 	}
+	patterns, conditions := patternsOf(stored)
+	still := map[string]bool{}
+	a, b := patternsOf(d)
+	for _, s := range slices.Concat(a, b) {
+		still[s] = true
+	}
+	for _, s := range conditions {
+		v.conditions[s] = true
+	}
+	for _, s := range slices.Concat(patterns, conditions) {
+		if still[s] {
+			v.patterns.keep(s)
+		}
+	}
 	return v.validate(d)
+}
+
+// patternsOf lists the patterns of the rules and the started detection, and the
+// conditions of the config edits.
+func patternsOf(d Definition) (patterns, conditions []string) {
+	patterns = slices.Clone(d.Started.Regexes)
+	for _, variable := range d.Variables {
+		patterns = append(patterns, variable.Rules.Patterns...)
+	}
+	for _, f := range d.ConfigFiles {
+		for _, e := range f.Edits {
+			if e.WhenCurrentMatches != nil {
+				conditions = append(conditions, *e.WhenCurrentMatches)
+			}
+		}
+	}
+	return patterns, conditions
 }
 
 // storedKey is the key of a config edit in its file.
@@ -59,9 +92,10 @@ func WithPrefix(prefix string, errs []problem.FieldError) []problem.FieldError {
 }
 
 type validator struct {
-	errs     []problem.FieldError
-	patterns Patterns
-	kept     map[storedKey]bool // see ValidateUpdate
+	errs       []problem.FieldError
+	patterns   Patterns
+	kept       map[storedKey]bool // see ValidateUpdate
+	conditions map[string]bool    // likewise
 }
 
 func (v *validator) fail(ptr string) {
@@ -450,7 +484,7 @@ func (v *validator) configFiles(files []ConfigFile, declared func(string) bool) 
 			if e.WhenCurrentEquals != nil {
 				v.text(ep+"/when_current_equals", *e.WhenCurrentEquals, 0, MaxWhenBytes)
 			}
-			if e.WhenCurrentMatches != nil && (e.WhenCurrentEquals != nil || v.patterns.CheckEdit(*e.WhenCurrentMatches) != nil) {
+			if e.WhenCurrentMatches != nil && (e.WhenCurrentEquals != nil || !v.conditions[*e.WhenCurrentMatches] && v.patterns.CheckEdit(*e.WhenCurrentMatches) != nil) {
 				v.fail(ep + "/when_current_matches")
 			}
 		}
