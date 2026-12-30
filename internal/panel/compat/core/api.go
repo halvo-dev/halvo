@@ -1,6 +1,9 @@
 package core
 
 import (
+	"bufio"
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +13,7 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,13 +122,20 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request, presented Presented)
 		start := a.cfg.Clock.Now()
 		ctx := authz.WithGrantCache(r.Context())
 		call := &Call{Dialect: presented.Dialect, path: "/" + strings.Trim(r.URL.EscapedPath(), "/"), publicURL: a.cfg.PublicURL, authz: a.cfg.Authz}
+		status, cut := 0, true
+		defer func() { // also when stream breaks off with a panic
+			if cut {
+				status = call.sent
+			}
+			a.cfg.Logger.LogAttrs(ctx, slog.LevelInfo, "compat request", slog.String("route", call.template()), slog.String("method", r.Method),
+				slog.Int("status", status), slog.Bool("cut", cut), slog.Duration("duration", a.cfg.Clock.Now().Sub(start)), slog.String("key_id", call.Key.ID),
+				slog.String("ip", authhttp.ClientIP(r).String()))
+		}()
 		status, err := a.answer(ctx, w, r, presented, match, call)
 		if err != nil {
 			status = a.writeFailure(ctx, w, call, err)
 		}
-		a.cfg.Logger.LogAttrs(ctx, slog.LevelInfo, "compat request", slog.String("route", call.template()), slog.String("method", r.Method),
-			slog.Int("status", status), slog.Duration("duration", a.cfg.Clock.Now().Sub(start)), slog.String("key_id", call.Key.ID),
-			slog.String("ip", authhttp.ClientIP(r).String()))
+		cut = false
 	})).ServeHTTP(w, r)
 }
 
@@ -225,24 +236,18 @@ func (a *API) reply(w http.ResponseWriter, call *Call, reply Reply) error {
 			defer func() { _ = body.Close() }()
 		}
 	}
-	if (reply.Raw != nil) != (len(route.RawResponse) > 0) || reflect.TypeOf(reply.Body) != reflect.TypeOf(route.Response) {
+	if reply.List != nil && reply.List.From != nil {
+		defer func() { _ = reply.List.From.Close() }()
+	}
+	if reply.List != nil && reply.Raw == nil && reply.Body == nil {
+		return a.replyList(w, call, reply.List)
+	}
+	if reply.List != nil || (reply.Raw != nil) != (len(route.RawResponse) > 0) || reflect.TypeOf(reply.Body) != reflect.TypeOf(route.Response) {
 		return fmt.Errorf("compat: the answer of route %s is %T", route.ID, reply.Body)
 	}
 	switch {
 	case reply.Raw != nil:
-		media, _, _ := strings.Cut(reply.Raw.MediaType, ";")
-		if !slices.Contains(route.RawResponse, media) {
-			return fmt.Errorf("compat: route %s does not answer %s", route.ID, media)
-		}
-		w.Header().Set("Content-Type", reply.Raw.MediaType)
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(route.Status)
-		if _, err := io.Copy(w, reply.Raw.Body); err != nil {
-			// The status is out: the client sees a body that ends too early.
-			a.cfg.Logger.LogAttrs(context.Background(), slog.LevelWarn, "compat answer cut", slog.String("route", route.ID), slog.String("error", err.Error()))
-			panic(http.ErrAbortHandler)
-		}
-		return nil
+		return a.replyRaw(w, call, reply.Raw)
 	case reply.Body == nil:
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(route.Status)
@@ -255,6 +260,121 @@ func (a *API) reply(w http.ResponseWriter, call *Call, reply Reply) error {
 	write(w, route.Status, raw)
 	return nil
 }
+
+func (a *API) replyRaw(w http.ResponseWriter, call *Call, raw *Raw) error {
+	route := call.Route
+	media, _, _ := strings.Cut(raw.MediaType, ";")
+	switch {
+	case !slices.Contains(route.RawResponse, media):
+		return fmt.Errorf("compat: route %s does not answer %s", route.ID, media)
+	case raw.Length < 0:
+		return fmt.Errorf("compat: an answer of route %s has no length", route.ID)
+	}
+	return a.stream(w, call, raw.MediaType, raw.Length, func(out io.Writer) error {
+		n, err := io.Copy(out, io.LimitReader(raw.Body, raw.Length+1))
+		if err == nil && n != raw.Length {
+			err = fmt.Errorf("compat: an answer of route %s has another length than it says", route.ID)
+		}
+		return err
+	})
+}
+
+// replyList writes a list as compat.Encode writes the whole one.
+func (a *API) replyList(w http.ResponseWriter, call *Call, list *List) error {
+	route := call.Route
+	item, err := itemOf(route)
+	if err != nil {
+		return err
+	}
+	frame, err := compat.Encode(call.Dialect, route.Response)
+	if err != nil {
+		return err
+	}
+	head, ok := bytes.CutSuffix(frame, []byte("]}"))
+	if !ok {
+		return fmt.Errorf("compat: the answer of route %s does not end with its items", route.ID)
+	}
+	return a.stream(w, call, "application/json", -1, func(out io.Writer) error {
+		if _, err := out.Write(head); err != nil {
+			return err
+		}
+		var failed error // counts also if Each goes on after it
+		separator := ""
+		err := list.Each(func(v any) error {
+			if failed != nil {
+				return failed
+			}
+			var raw []byte
+			if reflect.TypeOf(v) != item {
+				failed = fmt.Errorf("compat: an item of route %s is %T", route.ID, v)
+			} else if raw, failed = compat.Encode(call.Dialect, v); failed == nil {
+				_, failed = fmt.Fprintf(out, "%s%s", separator, raw)
+			}
+			separator = ","
+			return failed
+		})
+		if err = cmp.Or(failed, err); err != nil {
+			return err
+		}
+		_, err = io.WriteString(out, "]}")
+		return err
+	})
+}
+
+// itemOf returns the type of the items of a route whose answer is a list
+// without pages: an object with data and nothing else that varies.
+func itemOf(route *compat.Route) (reflect.Type, error) {
+	if t := reflect.TypeOf(route.Response); t != nil && t.Kind() == reflect.Struct && t.NumField() == 2 {
+		if data := t.Field(1); data.Name == "Data" && data.Type.Kind() == reflect.Slice {
+			return data.Type.Elem(), nil
+		}
+	}
+	return nil, fmt.Errorf("compat: the answer of route %s is no list without pages", route.ID)
+}
+
+// early is how much of an answer is ready before its status goes out.
+const early = 32 << 10
+
+// stream writes an answer while it is made, of length bytes or, with -1, of an
+// unknown size. An error before the status is out is returned and answered as
+// any other. After that the connection breaks off, so that the client never
+// takes a part for the whole.
+func (a *API) stream(w http.ResponseWriter, call *Call, media string, length int64, body func(io.Writer) error) error {
+	route := call.Route
+	started := false
+	start := func(length int64) {
+		started, call.sent = true, route.Status
+		h := w.Header()
+		h.Set("Content-Type", media)
+		h.Set("Cache-Control", "no-store")
+		if length >= 0 {
+			h.Set("Content-Length", strconv.FormatInt(length, 10))
+		}
+		w.WriteHeader(route.Status)
+	}
+	out := bufio.NewWriterSize(writerFunc(func(p []byte) (int, error) {
+		if !started {
+			start(length)
+		}
+		return w.Write(p)
+	}), early)
+	err := body(out)
+	if err == nil {
+		if !started {
+			start(int64(out.Buffered()))
+		}
+		err = out.Flush()
+	}
+	if err != nil && started {
+		a.cfg.Logger.LogAttrs(context.Background(), slog.LevelWarn, "compat answer cut", slog.String("route", route.ID), slog.String("error", err.Error()))
+		panic(http.ErrAbortHandler)
+	}
+	return err
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 // allowOrigin lets a browser at a listed origin read the answer (D4). There
 // is never a wildcard and never a credential.

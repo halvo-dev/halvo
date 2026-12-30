@@ -16,6 +16,7 @@ import (
 // dockerSuite matches a step that runs a Go or E2E suite with Docker
 // fixtures: task test[:x], task e2e[:x] or an accheck-wrapped go test.
 // The denylist oracle (halvo_gitoracle) needs git and no Docker (TASK-0626).
+// The tests behind halvo_e2e use servers of their own process (TASK-0716).
 // test:install and test:fresh-vm bring their own containers or VM.
 var dockerSuite = regexp.MustCompile(`(?m)(^|\s)(task (test|e2e|attack)(:[\w-]+)?|go run \./tools/(accheck run|ci/testselect go))\b`)
 
@@ -50,6 +51,9 @@ func TestDockerJobsPrepareHostBeforeFixtures(t *testing.T) {
 			needs := false
 			for _, step := range job.Steps {
 				if strings.Contains(step.Run, " -name gitoracle -format gotest -- go test -count=1 -tags halvo_gitoracle ") {
+					continue
+				}
+				if strings.HasPrefix(step.Run, "go run ./tools/ci/testselect go -tags halvo_e2e -run ") {
 					continue
 				}
 				for _, m := range dockerSuite.FindAllStringSubmatch(step.Run, -1) {

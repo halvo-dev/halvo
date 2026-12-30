@@ -25,7 +25,8 @@ import (
 )
 
 // The classes of rejection; every error of this package matches exactly
-// one of them (ErrSchema included) with errors.Is.
+// one of them (ErrSchema included) with errors.Is. Only the error of the
+// source of a NewReader comes back as it is.
 var (
 	ErrTooLarge  = errors.New("strictjson: document too large")
 	ErrTooDeep   = errors.New("strictjson: nested too deeply")
@@ -80,6 +81,7 @@ type Decoder struct {
 	dec      *jsontext.Decoder
 	maxDepth int
 	err      error
+	in       *stream // nil for NewDecoder
 }
 
 // NewDecoder starts reading data.
@@ -119,9 +121,13 @@ func (d *Decoder) Token() (any, error) {
 	if d.err != nil {
 		return nil, d.err
 	}
+	at := d.in.begin(d.dec)
 	tok, err := d.dec.ReadToken()
 	if err != nil {
-		return nil, d.fail(classify(err))
+		return nil, d.fail(d.in.classify(err))
+	}
+	if err := d.in.token(d.dec, at, tok); err != nil {
+		return nil, d.fail(err)
 	}
 	switch k := tok.Kind(); k {
 	case '{', '[':
@@ -150,6 +156,7 @@ func (d *Decoder) More() bool {
 	if d.err != nil {
 		return false
 	}
+	d.in.begin(d.dec)
 	k := d.dec.PeekKind()
 	return k != 0 && k != '}' && k != ']'
 }
@@ -161,9 +168,13 @@ func (d *Decoder) Value() (json.RawMessage, error) {
 		return nil, d.err
 	}
 	depth := d.dec.StackDepth()
+	at := d.in.begin(d.dec)
 	v, err := d.dec.ReadValue()
 	if err != nil {
-		return nil, d.fail(classify(err))
+		return nil, d.fail(d.in.classify(err))
+	}
+	if err := d.in.value(d.dec, at, v); err != nil {
+		return nil, d.fail(err)
 	}
 	if k := v.Kind(); k == '{' || k == '[' {
 		sub := &Decoder{dec: jsontext.NewDecoder(bytes.NewReader(v)), maxDepth: d.maxDepth - depth}
@@ -204,7 +215,11 @@ func (d *Decoder) End() error {
 	if d.dec.StackDepth() != 0 {
 		return d.fail(reject(ErrSyntax, "unterminated value"))
 	}
+	d.in.begin(d.dec)
 	if _, err := d.dec.ReadToken(); !errors.Is(err, io.EOF) {
+		if own := d.in.own(err); own != nil {
+			return d.fail(own)
+		}
 		return d.fail(reject(ErrTrailing, ""))
 	}
 	return nil

@@ -48,10 +48,15 @@ var (
 	// nat64 and sixToFour embed an IPv4 address that is checked as well.
 	nat64     = prefixes("64:ff9b::/96")
 	sixToFour = prefixes("2002::/16")
+	// publicIPv6 is the only space that IANA assigns to global unicast. The
+	// rest of IPv6 is reserved or has another purpose, such as the
+	// IPv4-translated ::ffff:0:a.b.c.d (RFC 2765).
+	publicIPv6 = prefixes("2000::/3")
 
 	// specialPurpose holds the IANA special-purpose ranges (RFC 6890 and
 	// successors) that are not globally reachable unicast. The public mode
-	// blocks them all (D-NET-02: incl. NAT64, CGNAT and 0.0.0.0/8).
+	// blocks them all (D-NET-02: incl. NAT64, CGNAT and 0.0.0.0/8), and
+	// every IPv6 address outside publicIPv6.
 	specialPurpose = prefixes(
 		"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
 		"172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16",
@@ -87,7 +92,7 @@ func (p policy) check(a netip.Addr) error {
 		return fmt.Errorf("%w: %s is unspecified, link-local, multicast or reserved", ErrBlockedAddress, a)
 	}
 	if p.public {
-		if !a.IsGlobalUnicast() || inAny(specialPurpose, a) {
+		if !a.IsGlobalUnicast() || inAny(specialPurpose, a) || a.Is6() && !inAny(publicIPv6, a) {
 			return fmt.Errorf("%w: %s is not a public unicast address", ErrBlockedAddress, a)
 		}
 		return nil

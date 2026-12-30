@@ -176,6 +176,7 @@ type goJob struct {
 }
 
 var goJobs = []goJob{
+	{"go-lint", []string{"./internal/panel/compat/datapath", "./internal/shared/safehttp", "./internal/panel/app", "./internal/panel/platform/updates/helper", "./internal/daemon/api", "./internal/daemon/platform"}},
 	{"go-tests-1", []string{"./cmd/...", "./deploy/...", "./internal/daemon/...", "./internal/panel/auth/...", "./internal/shared/...", "./test/..."}},
 	{"go-tests-2", []string{"./internal/panel/...", "!./internal/panel/auth/...", "!./internal/panel/httpapi/..."}},
 	{"go-tests-3", []string{"./gen/...", "./tools/...", "./internal/panel/httpapi/..."}},

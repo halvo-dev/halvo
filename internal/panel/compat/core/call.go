@@ -33,6 +33,7 @@ type Call struct {
 	RawLength int64
 
 	body      input  // see Decode
+	sent      int    // the status of an answer whose first part is out
 	path      string // of the request, escaped
 	publicURL func(ctx context.Context) (*url.URL, error)
 	authz     *authz.Authorizer
@@ -44,13 +45,30 @@ type Reply struct {
 	Body any
 	// Raw is the body of a route that answers no JSON.
 	Raw *Raw
+	// List is a list without pages that is written as it is read, instead of a
+	// Body.
+	List *List
 }
 
 // Raw is a body that is passed through.
 type Raw struct {
 	MediaType string
+	// Length is the exact size of Body, which the client needs to tell a whole
+	// answer from one that broke off.
+	Length int64
 	// Body is passed on as it is read. The API closes it if it can be closed.
 	Body io.Reader
+}
+
+// List is the content of a list whose size the panel does not want to hold.
+type List struct {
+	// Each gives write the items one by one, of the type that the list of the
+	// route has, and returns the first error, also the one of write. An error
+	// ends the answer: it is a normal one while little is written, and later
+	// the connection breaks off.
+	Each func(write func(item any) error) error
+	// From is closed when the answer ends, if there is one.
+	From io.Closer
 }
 
 // HandlerFunc answers one route.

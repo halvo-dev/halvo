@@ -157,6 +157,20 @@ every other test of these trees. A new package with such a file must be added to
 the job and to its `task test:restic:*`; `TestResticJobsCoverTaggedPackages`
 fails until it is.
 
+### Tests with the tag `halvo_e2e`
+
+The programs of the end-to-end tests have code that no release has: they reach
+test origins and a node without TLS. A step of the job `go lint` runs the tests
+of this code, because the job runs for every change, has built the same packages
+without the race detector, and the tests need no Docker. The selector still
+leaves out the packages that a pull request cannot affect.
+
+The step names its packages and filters the tests by name, so that it does not
+repeat the ordinary tests of these packages. `TestE2ETagStepRunsEveryTest`
+fails for a test behind the tag that the step does not run. A test file that
+needs a file with `!halvo_e2e` needs that line too. `task lint` notices a
+missing one with `go vet -tags halvo_e2e ./...`.
+
 ### Attack proof mapping
 
 `attackcheck check` follows the selector invocations in `ci.yml`, including

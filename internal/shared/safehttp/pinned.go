@@ -38,6 +38,10 @@ type Peer struct {
 	dialer    *peerDialer
 	transport *http.Transport
 	client    *http.Client
+	// large carries DoUpTo and DialWebSocket (pinned_stream.go).
+	large *http.Transport
+	// verify checks the connection of every response.
+	verify func(*tls.ConnectionState) error
 }
 
 // PinnedPeer returns the client for node-to-node transfer streams to the
@@ -68,7 +72,8 @@ type Peer struct {
 // MaxResponseHeaderBytes and MaxResponseBytes, and the dial and handshake
 // timeouts are the safehttp limits. A stream can be long, and the target
 // checks and publishes it before it answers, so nothing here limits either:
-// the caller bounds both with a deadline on the request context.
+// the caller bounds both with a deadline on the request context. DoUpTo and
+// DialWebSocket have bounds of their own, also for the answer.
 func PinnedPeer(ctx context.Context, rawURL string, spki []byte) (*Peer, error) {
 	return newPinnedPeer(ctx, rawURL, spki, nil, nil)
 }
@@ -109,37 +114,59 @@ func newPinnedPeer(ctx context.Context, rawURL string, spki []byte, r Resolver, 
 			return nil, err
 		}
 	}
-	peer := &Peer{base: target.String(), target: target, pin: pin}
-	peer.dialer = &peerDialer{target: target, addrs: addrs, port: uint16(port), next: policyDialer}
+	return newPeer(target, pin, &peerDialer{target: target, addrs: addrs, port: uint16(port), next: policyDialer}), nil
+}
+
+// newPeer returns the client that reaches target through dialer.
+func newPeer(target *authority, pin [sha256.Size]byte, dialer *peerDialer) *Peer {
+	peer := &Peer{base: target.String(), target: target, pin: pin, dialer: dialer}
+	peer.verify = peer.verifyResponse
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetHTTP2(true)
-	peer.transport = &http.Transport{
+	peer.transport = peer.newTransport(protocols)
+	// Do has no limit for the answer, unlike every other client of this
+	// package: it would run from the last byte of the stream, and the work of
+	// the target after it grows with the transfer. The deadline of the request
+	// context bounds the wait (SPEC-0011 D10, D35).
+	peer.transport.ResponseHeaderTimeout = 0
+	peer.client = peer.newClient(&peerGuard{peer: peer, next: peer.transport})
+
+	// Over HTTP/2 a response that nobody reads fills a buffer of up to 4 MiB
+	// here; over HTTP/1.1 it waits at the sender. A WebSocket needs HTTP/1.1.
+	http1 := new(http.Protocols)
+	http1.SetHTTP1(true)
+	peer.large = peer.newTransport(http1)
+	peer.large.DisableCompression = true
+	return peer
+}
+
+func (p *Peer) newClient(guard *peerGuard) *http.Client {
+	return &http.Client{
+		Transport:     guard,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrRedirect },
+	}
+}
+
+func (p *Peer) newTransport(protocols *http.Protocols) *http.Transport {
+	return &http.Transport{
 		Proxy:       nil, // never from the environment
-		DialContext: peer.dialer.DialContext,
+		DialContext: p.dialer.DialContext,
 		TLSClientConfig: &tls.Config{
 			MinVersion: tls.VersionTLS12,
 			// Chain and host name verification are replaced by the exact
 			// key pin in VerifyConnection, which crypto/tls runs on every
 			// handshake, resumed ones included. No CA can vouch for a peer.
 			InsecureSkipVerify: true, //nolint:gosec // replaced by the SPKI pin (SPEC-0011 D28, D40)
-			VerifyConnection:   peer.verifyConnection,
+			VerifyConnection:   p.verifyConnection,
 			// No ClientSessionCache: sessions are never resumed.
 		},
-		TLSHandshakeTimeout: TLSHandshakeTimeout,
-		// No ResponseHeaderTimeout, unlike every other client of this
-		// package: it would run from the last byte of the stream, and the
-		// work of the target after it grows with the transfer. The deadline
-		// of the request context bounds the wait (SPEC-0011 D10, D35).
+		TLSHandshakeTimeout:    TLSHandshakeTimeout,
+		ResponseHeaderTimeout:  ResponseHeaderTimeout,
 		MaxResponseHeaderBytes: MaxResponseHeaderBytes,
 		IdleConnTimeout:        IdleConnTimeout,
 		Protocols:              protocols,
 	}
-	peer.client = &http.Client{
-		Transport:     &peerGuard{peer: peer},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrRedirect },
-	}
-	return peer, nil
 }
 
 // parsePinnedPeer validates the URL and the pin without any lookup.
@@ -286,6 +313,16 @@ func (p *Peer) verifyConnection(cs tls.ConnectionState) error {
 	return nil
 }
 
+// verifyResponse is belt and braces for pooled connections: the handshake
+// already checked the pin, and every response must come over a connection that
+// has it.
+func (p *Peer) verifyResponse(cs *tls.ConnectionState) error {
+	if cs == nil || !cs.HandshakeComplete || !p.pinned(cs.PeerCertificates) {
+		return ErrPeerKeyMismatch
+	}
+	return nil
+}
+
 func (p *Peer) pinned(certs []*x509.Certificate) bool {
 	if len(certs) == 0 || certs[0] == nil {
 		return false
@@ -319,6 +356,7 @@ func (p *Peer) BaseURL() string {
 func (p *Peer) CloseIdleConnections() {
 	if p != nil && p.transport != nil {
 		p.transport.CloseIdleConnections()
+		p.large.CloseIdleConnections()
 	}
 }
 
@@ -326,26 +364,46 @@ func (p *Peer) CloseIdleConnections() {
 // response after it, and bounds the response body.
 type peerGuard struct {
 	peer *Peer
+	next *http.Transport
+	// limit is the bound of DoUpTo; zero is the one of Do.
+	limit int64
+	// upgrade is set for the handshake of DialWebSocket, the only request
+	// that may ask for another protocol.
+	upgrade bool
 }
 
 func (g *peerGuard) RoundTrip(req *http.Request) (*http.Response, error) {
 	p := g.peer
 	if req.URL == nil || req.URL.Opaque != "" || !p.target.matches(req.URL) ||
-		req.Method == http.MethodConnect || req.Header.Get("Upgrade") != "" ||
+		req.Method == http.MethodConnect || (req.Header.Get("Upgrade") != "") != g.upgrade ||
 		(req.Host != "" && !sameAuthority(req.Host, req.URL)) {
 		closeBody(req)
 		return nil, fmt.Errorf("%w: peer requests must go to %s", ErrWrongAuthority, p.target)
 	}
-	resp, err := p.transport.RoundTrip(req)
+	resp, err := g.next.RoundTrip(req)
 	if err != nil {
 		return nil, err
 	}
-	// Belt and braces for pooled connections: the handshake already checked
-	// the pin, and every response must come over a connection that has it.
-	if resp.TLS == nil || !resp.TLS.HandshakeComplete || !p.pinned(resp.TLS.PeerCertificates) {
+	if err := p.verify(resp.TLS); err != nil {
 		_ = resp.Body.Close()
-		return nil, ErrPeerKeyMismatch
+		return nil, err
 	}
-	resp.Body = &limitedBody{rc: resp.Body, left: MaxResponseBytes}
+	switch {
+	case g.upgrade && resp.StatusCode == http.StatusSwitchingProtocols:
+		return resp, nil // its body is the connection
+	case resp.StatusCode == http.StatusSwitchingProtocols:
+		// Nobody asked for it, and the end of the request context does not
+		// end reading from such a body.
+		_ = resp.Body.Close()
+		return nil, ErrUnframedResponse
+	case g.limit == 0:
+		resp.Body = &limitedBody{rc: resp.Body, left: MaxResponseBytes}
+		return resp, nil
+	}
+	if err := checkLarge(resp, g.limit); err != nil {
+		_ = resp.Body.Close()
+		return nil, err
+	}
+	resp.Body = &limitedBody{rc: resp.Body, left: g.limit}
 	return resp, nil
 }

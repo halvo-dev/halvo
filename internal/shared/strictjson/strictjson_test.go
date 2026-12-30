@@ -203,15 +203,21 @@ func TestUnmarshal(t *testing.T) {
 }
 
 // FuzzCheck: whatever Check accepts is valid JSON for encoding/json, has no
-// duplicate names, and Check never panics.
+// duplicate names, and Check never panics. A stream of the same bytes gets the
+// same verdict; with a small bound the only other one is ErrTooLarge.
 func FuzzCheck(f *testing.F) {
-	for _, s := range []string{`{}`, `{"a":[1,{"b":null}]}`, `{"a":1,"a":2}`, `"\ud800"`, `[[[[[]]]]]`, "{\"\xff\":1}"} {
+	for _, s := range []string{`{}`, `{"a":[1,{"b":null}]}`, `{"a":1,"a":2}`, `"\ud800"`, `[[[[[]]]]]`, "{\"\xff\":1}", ` [ 1 , "aé" ] x`, `123456789`} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if strictjson.Check(data, strictjson.Limits{MaxBytes: 4096, MaxDepth: 4}) == nil && !json.Valid(data) {
 			t.Fatalf("Check accepted invalid JSON %q", data)
 		}
+		if len(data) == 0 || len(data) > 4096 {
+			return
+		}
+		same(t, "fuzz", string(data), strictjson.Limits{MaxDepth: 4})
+		sameWithLittle(t, string(data), 1+int(data[0])+int(data[len(data)-1]), strictjson.Limits{MaxDepth: 4})
 	})
 }
 

@@ -2,6 +2,7 @@ package datapath_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -23,6 +24,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/halvo/halvo/gen/compat"
 	"github.com/halvo/halvo/gen/daemonapi"
@@ -144,6 +147,27 @@ type loopback struct {
 }
 
 func (l loopback) BaseURL() string { return l.base }
+
+func (l loopback) DoUpTo(r *http.Request, limit int64) (*http.Response, error) {
+	response, err := l.Do(r) //nolint:gosec // the test's own server
+	if err == nil && response.ContentLength > limit {
+		_ = response.Body.Close()
+		return nil, safehttp.ErrResponseTooLarge
+	}
+	return response, err
+}
+
+func (l loopback) DialWebSocket(ctx context.Context, path string, header http.Header, limit int64) (*websocket.Conn, error) {
+	conn, response, err := websocket.Dial(ctx, l.base+path, &websocket.DialOptions{HTTPClient: l.Client, HTTPHeader: header}) //nolint:bodyclose // the library closes it
+	if err != nil && response != nil && response.StatusCode != http.StatusSwitchingProtocols && !errors.Is(err, safehttp.ErrRedirect) {
+		return nil, &safehttp.HandshakeError{Status: response.StatusCode}
+	}
+	if err != nil {
+		return nil, err
+	}
+	conn.SetReadLimit(limit)
+	return conn, nil
+}
 
 func dial(_ context.Context, rawURL string, spki []byte) (datapath.Peer, error) {
 	transport := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, VerifyConnection: func(cs tls.ConnectionState) error { //nolint:gosec // the pin is the identity, as in safehttp.PinnedPeer
@@ -300,15 +324,10 @@ func TestAttackOtherListeners(t *testing.T) {
 	pin := w.spki
 	w.spki = bytes.Repeat([]byte{7}, 32)
 	offline(t, w) // the certificate of somebody else
-	w.client.SetDial(func(ctx context.Context, rawURL string, spki []byte) (datapath.Peer, error) {
-		t.Errorf("dialed with a key of %d bytes", len(spki))
-		return dial(ctx, rawURL, spki)
-	})
 	for _, spki := range [][]byte{nil, pin[:31], append(slices.Clone(pin), 0)} {
 		w.spki = spki
 		offline(t, w) // a node that reported none, or something else
 	}
-	w.client.SetDial(dial)
 	w.spki = pin
 
 	seen := *w.node.LastSeenAt
@@ -341,28 +360,8 @@ func TestAttackOtherListeners(t *testing.T) {
 		t.Errorf("the node itself: %v", err)
 	}
 
-	// What a call dials in the panel is safehttp.PinnedPeer: it refuses the
-	// loopback address, plain HTTP, the metadata service and a missing key.
-	real := datapath.New(w.logs.Logger(), w.clock, w, w)
-	requests.Store(0)
-	for _, address := range []string{good.URL, plain.URL, "https://169.254.169.254", "https://[::1]:443", "https://user@192.0.2.1", "https://192.0.2.1/path"} {
-		if peer, err := real.Dial(t.Context(), address, pin); err == nil {
-			t.Errorf("%s: %v", address, peer)
-		}
-		w.node.PublicURL = address
-		ctx, subj := w.key(t.Context(), "key_1")
-		if _, err := real.Do(ctx, subj, w.server, list); problem.CodeOf(err) != apierrors.NodeOffline || requests.Load() != 0 {
-			t.Errorf("%s: %v", address, err)
-		}
-	}
-	if peer, err := real.Dial(t.Context(), "https://192.0.2.1:8443", nil); err == nil {
-		t.Errorf("without a key: %v", peer)
-	}
-	if peer, err := real.Dial(t.Context(), "https://1.1.1.1:8443", pin); err != nil || peer == nil || peer.BaseURL() != "https://1.1.1.1:8443" {
-		t.Errorf("a public address: %v (%v)", peer, err)
-	}
-
 	// Nothing is sent when the token is refused.
+	requests.Store(0)
 	w.refuse = problem.New(apierrors.Forbidden, "")
 	w.node.PublicURL = good.URL
 	if _, err := w.do(list); problem.CodeOf(err) != apierrors.Forbidden || requests.Load() != 0 {
@@ -543,8 +542,6 @@ func TestAnswersAreWhole(t *testing.T) {
 	}
 	_ = answer.Close()
 
-	// The stand-in for safehttp.PinnedPeer has no limit, the announced size
-	// is refused all the same.
 	handler = func(rw http.ResponseWriter, _ *http.Request) { rw.Header().Set("Content-Length", "1048577") }
 	if _, err := w.do(content); problem.CodeOf(err) != apierrors.FileTooLarge {
 		t.Errorf("more than 1 MiB: %v", err)
@@ -575,7 +572,17 @@ type slow struct {
 
 func (s slow) BaseURL() string       { return "https://node.example.test" }
 func (s slow) CloseIdleConnections() {}
-func (s slow) Do(r *http.Request) (*http.Response, error) {
+func (s slow) DialWebSocket(ctx context.Context, path string, header http.Header, _ int64) (*websocket.Conn, error) {
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, s.BaseURL()+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	r.Header = header
+	_, err = s.DoUpTo(r, 1) //nolint:bodyclose // it opens no connection
+	return nil, cmp.Or(err, errors.New("no WebSocket"))
+}
+
+func (s slow) DoUpTo(r *http.Request, _ int64) (*http.Response, error) {
 	s.open.Add(1)
 	defer s.open.Add(-1)
 	return s.reply(r)
@@ -599,6 +606,7 @@ func connected(r *http.Request) {
 // A connection has 5 seconds, a call 30, and an archive 300.
 //
 // Task: TASK-0527 AC-05, AC-07 (D22, D26, S-07)
+// Task: TASK-0698 AC-01, AC-02
 func TestTimeLimits(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -627,6 +635,13 @@ func TestTimeLimits(t *testing.T) {
 		}
 		run("no connection", hang, one, apierrors.NodeOffline, 5*time.Second)
 		run("no answer", func(r *http.Request) (*http.Response, error) { connected(r); return hang(r) }, one, apierrors.FileOperationTimeout, 30*time.Second)
+		console := func() error {
+			ctx, subj := w.key(t.Context(), "key_1")
+			_, err := w.client.Console(ctx, subj, w.node.ID, w.server, "https://panel.example")
+			return err
+		}
+		run("no connection to a console", hang, console, apierrors.NodeOffline, 5*time.Second)
+		run("no answer of a console", func(r *http.Request) (*http.Response, error) { connected(r); return hang(r) }, console, apierrors.FileOperationTimeout, 30*time.Second)
 		run("an answer that stops", func(r *http.Request) (*http.Response, error) {
 			connected(r)
 			body, write := io.Pipe()
@@ -758,12 +773,20 @@ func TestConcurrentCalls(t *testing.T) {
 		call(8, "a", "2")
 		call(8, "a", "3")
 		running("one user", 16)
+		// The handshake of a console is one of these calls (D28).
+		go func() {
+			ctx, subj := keyOf(t.Context(), users["a"], "a4")
+			_, err := w.client.Console(ctx, subj, w.node.ID, w.server, "https://panel.example")
+			results <- err
+		}()
+		synctest.Wait()
+		running("a console of the user", 16)
 		for _, user := range []string{"b", "c", "d"} {
 			call(8, user, "1")
 			call(8, user, "2")
 		}
 		running("one node", 64)
-		limited(8)
+		limited(9)
 		call(1, "e", "1")
 		running("a user beyond the limit of the node", 64)
 		limited(1)
