@@ -299,13 +299,32 @@ func New(t testing.TB, o Options) *Panel {
 	if err := p.App.NodeSettings.RefreshProtection(ctx); err != nil {
 		t.Fatal(err)
 	}
-	srv, err := httpserver.New(httpserver.Config{Handler: p.App.Handler, Dev: true, Logger: logger,
+	// Close does not wait for requests that are still answered. One of them
+	// could write to the log while its directory is removed.
+	var serving sync.RWMutex
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !serving.TryRLock() {
+			return // the test is over
+		}
+		defer serving.RUnlock()
+		p.App.Handler.ServeHTTP(w, r)
+	})
+	srv, err := httpserver.New(httpserver.Config{Handler: handler, Dev: true, Logger: logger,
 		RequestBuffer: httpserver.PanelRequestBuffer, ConnectionBuffer: httpserver.PanelConnectionBuffer})
 	if err != nil {
 		t.Fatal(err)
 	}
 	go func() { _ = srv.Serve(p.listener) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	t.Cleanup(func() {
+		_ = srv.Close()
+		ended := make(chan struct{})
+		go func() { serving.Lock(); close(ended) }()
+		select {
+		case <-ended:
+		case <-time.After(10 * time.Second):
+			t.Log("a request goes on after the end of the test")
+		}
+	})
 	if o.Workers > 0 {
 		if err := p.App.Jobs.Start(ctx); err != nil {
 			t.Fatal(err)

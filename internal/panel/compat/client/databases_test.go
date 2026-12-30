@@ -178,7 +178,10 @@ func TestAttackPasswordEventsWithoutAPlace(t *testing.T) {
 		if res := w.send(t, w.owner, http.MethodPost, databases, map[string]string{"database": "world", "remote": "%"}); res.Status != http.StatusOK {
 			t.Fatalf("create: %d %s", res.Status, res.Body)
 		}
-		for range 4 {
+		// 34 MiB: the kernel takes some MiB of an answer (Linux up to 4, more on a
+		// tuned host) also when its client does not read, and an answer that is
+		// written holds no place.
+		for range 40 {
 			w.large(`(SELECT array_agg(repeat(chr(1), 500)) FROM generate_series(1, 30))`)
 		}
 		var slow []net.Conn
