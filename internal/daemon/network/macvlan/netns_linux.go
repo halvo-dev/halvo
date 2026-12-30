@@ -22,11 +22,19 @@ import (
 // values reach the commands (S-12).
 type HostNamespaces struct{}
 
-func pidfdAlive(pidfd int) bool {
-	fds := []unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}} //nolint:gosec // an fd fits int32
-	n, err := unix.Poll(fds, 0)
-	// A pidfd becomes readable when the process exits.
-	return err == nil && n == 0
+// pidfdAlive reports that the process has not exited.
+func pidfdAlive(pidfd int) bool { return pollAlive(unix.Poll, pidfd) }
+
+// pollAlive asks again when a signal, such as those of the Go runtime,
+// interrupts the call: that is no answer. Any other error counts as an exit.
+func pollAlive(poll func([]unix.PollFd, int) (int, error), pidfd int) bool {
+	for {
+		n, err := poll([]unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}, 0) //nolint:gosec // an fd fits int32
+		if !errors.Is(err, unix.EINTR) {
+			// A pidfd becomes readable when the process exits.
+			return err == nil && n == 0
+		}
+	}
 }
 
 func nsPath(pid int) string { return fmt.Sprintf("/proc/%d/ns/net", pid) }
