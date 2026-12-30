@@ -46,7 +46,7 @@ const messages: Record<string, MessageDescriptor> = {
   console_write_uncertain: msg`The node could not confirm that the console command was written. It is not sent again.`,
   container_access_protected: msg`Container access may not point at a port of the panel, its database or the node.`,
   cpu_cores_unavailable: msg`Not enough free CPU cores on the node, or the shared cores would run out.`,
-  crash_locked: msg`The server crashed twice within a minute and stays offline until someone starts it by hand.`,
+  crash_locked: msg`The server crashed again shortly after the last crash and stays offline until someone starts it by hand.`,
   cron_invalid: msg`The cron expression is not valid or never matches.`,
   cross_origin_rejected: msg`The node rejected a request from this page.`,
   daemon_address_unavailable: msg`This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses.`,

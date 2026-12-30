@@ -60,8 +60,11 @@ If a download breaks off, you can continue it in the download list of your brows
 
 ## Pack and unpack
 
-- **Compress** in the menu of a row, or for several selected entries, creates a `tar.gz` or `zip` archive in the same folder.
-- **Extract** in the menu of an archive unpacks it into a new folder. It works with `zip`, `tar`, `tar.gz` and `tar.bz2`. Move the files out of the new folder afterwards if they belong somewhere else.
+- **Compress** in the menu of a row, or for several selected entries, creates an archive in the same folder. The formats are `tar.gz`, `zip`, `tar.bz2` and `tar.xz`.
+- **Extract** in the menu of an archive unpacks it. It works with `zip`, `7z`, `rar`, `tar`, `tar.gz`, `tar.bz2`, `tar.xz` and `tar.zst`, and with a single file packed as `.gz`, `.bz2`, `.xz` or `.zst`.
+- Under **Extract into**, choose **A new folder** or **An existing folder**. In an existing folder, files with the same name are replaced. If the extraction stops early, the files written so far stay.
+
+Your server may run on an older node that knows only `tar.gz` and `zip` for packing, does not open the newer formats and extracts only into a new folder. The dialog or the operation then says so, and your files stay as they are.
 
 The progress is shown below the list, where you can also cancel. Links and special files in an archive are skipped; the list says how many. An archive with a password cannot be extracted.
 
