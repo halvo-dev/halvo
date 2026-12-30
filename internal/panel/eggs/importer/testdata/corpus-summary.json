@@ -205,6 +205,3324 @@
     ]
   },
   {
+    "file": "pelican-eggs-games-steamcmd/7_days_to_die--egg-7-days-to-die.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/7_days_to_die--egg-pterodactyl-7-days-to-die.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/abiotic_factor--egg-pterodactyl-abiotic-factor.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/ark_survival_ascended--egg-a-r-k--survival-ascended.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/ark_survival_ascended--egg-pterodactyl-a-r-k--survival-ascended.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/ark_survival_evolved--egg-ark--survival-evolved.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/ark_survival_evolved--egg-pterodactyl-ark--survival-evolved.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/arma--arma3--egg-arma3.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_interpreter"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/arma--arma3--egg-pterodactyl-arma3.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_interpreter"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/arma--arma_reforger--egg-pterodactyl-arma-reforger.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/assetto_corsa--egg-assetto-corsa--freeroam--a-i.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/assetto_corsa--egg-assetto-corsa.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/assetto_corsa--egg-pterodactyl-assetto-corsa--freeroam--a-i.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/assetto_corsa--egg-pterodactyl-assetto-corsa.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/astro_colony--egg-astro-colony.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/astro_colony--egg-pterodactyl-astro-colony.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/astroneer--egg-astroneer-dedicated-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:edit_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/astroneer--egg-pterodactyl-astroneer-dedicated-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:edit_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/avorion--egg-avorion.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/avorion--egg-pterodactyl-avorion.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/banana_shooter--pterodactyl-egg-banana-shooter.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/barotrauma--egg-barotrauma.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/barotrauma--egg-pterodactyl-barotrauma.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/battalion_legacy--egg-b-a-t-t-a-l-i-o-n--legacy.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/battalion_legacy--egg-pterodactyl-b-a-t-t-a-l-i-o-n--legacy.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/black_mesa--egg-black-mesa.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/black_mesa--egg-pterodactyl-black-mesa.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/brickadia--egg-brickadia.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/brickadia--pterodactyl-egg-brickadia.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/citadel--egg-citadel--forged-with-fire.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/citadel--egg-pterodactyl-citadel--forged-with-fire.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/colony_survival--egg-colony-survival.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/colony_survival--egg-pterodactyl-colony-survival.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/conan_exiles--pterodactyl-egg-conan-exiles-enhanced.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/conan_exiles--pterodactyl-egg-conan-exiles-legacy.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/core_keeper--egg-core-keeper.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/core_keeper--egg-pterodactyl-core-keeper.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/counter_strike--counter_strike_2--egg-pterodactyl-counter--strike2.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/counter_strike--counter_strike_source--egg-pterodactyl-counter--strike--source.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/craftopia--pterodactyl-egg-craftopia.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/cryofall--egg-cryo-fall.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/cryofall--egg-pterodactyl-cryo-fall.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/cubic_odyssey--egg-cubic-odyssey.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/cubic_odyssey--pterodactyl-egg-cubic-odyssey.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/dayz--egg-day-z.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "startup_mode": "shell",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_interpreter"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/dayz--egg-pterodactyl-day-z.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "startup_mode": "shell",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_interpreter"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/ddnet--egg-d-d-net.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:path_invalid",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/ddnet--egg-pterodactyl-d-d-net.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:path_invalid",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/dead_matter--egg-dead-matter.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/dead_matter--egg-pterodactyl-dead-matter.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/dont_starve--egg-don-t-starve-together.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/dont_starve--egg-pterodactyl-don-t-starve-together.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/eco--egg-eco.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/eco--egg-pterodactyl-eco.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/empyrion--egg-empyrion--galactic-survival.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/empyrion--egg-pterodactyl-empyrion--galactic-survival.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/enshrouded--egg-pterodactyl-enshrouded.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/fof--egg-fof.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/fof--egg-pterodactyl-fof.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/foundry--egg-foundry.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/foundry--egg-pterodactyl-foundry.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/frozen_flame--egg-frozen-flame.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/frozen_flame--egg-pterodactyl-frozen-flame.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/gmod--egg-pterodactyl-garry-s-mod--reworked.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/ground_branch--egg-ground-branch.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/ground_branch--egg-pterodactyl-ground-branch.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/hlds_server--rehlds--egg-custom-re-h-l-d-s-engine-game.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/hlds_server--rehlds--egg-pterodactyl-custom-re-h-l-d-s-engine-game.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/hlds_server--vanilla--egg-custom-h-l-d-s-engine-game.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/hlds_server--vanilla--egg-pterodactyl-custom-h-l-d-s-engine-game.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/holdfast--egg-holdfast-na-w.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "startup_mode": "shell",
+    "codes": [
+      "error:image_invalid",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_interpreter"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/holdfast--egg-pterodactyl-holdfast-na-w.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "startup_mode": "shell",
+    "codes": [
+      "error:image_invalid",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_interpreter"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/humanitz--egg-humanit-z.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/humanitz--egg-pterodactyl-humanit-z.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/hurtworld--egg-hurtworld.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/hurtworld--egg-pterodactyl-hurtworld.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/icarus--pterodactyl-egg-icarus.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/insurgency--pterodactyl-egg-insurgency.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/insurgency_sandstorm--egg-insurgency--sandstorm.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/insurgency_sandstorm--egg-pterodactyl-insurgency--sandstorm.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/iosoccer--egg-iosoccer-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/iosoccer--egg-pterodactyl-iosoccer-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/killing_floor_2--egg-killing-floor2.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/killing_floor_2--egg-pterodactyl-killing-floor2.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/left4dead--egg-left4-dead.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/left4dead--egg-pterodactyl-left4-dead.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/left4dead_2--egg-left4-dead2.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/left4dead_2--egg-pterodactyl-left4-dead2.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/longvinter--egg-longvinter.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/longvinter--egg-pterodactyl-longvinter.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/lotr_moria--egg-pterodactyl-lotr-return-to-moria.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/lotr_moria--egg-the-lord-of-the-rings-return-to-moria.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/midnight_ghost_hunt--egg-midnight-ghost-hunt.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/midnight_ghost_hunt--egg-pterodactyl-midnight-ghost-hunt.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/military_conflict_vietnam--pterodactyl-egg-military-conflict-vietnam.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/modiverse--egg-modiverse.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/modiverse--egg-pterodactyl-modiverse.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/mordhau--egg-mordhau-wine.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:duplicate",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/mordhau--egg-mordhau.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/mordhau--egg-pterodactyl-mordhau-wine.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:duplicate",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/mordhau--egg-pterodactyl-mordhau.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/mount_blade_II_bannerlord--egg-mount--blade-i-i--bannerlord.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/mount_blade_II_bannerlord--egg-pterodactyl-mount--blade-i-i--bannerlord.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/myth_of_empires--egg-myth-of-empires.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/myth_of_empires--egg-pterodactyl-myth-of-empires.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/necesse--egg-necesse.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/necesse--egg-pterodactyl-necesse.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/neosvr--egg-neos-v-r.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/neosvr--egg-pterodactyl-neos-v-r.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/night_of_the_dead--egg-night-of-the-dead.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/night_of_the_dead--egg-pterodactyl-night-of-the-dead.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/nightingale--egg-nightingale.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/nightingale--pterodactyl-egg-nightingale.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/nmrih--egg-nmrih.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/nmrih--egg-pterodactyl-nmrih.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/no_love_lost--egg-no-love-lost.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/no_love_lost--egg-pterodactyl-no-love-lost.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/no_one_survived--egg-no-one-survived.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/no_one_survived--egg-pterodactyl-no-one-survived.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/novalife_amboise--egg-nova--life--amboise.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/novalife_amboise--egg-pterodactyl-nova--life--amboise.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/onset--egg-onset.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/onset--egg-pterodactyl-onset.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/open_fortress--egg-open-fortress.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/open_fortress--egg-pterodactyl-open-fortress.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/operation_harsh_doorstop--egg-operation-harsh-doorstop.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/operation_harsh_doorstop--egg-pterodactyl-operation-harsh-doorstop.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/palworld--egg-pterodactyl-palworld-proton.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/palworld--egg-pterodactyl-palworld.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/pavlov_vr--egg-pavlov-v-r.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/pavlov_vr--egg-pterodactyl-pavlov-v-r.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/pixark--egg-pix-a-r-k.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/pixark--egg-pterodactyl-pix-a-r-k.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/plains_of_pain--egg-plains-of-pain.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:field_invalid",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/plains_of_pain--pterodactyl-egg-plains-of-pain.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/portal_knights--egg-portal-knights.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/portal_knights--egg-pterodactyl-portal-knights.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/post_scriptum--egg-post-scriptum.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/post_scriptum--egg-pterodactyl-post-scriptum.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/project_zomboid--egg-project-zomboid.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/project_zomboid--egg-pterodactyl-project-zomboid.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/puck--egg-puck.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/qanga--egg-pterodactyl-q-a-n-g-a.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/qanga--egg-q-a-n-g-a.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/quake_live--egg-pterodactyl-quake-live.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/quake_live--egg-quake-live.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/resonite--egg-pterodactyl-resonite.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/resonite--egg-resonite.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/rising_world--legacy--egg-pterodactyl-rising-world-java-legacy.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/rising_world--legacy--egg-rising-world-java-legacy.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:runtime_suggested",
+      "info:script_normalized",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/rising_world--unity--egg-pterodactyl-rising-world-unity.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/rising_world--unity--egg-rising-world-unity.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/risk_of_rain_2--egg-pterodactyl-risk-of-rain2.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:path_invalid",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/risk_of_rain_2--egg-risk-of-rain2.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:path_invalid",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/runescape_dragonwilds--egg-pterodactyl-runescape-dragonwilds.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/rust--rust_autowipe--egg-pterodactyl-rust-autowipe.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "startup_mode": "shell",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/rust--rust_staging--egg-pterodactyl-rust-staging.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/rust--vanilla--egg-pterodactyl-rust.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/satisfactory--egg-pterodactyl-satisfactory.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/satisfactory--egg-satisfactory.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/scpsl--dedicated--egg-pterodactyl-s-c-p--s-l.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/scpsl--dedicated--egg-s-c-p--s-l.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/scpsl--exiled--pterodactyl-egg-s-c-p-s-l-exiled.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/smalland_survive_the_wilds--egg-pterodactyl-smalland--survive-the-wilds.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/smalland_survive_the_wilds--egg-smalland--survive-the-wilds.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/solace_crafting--egg-pterodactyl-solace-crafting.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:startup_shell_interpreter"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/solace_crafting--egg-solace-crafting.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:startup_shell_interpreter"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/soldat--egg-pterodactyl-soldat.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/soldat--egg-soldat.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/sonsoftheforest--egg-pterodactyl-sons-of-the-forest.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/sonsoftheforest--egg-sons-of-the-forest.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/soulmask--egg-pterodactyl-soulmask.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/sourcecoop--egg-pterodactyl-source-coop.json",
+    "format": "",
+    "encoding": "",
+    "outcome": "rejected",
+    "reason": "An in: rule has more than 64 values.",
+    "codes": []
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/sourcecoop--egg-source-coop.json",
+    "format": "",
+    "encoding": "",
+    "outcome": "rejected",
+    "reason": "An in: rule has more than 64 values.",
+    "codes": []
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/space_engineers--default--egg-pterodactyl-space-engineers.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/space_engineers--default--egg-space-engineers.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/space_engineers--torch--egg-pterodactyl-space-engineers--torch-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/squad--egg-pterodactyl-squad.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/squad--egg-squad-wine.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/squad--egg-squad.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/star_rupture--egg-pterodactyl-star-rupture.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/star_rupture--egg-star-rupture.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/starbound--egg-pterodactyl-starbound.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/starbound--egg-starbound.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/stationeers--stationeers_bepinex--egg-pterodactyl-stationeers--bep-in-ex.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/stationeers--stationeers_bepinex--egg-stationeers--bep-in-ex.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/stationeers--stationeers_vanilla--egg-pterodactyl-stationeers.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/stationeers--stationeers_vanilla--egg-stationeers.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/stormworks--egg-pterodactyl-stormworks--build-and-rescue.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/stormworks--egg-stormworks--build-and-rescue.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/subnautica_nitrox_mod--egg-pterodactyl-subnautica.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/subnautica_nitrox_mod--egg-subnautica.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/subsistence--pterodactyl-egg-subsistence.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:edit_unsupported",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/svencoop--egg-pterodactyl-sven-co-op.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/svencoop--egg-sven-co-op.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/swords_n_Magic_and_Stuff--egg-pterodactyl-swords-n-magic-and-stuff.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/team_fortress_2_classic--egg-pterodactyl-team-fortress2-classic.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/team_fortress_2_classic--egg-team-fortress2-classic.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/terratech_worlds--egg-pterodactyl-terra-tech-worlds.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/terratech_worlds--egg-terra-tech-worlds.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/the_bus--egg-the-bus.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/the_bus--pterodactyl-egg-the-bus.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/the_forest--egg-pterodactyl-the-forest.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:path_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/the_forest--egg-the-forest.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:path_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/the_isle--evrima--egg-pterodactyl-the-isle.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:path_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/the_isle--evrima--egg-the-isle.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:path_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/the_ship--egg-pterodactyl-the-ship.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/thefront--egg-pterodactyl-the-front.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/thefront--egg-the-front.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/tower_unite--egg-pterodactyl-tower-unite.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/tower_unite--egg-tower-unite.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/truck-simulator--american-truck-simulator--egg-american-truck-simulator-dedicated-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:path_invalid",
+      "warning:rule_conflict",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/truck-simulator--american-truck-simulator--egg-pterodactyl-american-truck-simulator-dedicated-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:path_invalid",
+      "warning:rule_conflict",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/truck-simulator--euro-truck-simulator2--egg-euro-truck-simulator2-dedicated-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:path_invalid",
+      "warning:rule_conflict",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/truck-simulator--euro-truck-simulator2--egg-pterodactyl-euro-truck-simulator2-dedicated-server.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:script_normalized",
+      "warning:path_invalid",
+      "warning:rule_conflict",
+      "warning:stop_unsupported"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/unturned--egg-pterodactyl-unturned.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/unturned--egg-unturned.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/v_rising--v_rising_bepinex--egg-pterodactyl-v-rising-bep-in-ex.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/v_rising--v_rising_bepinex--egg-v-rising-bep-in-ex.json",
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/v_rising--v_rising_vanilla--egg-pterodactyl-v-rising.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/v_rising--v_rising_vanilla--egg-v-rising.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/valheim--valheim_bepinex--egg-pterodactyl-valheim-bep-i-nex.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:script_references_renamed",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/valheim--valheim_plus--egg-pterodactyl-valheim-plus-mod.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:script_references_renamed",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/valheim--valheim_plus--egg-valheim-plus-mod.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:script_references_renamed",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/valheim--valheim_vanilla--egg-pterodactyl-valheim.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/valheim--valheim_vanilla--egg-valheim.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct",
+      "warning:variable_renamed"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/vein--egg-pterodactyl-v-e-i-n.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/vein--egg-v-e-i-n.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/voyagers_of_nera--egg-voyagers-of-nera.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "errors",
+    "startup_mode": "shell",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/voyagers_of_nera--pterodactyl-egg-voyagers-of-nera.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "errors",
+    "startup_mode": "shell",
+    "codes": [
+      "error:placeholder_unknown",
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/windrose--egg-windrose.json",
+    "format": "PLCN_v3",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/windrose--pterodactyl-egg-windrose.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/wreckfest--pterodactyl-egg-wreckfest.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/wreckfest_2--egg-pterodactyl-wreckfest2.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/wurm_unlimited--egg-pterodactyl-wurm-unlimited.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/wurm_unlimited--egg-wurm-unlimited.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:default_invalid",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/zombie_survival_game_online--egg-pterodactyl-zombie-survival-game-online.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
+    "file": "pelican-eggs-games-steamcmd/zombie_survival_game_online--egg-zombie-survival-game-online.json",
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "startup_mode": "shell",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict",
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
+    ]
+  },
+  {
     "file": "pelican-eggs-generic--nodejs--egg-pterodactyl-nodejs-generic.json",
     "format": "PTDL_v2",
     "encoding": "json",

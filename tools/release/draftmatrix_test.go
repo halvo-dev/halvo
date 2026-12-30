@@ -230,8 +230,8 @@ func TestDraftEggTriggerPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	online := regexp.MustCompile(`[a-z0-9-]+-online\\\.spec\\\.ts`).FindAllString(string(config), -1)
-	if len(online) != 3 {
-		t.Errorf("playwright.config.ts names %d online specs, want 3: %q", len(online), online)
+	if len(online) != 4 {
+		t.Errorf("playwright.config.ts names %d online specs, want 4: %q", len(online), online)
 	}
 	for _, spec := range append(online, `m1-flow\.spec\.ts`, `artifacts\.spec\.ts`) {
 		if !triggersOn(pr.Paths, "test/e2e/specs/"+strings.ReplaceAll(spec, `\`, "")) {
