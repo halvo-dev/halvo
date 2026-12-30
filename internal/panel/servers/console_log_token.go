@@ -42,7 +42,7 @@ func (s *Service) IssueConsoleLogToken(ctx context.Context, subj authz.Subject, 
 	if err != nil {
 		return ConsoleLogToken{}, err
 	}
-	if node.ContractVersion != nil && !node.Current() {
+	if node.ContractVersion != nil && !node.KnowsContainerSettings() {
 		return ConsoleLogToken{}, problem.New(apierrors.FeatureUnavailable, "The node runs an older Halvo version without the console log; update the node.")
 	}
 	if !node.Online(s.Clock.Now()) {

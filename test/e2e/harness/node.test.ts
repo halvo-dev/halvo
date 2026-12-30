@@ -98,6 +98,7 @@ describe("node container", () => {
       "host",
     ]);
     assert.ok(argv.includes("/var/run/docker.sock:/var/run/docker.sock"));
+    assert.ok(argv.includes("/var/run/docker/netns:/var/run/docker/netns:ro,rslave"));
     assert.ok(argv.includes("type=bind,src=/var/tmp,dst=/var/tmp,bind-propagation=rshared"));
     assert.ok(argv.includes("type=bind,src=/var/lib/docker,dst=/var/lib/docker,readonly"));
     assert.ok(argv.includes("type=bind,src=/repo/bin/linux-arm64,dst=/opt/halvo,readonly"));

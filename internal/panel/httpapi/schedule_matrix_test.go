@@ -10,7 +10,6 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/infra"
-	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/schedules"
 	"github.com/halvo/halvo/internal/panel/servers"
@@ -43,6 +42,7 @@ func TestScheduleDocumentRoundTripAndValidation(t *testing.T) {
 	root := p.CreateUser("root", true)
 	owner, other := p.CreateUser("owner", false), p.CreateUser("other", false)
 	node := p.EnrollNode("schedules")
+	node.Contract = "v1.12" // without delete_files, the import below is refused
 	node.MustHello(t)
 	server, _ := p.CreateServer(p.Login(root), node.NodeID, owner.ID)
 	base := "/api/client/servers/" + server + "/schedules"
@@ -106,15 +106,10 @@ func TestScheduleDocumentRoundTripAndValidation(t *testing.T) {
 }
 
 // With a node that negotiated v1.13 a delete_files task is created, exported
-// and imported; the bounds of the contract are checked on every way in. The
-// product versions do not contain v1.13 yet, so the test adds it.
+// and imported; the bounds of the contract are checked on every way in.
 //
 // Task: TASK-0622 AC-01 AC-04
 func TestScheduleDeleteFilesRoundTripWithV113(t *testing.T) {
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
 	p := paneltest.New(t, paneltest.Options{})
 	root, owner := p.CreateUser("root", true), p.CreateUser("owner", false)
 	daemon := p.EnrollNode("delete-files")

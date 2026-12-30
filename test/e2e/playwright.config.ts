@@ -12,7 +12,8 @@
 //   deterministic (default, `task e2e`): m1 → eggs → m3 → resources-pages →
 //     [resources-hard | resources-measured] → resources-update →
 //     core-network → core-subusers → core-pages → core-lifecycle →
-//     features → [core-network-restart, artifacts];
+//     features → [core-network-restart → nodelink-v113, artifacts];
+//     owner-parity (parity-v1-owner-*.spec.ts, TASK-0609) runs after m1 only;
 //     local test images only, no internet (SPEC-0002 D22). m3 is the
 //     SPEC-0003 files, SFTP and revocation flow (TASK-0026); the resources
 //     projects are SPEC-0004 (TASK-0036): resources-hard runs on the
@@ -42,9 +43,10 @@
 //     sudo node mode, with halvod's --macvlan-parent on the D29 veth topology
 //     (harness/macvlan.ts).
 //   administration (HALVO_E2E_ADMIN=1, `task e2e:admin`,
-//     SPEC-0010/TASK-0096): m1 → [admin-roles, admin-health-logs] →
-//     artifacts, on the shipped `halvo serve` with HALVO_LOG_DIR in the run
-//     directory (D50).
+//     SPEC-0010/TASK-0096): m1 → [admin-roles, admin-health-logs,
+//     compat-foundation, admin-parity] → artifacts, on the shipped `halvo serve` with
+//     HALVO_LOG_DIR in the run directory (D50). admin-parity is
+//     parity-v1-admin-*.spec.ts (TASK-0610).
 //   transfers and mounts (HALVO_E2E_TRANSFERS=1 with the backup fixture,
 //     `task e2e:transfers`, SPEC-0011/TASK-0110): m1 → transfers →
 //     artifacts, with a second node in docker:dind (harness/node2.ts).
@@ -108,6 +110,8 @@ const ADMIN_PROJECTS = [
   { name: "admin-roles", spec: /admin-roles\.spec\.ts$/ },
   { name: "admin-health-logs", spec: /admin-health-logs\.spec\.ts$/ },
   { name: "compat-foundation", spec: /compat-foundation\.spec\.ts$/ },
+  // TASK-0610: one project for all, so a new file cannot be left out.
+  { name: "admin-parity", spec: /parity-v1-admin-[^/]*\.spec\.ts$/ },
 ];
 
 /** One project per flow, each after the previous one (they share the node). */
@@ -150,6 +154,26 @@ const later =
         ],
         flow,
       );
+/**
+ * TASK-0609: the server-owner features on the real stack. One project for
+ * every parity-v1-owner-*.spec.ts, so a new file cannot be left out. The
+ * specs need nothing but the node of M1, create and delete their own servers
+ * and run one after the other in the suite's one worker. The deterministic
+ * suite on the host's own filesystem only: none of them depends on the data
+ * filesystem, so the tiers, the focused suites and the online suite leave
+ * them out.
+ */
+const OWNER_PARITY: Project[] =
+  suite === "deterministic" && dataFs === "default"
+    ? [
+        {
+          name: "owner-parity",
+          testMatch: /parity-v1-owner-[^/]*\.spec\.ts$/,
+          dependencies: ["m1"],
+          use: chrome,
+        },
+      ]
+    : [];
 /** The project the artifact scan runs after: the last flow of the suite. */
 const last = later[later.length - 1]?.name ?? flow;
 /**
@@ -176,6 +200,15 @@ const restart: Project[] =
           name: "core-network-restart",
           testMatch: /core-network-restart\.spec\.ts$/,
           dependencies: [last],
+          use: chrome,
+        },
+        // TASK-0674: the features of NodeLink v1.13. It restarts the daemon
+        // with other flags and deletes every server of the node, so it comes
+        // after the last project that needs one.
+        {
+          name: "nodelink-v113",
+          testMatch: /nodelink-v113\.spec\.ts$/,
+          dependencies: ["core-network-restart"],
           use: chrome,
         },
       ];
@@ -226,6 +259,7 @@ export default defineConfig({
           },
           ...later,
           ...restart,
+          ...OWNER_PARITY,
         ]
       : []),
     ...(steamcmd
@@ -351,7 +385,10 @@ export default defineConfig({
                       ? steamcmd
                         ? ["eggs-steamcmd"]
                         : [last, "features-online"]
-                      : [backupsEnabled ? "backups" : last],
+                      : [
+                          backupsEnabled ? "backups" : last,
+                          ...(backupsOnly || OWNER_PARITY.length === 0 ? [] : ["owner-parity"]),
+                        ],
     },
   ],
 });

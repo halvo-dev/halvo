@@ -15,7 +15,6 @@ import (
 //
 // Task: TASK-0566 AC-02
 func TestArrayEditsReachOnlyV113(t *testing.T) {
-	negotiateV113(t)
 	for _, c := range []struct {
 		parser daemonv1.ConfigParser
 		key    string

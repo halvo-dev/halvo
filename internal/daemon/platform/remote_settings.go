@@ -112,8 +112,11 @@ type remoteSettings struct {
 	local   config.Config // as set on the node
 	locked  []string      // fields that keep their local value
 	enabled bool          // the contract has the block
-	host    remoteHost
-	logger  *slog.Logger
+	// contract is the NodeLink version of the session with the panel, "" while
+	// there is none.
+	contract func() string
+	host     remoteHost
+	logger   *slog.Logger
 	// onChange receives every new set of values for what does not read them
 	// at each use. report asks for a new NodeRuntimeReport and hello for a
 	// new Hello, which carries the ports.
@@ -151,7 +154,7 @@ func (r *retry) failed() { r.at = time.Now().Add(r.Next()) }
 // newRemoteSettings loads the block that was in force before the restart.
 func newRemoteSettings(c config.Config, contract, node string, enrollment store.Enrollment, logger *slog.Logger) *remoteSettings {
 	listen := new(net.ListenConfig).Listen
-	r := &remoteSettings{local: c, locked: lockedDaemonSettings(c), enabled: speaksDaemonSettings(contract), logger: logger,
+	r := &remoteSettings{local: c, locked: lockedDaemonSettings(c), enabled: speaksDaemonSettings(contract), contract: func() string { return contract }, logger: logger,
 		onChange: func(liveSettings) {}, report: func() {}, hello: func() {},
 		interval: make(chan struct{}, 1), wake: make(chan struct{}, 1), lost: make(chan error, 1), listenAgain: newRetry(), saveAgain: newRetry(),
 		state: remoteState{Node: node, Epoch: enrollment.Epoch, Key: enrollment.Fingerprint()}, data: newService(daemonsettings.Listen, listen), sftp: newService(daemonsettings.SFTPListen, listen)}
@@ -543,13 +546,29 @@ func (r *remoteSettings) ignored(p *daemonv1.DaemonSettings) []string {
 
 // apply processes the block of a snapshot. The answer is stored; only a failure
 // of the daemon itself is an error. With anyRevision the block counts although
-// its revision is lower than that of the last one.
+// its revision is lower than that of the last one. A snapshot without a block
+// does not ask for the defaults, and the values in force stay: it is from an
+// older panel, after a rollback, or from one whose version is not known yet. The
+// link puts an empty block in when a newer panel leaves it out. Only after a
+// damaged state file, with no values in force, does the older panel leave them to
+// the node.
 func (r *remoteSettings) apply(ctx context.Context, s *daemonv1.NodeSettings, anyRevision bool) error {
 	if !r.on() {
 		return nil
 	}
+	contract := r.contract()
+	older := contract != "" && !speaksDaemonSettings(contract)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if s.GetDaemon() == nil && (!older || !r.state.Waiting) {
+		if revision := s.GetSettingsRevision(); anyRevision && revision > 0 && revision < r.state.Revision {
+			// The next block has a number of the restored panel, too.
+			next := r.state
+			next.Revision = revision
+			return r.save(next)
+		}
+		return nil
+	}
 	if !anyRevision && s.GetSettingsRevision() < r.state.Revision {
 		return nil // an earlier change that arrives late
 	}
@@ -827,6 +846,9 @@ func (r *remoteSettings) keep(next remoteState) {
 
 // on reports whether the daemon processes NodeSettings.daemon.
 func (r *remoteSettings) on() bool { return r != nil && r.enabled }
+
+// linked reports whether the panel of the session knows NodeSettings.daemon too.
+func (r *remoteSettings) linked() bool { return r.on() && speaksDaemonSettings(r.contract()) }
 
 // settle adds what became of the fields outside the block to the answer for a
 // revision whose block was processed.

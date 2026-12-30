@@ -22,12 +22,29 @@ import (
 type malformedValues struct {
 	count  int
 	fields []string // sorted, each once
+	// codes are error codes that are not in the catalog of this panel, as a
+	// newer node can send them. Their form is checked, so they are safe to log.
+	codes []string // sorted, each once, at most maxLoggedCodes
 }
+
+const maxLoggedCodes = 16
 
 func (m *malformedValues) add(field string) {
 	m.count++
 	if i, found := slices.BinarySearch(m.fields, field); !found {
 		m.fields = slices.Insert(m.fields, i, field)
+	}
+}
+
+// code notes an error code that the panel does not know. The result stays as it
+// is; whoever stores it takes a general code instead (servers.NodeCode, or one of
+// its own).
+func (m *malformedValues) code(code string) {
+	if code == "" || servers.KnownCode(code) || !servers.ValidNodeCode(code) {
+		return
+	}
+	if i, found := slices.BinarySearch(m.codes, code); !found && len(m.codes) < maxLoggedCodes {
+		m.codes = slices.Insert(m.codes, i, code)
 	}
 }
 
@@ -62,6 +79,10 @@ func (m *malformedValues) system(s *daemonv1.SystemInfo) {
 // result discards the malformed values of a result. The result itself stays:
 // without it the command would never settle, and every Hello would repeat it.
 func (m *malformedValues) result(res *daemonv1.CommandResult) {
+	m.code(res.GetErrorCode())
+	for _, r := range res.GetDeleteServerFiles().GetResults() {
+		m.code(r.GetErrorCode())
+	}
 	if o := res.GetStart(); o != nil {
 		for i := range o.EffectiveArgv {
 			m.text("start.effective_argv", &o.EffectiveArgv[i])
@@ -103,6 +124,9 @@ func (m *malformedValues) containers(req *daemonv1.HelloRequest) (unknown []stri
 }
 
 func (m *malformedValues) report(r *daemonv1.ResourceReport) {
+	for _, g := range r.GetMigrations() {
+		m.code(g.GetErrorCode())
+	}
 	r.Servers = slices.DeleteFunc(r.GetServers(), func(s *daemonv1.ServerResources) bool {
 		if ids.Valid(ids.Server, s.GetServerId()) {
 			return false
@@ -136,9 +160,15 @@ func (m *malformedValues) exitReason(ev *daemonv1.ServerStateChanged) {
 	}
 }
 
-// logMalformed logs what was discarded from the message in, at most once per
-// node and interval.
+// logMalformed logs what was discarded from the message in, and the error codes
+// that this panel does not know, each at most once per node and interval.
 func (h *Handler) logMalformed(ctx context.Context, nodeID, in string, m *malformedValues) {
+	if len(m.codes) > 0 {
+		if suppressed, ok := h.unknownCodeLog.allow(nodeID, h.Clock, commandDropLogInterval); ok {
+			h.Logger.WarnContext(ctx, "error codes of a newer node are not known to this panel and count as runtime_failed; update the panel", "node_id", nodeID, "in", in,
+				"codes", m.codes, "suppressed", suppressed)
+		}
+	}
 	if m.count == 0 {
 		return
 	}

@@ -43,9 +43,14 @@ func push(t *testing.T, c *nodeSettingsController, h *remoteTest, db *store.Stor
 	if s.GetReservedSharedCores() == 0 {
 		s.ReservedSharedCores, s.MemoryReserveMib = 1, 1024
 	}
+	sent := s
+	if s.Daemon == nil && h.linked() { // as the link passes them on
+		sent = proto.CloneOf(s)
+		sent.Daemon = &daemonv1.DaemonSettings{}
+	}
 	manager := lockedManager(t, c, db)
 	defer manager.Close()
-	command := settingsPush(s)
+	command := settingsPush(sent)
 	reply, err := manager.Submit(t.Context(), command)
 	if err != nil {
 		t.Fatal(err)

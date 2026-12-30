@@ -37,15 +37,6 @@ const (
 	hostKey = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 )
 
-// negotiateV113 negotiates v1.13, which no release does yet.
-func negotiateV113(t *testing.T) {
-	t.Helper()
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DaemonSettingsContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
-}
-
 // daemonNode is a connected v1.13 node with the public URL
 // https://node.example.test:8443, the data path on 8443 and SFTP on 2022.
 type daemonNode struct {
@@ -58,7 +49,6 @@ type daemonNode struct {
 
 func newDaemonNode(t *testing.T) *daemonNode {
 	t.Helper()
-	negotiateV113(t)
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("daemon-settings-admin", true)
 	n := &daemonNode{t: t, p: p, admin: p.Login(root), sudo: p.SudoLogin(root)}
@@ -859,7 +849,7 @@ func TestDaemonSettingsNeedACapableNode(t *testing.T) {
 	registry.SetUnsupportedNodeSettings(n.conn, node.HelloSession, nil)
 	n.wantStatus("a complete build", openapi.NodeDaemonSettingsApplied)
 
-	for _, version := range []string{infra.UploadSFTPContractVersion, infra.ContractVersion, infra.PreviousContractVersion} {
+	for _, version := range []string{infra.UploadSFTPContractVersion, infra.ContainerContractVersion, infra.OldestContractVersion} {
 		n.d.Contract = version
 		if s := n.hello(8443, 2022).GetNodeSettings(); s == nil || s.Daemon != nil {
 			t.Errorf("a %s node receives %v", version, s)

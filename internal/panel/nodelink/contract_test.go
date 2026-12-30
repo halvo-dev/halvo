@@ -266,21 +266,21 @@ func TestSettingsUnavailableNamesTheReason(t *testing.T) {
 // A v1.10 node retains its commands, settings and supported config parsers.
 func TestForContract(t *testing.T) {
 	update := &daemonv1.Command{CommandId: "c1", Action: &daemonv1.Command_UpdateDaemon{UpdateDaemon: &daemonv1.UpdateDaemon{RunId: "upd_x", Version: "1.2.0"}}}
-	if got, ok := commandFor(update, PreviousContractVersion); !ok || !proto.Equal(got, update) {
+	if got, ok := commandFor(update, infra.OldestContractVersion); !ok || !proto.Equal(got, update) {
 		t.Fatal("UpdateDaemon to a v1.10 node refused or changed")
 	}
-	for _, cv := range []string{ContractVersion, infra.UploadSFTPContractVersion} {
+	for _, cv := range []string{ContractVersion, infra.UploadSFTPContractVersion, infra.ContainerContractVersion} {
 		if got, ok := commandFor(update, cv); !ok || got != update {
 			t.Fatalf("UpdateDaemon to a %s node changed", cv)
 		}
 	}
-	for _, cv := range []string{"v1.9", "v1.8", "v1.13", "v2.0", ""} {
+	for _, cv := range []string{"v1.9", "v1.8", "v1.14", "v2.0", ""} {
 		if _, ok := commandFor(update, cv); ok {
 			t.Fatalf("command for %q", cv)
 		}
 	}
 	transfer := &daemonv1.Command{Action: &daemonv1.Command_PrepareTransferIn{PrepareTransferIn: &daemonv1.PrepareTransferIn{TransferId: "t"}}}
-	if _, ok := commandFor(transfer, PreviousContractVersion); !ok {
+	if _, ok := commandFor(transfer, infra.OldestContractVersion); !ok {
 		t.Fatal("a transfer command did not reach a v1.10 node")
 	}
 	ini := &daemonv1.ConfigFile{Path: "server.ini", Parser: daemonv1.ConfigParser_CONFIG_PARSER_INI}
@@ -296,10 +296,10 @@ func TestForContract(t *testing.T) {
 		ConfigFiles:  []*daemonv1.ConfigFile{ini, props, toml},
 	}
 	create := &daemonv1.Command{CommandId: "c2", Action: &daemonv1.Command_CreateServer{CreateServer: &daemonv1.CreateServer{ServerId: "srv_x"}}}
-	if got, ok := commandFor(create, PreviousContractVersion); !ok || !proto.Equal(got, create) {
+	if got, ok := commandFor(create, infra.OldestContractVersion); !ok || !proto.Equal(got, create) {
 		t.Fatal("CreateServer refused or changed for a v1.10 node")
 	}
-	got, ok := ForContract(&daemonv1.GetServerResponse{Server: spec}, PreviousContractVersion)
+	got, ok := ForContract(&daemonv1.GetServerResponse{Server: spec}, infra.OldestContractVersion)
 	if !ok {
 		t.Fatal("GetServerResponse refused for a v1.10 node")
 	}
@@ -313,7 +313,7 @@ func TestForContract(t *testing.T) {
 		t.Fatal("the current minor lost a config file")
 	}
 	settings := &daemonv1.NodeSettings{Macvlan: &daemonv1.MacvlanPool{Subnet: "10.0.0.0/24"}, PullDisabled: true}
-	gotSettings, ok := ForContract(settings, PreviousContractVersion)
+	gotSettings, ok := ForContract(settings, infra.OldestContractVersion)
 	if !ok || !proto.Equal(gotSettings, settings) {
 		t.Fatalf("known node settings were changed for a v1.10 node: %v %v", ok, gotSettings)
 	}
@@ -325,7 +325,7 @@ func TestForContractKeepsV110Reports(t *testing.T) {
 		Servers: []*daemonv1.ServerResources{{ServerId: "srv_x", NetworkRxBytes: 3, NetworkTxBytes: 4}}}}}
 	runtime := &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_ServerRuntime{ServerRuntime: &daemonv1.ServerRuntimeReport{ServerId: "srv_x"}}}
 	for _, msg := range []*daemonv1.ConnectRequest{sample, runtime} {
-		if got, ok := ForContract(msg, PreviousContractVersion); !ok || !proto.Equal(got, msg) {
+		if got, ok := ForContract(msg, infra.OldestContractVersion); !ok || !proto.Equal(got, msg) {
 			t.Fatalf("v1.10 report changed or refused: %v", got)
 		}
 	}
@@ -478,7 +478,7 @@ func TestTASK0510V113FieldsNeverReachOlderNodes(t *testing.T) {
 		"regex edit":    func(s *daemonv1.ServerSpec) { s.ConfigFiles[0].Edits[0].WhenCurrentMatches = proto.String("^25565$") },
 		"path template": func(s *daemonv1.ServerSpec) { s.ConfigFiles[0].PathTemplate = true },
 	}
-	for _, version := range SupportedContractVersions {
+	for _, version := range olderVersions {
 		for name, change := range refused {
 			t.Run(version+"/"+name, func(t *testing.T) {
 				spec := base()
@@ -524,11 +524,8 @@ func TestTASK0510V113FieldsNeverReachOlderNodes(t *testing.T) {
 	}
 	hello := &daemonv1.HelloRequest{System: &daemonv1.SystemInfo{Os: "linux", InstallerScratch: &daemonv1.InstallerScratch{
 		Mode: daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_KERNEL, LimitBytes: 4 << 30}}}
-	if _, ok := ForContract(hello, ContractVersion); ok {
+	if _, ok := ForContract(hello, infra.UploadSFTPContractVersion); ok {
 		t.Error("an older contract accepted installer_scratch")
-	}
-	if SupportedContract("v1.13") {
-		t.Fatal("v1.13 is negotiated before its implementation")
 	}
 }
 
@@ -538,7 +535,7 @@ func TestTASK0511DeleteServerFilesNeverReachesOlderNodes(t *testing.T) {
 		DeleteServerFiles: &daemonv1.DeleteServerFiles{ServerId: "srv_x", Paths: []string{"logs/latest.log", "cache"}}}}
 	result := &daemonv1.CommandResult{CommandId: "cmd_x", DeleteServerFiles: &daemonv1.DeleteServerFilesOutcome{
 		Results: []*daemonv1.DeletedServerPath{{DeletedEntries: 1}, {ErrorCode: "file_denied", Partial: true, KeptEntries: 2}}}}
-	for _, version := range SupportedContractVersions {
+	for _, version := range olderVersions {
 		if got, ok := commandFor(command, version); ok || got != nil {
 			t.Errorf("a %s node received DeleteServerFiles: %v", version, got)
 		}
@@ -574,7 +571,7 @@ func TestTASK0511V113MessagesNeverReachOlderNodes(t *testing.T) {
 		"supports backup exports": &daemonv1.HelloRequest{SupportsBackupExports: true},
 	} {
 		original := proto.Clone(msg)
-		for _, version := range SupportedContractVersions {
+		for _, version := range olderVersions {
 			if got, ok := ForContract(msg, version); ok || got != nil {
 				t.Errorf("%s passed the %s filter: %v", name, version, got)
 			}
@@ -632,7 +629,7 @@ func TestTASK0511V113SettingsAreStrippedForOlderNodes(t *testing.T) {
 			ExportReady: &daemonv1.BackupExportReady{DownloadId: "bdl_x"}}}, &daemonv1.OperationEvent{Seq: 5, Epoch: 2}},
 	} {
 		original := proto.Clone(c.sent)
-		for _, version := range SupportedContractVersions {
+		for _, version := range olderVersions {
 			got, ok := ForContract(c.sent, version)
 			if !ok || !proto.Equal(got, c.want) {
 				t.Errorf("%s for %s = %v, %v; want %v", name, version, got, ok, c.want)
@@ -852,7 +849,7 @@ func TestTASK0511EveryPathToEveryNewShape(t *testing.T) {
 			if newShape(root.ProtoReflect(), shapes) == "" {
 				t.Fatalf("%s: the probe carries no new shape", path)
 			}
-			for _, version := range SupportedContractVersions {
+			for _, version := range olderVersions {
 				if got, ok := ForContract(root, version); ok && newShape(got.ProtoReflect(), shapes) != "" {
 					t.Errorf("%s reaches a %s node: %s", path, version, newShape(got.ProtoReflect(), shapes))
 				}
@@ -875,7 +872,7 @@ func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
 	hello, trees, applied := &daemonv1.HelloRequest{}, 0, 0
 	probes := eachNewShape(hello, shapes, func(path string) {
 		original := proto.CloneOf(hello)
-		for _, version := range SupportedContractVersions {
+		for _, version := range olderVersions {
 			got, newer, ok := helloForContract(hello, version)
 			if !ok {
 				t.Errorf("%s locks a %s node out", path, version)
@@ -902,10 +899,10 @@ func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
 			t.Fatalf("%s: helloForContract changed its input", path)
 		}
 	})
-	if probes < 8 || trees != 2*len(SupportedContractVersions) || applied != len(SupportedContractVersions) {
+	if probes < 8 || trees != 2*len(olderVersions) || applied != len(olderVersions) {
 		t.Fatalf("the walk found only %d paths, %d checks of a tree_id and %d of an applied outcome", probes, trees, applied)
 	}
-	if _, _, ok := helloForContract(&daemonv1.HelloRequest{}, "v1.13"); ok {
-		t.Error("v1.13 is negotiated before its implementation")
+	if _, _, ok := helloForContract(&daemonv1.HelloRequest{}, "v1.14"); ok {
+		t.Error("a Hello passed for a version that nobody knows")
 	}
 }

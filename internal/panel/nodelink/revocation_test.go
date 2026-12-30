@@ -541,13 +541,13 @@ func TestHelloSftpAndContractVersion(t *testing.T) {
 	}
 	_, err := w.a.HelloWith(nil, 1<<62+1)
 	wantCode(t, "cursor", err, connect.CodeInvalidArgument, "validation_failed")
-	// TASK-0538 accepts v1.12 alongside the supported TASK-0508 minors.
-	for _, cv := range []string{"v1.12", "v1.11", "v1.10"} {
+	// The own contract and the older minors that TASK-0508 keeps.
+	for _, cv := range []string{"v1.13", "v1.12", "v1.11", "v1.10"} {
 		if _, err := w.a.Client().Hello(context.Background(), &daemonv1.HelloRequest{Version: "t", ContractVersion: cv, EnrollmentEpoch: w.a.Epoch, System: paneltest.System()}); err != nil {
 			t.Fatalf("%s: %v", cv, err)
 		}
 	}
-	for _, cv := range []string{"v1.0", "v1.1", "v1.2", "v1.3", "v1.4", "v1.5", "v1.6", "v1.7", "v1.8", "v1.9", "v1.13"} {
+	for _, cv := range []string{"v1.0", "v1.1", "v1.2", "v1.3", "v1.4", "v1.5", "v1.6", "v1.7", "v1.8", "v1.9", "v1.14"} {
 		_, err := w.a.Client().Hello(context.Background(), &daemonv1.HelloRequest{Version: "t", ContractVersion: cv, EnrollmentEpoch: w.a.Epoch})
 		wantCode(t, cv, err, connect.CodeFailedPrecondition, "conflict")
 	}
@@ -590,7 +590,7 @@ func TestHelloRefusesV11(t *testing.T) {
 
 	_, err := w.a.Client().Hello(context.Background(), v11Hello(w.a))
 	wantCode(t, "v1.1 Hello", err, connect.CodeFailedPrecondition, "conflict")
-	if !strings.Contains(err.Error(), "contract_version "+paneltest.ContractVersion+" or v1.10 required") {
+	if !strings.Contains(err.Error(), "contract_version "+paneltest.ContractVersion+", v1.12, v1.11 or v1.10 required; update the daemon") {
 		t.Fatalf("unclear error: %v", err)
 	}
 	if st := status(); st == "online" {

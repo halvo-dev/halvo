@@ -27,6 +27,7 @@ func connectSeeds() []*daemonv1.ConnectRequest {
 		paneltest.Accepted("", time.Time{}),
 		paneltest.Result("cmd_01m834d12we2fb9r23srjpmns9", ""),
 		paneltest.Result("cmd_01m834d12we2fb9r23srjpmns9", "not_a_code"),
+		paneltest.Result("cmd_01m834d12we2fb9r23srjpmns9", "Not a code\n"),
 		paneltest.Result(strings.Repeat("c", 4096), "start_timeout"),
 		{},
 		// SPEC-0004: resource reports (also naming another node's server)
@@ -133,8 +134,9 @@ func TestAttackConnectRequests(t *testing.T) {
 	// IDs are not checked here: unknown or malformed IDs are dropped while
 	// processing, like messages about other nodes. The two SPEC-0004 seeds
 	// (a resource report and a result with outcomes) and the SPEC-0008
-	// activity batch are valid.
-	if valid != 9 {
-		t.Fatalf("%d seeds valid, want 9", valid)
+	// activity batch are valid, and so is the result with a code that this
+	// panel does not know (TASK-0674). The one that is no code at all is not.
+	if valid != 10 {
+		t.Fatalf("%d seeds valid, want 10", valid)
 	}
 }

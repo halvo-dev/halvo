@@ -131,6 +131,48 @@ func TestSettingsAfterARestoreOfThePanel(t *testing.T) {
 	}
 }
 
+// The panel was restored by a rollback to a version without the daemon block, and
+// its numbers are lower than those the node has. The values in force stay. After
+// the next update of the panel its block counts, also with such a number, and a
+// late one from before the rollback does not.
+//
+// Task: TASK-0674, TASK-0717 AC-02
+func TestTheBlockCountsAfterARestoreOfAnOlderPanel(t *testing.T) {
+	c, _, db := remoteController(t)
+	contract := "v1.13"
+	c.remote.contract = func() string { return contract }
+	hello := func(revision uint64, level string) {
+		t.Helper()
+		s := &daemonv1.NodeSettings{SettingsRevision: revision, ReservedSharedCores: 1}
+		if level != "" {
+			s.Daemon = block(parseSettings(t, `{"log_level":"`+level+`"}`))
+		}
+		if err := c.Hello(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inForce := func(what, level string) {
+		t.Helper()
+		if got := strings.ToLower(c.remote.config().LogLevel.String()); got != level {
+			t.Errorf("%s: log level %s, want %s", what, got, level)
+		}
+	}
+	hello(9, "debug")
+	inForce("before", "debug")
+	if err := db.PanelRestored(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	contract = "v1.12"
+	hello(5, "")
+	hello(6, "")
+	inForce("with the older panel", "debug")
+	contract = "v1.13"
+	hello(7, "warn")
+	inForce("after the update of the panel", "warn")
+	hello(6, "error")
+	inForce("a late one", "warn")
+}
+
 // Run gives the server manager both ways to the denylists of the file sessions:
 // without TakeNext a list of a lower generation is ignored after a restore.
 //

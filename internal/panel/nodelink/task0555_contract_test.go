@@ -16,7 +16,6 @@ import (
 // Task: TASK-0555 AC-01 AC-04
 // AC: SPEC-0002 AC-63
 func TestTASK0555ShellAndWritableReachOnlyV113(t *testing.T) {
-	negotiateV113(t)
 	for name, spec := range map[string]*daemonv1.ServerSpec{
 		"shell":    {ServerId: "srv_x", StartupMode: daemonv1.StartupMode_STARTUP_MODE_SHELL, StartupArgv: []string{"./start && echo done"}},
 		"writable": {ServerId: "srv_x", Install: &daemonv1.InstallSpec{Rootfs: daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE}},
@@ -41,7 +40,6 @@ func TestTASK0555ShellAndWritableReachOnlyV113(t *testing.T) {
 // Task: TASK-0555 AC-04
 // AC: SPEC-0002 AC-61
 func TestTASK0555HelloKeepsTheScratchBudgetOnlyForV113(t *testing.T) {
-	negotiateV113(t)
 	scratch := &daemonv1.InstallerScratch{Mode: daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_MEASURED, LimitBytes: 4 << 30}
 	hello := &daemonv1.HelloRequest{System: &daemonv1.SystemInfo{Os: "linux", InstallerScratch: scratch}}
 	for _, version := range SupportedContractVersions {

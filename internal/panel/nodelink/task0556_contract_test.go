@@ -14,7 +14,6 @@ import (
 //
 // Task: TASK-0556 AC-01
 func TestTASK0556StopMethodsReachOnlyV113(t *testing.T) {
-	negotiateV113(t)
 	signal := func(s daemonv1.StopSignal) *daemonv1.StopMethod {
 		return &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: s}}
 	}

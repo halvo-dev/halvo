@@ -271,29 +271,32 @@ test("AC-16 (D41): revoke-others ends a running console, a file download and a b
   const { serverId, backupId } = await revocationFixture(admin, victim);
 
   await throttled(admin, async () => {
+    // First, because the export is written at the node's download limit: that
+    // takes longer than a files token lives.
+    const grant = await readyGrant(
+      () =>
+        admitBackupOperation<DownloadGrant>(
+          victim.page,
+          url,
+          "POST",
+          `${backupPath(serverId, backupId)}/download`,
+          undefined,
+          202,
+          ADMISSION_TIMEOUT_MS,
+        ),
+      (id) =>
+        apiOK<DownloadGrant>(
+          victim.page,
+          url,
+          "GET",
+          `${backupPath(serverId, backupId)}/downloads/${id}`,
+          200,
+        ),
+    );
     const held = await holdAll(
       await holdConsole(victim.page, url, serverId),
       await filesToken(victim.page, url, serverId, "read"),
-      await readyGrant(
-        () =>
-          admitBackupOperation<DownloadGrant>(
-            victim.page,
-            url,
-            "POST",
-            `${backupPath(serverId, backupId)}/download`,
-            undefined,
-            202,
-            ADMISSION_TIMEOUT_MS,
-          ),
-        (id) =>
-          apiOK<DownloadGrant>(
-            victim.page,
-            url,
-            "GET",
-            `${backupPath(serverId, backupId)}/downloads/${id}`,
-            200,
-          ),
-      ),
+      grant,
     );
 
     const actor = await openSession("auth-d41-actor", { access: "nonPrivileged" });
@@ -337,22 +340,7 @@ test("AC-16 (D41): deleting the issuing API key ends its console, file download 
   const key = await createAccountKey(s, { description: "E2E D41" });
 
   await throttled(admin, async () => {
-    const consoleGrant = await bearer<ConsoleToken>(
-      key.key,
-      "POST",
-      `/api/client/servers/${serverId}/console-token`,
-    );
-    expect(consoleGrant.status, `console-token with the key (${consoleGrant.code ?? ""})`).toBe(
-      200,
-    );
-    const files = await bearer<FilesTokenBody>(
-      key.key,
-      "POST",
-      `/api/client/servers/${serverId}/files-token`,
-      { access: "read" },
-    );
-    expect(files.status, `files-token with the key (${files.code ?? ""})`).toBe(200);
-    registerSecret("files-token", (files.body as FilesTokenBody).token);
+    // First, as above: the console and files tokens live a minute.
     const grant = await readyGrant(
       async () => {
         // As admitBackupOperation for the session: an exclusive repository
@@ -388,6 +376,22 @@ test("AC-16 (D41): deleting the issuing API key ends its console, file download 
         return r.body as DownloadGrant;
       },
     );
+    const consoleGrant = await bearer<ConsoleToken>(
+      key.key,
+      "POST",
+      `/api/client/servers/${serverId}/console-token`,
+    );
+    expect(consoleGrant.status, `console-token with the key (${consoleGrant.code ?? ""})`).toBe(
+      200,
+    );
+    const files = await bearer<FilesTokenBody>(
+      key.key,
+      "POST",
+      `/api/client/servers/${serverId}/files-token`,
+      { access: "read" },
+    );
+    expect(files.status, `files-token with the key (${files.code ?? ""})`).toBe(200);
+    registerSecret("files-token", (files.body as FilesTokenBody).token);
     const held = await holdAll(
       holdConsoleToken(consoleGrant.body as ConsoleToken, url),
       files.body as FilesToken,

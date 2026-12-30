@@ -125,7 +125,7 @@ func (c ContainerSettings) addTo(spec *daemonv1.ServerSpec) {
 // the panel never sends it a spec or an update with others.
 func containerSupported(node infra.Node, srv Server) bool {
 	c := srv.Container
-	return node.Current() ||
+	return node.KnowsContainerSettings() ||
 		srv.Limits.SwapMiB == 0 && (srv.Limits.Pids == 0 || srv.Limits.Pids == legacyPids) &&
 			len(c.DockerLabels) == 0 && (c.TmpfsSizeMiB == nil || *c.TmpfsSizeMiB == legacyTmpfsMiB) &&
 			(c.TmpfsExec == nil || !*c.TmpfsExec)

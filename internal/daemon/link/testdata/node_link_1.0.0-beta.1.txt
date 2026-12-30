@@ -1,0 +1,184 @@
+# What NodeLink of Halvo 1.0.0-beta.1 (commit 52aa34bd4) knows: the field numbers of each message and the
+# values of each enum in its contracts/proto/halvo/daemon/v1/node_link.proto. SystemInfo.installer_scratch (19)
+# is left out: that contract reserved it, and its panel refuses it.
+enum AdvisoryListState 0 1 2 3 4
+enum AdvisorySeverity 0 1 2 3 4
+enum CancelTransferState 0 1 2 3
+enum CheckStatus 0 1 2 3
+enum CommandOutcome 0 1 2
+enum ConfigParser 0 1 2 3 4 5 6 7
+enum ConfigValueType 0 1 2 3 4
+enum ConsoleWriteState 0 1 2 3
+enum CpuBurstState 0 1 2 3
+enum CpuMode 0 1 2
+enum DiskQuotaMode 0 1 2 3
+enum DiskSource 0 1 2
+enum DiskState 0 1 2 3 4
+enum EggFeature 0 1 2 3 4 5 6
+enum EggRuntime 0 1 2
+enum ExitReason 0 1 2 3 4 5 6 7
+enum FirewallManager 0 1 2
+enum InstallRootfs 0 1 2
+enum InstallShell 0 1 2 3
+enum InstallerScratchMode 0 1 2
+enum IoWeightState 0 1 2 3
+enum JvmMode 0 1 2 3
+enum LeaseEventKind 0 1 2 3 4
+enum MigrationPhase 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+enum NetworkMode 0 1 2
+enum NodeCheckId 0 1 2 3 4 5 6 7 8 9
+enum ProgressKind 0 1 2
+enum ReleaseChannel 0 1 2
+enum RepositoryKind 0 1 2
+enum ResourceField 0 1 2 3 4 5
+enum RestartDecision 0 1 2 3 4
+enum RestoreMode 0 1 2
+enum RestorePhase 0 1 2 3 4 5 6 7 8
+enum RuntimeComponent 0 1 2 3 4
+enum ServerState 0 1 2 3 4
+enum SftpAuthMethod 0 1 2
+enum StartupMode 0 1 2
+enum StatsMode 0 1 2
+enum StopSignal 0 1 2 3 4
+enum ThpMode 0 1 2 3 4
+enum TransferPhase 0 1 2 3 4 5 6 7
+enum TransferSide 0 1 2
+enum UpdatePhase 0 1 2 3 4 5 6 7 8 9 10
+enum UserlandProxy 0 1 2 3
+message ActivityAck 1 2 3
+message ActivityBatch 1 2 3 4 5
+message ActivityEvent 1 2 3 4 5 6 8 9
+message ActivityProperty 1 2 3 4 5
+message AddRecoveryKey 1 2 3 4
+message AppliedResources 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+message ApplyNodeSettings 1
+message AuthenticateSftpKeyRequest 1 2 3 4 5
+message AuthenticateSftpKeyResponse 1
+message AuthenticateSftpRequest 1 2 3 4
+message AuthenticateSftpResponse 1 2 3 4 5 6 7 8 9
+message BackupDownloadOutcome 1 2 3 4 5
+message BackupOutcome 1 2 3 4 5 6 7 8 9 10
+message BackupProgress 1 2 3 4 5 6 7 8
+message BackupReceipt 1 2 3 4 5
+message BackupServer 1 2 3 4 5 6 7 8 9 10
+message BackupsDirUsage 1 2 3 4 5 6
+message CancelTransfer 1 2
+message CancelTransferOutcome 1 2
+message Command 1 2 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47
+message CommandAccepted 1 2
+message CommandResult 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
+message CommandStatus 1 2 3 4 5 6
+message CommitTransferIn 1 2 3 4
+message CommitTransferInOutcome 1 2 3
+message CompareBackup 1 2 3 4 5 6 7 8
+message CompareBackupOutcome 1 2 3 4 5 6 7 8 9 10 11
+message CompareTopLevel 1 2 3 4 5 6 7 8
+message ConfigEdit 1 2 3 4 5
+message ConfigFile 1 2 3 4 5
+message ConnectRequest 1 2 3 4 5 6 7 20 21 22 23 25 26
+message ConnectResponse 1 2 3 4 20
+message ConsoleCommandOutcome 1 2
+message ContainerAccess 1 2
+message CpuCore 1 2
+message CpuPlacement 1 2
+message CrashPolicy 1 2
+message CreateServer 1 2
+message DeleteRepository 1
+message DeleteServer 1
+message EnrollRequest 1 2 3 4 5
+message EnrollResponse 1 2 3 4
+message ErrorDetail 1
+message EventAck 1 2
+message ForgetSnapshots 1 2
+message GetRevocationSnapshotRequest 1
+message GetRevocationSnapshotResponse 1 2 3 4
+message GetServerRequest 1
+message GetServerResponse 1 2
+message Heartbeat 1
+message HelloRequest 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+message HelloResponse 1 2 3 4 5 6 7 8 9
+message HelloTruncation 1 2
+message InitRepository 1 2 3
+message InstallOutcome 1 2 3
+message InstallServer 1 2 3
+message InstallSpec 1 2 3 4 5
+message InstallerScratch 1 2
+message JvmPlan 1 2 3 4 5 6
+message JvmSettings 1 2 3 4
+message KillServer 1
+message LeaseEvent 1 2 3 4 5 6 7 8
+message ListSnapshots 1 2 3 4 5
+message MacvlanPool 1 2 3
+message ManagementOutcome 1 2 3 4 5 6 7 8 9 10 11 12
+message MigrationStatus 1 2 3 4 5 6 7
+message Mount 1 2 3 4
+message NodeCheck 1 2 3 4
+message NodeResources 1 2 3 4 5 6 7 8 9
+message NodeRuntimeReport 1 2 3 4 5 6 7 8 9
+message NodeSettings 1 2 3 4 5 6 7 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28
+message NodeSettingsOutcome 1
+message OperationEvent 1 2 3 4
+message OperationEventAck 1 2
+message OrphanContainer 1 2 3
+message PortBinding 1 2 3 4
+message PortSetRef 1 2
+message PrepareBackupDownload 1 2 3 4 5 6 7 8 9
+message PrepareTransferIn 1 2 3 4 5 6 7 8 9 10
+message PrepareTransferInOutcome 1 2 3 4 5
+message ProtectedTuple 1 2
+message PruneRepository 1
+message RemoveKey 1 2
+message RemoveProfileFile 1
+message RemoveRecoveryFile 1 2 3
+message RenewSftpSessionsRequest 1
+message RenewSftpSessionsResponse 1
+message RepositoryAccess 1 2 3 4 5 6 7
+message RepositoryInit 1 2
+message RepositoryLease 1 2
+message RepositoryStats 1 2 3
+message ResourceReport 1 2 3 4 5
+message ResourceUpdateOutcome 1 2 3
+message RestartServer 1 2
+message RestoreBackup 1 2 3 4 5 6 7 8 9
+message RestoreOutcome 1 2 3 4 5
+message RevocationEntry 1 2 3
+message RevokeSessions 1
+message RuntimeAdvisoryMatch 1 2 3
+message RuntimeComponentMatch 1 2 3
+message RuntimeVersions 1 2 3 4
+message SampleRestore 1 2 3 4
+message SendConsoleCommand 1 2 3
+message ServerLimits 1 2 3 4 5 6 7
+message ServerNetwork 1 2 3
+message ServerObservation 1 2 3
+message ServerPorts 1 2 3
+message ServerResources 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18
+message ServerRuntimeReport 1 2 3 4 5 6 7 8
+message ServerSpec 1 2 3 4 5 6 7 8 9 10 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33
+message ServerStateChanged 1 2 3 4 5 6 7 8
+message ServerVersion 1 2
+message SftpInfo 1 2
+message SftpLease 1 2 3 4 5 6 7 8 9
+message SftpLeaseRenewal 1 2 3 4
+message SigningKey 1 2
+message SkippedMount 1 2
+message SnapshotInfo 1 2 3 4
+message SnapshotList 1 2 3 4
+message StartOutcome 1 2 3 4 5 6 7
+message StartServer 1 2
+message StartedDetection 1 2 3
+message StopMethod 1 2 3
+message StopServer 1
+message StringList 1
+message SystemInfo 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18
+message TransferOut 1 2 3 4 5 6 7 8 9
+message TransferOutOutcome 1 2 3 4 5 6 7
+message TransferProgress 1 2 3 4 5 6
+message UnlockRepository 1
+message UpdateDaemon 1 2 3
+message UpdateDaemonOutcome 1 2 3 4 5 6
+message UpdateResources 1 2 3 4 5 6 7
+message UpdateStatus 1 2 3 4 5
+message UserVersion 1 2
+message WriteProfileChunk 1 2 3 4 5
+message WriteRecoveryFile 1 2 3

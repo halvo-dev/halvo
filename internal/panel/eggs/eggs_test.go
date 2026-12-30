@@ -26,8 +26,6 @@ import (
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 	eggsjobs "github.com/halvo/halvo/internal/panel/eggs/jobs"
 	"github.com/halvo/halvo/internal/panel/httpapi"
-	"github.com/halvo/halvo/internal/panel/infra"
-	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/icon/icontest"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -1244,16 +1242,6 @@ func modeOf(t *testing.T, raw json.RawMessage) (mode, rootfs, line string) {
 	return d.StartupMode, rootfs, strings.Join(d.Startup[0].Argv, "\x00")
 }
 
-// negotiateV113 adds v1.13 for one test, as the release that builds all of
-// its features will. The tests that use it do not run in parallel.
-func negotiateV113(t *testing.T) {
-	t.Helper()
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
-}
-
 // AC-02: an egg reaches shell mode only by an admin with admin.eggs.manage
 // who confirms a preview that shows it, or sets it through the egg API. An
 // import and an update from the source change no egg by themselves, and the
@@ -1308,7 +1296,6 @@ func TestEggShellMode(t *testing.T) {
 	if mode, rootfs, _ := modeOf(t, egg.Definition); mode != "" || rootfs != "" || listed()[egg.ID] != "absent" {
 		t.Fatalf("argv egg shows mode %q, rootfs %q, list %v", mode, rootfs, listed())
 	}
-	negotiateV113(t)
 	d := e.p.EnrollNode("shell")
 	d.Contract = "v1.12"
 	d.MustHello(t)

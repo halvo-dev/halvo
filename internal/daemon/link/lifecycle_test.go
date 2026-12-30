@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// AC-31 (D34, D3, D40): Hello reports contract v1.6 and the SystemInfo
+// AC-31 (D34, D3, D40): Hello reports the contract version and the SystemInfo
 // fields bridge_ipv6 and api_port.
 // AC: SPEC-0002 AC-33
 // AC: SPEC-0006 AC-15
@@ -34,7 +34,7 @@ func TestHelloReportsV15Fields(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- h.client.session(ctx) }()
 		req := <-seen
-		if req.GetContractVersion() != "v1.11" || !req.GetSystem().GetBridgeIpv6() || req.GetSystem().GetApiPort() != 8443 {
+		if req.GetContractVersion() != "v1.13" || !req.GetSystem().GetBridgeIpv6() || req.GetSystem().GetApiPort() != 8443 {
 			t.Fatal("Hello", req.GetContractVersion(), req.GetSystem())
 		}
 		cancel()

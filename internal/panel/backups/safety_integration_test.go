@@ -287,7 +287,7 @@ func TestComparisonLifecycleAndUnsupportedDevDaemon(t *testing.T) {
 	if _, err := w.s.CreateComparison(ctx, w.subj, w.server, b.Id); problem.CodeOf(err) != apierrors.FeatureUnavailable {
 		t.Fatalf("v1.9 must refuse comparisons: %v", err)
 	}
-	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET contract_version=$2 WHERE id=$1`, w.node, infra.PreviousContractVersion); err != nil {
+	if _, err := w.p.Pool.Exec(ctx, `UPDATE infra.nodes SET contract_version=$2 WHERE id=$1`, w.node, infra.OldestContractVersion); err != nil {
 		t.Fatal(err)
 	}
 	for _, version := range []string{"0.91.99", "0.92.0", "dev"} {

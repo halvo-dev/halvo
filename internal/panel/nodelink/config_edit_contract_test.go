@@ -33,7 +33,6 @@ func linkCode(t *testing.T, err error) string {
 //
 // Task: TASK-0566 AC-02
 func TestConfigEditsOfV113ReachOnlyV113(t *testing.T) {
-	negotiateV113(t)
 	for name, file := range map[string]*daemonv1.ConfigFile{
 		"when_current_matches": {Path: "config.yml", Parser: daemonv1.ConfigParser_CONFIG_PARSER_YAML,
 			Edits: []*daemonv1.ConfigEdit{{Key: "address", Value: "0.0.0.0", WhenCurrentMatches: proto.String("^127\\.")}}},

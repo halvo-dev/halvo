@@ -6,7 +6,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
-	"github.com/halvo/halvo/internal/panel/infra"
 )
 
 // The MTU of a node reaches only a daemon that can change its network. An
@@ -16,10 +15,6 @@ import (
 //
 // Task: TASK-0675 AC-02
 func TestTASK0675MTUReachesOnlyV113Nodes(t *testing.T) {
-	previous := SupportedContractVersions
-	SupportedContractVersions = append([]string{infra.DaemonSettingsContractVersion}, previous...)
-	t.Cleanup(func() { SupportedContractVersions = previous })
-
 	settings := func(mtu uint32) *daemonv1.NodeSettings {
 		return &daemonv1.NodeSettings{SettingsRevision: 7, SftpReadOnly: true, BridgeMtu: mtu}
 	}

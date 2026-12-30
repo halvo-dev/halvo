@@ -21,9 +21,9 @@ import (
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
 
-// ContractVersion is the NodeLink contract version of the fake daemon
-// (TASK-0508: v1.11).
-const ContractVersion = "v1.11"
+// ContractVersion is the NodeLink contract version of the fake daemon, that of
+// the panel. A test of an older daemon sets Daemon.Contract.
+const ContractVersion = "v1.13"
 
 // System is the SystemInfo the fake daemon reports by default: 256 GiB RAM
 // (room for 100 servers of the SPEC-0001 tests under the memory admission),
@@ -64,8 +64,8 @@ type Daemon struct {
 	// SPKI is HelloRequest.data_tls_spki_sha256 (SPEC-0011 D40); nil sends
 	// none (the node is then never a transfer target).
 	SPKI []byte
-	// Contract, if set, replaces ContractVersion in Hello (SPEC-0012 D41:
-	// a previous-minor daemon).
+	// Contract, if set, replaces ContractVersion in Hello (SPEC-0012 D41: an
+	// older daemon).
 	Contract string
 }
 

@@ -42,6 +42,7 @@ import {
   runDir,
 } from "./run-state.ts";
 import { MV } from "./macvlan.ts";
+import { removeCustomNetwork, v113Args } from "./v113.ts";
 import { waitFor } from "./wait.ts";
 
 export { daemonDirs, ROOT_BASE_ENV } from "./node.ts";
@@ -286,8 +287,8 @@ export function daemonRunArgs(state: RunState): string[] {
     "--listen",
     state.daemonListen,
     // SPEC-0003 § 5.1: SFTP on loopback only, like the data path in --dev.
-    "--sftp-listen",
-    state.sftpListen,
+    // Without the flag that is the default of --dev, and the panel may change it.
+    ...(state.v113 === undefined ? ["--sftp-listen", state.sftpListen] : []),
     "--container-uid",
     String(state.containerUid),
     "--container-gid",
@@ -311,6 +312,7 @@ export function daemonRunArgs(state: RunState): string[] {
     // SPEC-0013 D1 (TASK-0126): macvlan exists only with this daemon flag;
     // only the network suite sets it, on the D29 veth parent.
     ...(state.network === true ? ["--macvlan-parent", MV.parent] : []),
+    ...(state.v113 === undefined ? [] : v113Args(state, state.v113)),
     "--dev",
   ];
 }
@@ -581,6 +583,9 @@ export async function cleanupRoot(state: RunState): Promise<string[]> {
   await run("docker", ["network", "rm", "halvo"], { log, timeoutMs: 60_000 }).catch(
     () => undefined,
   );
+  if (state.v113 !== undefined) {
+    await attempt("remove the operator's Docker network", () => removeCustomNetwork(state));
+  }
 
   await attempt(`remove ${dirs.root}`, () =>
     asRoot(node, "rm", ["-rf", "--one-file-system", "--", dirs.root], log),

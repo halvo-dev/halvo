@@ -257,7 +257,11 @@ export function assertDownloadURL(grant: DownloadGrant): void {
   }
 }
 
-export function downloadBackup(
+/**
+ * Hands the grant's token to the node. The answer is the stream itself or, for
+ * a resumable grant, the redirect to its download session.
+ */
+export function exchangeBackupGrant(
   grant: DownloadGrant,
   signal = AbortSignal.timeout(30_000),
 ): Promise<Response> {
@@ -266,9 +270,36 @@ export function downloadBackup(
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ token: grant.token as string }),
-    redirect: "error",
+    redirect: "manual",
     signal,
   });
+}
+
+/** Where the answer to a resumable grant leads, with the cookie of its download session. */
+export function exportSession(
+  grant: DownloadGrant,
+  exchanged: Response,
+): { url: URL; cookie: string } {
+  expect(exchanged.status, "a resumable grant becomes a download session").toBe(303);
+  const [cookie = ""] = (exchanged.headers.getSetCookie()[0] ?? "").split(";");
+  registerSecret("download-session-cookie", cookie.slice(cookie.indexOf("=") + 1));
+  const url = new URL(exchanged.headers.get("location") ?? "", grant.url ?? "");
+  expect(url.origin, "the session is on the same node").toBe(new URL(grant.url ?? "").origin);
+  return { url, cookie };
+}
+
+/**
+ * The download as a browser gets it: the stream of the answer or, for a
+ * resumable grant (SPEC-0006 D124), the export behind the redirect.
+ */
+export async function downloadBackup(
+  grant: DownloadGrant,
+  signal = AbortSignal.timeout(30_000),
+): Promise<Response> {
+  const exchanged = await exchangeBackupGrant(grant, signal);
+  if (grant.resumable !== true) return exchanged;
+  const { url, cookie } = exportSession(grant, exchanged);
+  return fetch(url, { headers: { Cookie: cookie }, redirect: "error", signal });
 }
 
 /**
