@@ -114,10 +114,11 @@ export function capture(
     }, opts.timeoutMs);
     child.on("error", (err) => {
       clearTimeout(timer);
-      closeSync(fd);
       reject(new Error(`${command} could not be started: ${err.message}`));
     });
-    child.on("exit", (code, signal) => {
+    // Not "exit": output can still wait in the pipe then. "close" also comes
+    // after "error".
+    child.on("close", (code, signal) => {
       clearTimeout(timer);
       closeSync(fd);
       if (code === 0) {

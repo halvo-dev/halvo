@@ -177,10 +177,10 @@ export function queryRows(state: Pick<RunState, "composeProject">, sql: string):
     const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
     child.on("error", (err) => {
       clearTimeout(timer);
-      closeSync(fd);
       reject(err);
     });
-    child.on("exit", (code) => {
+    // "close", not "exit": see capture in proc.ts.
+    child.on("close", (code) => {
       clearTimeout(timer);
       closeSync(fd);
       if (code === 0) resolve(out.split("\n").filter((l) => l !== ""));

@@ -139,7 +139,8 @@ export function tryNode2(
       clearTimeout(timer);
       reject(err);
     });
-    child.on("exit", (code) => {
+    // "close", not "exit": see capture.
+    child.on("close", (code) => {
       clearTimeout(timer);
       resolve({ code: code ?? -1, output, stdout, stderr });
     });

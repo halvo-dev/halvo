@@ -393,7 +393,8 @@ export function maliciousStream(n: SecondNode, row: TransferRow, kind: ProbeCase
     });
     const timer = setTimeout(() => child.kill("SIGKILL"), 4 * 60_000);
     child.on("error", reject);
-    child.on("exit", (code) => {
+    // "close", not "exit": see capture in proc.ts.
+    child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) resolve(out.trim());
       else reject(new Error(`transferprobe ${kind} failed (exit ${code}): ${err.trim()}`));
