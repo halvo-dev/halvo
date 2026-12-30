@@ -384,9 +384,9 @@ var restartField = map[daemonv1.ResourceField]string{
 
 // applyUpdateResult settles a resource update by its command's result
 // (§ Behavior 17 table): success makes the values the desired resources
-// (generation + 1, restart_required from on_restart) unless the base
-// generation is outdated (then it is only recorded); failure deletes the
-// update's new core rows. The reported AppliedResources are stored either
+// (generation + 1, restart_required from on_restart); a spec sync or a late
+// success whose base generation is outdated is only recorded. Failure deletes
+// the update's new core rows. The reported AppliedResources are stored either
 // way. The caller has locked the command row of nodeID.
 func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID string, cmd store.LockCommandRow, code *string, out *daemonv1.ResourceUpdateOutcome) error {
 	q := store.New(tx)
@@ -436,8 +436,13 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 		}
 		return dbErr2("fail update", q.SetResourceUpdateState(ctx, store.SetResourceUpdateStateParams{CommandID: cmd.ID, State: updateFailed, ErrorCode: code, FinishedAt: &now}))
 	}
-	if srv.Generation != u.BaseGeneration {
-		// A late success for an outdated base generation: recorded only.
+	// A port, a mount or a setting of the node that changed while the update was
+	// open raised the generation, too. It is no value of the update, and the
+	// changes that the values depend on wait (the startup, the egg: SPEC-0004
+	// D88), so both count (TASK-0719). A sync of the panel is sent again
+	// instead, and a late success may be older than another update.
+	if srv.Generation != u.BaseGeneration && (u.SpecSync || late) {
+		// A success for an outdated base generation: recorded only.
 		if err := s.dropPendingCores(ctx, tx, srv, cmd.ID); err != nil {
 			return err
 		}
@@ -496,14 +501,17 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 	containerChanged := !next.Container.equal(srv.Container)
 	restart := len(fields) > 0 || srv.RestartRequired || containerChanged && srv.Applied.running()
 	slices.Sort(fields)
+	// Above the change of meanwhile: a start that was asked for between the two
+	// may have loaded the values of before.
+	gen := max(u.NewGeneration, srv.Generation+1)
 	var restartGen *int64
 	if restart {
-		restartGen = &u.NewGeneration
+		restartGen = &gen
 	}
 	if err := q.ApplyResources(ctx, store.ApplyResourcesParams{
 		ID: srv.ID, MemoryMib: u.MemoryMib, CpuPercent: u.CpuPercent, DiskMib: u.DiskMib, UnlimitedDisk: u.UnlimitedDisk,
 		UnlimitedCpu: u.UnlimitedCpu, CpuMode: u.CpuMode, DedicatedCores: u.DedicatedCores, JvmMode: u.JvmMode,
-		JvmProfile: u.JvmProfile, JvmExtraFlags: u.JvmExtraFlags, Generation: u.NewGeneration, SpecSync: u.SpecSync,
+		JvmProfile: u.JvmProfile, JvmExtraFlags: u.JvmExtraFlags, Generation: gen, SpecSync: u.SpecSync,
 		RestartRequired: restart, RestartRequiredFields: fields, RestartRequiredGeneration: restartGen,
 		SwapMib: next.Limits.SwapMiB, Pids: optPids(next.Limits.Pids), ContainerSettings: next.Container.stored(),
 	}); err != nil {
@@ -515,8 +523,7 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 	// pull the spec with the new values (the daemon fetches a spec older
 	// than the command's generation).
 	if weight != nil || containerChanged {
-		gen, err := q.BumpNodeGeneration(ctx, srv.ID)
-		if err != nil {
+		if gen, err = q.BumpNodeGeneration(ctx, srv.ID); err != nil {
 			return dbErr("bump generation", err)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE servers.servers SET restart_required_generation = $2 WHERE id = $1 AND restart_required`, srv.ID, gen); err != nil {

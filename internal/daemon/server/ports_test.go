@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -167,6 +168,63 @@ func TestStartPublishesBindings(t *testing.T) {
 			t.Fatal("egress not cleared with the container")
 		}
 	})
+}
+
+// A port changes while the node works on new limits, so the panel gives the port
+// the generation that the update names as its new one. The node keeps the spec of
+// before the update, whether it applied the limits or not, so the start of that
+// generation loads the port.
+//
+// Task: TASK-0719 AC-01
+func TestStartAfterAnUpdateLoadsThePortOfItsGeneration(t *testing.T) {
+	for _, tt := range []struct {
+		what      string
+		memory    uint64
+		code      string
+		restarted bool // the daemon, between the two
+	}{
+		{"limits applied", 256 << 20, "", false},
+		{"limits applied, daemon restarted", 256 << 20, "", true},
+		{"limits refused", 1, "validation_failed", false},
+	} {
+		t.Run(tt.what, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := newPortHarness(t)
+				defer p.close()
+				p.send(t, "create")
+				limits := proto.Clone(p.spec.GetLimits()).(*daemonv1.ServerLimits)
+				limits.MemoryBytes = tt.memory
+				update := updateCommand(p.spec.GetServerId(), limits, nil) // from generation 1 to 2
+				p.spec.Generation = 2
+				p.spec.Ports = append(p.spec.Ports, &daemonv1.PortBinding{HostIp: "127.0.0.2", HostPort: 25602, ContainerPort: 25602})
+				start := command(p.spec.GetServerId(), "start")
+				start.GetStartServer().Generation = 2
+				for i, c := range []*daemonv1.Command{update, start} {
+					if i == 1 && tt.restarted {
+						p.m.Close()
+						m, err := New(t.Context(), p.o)
+						if err != nil {
+							t.Fatal(err)
+						}
+						p.m = m
+					}
+					if _, err := p.m.Submit(t.Context(), c); err != nil {
+						t.Fatal(err)
+					}
+					synctest.Wait()
+				}
+				want(t, p.result(t, update), "done", tt.code)
+				want(t, p.result(t, start), "done", "")
+				bindings := append(slices.Clone(publishedBindings), store.Binding{HostIP: "127.0.0.2", HostPort: 25602, ContainerPort: 25602})
+				if set := p.result(t, start).Result().GetStart().GetAppliedPortSet(); set.GetSha256() != PortSetHash(bindings) || set.GetGeneration() != 2 {
+					t.Errorf("the start used %v, want the ports of generation 2", set)
+				}
+				if last := p.prt.launches[len(p.prt.launches)-1]; len(last.Ports) != 3 {
+					t.Errorf("the container publishes %v, want three ports", last.Ports)
+				}
+			})
+		})
+	}
 }
 
 func storeFromProto(b []*daemonv1.PortBinding) []store.Binding {

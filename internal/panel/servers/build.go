@@ -130,18 +130,9 @@ func (s *Service) UpdateBuild(ctx context.Context, subj authz.Subject, serverID 
 				return err
 			}
 		}
-		// Last of what raises the generation: the update starts from it, and one
-		// that is open already would lose its values with it.
-		started := cur.Generation
+		// Last of what raises the generation: the update starts from it.
 		if cur, err = s.load(ctx, tx, cur.ID); err != nil {
 			return err
-		}
-		if cur.Generation != started {
-			if _, open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
-				return err
-			} else if open {
-				return problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
-			}
 		}
 		update, changed, err := s.requestedResources(ctx, tx, cur, in)
 		if err != nil {

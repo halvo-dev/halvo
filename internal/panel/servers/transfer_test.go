@@ -823,9 +823,10 @@ func autoAny() map[string]any {
 
 // An accepted resource update whose result is still missing survives a
 // transfer: at the commit and at the revert the server keeps the generation
-// that the update started from, and the node gets the spec afterwards.
+// that the update started from, and the node gets the spec afterwards. The ports
+// that change after it do not cost the update either.
 //
-// Task: TASK-0535 AC-02
+// Task: TASK-0535 AC-02, TASK-0719 AC-01
 func TestTransferKeepsAnOpenUpdate(t *testing.T) {
 	t.Parallel()
 	for _, revert := range []bool{false, true} {
@@ -863,9 +864,19 @@ func TestTransferKeepsAnOpenUpdate(t *testing.T) {
 			if got := configGeneration(t, w.p, w.srv); got != shown+moves {
 				t.Errorf("shown generation %d after %d moves, want %d", got, moves, shown+moves)
 			}
+			// The transfer is over, so the ports can change again before the answer.
+			if revert {
+				w.sourceReleased(id)
+			} else {
+				w.result(w.dst, w.cmd(id, "commit_command_id"), "", nil)
+				w.advance(id)
+			}
+			port := w.str(`SELECT max(id) FROM infra.allocations WHERE node_id = $1 AND server_id IS NULL AND hold_state IS NULL`, node)
+			wantStatus(t, "allocations", w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/servers/" + w.srv + "/allocations", Cookie: w.admin, Body: map[string]any{
+				"expected_generation": configGeneration(t, w.p, w.srv), "add_ids": []string{port}, "remove_ids": []string{}, "primary_id": port}}), http.StatusOK, "")
 			w.mustAs(w.src, outcome(cmd, "", nil))
-			if got := w.n(`SELECT memory_mib FROM servers.servers WHERE id = $1`, w.srv); got != 600 {
-				t.Errorf("the update is lost: %d MiB", got)
+			if n := w.n(`SELECT count(*) FROM servers.servers WHERE id = $1 AND memory_mib = 600 AND primary_allocation_id = $2 AND spec_sync_pending`, w.srv, port); n != 1 {
+				t.Errorf("a change is lost: %d MiB", w.n(`SELECT memory_mib FROM servers.servers WHERE id = $1`, w.srv))
 			}
 		})
 	}
