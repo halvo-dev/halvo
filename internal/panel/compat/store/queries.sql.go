@@ -56,12 +56,56 @@ func (q *Queries) AssignLegacyIDs(ctx context.Context, arg AssignLegacyIDsParams
 	return err
 }
 
+const deleteExpiredWebsocketTickets = `-- name: DeleteExpiredWebsocketTickets :execrows
+DELETE FROM compat.websocket_tickets WHERE token_sha256 IN (
+    SELECT t.token_sha256 FROM compat.websocket_tickets t WHERE t.expires_at <= $1 ORDER BY t.expires_at LIMIT $2::bigint FOR UPDATE SKIP LOCKED)
+`
+
+type DeleteExpiredWebsocketTicketsParams struct {
+	Now time.Time
+	Max int64
+}
+
+// Those that another request deletes at the moment are left to it.
+func (q *Queries) DeleteExpiredWebsocketTickets(ctx context.Context, arg DeleteExpiredWebsocketTicketsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredWebsocketTickets, arg.Now, arg.Max)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteLocation = `-- name: DeleteLocation :exec
 DELETE FROM compat.locations WHERE tag = $1
 `
 
 func (q *Queries) DeleteLocation(ctx context.Context, tag string) error {
 	_, err := q.db.Exec(ctx, deleteLocation, tag)
+	return err
+}
+
+const deleteOldestWebsocketTickets = `-- name: DeleteOldestWebsocketTickets :exec
+DELETE FROM compat.websocket_tickets WHERE token_sha256 IN (
+    SELECT t.token_sha256 FROM compat.websocket_tickets t
+    WHERE t.key_id = $1 AND t.server_id = $2 AND t.expires_at > $3
+    ORDER BY t.created_at DESC, t.token_sha256 OFFSET $4)
+`
+
+type DeleteOldestWebsocketTicketsParams struct {
+	KeyID    string
+	ServerID string
+	Now      time.Time
+	Keep     int32
+}
+
+// What a key has for a server beyond the newest ones.
+func (q *Queries) DeleteOldestWebsocketTickets(ctx context.Context, arg DeleteOldestWebsocketTicketsParams) error {
+	_, err := q.db.Exec(ctx, deleteOldestWebsocketTickets,
+		arg.KeyID,
+		arg.ServerID,
+		arg.Now,
+		arg.Keep,
+	)
 	return err
 }
 
@@ -137,6 +181,31 @@ func (q *Queries) ImportLocation(ctx context.Context, arg ImportLocationParams) 
 	return err
 }
 
+const insertWebsocketTicket = `-- name: InsertWebsocketTicket :exec
+INSERT INTO compat.websocket_tickets (token_sha256, key_id, user_id, server_id, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertWebsocketTicketParams struct {
+	TokenSha256 []byte
+	KeyID       string
+	UserID      string
+	ServerID    string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+}
+
+func (q *Queries) InsertWebsocketTicket(ctx context.Context, arg InsertWebsocketTicketParams) error {
+	_, err := q.db.Exec(ctx, insertWebsocketTicket,
+		arg.TokenSha256,
+		arg.KeyID,
+		arg.UserID,
+		arg.ServerID,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const legacyIDsOf = `-- name: LegacyIDsOf :many
 SELECT native_id, legacy_id, short_id, created_at, (retired_at IS NOT NULL)::boolean AS retired FROM compat.legacy_ids
 WHERE kind = $1 AND native_id = ANY($2::text[])
@@ -205,6 +274,34 @@ func (q *Queries) ListLocations(ctx context.Context) ([]CompatLocation, error) {
 	return items, nil
 }
 
+const locationCreated = `-- name: LocationCreated :one
+SELECT EXISTS (SELECT 1 FROM compat.locations WHERE tag = $1)
+`
+
+func (q *Queries) LocationCreated(ctx context.Context, tag string) (bool, error) {
+	row := q.db.QueryRow(ctx, locationCreated, tag)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const locationHasNumber = `-- name: LocationHasNumber :one
+SELECT EXISTS (SELECT 1 FROM compat.legacy_ids
+               WHERE kind = 'location' AND native_id = $1::text AND legacy_id = $2::bigint AND retired_at IS NULL)
+`
+
+type LocationHasNumberParams struct {
+	Tag    string
+	Number int64
+}
+
+func (q *Queries) LocationHasNumber(ctx context.Context, arg LocationHasNumberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, locationHasNumber, arg.Tag, arg.Number)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const lockLegacyIDs = `-- name: LockLegacyIDs :exec
 LOCK TABLE compat.legacy_ids, compat.locations IN SHARE ROW EXCLUSIVE MODE
 `
@@ -212,6 +309,22 @@ LOCK TABLE compat.legacy_ids, compat.locations IN SHARE ROW EXCLUSIVE MODE
 // An import lets nothing assign a number while it runs.
 func (q *Queries) LockLegacyIDs(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockLegacyIDs)
+	return err
+}
+
+const lockWebsocketTickets = `-- name: LockWebsocketTickets :exec
+SELECT pg_advisory_xact_lock(hashtextextended('compat.websocket_tickets:' || $1::text || ':' || $2::text, 0))
+`
+
+type LockWebsocketTicketsParams struct {
+	KeyID    string
+	ServerID string
+}
+
+// A key gets its tickets for a server one after the other, or requests at the
+// same time would leave more of them than one alone (SPEC-0016 D28).
+func (q *Queries) LockWebsocketTickets(ctx context.Context, arg LockWebsocketTicketsParams) error {
+	_, err := q.db.Exec(ctx, lockWebsocketTickets, arg.KeyID, arg.ServerID)
 	return err
 }
 
@@ -344,4 +457,35 @@ type UpsertLocationParams struct {
 func (q *Queries) UpsertLocation(ctx context.Context, arg UpsertLocationParams) error {
 	_, err := q.db.Exec(ctx, upsertLocation, arg.Tag, arg.Long, arg.CreatedAt)
 	return err
+}
+
+const useWebsocketTicket = `-- name: UseWebsocketTicket :one
+DELETE FROM compat.websocket_tickets WHERE token_sha256 = $1 AND expires_at > $2
+RETURNING key_id, user_id, server_id, expires_at
+`
+
+type UseWebsocketTicketParams struct {
+	TokenSha256 []byte
+	Now         time.Time
+}
+
+type UseWebsocketTicketRow struct {
+	KeyID     string
+	UserID    string
+	ServerID  string
+	ExpiresAt time.Time
+}
+
+// One statement looks a ticket up, checks its end and deletes it, so it opens
+// one connection however many ask at the same time.
+func (q *Queries) UseWebsocketTicket(ctx context.Context, arg UseWebsocketTicketParams) (UseWebsocketTicketRow, error) {
+	row := q.db.QueryRow(ctx, useWebsocketTicket, arg.TokenSha256, arg.Now)
+	var i UseWebsocketTicketRow
+	err := row.Scan(
+		&i.KeyID,
+		&i.UserID,
+		&i.ServerID,
+		&i.ExpiresAt,
+	)
+	return i, err
 }

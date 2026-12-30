@@ -207,8 +207,17 @@ func TestCompatRoleNamesGiveNothingElse(t *testing.T) {
 // role stays what it was: the answer has the names of the implied permissions,
 // which Halvo does not store, so no name misses one that it is only valid with.
 func TestCompatRoleRoundTrip(t *testing.T) {
-	if got, want := compat.RoleNames(permissions.AdminUsersManage), []string{"viewList user", "view user", "create user", "update user", "delete user"}; !slices.Equal(got, want) {
-		t.Errorf("a role with only %s lists %q, want %q", permissions.AdminUsersManage, got, want)
+	// The write of users is two permissions: one of them alone is not the write.
+	for _, role := range []struct {
+		holds []permissions.Permission
+		names []string
+	}{
+		{[]permissions.Permission{permissions.AdminUsersManage}, []string{"viewList user", "view user"}},
+		{[]permissions.Permission{permissions.AdminUsersManage, permissions.AdminUsersPreferences}, []string{"viewList user", "view user", "create user", "update user", "delete user"}},
+	} {
+		if got := compat.RoleNames(role.holds...); !slices.Equal(got, role.names) {
+			t.Errorf("a role with only %s lists %q, want %q", role.holds, got, role.names)
+		}
 	}
 	if got := compat.RoleNames(); len(got) != 0 {
 		t.Errorf("a role without permissions lists %q", got)

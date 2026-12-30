@@ -45,6 +45,8 @@ type Config struct {
 	Maintenance func() bool
 	// PublicURL is the configured address of the panel.
 	PublicURL func(ctx context.Context) (*url.URL, error)
+	// MaxAnswerBytes bounds one answer in JSON; 0 is 32 MiB. A test sets it.
+	MaxAnswerBytes int
 }
 
 // Settings are the settings of the compatible API (D37) and the request
@@ -59,6 +61,7 @@ type Settings interface {
 type API struct {
 	cfg    Config
 	router *Router
+	bodies *bodies
 }
 
 // New checks that every mapped route has exactly one handler and that
@@ -92,7 +95,8 @@ func New(cfg Config) (*API, error) {
 			return nil, fmt.Errorf("compat: handler for %s, which is not a mapped route", id)
 		}
 	}
-	return &API{cfg: cfg, router: router}, nil
+	cfg.MaxAnswerBytes = cmp.Or(cfg.MaxAnswerBytes, maxAnswerBytes)
+	return &API{cfg: cfg, router: router, bodies: newBodies()}, nil
 }
 
 // Wrap puts the dispatcher in front of the native API (D1): a request under
@@ -121,7 +125,7 @@ func (a *API) serve(w http.ResponseWriter, r *http.Request, presented Presented)
 	httpserver.REST(limitsOf(match.Route))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := a.cfg.Clock.Now()
 		ctx := authz.WithGrantCache(r.Context())
-		call := &Call{Dialect: presented.Dialect, path: "/" + strings.Trim(r.URL.EscapedPath(), "/"), publicURL: a.cfg.PublicURL, authz: a.cfg.Authz}
+		call := &Call{Dialect: presented.Dialect, path: "/" + strings.Trim(r.URL.EscapedPath(), "/"), publicURL: a.cfg.PublicURL, authz: a.cfg.Authz, maxAnswer: a.cfg.MaxAnswerBytes}
 		status, cut := 0, true
 		defer func() { // also when stream breaks off with a panic
 			if cut {
@@ -192,9 +196,7 @@ func (a *API) answer(ctx context.Context, w http.ResponseWriter, r *http.Request
 		return 0, err
 	}
 	if a.cfg.Maintenance() {
-		p := problem.New(apierrors.Maintenance, "")
-		p.RetryAfter = maintenanceRetryAfter
-		return 0, p
+		return 0, Updating()
 	}
 	if match.Route.Mapping == compat.NotApplicable {
 		return 0, problem.New(match.Route.Refusal, "")
@@ -202,7 +204,9 @@ func (a *API) answer(ctx context.Context, w http.ResponseWriter, r *http.Request
 	if err := a.authorize(ctx, call); err != nil {
 		return 0, err
 	}
-	if err := call.readRequest(ctx, r); err != nil {
+	body := a.bodies.body(ctx, call.Subject.UserID, r.Body)
+	defer body.close()
+	if err := call.readRequest(ctx, r, body); err != nil {
 		return 0, err
 	}
 	reply, err := a.cfg.Handlers[match.Route.ID](ctx, call)
@@ -252,6 +256,12 @@ func (a *API) reply(w http.ResponseWriter, call *Call, reply Reply) error {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(route.Status)
 		return nil
+	}
+	if call.bare || !answerFits(call.Dialect, reply.Body, call.maxAnswer) {
+		if !call.writes() {
+			return errListTooLarge
+		}
+		reply.Body = withoutIncludes(route.Resource, reply.Body)
 	}
 	raw, err := compat.Encode(call.Dialect, reply.Body)
 	if err != nil {

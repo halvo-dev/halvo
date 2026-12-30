@@ -543,3 +543,25 @@ func TestExportedFeatures(t *testing.T) {
 		}
 	}
 }
+
+// TASK-0530: the rule text of a variable is the one of the exported file.
+func TestRuleTextIsTheExportedRule(t *testing.T) {
+	def := base()
+	add := func(name string, r format.Rules) {
+		def.Variables = append(def.Variables, format.Variable{EnvName: name, Name: name, UserAccess: "write", Rules: r})
+	}
+	add("TEXT", format.Rules{Type: "string", Required: true, MaxLength: ptr[int64](20)})
+	add("NUMBER", format.Rules{Type: "integer", Minimum: ptr[int64](1), Maximum: ptr[int64](9)})
+	add("LIST", format.Rules{Type: "enum", Required: true, Values: []string{"a", "b"}})
+	add("PATTERN", format.Rules{Type: "string", Patterns: []string{`^[a-z]+$`}})
+	want := []string{"", "required|string|max:20", "nullable|integer|min:1|max:9", "required|in:a,b", "nullable|string|regex:/^[a-z]+$/u"}
+	for i, v := range def.Variables {
+		got := export.RuleText(v.Rules)
+		if file := member(t, def, export.FormatPTDLv2, "variables", fmt.Sprint(i), "rules"); got != file {
+			t.Errorf("%s: %q, the file has %q", v.EnvName, got, file)
+		}
+		if i > 0 && got != want[i] {
+			t.Errorf("%s: %q, want %q", v.EnvName, got, want[i])
+		}
+	}
+}

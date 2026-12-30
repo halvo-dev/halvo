@@ -102,8 +102,9 @@ subuser_groups:
 #
 # An answer lists a name when the role holds all of its native keys. A role holds
 # what its stored keys imply, too: Halvo stores no implied key, so a role with
-# only admin.users.manage also lists "viewList user" and "view user"
-# (RoleNames in gen/compat). The list of an answer is always a valid request.
+# only admin.users.manage lists "viewList user" and "view user"; the other names
+# of a user need admin.users.preferences as well (RoleNames in gen/compat). The
+# list of an answer is always a valid request.
 #
 # needs: native keys that the resource implies and does not give. The key must
 # have them from another resource, else it is refused with 422.
@@ -112,7 +113,7 @@ resources:
   - pterodactyl: [users]
     pelican: user
     read: [admin.users.read]
-    write: [admin.users.manage]
+    write: [admin.users.manage, admin.users.preferences]
   - pterodactyl: [servers]
     pelican: server
     read: [admin.servers.read]

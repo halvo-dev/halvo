@@ -38,9 +38,11 @@ type StartupVariable struct {
 	EnvName     string
 	Name        string
 	Description string
-	Value       string
-	UserAccess  string
-	Rules       format.Rules
+	// Default is the value of the egg.
+	Default    string
+	Value      string
+	UserAccess string
+	Rules      format.Rules
 }
 
 // StartupView is ServerStartup.
@@ -99,14 +101,17 @@ func startupView(srv Server, def format.Definition, values map[string]string) St
 	}
 	out.StartupLabel, out.StartupArgv = startupOf(def, srv.StartupLabel).Label, startupArgv(def, srv)
 	for _, v := range def.Variables {
-		if v.UserAccess != "read" && v.UserAccess != "write" {
+		if !clientVariable(v) {
 			continue // hidden: absent, not even its name (D27)
 		}
 		out.Variables = append(out.Variables, StartupVariable{EnvName: v.EnvName, Name: v.Name, Description: v.Description,
-			Value: values[v.EnvName], UserAccess: v.UserAccess, Rules: v.Rules})
+			Default: v.Default, Value: values[v.EnvName], UserAccess: v.UserAccess, Rules: v.Rules})
 	}
 	return out
 }
+
+// clientVariable reports whether the users of a server see a variable.
+func clientVariable(v format.Variable) bool { return v.UserAccess == "read" || v.UserAccess == "write" }
 
 // ClientStartupInput is a parsed ServerStartupUpdate.
 type ClientStartupInput struct {

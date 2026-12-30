@@ -69,7 +69,7 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_BACKUPS_THROTTLE_PERIOD` | `backups.throttle_period` | int | `600` | range 0–86400 |
 | `HALVO_COMPAT_CORS_ORIGINS` | `compat.cors_origins` | string | – | at most 4096 characters; format `origin_list` (at most 16 items) |
 | `HALVO_COMPAT_ENABLED` | `compat.enabled` | bool | `true` | root-only in the UI |
-| `HALVO_COMPAT_WEBSOCKET_ENABLED` | `compat.websocket.enabled` | bool | `true` | has no effect yet: the compatibility API has no WebSocket |
+| `HALVO_COMPAT_WEBSOCKET_ENABLED` | `compat.websocket.enabled` | bool | `true` |  |
 | `HALVO_DATABASES_CLIENT_CREATION_ENABLED` | `databases.client_creation_enabled` | bool | `true` |  |
 | `HALVO_DATABASES_PREFER_LOCAL_HOSTS` | `databases.prefer_local_hosts` | bool | `false` |  |
 | `HALVO_FILES_EDITOR_MAX_BYTES` | `files.editor_max_bytes` | int | `4194304` | range 1–16777216 |

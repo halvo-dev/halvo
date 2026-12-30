@@ -39,6 +39,28 @@ func (s *Service) Locations(ctx context.Context) ([]CatalogLocation, error) {
 	return out, nil
 }
 
+// LocationCreated reports whether the location of a tag is a created one. The
+// caller holds the lock of the tag names (infra.Service.LockTagNames), like
+// that of every function below with a transaction, so that two requests do not
+// decide at the same time.
+func (s *Service) LocationCreated(ctx context.Context, tx db.DBTX, tag string) (bool, error) {
+	created, err := store.New(tx).LocationCreated(ctx, tag)
+	if err != nil {
+		return false, fmt.Errorf("compat: created location: %w", err)
+	}
+	return created, nil
+}
+
+// LocationHasNumber reports whether the location of a tag still has a number:
+// a deleted one has none, and a renamed one took it along.
+func (s *Service) LocationHasNumber(ctx context.Context, tx db.DBTX, tag string, number int64) (bool, error) {
+	has, err := store.New(tx).LocationHasNumber(ctx, store.LocationHasNumberParams{Tag: tag, Number: number})
+	if err != nil {
+		return false, fmt.Errorf("compat: number of a location: %w", err)
+	}
+	return has, nil
+}
+
 // SaveLocation creates a location or changes its long name.
 func (s *Service) SaveLocation(ctx context.Context, tx db.DBTX, tag string, long *string) error {
 	if err := store.New(tx).UpsertLocation(ctx, store.UpsertLocationParams{Tag: tag, Long: long, CreatedAt: s.clock.Now()}); err != nil {

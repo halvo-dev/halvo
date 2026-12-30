@@ -25,12 +25,7 @@ func (c *Client) Dial(ctx context.Context, rawURL string, spki []byte) (*safehtt
 
 // Busy is the number of keys, of users on a node, and of nodes with a call.
 func (c *Client) Busy() [3]int {
-	count := func(s *slots) int {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		return len(s.names)
-	}
-	return [3]int{count(c.keys), count(c.users), count(c.busy)}
+	return [3]int{c.keys.Names(), c.users.Names(), c.busy.Names()}
 }
 
 // MaxDepth is maxDepth.

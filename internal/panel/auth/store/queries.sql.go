@@ -257,6 +257,63 @@ func (q *Queries) BumpPolicy(ctx context.Context) (int64, error) {
 	return version, err
 }
 
+const compatApiKeyByID = `-- name: CompatApiKeyByID :one
+SELECT k.id, k.kind, k.format, k.user_id, k.key_sha256, k.scopes, k.allowed_ips, k.expires_at, k.last_used_at,
+       (k.password_sha256 IS NOT DISTINCT FROM
+        CASE WHEN u.password_hash IS NULL THEN NULL ELSE sha256(convert_to(u.password_hash, 'UTF8')) END)::boolean AS password_current,
+       u.username, u.email, u.root_admin, u.auth_version, (u.suspended_at IS NOT NULL)::boolean AS suspended
+FROM auth.api_keys k JOIN auth.users u ON u.id = k.user_id
+WHERE k.id = $1 AND k.user_id = $2 AND k.format <> 'halvo'
+`
+
+type CompatApiKeyByIDParams struct {
+	ID     string
+	UserID string
+}
+
+type CompatApiKeyByIDRow struct {
+	ID              string
+	Kind            string
+	Format          string
+	UserID          string
+	KeySha256       []byte
+	Scopes          []string
+	AllowedIps      []string
+	ExpiresAt       *time.Time
+	LastUsedAt      *time.Time
+	PasswordCurrent bool
+	Username        string
+	Email           string
+	RootAdmin       bool
+	AuthVersion     int64
+	Suspended       bool
+}
+
+// The key of another panel's format that a ticket stands for (SPEC-0016 D29),
+// with the columns of ApiKeyByPrefix.
+func (q *Queries) CompatApiKeyByID(ctx context.Context, arg CompatApiKeyByIDParams) (CompatApiKeyByIDRow, error) {
+	row := q.db.QueryRow(ctx, compatApiKeyByID, arg.ID, arg.UserID)
+	var i CompatApiKeyByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Format,
+		&i.UserID,
+		&i.KeySha256,
+		&i.Scopes,
+		&i.AllowedIps,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.PasswordCurrent,
+		&i.Username,
+		&i.Email,
+		&i.RootAdmin,
+		&i.AuthVersion,
+		&i.Suspended,
+	)
+	return i, err
+}
+
 const compatApiKeyByIdentifier = `-- name: CompatApiKeyByIdentifier :one
 
 SELECT k.id, k.kind, k.format, k.user_id, k.key_sha256, k.scopes, k.allowed_ips, k.expires_at, k.last_used_at,

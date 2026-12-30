@@ -125,7 +125,7 @@ func SubuserGroups() []SubuserGroup {
 // Resources returns the resource matrix.
 func Resources() []Resource {
 	return []Resource{
-		{Pterodactyl: []string{"users"}, Pelican: "user", Read: []permissions.Permission{permissions.AdminUsersRead}, Write: []permissions.Permission{permissions.AdminUsersManage}},
+		{Pterodactyl: []string{"users"}, Pelican: "user", Read: []permissions.Permission{permissions.AdminUsersRead}, Write: []permissions.Permission{permissions.AdminUsersManage, permissions.AdminUsersPreferences}},
 		{Pterodactyl: []string{"servers"}, Pelican: "server", Read: []permissions.Permission{permissions.AdminServersRead}, Write: []permissions.Permission{permissions.AdminServersCreate, permissions.AdminServersDetails, permissions.AdminServersResources, permissions.AdminServersAllocations, permissions.AdminServersStartup, permissions.AdminServersSuspend, permissions.AdminServersReinstall, permissions.AdminServersDelete, permissions.AdminServersTransfer}},
 		{Pterodactyl: []string{"nodes", "allocations", "locations"}, Pelican: "node", Read: []permissions.Permission{permissions.AdminNodesRead}, Write: []permissions.Permission{permissions.AdminNodesManage}},
 		{Pelican: "allocation", Read: []permissions.Permission{permissions.AdminNodesRead}, Write: []permissions.Permission{permissions.AdminNodesManage}, Note: "Halvo has one permission for nodes and their allocations, so write also creates and changes nodes."},
@@ -143,9 +143,9 @@ func RolePermissions() []RolePermission {
 	return []RolePermission{
 		{Name: "viewList user", Native: []permissions.Permission{permissions.AdminUsersRead}, With: []string{"view user"}},
 		{Name: "view user", Native: []permissions.Permission{permissions.AdminUsersRead}, With: []string{"viewList user"}},
-		{Name: "create user", Native: []permissions.Permission{permissions.AdminUsersManage}, With: []string{"update user", "delete user", "viewList user", "view user"}},
-		{Name: "update user", Native: []permissions.Permission{permissions.AdminUsersManage}, With: []string{"create user", "delete user", "viewList user", "view user"}},
-		{Name: "delete user", Native: []permissions.Permission{permissions.AdminUsersManage}, With: []string{"create user", "update user", "viewList user", "view user"}},
+		{Name: "create user", Native: []permissions.Permission{permissions.AdminUsersManage, permissions.AdminUsersPreferences}, With: []string{"update user", "delete user", "viewList user", "view user"}},
+		{Name: "update user", Native: []permissions.Permission{permissions.AdminUsersManage, permissions.AdminUsersPreferences}, With: []string{"create user", "delete user", "viewList user", "view user"}},
+		{Name: "delete user", Native: []permissions.Permission{permissions.AdminUsersManage, permissions.AdminUsersPreferences}, With: []string{"create user", "update user", "viewList user", "view user"}},
 		{Name: "viewList server", Native: []permissions.Permission{permissions.AdminServersRead}, With: []string{"view server"}},
 		{Name: "view server", Native: []permissions.Permission{permissions.AdminServersRead}, With: []string{"viewList server"}},
 		{Name: "create server", Native: []permissions.Permission{permissions.AdminServersCreate}, With: []string{"viewList server", "view server"}},

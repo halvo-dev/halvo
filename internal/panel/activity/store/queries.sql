@@ -93,6 +93,86 @@ JOIN activity.events e ON e.occurred_at = k.occurred_at AND e.id = k.id
 ORDER BY e.occurred_at DESC, e.id DESC
 LIMIT sqlc.arg(max)::bigint;
 
+-- name: CountServerEvents :one
+-- The number of the events that PageServerEvents pages through, counted up
+-- to max (SPEC-0016 D21).
+SELECT count(*)::bigint FROM (
+    SELECT 1 FROM activity.events e
+    WHERE e.server_id = sqlc.arg(server_id)::text AND e.scope = 'server'
+      AND (sqlc.arg(show_admin)::boolean OR NOT e.actor_is_admin)
+      AND e.event = ANY (sqlc.arg(events)::text[])
+    LIMIT sqlc.arg(max)::bigint) AS n;
+
+-- name: PageServerEvents :many
+-- ListServerEvents by number instead of by cursor, with several events. The
+-- keys come first: only the events of the page need their subjects, not the
+-- ones before it.
+WITH shown AS (
+    SELECT e.occurred_at, e.id FROM activity.events e
+    WHERE e.server_id = sqlc.arg(server_id)::text AND e.scope = 'server'
+      AND (sqlc.arg(show_admin)::boolean OR NOT e.actor_is_admin)
+      AND e.event = ANY (sqlc.arg(events)::text[])
+    ORDER BY e.occurred_at DESC, e.id DESC
+    LIMIT sqlc.arg(max)::bigint OFFSET sqlc.arg(skip)::bigint
+)
+SELECT e.id, e.occurred_at, e.event, e.actor_kind, e.actor_id, e.ip, e.batch_id, e.properties, e.reported_by_node,
+       coalesce((SELECT jsonb_agg(jsonb_build_array(s.subject_type, s.subject_id) ORDER BY s.position)
+                 FROM activity.event_subjects s WHERE s.occurred_at = e.occurred_at AND s.event_id = e.id), '[]')::jsonb AS subjects
+FROM shown k
+JOIN activity.events e ON e.occurred_at = k.occurred_at AND e.id = k.id
+ORDER BY e.occurred_at DESC, e.id DESC;
+
+-- name: CountAccountEvents :one
+-- The number of the events that PageAccountEvents pages through, counted up
+-- to max in each branch (SPEC-0016 D21).
+SELECT count(*)::bigint FROM (
+    (SELECT e.occurred_at, e.id FROM activity.events e
+     WHERE e.actor_id = sqlc.arg(user_id)::text AND e.actor_kind = 'user' AND e.event <> 'auth:login.failed'
+       AND (e.scope <> 'admin' OR sqlc.arg(include_admin)::boolean)
+       AND e.event = ANY (sqlc.arg(events)::text[])
+     LIMIT sqlc.arg(max)::bigint)
+    UNION
+    (SELECT s.occurred_at, s.event_id FROM activity.event_subjects s
+     JOIN activity.events e ON e.occurred_at = s.occurred_at AND e.id = s.event_id
+     WHERE s.subject_type = 'user' AND s.subject_id = sqlc.arg(user_id)::text
+       AND e.scope = 'account' AND e.event <> 'auth:login.failed'
+       AND e.event = ANY (sqlc.arg(events)::text[])
+     LIMIT sqlc.arg(max)::bigint)) AS n;
+
+-- name: PageAccountEvents :many
+-- ListAccountEvents by number instead of by cursor, with several events:
+-- each branch reads up to the end of the page.
+WITH keys AS (
+    (SELECT e.occurred_at, e.id FROM activity.events e
+     WHERE e.actor_id = sqlc.arg(user_id)::text AND e.actor_kind = 'user' AND e.event <> 'auth:login.failed'
+       AND (e.scope <> 'admin' OR sqlc.arg(include_admin)::boolean)
+       AND e.event = ANY (sqlc.arg(events)::text[])
+     ORDER BY e.occurred_at DESC, e.id DESC
+     LIMIT sqlc.arg(max)::bigint + sqlc.arg(skip)::bigint)
+    UNION
+    (SELECT s.occurred_at, s.event_id FROM activity.event_subjects s
+     JOIN activity.events e ON e.occurred_at = s.occurred_at AND e.id = s.event_id
+     WHERE s.subject_type = 'user' AND s.subject_id = sqlc.arg(user_id)::text
+       AND e.scope = 'account' AND e.event <> 'auth:login.failed'
+       AND e.event = ANY (sqlc.arg(events)::text[])
+     ORDER BY s.occurred_at DESC, s.event_id DESC
+     LIMIT sqlc.arg(max)::bigint + sqlc.arg(skip)::bigint)
+), shown AS (
+    SELECT k.occurred_at, k.id FROM keys k
+    ORDER BY k.occurred_at DESC, k.id DESC
+    LIMIT sqlc.arg(max)::bigint OFFSET sqlc.arg(skip)::bigint
+)
+SELECT e.id, e.occurred_at, e.event, e.actor_kind, e.actor_id, e.ip, e.batch_id, e.properties, e.reported_by_node,
+       coalesce((SELECT jsonb_agg(jsonb_build_array(s.subject_type, s.subject_id) ORDER BY s.position)
+                 FROM activity.event_subjects s WHERE s.occurred_at = e.occurred_at AND s.event_id = e.id), '[]')::jsonb AS subjects
+FROM shown k
+JOIN activity.events e ON e.occurred_at = k.occurred_at AND e.id = k.id
+ORDER BY e.occurred_at DESC, e.id DESC;
+
+-- name: OwnKeys :many
+-- Those of the API keys that belong to the user.
+SELECT id FROM auth.api_keys WHERE user_id = sqlc.arg(user_id)::text AND id = ANY (sqlc.arg(ids)::text[]);
+
 -- name: ListAdminEvents :many
 -- D4: every event with the admin filters; since is inclusive, until exclusive.
 SELECT e.id, e.occurred_at, e.event, e.actor_kind, e.actor_id, e.ip, e.batch_id, e.properties, e.reported_by_node,

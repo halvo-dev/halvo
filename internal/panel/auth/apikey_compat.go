@@ -164,6 +164,25 @@ func (s *Service) AuthenticateCompatKey(ctx context.Context, in KeyRequest) (API
 	return s.admitKey(ctx, store.ApiKeyByPrefixRow(row), in)
 }
 
+// AdmitCompatKey is AuthenticateCompatKey for a client that presents, instead
+// of the key, a ticket that was issued to it (SPEC-0016 D29): the caller found
+// the ticket, which names the key and its user, and used it up. The key goes
+// through the same checks as with a request of its own, in the state of now:
+// the allowed addresses with in.Client, the expiry, the password, the
+// suspension, the limit of requests, the class and the second factor. A key
+// that is deleted, that has another user or that is a native one is
+// ErrKeyInvalid. in.Presented is not read.
+func (s *Service) AdmitCompatKey(ctx context.Context, keyID, userID string, in KeyRequest) (APIKey, error) {
+	row, err := store.New(s.pool).CompatApiKeyByID(ctx, store.CompatApiKeyByIDParams{ID: keyID, UserID: userID})
+	if db.IsNoRows(err) {
+		return APIKey{}, ErrKeyInvalid
+	}
+	if err != nil {
+		return APIKey{}, fmt.Errorf("auth: compat api key: %w", err)
+	}
+	return s.admitKey(ctx, store.ApiKeyByPrefixRow(row), in)
+}
+
 // checkCompatScopes checks the scopes of an application key in the format of
 // another panel against the resource matrix of that panel (D7,
 // contracts/openapi/compat/permissions.yaml): every scope is one that a

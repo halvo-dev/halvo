@@ -70,6 +70,13 @@ LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.id = ANY (sqlc.arg(ids)::text[])
 ORDER BY s.id;
 
+-- name: EveryServerID :many
+-- TASK-0530: one page of the servers of all users; the caller checks the
+-- access to each one.
+SELECT id FROM servers.servers
+WHERE id > sqlc.arg(after)::text AND deletion_state IS NULL
+ORDER BY id LIMIT sqlc.arg(max)::bigint;
+
 -- name: ListServersByOwner :many
 SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, s.disk_mib, s.generation,
        s.provisioning, s.provisioning_error_code, s.runtime_state, s.observed_generation, s.created_at,
@@ -202,6 +209,11 @@ INSERT INTO servers.server_variables (server_id, egg_id, env_name, value) VALUES
 
 -- name: ServerVariables :many
 SELECT env_name, value FROM servers.server_variables WHERE server_id = $1;
+
+-- name: ServersVariables :many
+-- ServerVariables of several servers (TASK-0530).
+SELECT server_id, env_name, value FROM servers.server_variables
+WHERE server_id = ANY (sqlc.arg(ids)::text[]) ORDER BY server_id, env_name;
 
 -- name: ServersOfEggForUpdate :many
 -- An egg update locks every server of the egg (after the egg row) and

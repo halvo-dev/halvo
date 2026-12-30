@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -116,6 +118,14 @@ func failureOf(res paneltest.Response) (failure, bool) {
 	return body.Errors[0], true
 }
 
+// answered reports whether the compatible API has answered: with its form of a
+// failure, or with an object that names its kind.
+func answered(res paneltest.Response) bool {
+	var body struct{ Object string }
+	_, failed := failureOf(res)
+	return failed || res.Status == http.StatusOK && json.Unmarshal(res.Body, &body) == nil && body.Object != ""
+}
+
 var pathParam = regexp.MustCompile(`\{([a-z_]+)\}`)
 
 // Every native operation, called with a compatible key in the header, is
@@ -175,7 +185,8 @@ func TestAttackCompatKeyOpensNoNativeOperation(t *testing.T) {
 				for _, cookie := range []string{"", p.cookie} {
 					request.Headers, request.Cookie = bearer(k), cookie
 					res := p.Do(request)
-					f, compatible := failureOf(res)
+					f, _ := failureOf(res)
+					compatible := answered(res)
 					switch {
 					case !core.Covers(rule.Path):
 						if compatible || rule.Authenticated && res.Status != http.StatusUnauthorized && res.Status != http.StatusForbidden && res.Status != http.StatusBadRequest {
@@ -243,7 +254,7 @@ func TestNativeOperationsAnswerNatively(t *testing.T) {
 				request.Path += "?token=ptlc_" + strings.Repeat("a", 43)
 			}
 			res := p.Do(request)
-			if _, compatible := failureOf(res); compatible {
+			if answered(res) {
 				t.Errorf("%s with %s was answered by the compatible API: %d %s", rule.OperationID, name, res.Status, res.Body)
 			}
 			if rule.Authenticated && (res.Header.Get("Content-Type") != "application/problem+json" || res.Status != http.StatusUnauthorized && res.Status != http.StatusForbidden) {
@@ -256,21 +267,102 @@ func TestNativeOperationsAnswerNatively(t *testing.T) {
 	}
 }
 
-// The links of integrations into the web interface are pages of Halvo's own
-// interface until they can be resolved (D36), and the bridge is closed.
+// The links of integrations into the web interface lead a visitor without a
+// session to the login (D36), as long as the API is switched on. Halvo's own
+// pages stay as they are, and the bridge is closed.
 //
-// Task: TASK-0527 AC-01
+// Task: TASK-0527 AC-01, TASK-0530 AC-04
 func TestPathsOutsideOfTheAPI(t *testing.T) {
 	p := newPanel(t, paneltest.Options{})
+	p.HTTP.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	home := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/"})
-	for _, path := range []string{"/server/1a2b3c4d", "/server/1a2b3c4d/files", "/admin/servers/view/1", "/admin/servers/1/edit", "/admin/users/view/1",
-		"/admin/servers/" + ids.New(ids.Server)} {
-		res := p.Do(paneltest.Request{Method: http.MethodGet, Path: path})
-		if res.Status != home.Status || string(res.Body) != string(home.Body) {
-			t.Errorf("%s: %d, want the page of the web interface", path, res.Status)
+	page := func(when, path string) {
+		t.Helper()
+		if res := p.Do(paneltest.Request{Method: http.MethodGet, Path: path}); res.Status != home.Status || string(res.Body) != string(home.Body) {
+			t.Errorf("%s %s: %d, want the page of the web interface", when, path, res.Status)
 		}
 	}
+	links := []string{"/server/1a2b3c4d", "/server/1a2b3c4d/files", "/admin/servers/view/1", "/admin/servers/1/edit", "/admin/users/view/1"}
+	for _, path := range links {
+		res := p.Do(paneltest.Request{Method: http.MethodGet, Path: path})
+		if to := res.Header.Get("Location"); res.Status != http.StatusFound || to != "/login?next="+url.QueryEscape(path) {
+			t.Errorf("%s: %d to %q, want the login", path, res.Status, to)
+		}
+	}
+	page("the own path", "/admin/servers/"+ids.New(ids.Server))
+	p.exec("INSERT INTO platform.settings (key, value, updated_at) VALUES ('compat.enabled', 'false', now())")
+	for _, path := range links {
+		page("switched off", path)
+	}
+	p.exec("DELETE FROM platform.settings WHERE key = 'compat.enabled'")
 	if res := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/compat/ws/x"}); res.Status != http.StatusNotFound {
 		t.Errorf("bridge: %d %s", res.Status, res.Body)
+	}
+}
+
+// The whole panel answers the routes of users, servers, roles and webhooks
+// with a key of its own: the lists, 404 for what is not there, and a new user
+// whose session ends with the password that a key sets.
+//
+// Task: TASK-0528 AC-02 to AC-04 (S-03)
+func TestApplicationKeyOfThePanel(t *testing.T) {
+	p := newPanel(t, paneltest.Options{})
+	for _, k := range []key{
+		p.key("pterodactyl", permissions.AdminUsersManage, permissions.AdminServersRead),
+		p.key("pelican", permissions.AdminUsersManage, permissions.AdminServersRead, permissions.AdminRolesRead, permissions.AdminWebhooksRead),
+	} {
+		name := k.Dialect.String()
+		lists := map[string]string{"/users": "/4711", "/servers": "/4711"}
+		if k.Dialect == compat.Pelican {
+			lists["/roles"], lists["/webhooks"] = "/4711", "/4711"
+		}
+		for list, one := range lists {
+			if status, detail := p.get(k, "/api/application"+list); status != http.StatusOK {
+				t.Errorf("%s %s: %d %s", name, list, status, detail)
+			}
+			if status, detail := p.get(k, "/api/application"+list+one); status != http.StatusNotFound {
+				t.Errorf("%s %s%s: %d %s", name, list, one, status, detail)
+			}
+		}
+		if status, _ := p.get(k, "/api/application/plugins"); k.Dialect == compat.Pelican && status != http.StatusNotImplemented {
+			t.Errorf("plugins: %d", status)
+		}
+
+		send := func(method, path string, fields map[string]any, want int) (number int) {
+			t.Helper()
+			r := paneltest.Request{Method: method, Path: "/api/application" + path, Headers: bearer(k)}
+			if fields != nil {
+				r.Body = fields
+			}
+			res := p.Do(r)
+			if res.Status != want {
+				t.Fatalf("%s %s %s: %d %s", name, method, path, res.Status, res.Body)
+			}
+			var body struct{ Attributes struct{ ID int } }
+			if len(res.Body) > 0 {
+				res.JSON(t, &body)
+			}
+			return body.Attributes.ID
+		}
+		user := map[string]any{"username": name, "email": name + "@example.com", "first_name": "F", "last_name": "L", "password": "The first password of " + name}
+		path := "/users/" + strconv.Itoa(send(http.MethodPost, "/users", user, http.StatusCreated))
+		cookie := p.Login(paneltest.User{Username: name, Password: "The first password of " + name})
+		account := func() int {
+			return p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/client/account", Cookie: cookie}).Status
+		}
+		if status := account(); status != http.StatusOK {
+			t.Fatalf("%s: the new user's session: %d", name, status)
+		}
+		user["password"] = "Another password of " + name
+		send(http.MethodPatch, path, user, http.StatusOK)
+		if status := account(); status != http.StatusUnauthorized {
+			t.Errorf("%s: the session after a new password: %d", name, status)
+		}
+		send(http.MethodDelete, path, nil, http.StatusNoContent)
+		send(http.MethodGet, path, nil, http.StatusNotFound)
+		var events int
+		if err := p.Pool.QueryRow(t.Context(), `SELECT count(*) FROM activity.events WHERE actor_id = $1`, k.ID).Scan(&events); err != nil || events < 3 {
+			t.Errorf("%s: %d events of the key, %v", name, events, err)
+		}
 	}
 }

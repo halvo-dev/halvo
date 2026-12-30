@@ -32,6 +32,7 @@ type Includes struct {
 	// server is the one whose permissions count on a client route.
 	server *servers.Server
 	asked  map[string][]string // by name what is asked of the next level
+	first  bool                // the relationships of what the answer is about
 }
 
 // parseIncludes reads include=a,b.c or include[]=a&include[]=b.c. A name that
@@ -65,7 +66,7 @@ func (c *Call) parseIncludes(value any) (Includes, error) {
 			return Includes{}, problem.New(apierrors.BadRequest, "")
 		}
 	}
-	return Includes{call: c, resource: c.Route.Resource, server: c.Server, asked: group(names)}, nil
+	return Includes{call: c, resource: c.Route.Resource, server: c.Server, asked: group(names), first: true}, nil
 }
 
 // group splits names into the first level and what follows.
@@ -87,12 +88,22 @@ func (i Includes) On(server *servers.Server) Includes {
 	return i
 }
 
+// None returns the relationships of the same resource without those that the
+// request asks for: for a handler that needs the resource itself.
+func (i Includes) None() Includes {
+	i.asked, i.first = nil, false
+	return i
+}
+
 // Relate returns the relationship name of a resource for its answer: nil when
 // it is not asked for and not there by default, the null_resource when the key
 // may not read it, and else what load returns. load gets the relationships of
 // the next level. A refusal of the native service for the key, and
 // ErrWithheld, are the null_resource too. So is a relationship for which the
 // contract has a condition: that one needs RelateIf.
+//
+// In the answer to a write, a relationship that is too large is left out, and
+// with it every other one that the request asked for (see Count).
 func Relate[T any](ctx context.Context, i Includes, name string, load func(context.Context, Includes) (T, error)) (*compat.Relation[T], error) {
 	return relate(ctx, i, name, nil, load)
 }
@@ -130,7 +141,18 @@ func relate[T any](ctx context.Context, i Includes, name string, met *bool, load
 			return withheld[T](err)
 		}
 	}
+	if i.first && !include.Default && i.call.writes() {
+		if i.call.bare {
+			return nil, nil
+		}
+		i.call.optional = true
+		defer func() { i.call.optional = false }()
+	}
 	value, err := load(ctx, Includes{call: i.call, resource: include.Resource, server: i.server, asked: group(next)})
+	if i.call.optional && errors.Is(err, errListTooLarge) && i.first {
+		i.call.bare = true
+		return nil, nil
+	}
 	if err != nil {
 		return withheld[T](err)
 	}

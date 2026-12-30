@@ -826,6 +826,39 @@ func (q *Queries) DueSpecSyncs(ctx context.Context, arg DueSpecSyncsParams) ([]s
 	return items, nil
 }
 
+const everyServerID = `-- name: EveryServerID :many
+SELECT id FROM servers.servers
+WHERE id > $1::text AND deletion_state IS NULL
+ORDER BY id LIMIT $2::bigint
+`
+
+type EveryServerIDParams struct {
+	After string
+	Max   int64
+}
+
+// TASK-0530: one page of the servers of all users; the caller checks the
+// access to each one.
+func (q *Queries) EveryServerID(ctx context.Context, arg EveryServerIDParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, everyServerID, arg.After, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expirableCommands = `-- name: ExpirableCommands :many
 SELECT id FROM servers.commands
 WHERE status IN ('pending', 'sent') AND expires_at <= $1 AND id > $2
@@ -3320,6 +3353,38 @@ func (q *Queries) ServersOfNode(ctx context.Context, nodeID string) ([]string, e
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const serversVariables = `-- name: ServersVariables :many
+SELECT server_id, env_name, value FROM servers.server_variables
+WHERE server_id = ANY ($1::text[]) ORDER BY server_id, env_name
+`
+
+type ServersVariablesRow struct {
+	ServerID string
+	EnvName  string
+	Value    string
+}
+
+// ServerVariables of several servers (TASK-0530).
+func (q *Queries) ServersVariables(ctx context.Context, ids []string) ([]ServersVariablesRow, error) {
+	rows, err := q.db.Query(ctx, serversVariables, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ServersVariablesRow{}
+	for rows.Next() {
+		var i ServersVariablesRow
+		if err := rows.Scan(&i.ServerID, &i.EnvName, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

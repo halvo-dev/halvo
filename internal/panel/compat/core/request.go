@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"reflect"
@@ -18,18 +19,18 @@ import (
 
 // readRequest reads the query and the body of a call that may be answered, and
 // checks the permission that depends on the body.
-func (c *Call) readRequest(ctx context.Context, r *http.Request) error {
+func (c *Call) readRequest(ctx context.Context, r *http.Request, body io.Reader) error {
 	var err error
 	if c.Query, err = c.parseQuery(r); err != nil {
 		return err
 	}
 	switch {
 	case c.Route.Request != nil:
-		if c.body, err = readBody(r); err != nil {
+		if c.body, err = readBody(r.Header, body); err != nil {
 			return err
 		}
 	case len(c.Route.RawRequest) > 0:
-		c.RawBody, c.RawLength = r.Body, r.ContentLength
+		c.RawBody, c.RawLength = body, r.ContentLength
 	}
 	return c.requireSignal(ctx)
 }
@@ -81,7 +82,7 @@ func (c *Call) decode(target any) ([]Invalid, error) {
 		return nil, fmt.Errorf("compat: the body of route %s was not read", c.Route.ID)
 	}
 	check := checker{dialect: c.Dialect}
-	raw, err := json.Marshal(check.object(rulesOf(c.Dialect, c.Route.Fields), "", body))
+	raw, err := json.Marshal(check.object(rulesOf(c.Dialect, c.Route.Fields, paths[c.Route.ID]), "", body))
 	if err == nil {
 		err = json.Unmarshal(raw, target)
 	}
@@ -184,7 +185,13 @@ func (c *Call) parseQuery(r *http.Request) (Query, error) {
 	if err != nil {
 		return Query{}, err
 	}
+	sent := tree
 	tree, _ = clean(tree).(map[string]any)
+	for _, name := range paths[c.Route.ID] {
+		if value, ok := sent[name].(string); ok && value != "" {
+			tree[name] = value
+		}
+	}
 	q := Query{pairs: pairs, Page: 1}
 	var fields []compat.Field
 	var filters, sorts []string
@@ -226,7 +233,7 @@ func (c *Call) parseQuery(r *http.Request) (Query, error) {
 	}
 	maps.DeleteFunc(tree, func(_ string, value any) bool { return value == nil }) // ?type= is no type
 	check := checker{dialect: c.Dialect}
-	q.values = check.object(rulesOf(c.Dialect, fields), "", tree)
+	q.values = check.object(rulesOf(c.Dialect, fields, paths[c.Route.ID]), "", tree)
 	if len(check.invalid) > 0 {
 		return Query{}, Refuse(check.invalid...)
 	}

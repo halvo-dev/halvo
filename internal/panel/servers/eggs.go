@@ -141,6 +141,12 @@ func (s *Service) variableValues(ctx context.Context, dbtx db.DBTX, srv Server, 
 	for _, r := range rows {
 		stored[r.EnvName] = r.Value
 	}
+	return withDefaults(def, stored), nil
+}
+
+// withDefaults returns the value of every declared variable, the default of
+// the egg where the server has none.
+func withDefaults(def format.Definition, stored map[string]string) map[string]string {
 	out := make(map[string]string, len(def.Variables))
 	for _, v := range def.Variables {
 		val, ok := stored[v.EnvName]
@@ -149,7 +155,7 @@ func (s *Service) variableValues(ctx context.Context, dbtx db.DBTX, srv Server, 
 		}
 		out[v.EnvName] = val
 	}
-	return out, nil
+	return out
 }
 
 var stopSignals = map[string]daemonv1.StopSignal{

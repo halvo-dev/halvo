@@ -99,13 +99,10 @@ func (h *Handlers) RequireSession(next http.Handler) http.Handler {
 			h.serveKey(w, r, next, presented, err)
 			return
 		}
-		sess, rotated, err := h.svc.Authenticate(r.Context(), cookieToken(r))
+		sess, err := Authenticate(w, r, h.svc)
 		if err != nil {
 			problem.Write(w, r, h.logger, err)
 			return
-		}
-		if !rotated.IsZero() {
-			setSessionCookie(w, rotated, sess, h.svc.Now())
 		}
 		if err := h.admit(r, sess); err != nil {
 			problem.Write(w, r, h.logger, err)
@@ -117,6 +114,21 @@ func (h *Handlers) RequireSession(next http.Handler) http.Handler {
 		h.svc.Hooks.Run(ctx, hook.SessionAuthenticated)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// Authenticate returns the session of the request's cookie, of any state, and
+// extends its idle expiry. A session that the D40 compliance check moved to a
+// new ID gets its new cookie on this response, so the caller has not written
+// it yet: a browser that never gets that cookie is signed out.
+func Authenticate(w http.ResponseWriter, r *http.Request, svc *auth.Service) (auth.Session, error) {
+	sess, rotated, err := svc.Authenticate(r.Context(), cookieToken(r))
+	if err != nil {
+		return auth.Session{}, err
+	}
+	if !rotated.IsZero() {
+		setSessionCookie(w, rotated, sess, svc.Now())
+	}
+	return sess, nil
 }
 
 func user(u auth.User) openapi.User {
