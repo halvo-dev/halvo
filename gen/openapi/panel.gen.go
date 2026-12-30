@@ -2975,6 +2975,27 @@ func (e MigrationPhase) Valid() bool {
 	}
 }
 
+// Defines values for MountSkippedReason.
+const (
+	MountInvalid          MountSkippedReason = "mount_invalid"
+	MountNotAllowed       MountSkippedReason = "mount_not_allowed"
+	MountSharesFilesystem MountSkippedReason = "mount_shares_filesystem"
+)
+
+// Valid indicates whether the value is a known member of the MountSkippedReason enum.
+func (e MountSkippedReason) Valid() bool {
+	switch e {
+	case MountInvalid:
+		return true
+	case MountNotAllowed:
+		return true
+	case MountSharesFilesystem:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NetworkMode.
 const (
 	NetworkModeBridge  NetworkMode = "bridge"
@@ -10823,6 +10844,9 @@ type MountList struct {
 // MountName defines model for MountName.
 type MountName = string
 
+// MountSkippedReason SPEC-0011 D16, D32–D34; SPEC-0017 D6: mount_invalid: the source or the target broke a rule of the node; mount_not_allowed: the target is below /home/container and the node does not allow that; mount_shares_filesystem: a writable mount on a filesystem that Halvo uses.
+type MountSkippedReason string
+
 // MountSourcePath An absolute, normalized host path (D16, D47(5)): UTF-8, every segment at most 255 bytes, at most 4096 bytes in total; no empty, . or .. segment, no trailing slash, no control character (C0, DEL and C1, U+0080–U+009F); spaces, non-ASCII and dot-prefixed names are allowed. maxLength and the pattern bound characters (at most 255 per segment, 4096 in total); the panel and the daemon additionally count UTF-8 bytes per segment and in total and refuse more with mount_invalid. The daemon re-validates the path beneath its --mount-root allowlist (no symlink, no container-writable parent) and never mounts a forbidden root (D33).
 type MountSourcePath = string
 
@@ -13042,6 +13066,9 @@ type ServerMount struct {
 	MountId  MountID   `json:"mount_id"`
 	Name     MountName `json:"name"`
 	ReadOnly bool      `json:"read_only"`
+
+	// SkippedReason Why the node left this enabled mount out when the server last started; absent when it did not, or when nothing is known about it. Only the code, never a detail of the node or a host path. A changed mount keeps it until the next start. A node below NodeLink v1.13 reports it only for the starts that the panel ordered, not for those after a crash or a reboot of the node.
+	SkippedReason *MountSkippedReason `json:"skipped_reason,omitempty"`
 
 	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A server does not move to a node that does not accept its targets, see startServerTransfer. A panel without the implementation refuses those targets with 422 mount_invalid.
 	TargetPath    MountTargetPath `json:"target_path"`

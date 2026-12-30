@@ -89,9 +89,9 @@ func TestTASK0513NetworkModesAreRefused(t *testing.T) {
 // What an older daemon must not be believed: that it allows host networking, a
 // custom network or data mount targets, or that a port conflict stopped a
 // server. The state change itself still counts: the reason is cleared. A v1.13
-// node is believed.
+// node is believed for all of them (TASK-0535, TASK-0558).
 //
-// Task: TASK-0513 AC-01 AC-03, TASK-0558 AC-02
+// Task: TASK-0513 AC-01 AC-03, TASK-0535 AC-02, TASK-0558 AC-02
 func TestTASK0513ReportsOfOlderNodes(t *testing.T) {
 	report := func(r *daemonv1.NodeRuntimeReport) *daemonv1.ConnectRequest {
 		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_NodeRuntime{NodeRuntime: r}}

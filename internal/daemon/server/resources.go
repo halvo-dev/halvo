@@ -121,9 +121,7 @@ func (a *actor) startOutcome(plan *store.RunningPlan) []byte {
 		out.Cpuset = cpus
 	}
 	// SPEC-0011 D19: the mounts this start skipped.
-	for _, m := range plan.SkippedMounts {
-		out.SkippedMounts = append(out.SkippedMounts, &daemonv1.SkippedMount{MountId: m.MountID, Reason: m.Reason})
-	}
+	out.SkippedMounts = skippedMounts(plan.SkippedMounts)
 	b, err := proto.Marshal(out)
 	if err != nil {
 		return nil
