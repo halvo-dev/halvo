@@ -54,6 +54,8 @@ func linkHarness(t *testing.T, quota int64, opts ...option) *harness {
 
 // TestSymlinkAndReadlink: a client library makes links inside the server
 // root, sees them as links and reads their text back.
+// AC: SPEC-0003 AC-49
+// AC: SPEC-0003 AC-50
 // Task: TASK-0575 AC-01
 func TestSymlinkAndReadlink(t *testing.T) {
 	a := &fakeActivity{}
@@ -118,6 +120,7 @@ func TestSymlinkAndReadlink(t *testing.T) {
 
 // TestAttackSymlinkRefused: a refused link leaves nothing behind, and the
 // answer says nothing about the host.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-01, negative case 1
 func TestAttackSymlinkRefused(t *testing.T) {
 	a := &fakeActivity{}
@@ -178,6 +181,8 @@ func TestAttackSymlinkRefused(t *testing.T) {
 
 // TestSymlinkPermissions: symlink needs files.create, readlink files.read;
 // each is refused with every other permission set.
+// AC: SPEC-0003 AC-49
+// AC: SPEC-0003 AC-50
 // Task: TASK-0575 AC-01
 func TestSymlinkPermissions(t *testing.T) {
 	h := linkHarness(t, 0)
@@ -199,6 +204,8 @@ func TestSymlinkPermissions(t *testing.T) {
 
 // TestAttackSymlinkDenylist: the rules of the denylist reach the client as
 // "permission denied", for the link, its target and the paths below them.
+// AC: SPEC-0003 AC-49
+// AC: SPEC-0003 AC-50
 // Task: TASK-0575 AC-02
 func TestAttackSymlinkDenylist(t *testing.T) {
 	h := linkHarness(t, 0)
@@ -259,6 +266,7 @@ func TestAttackRenameLinkThroughMount(t *testing.T) {
 }
 
 // TestSymlinkQuota: a link is charged; a full server answers status 15.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-01
 func TestSymlinkQuota(t *testing.T) {
 	h := linkHarness(t, 256<<10)
@@ -277,6 +285,7 @@ func TestSymlinkQuota(t *testing.T) {
 
 // TestSymlinkPacket pins the order of the fields in SSH_FXP_SYMLINK, in
 // which OpenSSH and the SFTP draft differ: the target comes first.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-01
 func TestSymlinkPacket(t *testing.T) {
 	h := linkHarness(t, 0)
@@ -296,6 +305,7 @@ func TestSymlinkPacket(t *testing.T) {
 
 // TestReadlinkAllowance: the answer with the longest text fits into the
 // memory reserved for it before the request runs (S-08).
+// AC: SPEC-0003 AC-50
 // Task: TASK-0575 AC-01
 func TestReadlinkAllowance(t *testing.T) {
 	const statusOrName = 4 + 1 + 4 + 4 + 4 + 4 + 4 // length, type, id, count, two string lengths, flags
@@ -309,6 +319,25 @@ func TestReadlinkAllowance(t *testing.T) {
 	if got, err := c.ReadLink("/l"); err != nil || got != text {
 		t.Fatalf("%d bytes, %v", len(got), err)
 	}
+}
+
+// TestReadlinkOverTheLimit: a stored text over the limit is a failure. The
+// limit is lower here, because no file system of the tests stores 4097 bytes.
+// AC: SPEC-0003 AC-50
+// Task: TASK-0755 AC-01
+func TestReadlinkOverTheLimit(t *testing.T) {
+	h := newHarness(t, 0)
+	must(t, h.roots.root.Close(t.Context()))
+	root, err := fs.New(t.Context(), h.dir, fs.Config{QuotaBytes: 64 << 20, Options: fs.Options{MinFreeBytes: 1, Owner: owner()}, Limits: fs.Limits{PathBytes: 16}, TempManifest: h.man, RootID: h.serverID, RecoveryDir: h.area, Denylist: h.deny})
+	must(t, err)
+	h.roots.root = root // closed with the harness
+	must(t, os.Symlink(strings.Repeat("x", 16), filepath.Join(h.dir, "fits")))
+	must(t, os.Symlink(strings.Repeat("x", 17), filepath.Join(h.dir, "long")))
+	_, c := h.sftpClient()
+	_, err = c.ReadLink("/fits")
+	must(t, err)
+	_, err = c.ReadLink("/long")
+	wantCode(t, "a text over the limit", err, codeFailure)
 }
 
 const bridgeEnv = "HALVO_TEST_SFTP_BRIDGE"
@@ -335,6 +364,7 @@ func TestBridgeHelper(t *testing.T) {
 
 // TestOpenSSHSymlink: "ln -s" of the sftp command of OpenSSH makes the link
 // the user means.
+// AC: SPEC-0003 AC-49
 // Task: TASK-0575 AC-01
 func TestOpenSSHSymlink(t *testing.T) {
 	program, err := exec.LookPath("sftp")

@@ -3,6 +3,7 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
 	iofs "io/fs"
 	"net/http"
@@ -58,10 +59,10 @@ func (h *filesHarness) content(name string) string {
 	return string(b)
 }
 
-// SPEC-0003 D57: every format of the contract is written under its own name,
+// SPEC-0003 D59: every format of the contract is written under its own name,
 // and an unknown one is refused, never written as another.
 //
-// AC: SPEC-0003 AC-52
+// AC: SPEC-0003 AC-54
 // Task: TASK-0576 AC-01
 func TestArchiveFormats(t *testing.T) {
 	h := newFilesHarness(t)
@@ -139,6 +140,38 @@ func TestExtractMerge(t *testing.T) {
 	if op, raw := h.finish(token, body); op.State != "succeeded" || op.Mode == nil || *op.Mode != daemonapi.ExtractionModeNew || op.Phase == nil ||
 		*op.Phase != daemonapi.ExtractionPhaseExtracting || op.SkippedByReason == nil || op.Partial != nil {
 		t.Fatalf("a new extraction: %s", raw)
+	}
+}
+
+// SPEC-0003 D59: a single compressed file follows the mode too: a new extraction
+// refuses an existing name, a merge replaces the file.
+//
+// AC: SPEC-0003 AC-54
+// Task: TASK-0755 AC-01
+func TestExtractSingleFileOntoAnExistingName(t *testing.T) {
+	h := newFilesHarness(t)
+	var b bytes.Buffer
+	w := gzip.NewWriter(&b)
+	_, _ = w.Write([]byte("new"))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.write("dump.sql.gz", b.String())
+	h.write("db/dump.sql", "old")
+	h.reconcile()
+	token := writeToken(h)
+	for _, dest := range []string{"db", "db/dump.sql"} {
+		res, body := h.do(http.MethodPost, "/extractions", token, strings.NewReader(`{"path":"dump.sql.gz","destination":"`+dest+`","mode":"new"}`))
+		if res.StatusCode != http.StatusConflict || !strings.Contains(string(body), "file_exists") || h.content("db/dump.sql") != "old" {
+			t.Errorf("new into %s: %d %s", dest, res.StatusCode, body)
+		}
+	}
+	res, body := h.do(http.MethodPost, "/extractions", token, strings.NewReader(`{"path":"dump.sql.gz","destination":"db","mode":"merge"}`))
+	if res.StatusCode != http.StatusAccepted {
+		t.Fatalf("merge: %d %s", res.StatusCode, body)
+	}
+	if op, raw := h.finish(token, body); op.State != "succeeded" || h.content("db/dump.sql") != "new" {
+		t.Fatalf("merge: %s, file %q", raw, h.content("db/dump.sql"))
 	}
 }
 

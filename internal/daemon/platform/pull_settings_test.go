@@ -44,6 +44,7 @@ func openPulls() *daemonv1.NodeSettings {
 // The panel's values count from NodeLink v1.13 on. A flag of the node wins, one
 // at a time, and --no-remote-settings leaves the flags and their defaults.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-01
 // Task: TASK-0579 AC-02
 func TestPullRulesInForce(t *testing.T) {
@@ -84,6 +85,7 @@ func TestPullRulesInForce(t *testing.T) {
 // The node checks the values of the panel again: an invalid one is refused by
 // its name, is not stored and does not hold back the others.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-02
 func TestInvalidPullValuesOfThePanelAreRefused(t *testing.T) {
 	const code = "=daemon_setting_out_of_range"
@@ -119,6 +121,7 @@ func TestInvalidPullValuesOfThePanelAreRefused(t *testing.T) {
 // A flag is reported as locked with its value and its source, and a value of
 // the panel that it replaces is named.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-02
 func TestPullFlagsAreReportedAsLocked(t *testing.T) {
 	c, h, db := remoteController(t, "--pull-private-allowlist", "10.0.0.5 443,mirror.lan 80", "--pull-max-redirects=2")
@@ -239,6 +242,7 @@ func (p *pullTest) get(t *testing.T, url string) error {
 // protected addresses and the containers stay out of reach whatever the list
 // says, directly and after a redirect.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-01
 // Task: TASK-0579 AC-02
 func TestAttackPullOfTheNode(t *testing.T) {
@@ -272,6 +276,7 @@ func TestAttackPullOfTheNode(t *testing.T) {
 // A Docker network that is made while a pull waits is out of reach for its next
 // hop, and without an answer of Docker the pull ends there.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-02
 func TestAttackPullIntoANewDockerNetwork(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -315,6 +320,7 @@ func (n *testNetworks) Subnets(_ context.Context, except string) ([]netip.Prefix
 // The pulls that halvod starts with take their rules, ports, protected
 // addresses, Docker networks and the panel from the running node.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-01
 // Task: TASK-0579 AC-02
 func TestPullsOfARunningNode(t *testing.T) {
@@ -343,6 +349,7 @@ func TestPullsOfARunningNode(t *testing.T) {
 
 // Each pull uses the settings of its moment.
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-01
 func TestPullSettingsWithoutARestart(t *testing.T) {
 	p := newPullTest(t)

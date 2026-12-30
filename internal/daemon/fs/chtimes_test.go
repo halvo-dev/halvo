@@ -23,6 +23,7 @@ func timesOf(t testing.TB, p string) (atime, mtime time.Time) {
 
 // TestChtimes: the times of a file and of a directory change, their content
 // and mode do not (SPEC-0003 D57, AC-52).
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-04
 func TestChtimes(t *testing.T) {
 	r, dir := fixture(t, Config{})
@@ -49,6 +50,7 @@ func TestChtimes(t *testing.T) {
 
 // TestAttackChtimesFollowsNoLink: a refused link keeps its own times and the
 // times of its target, inside and outside the root.
+// AC: SPEC-0003 AC-52
 // Task: TASK-0574 AC-04
 func TestAttackChtimesFollowsNoLink(t *testing.T) {
 	r, dir := fixture(t, Config{})

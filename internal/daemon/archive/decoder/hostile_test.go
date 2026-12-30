@@ -52,7 +52,8 @@ func TestWrittenArchives(t *testing.T) {
 
 // TestAttackEncryptedAndVolumes: archives with a password and single volumes
 // are refused with their own reason.
-// AC: SPEC-0003 AC-55. Task: TASK-0577 AC-01
+// AC: SPEC-0003 AC-55
+// Task: TASK-0577 AC-01
 func TestAttackEncryptedAndVolumes(t *testing.T) {
 	for _, name := range []string{"7z/encrypted.7z", "7z/encrypted-names.7z", "rar/rar4-encrypted.rar", "rar/rar4-encrypted-names.rar", "rar/rar5-encrypted.rar", "rar/rar5-encrypted-names.rar"} {
 		refuse(t, name, fixture(t, name), errEncrypted)

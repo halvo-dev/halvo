@@ -22,6 +22,7 @@ func pullTarget(t *testing.T, host string, ports ...uint32) safehttp.PrivateTarg
 
 // The three settings of a pull are flags with a safe default (SPEC-0014 D78).
 //
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-01
 // Task: TASK-0579 AC-02
 func TestPullTargetFlags(t *testing.T) {
@@ -88,6 +89,7 @@ func TestPullTargetsNone(t *testing.T) {
 	}
 }
 
+// AC: SPEC-0014 AC-14
 // Task: TASK-0579 AC-02
 func TestPullTargetFlagsRefuse(t *testing.T) {
 	list := func(n int) string {

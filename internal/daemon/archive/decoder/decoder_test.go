@@ -88,7 +88,8 @@ func equal(t testing.TB, got, want []string) {
 
 // TestSevenZipFixtures: what 7-Zip wrote decodes to the tree it came from,
 // with every method, solid or not, and with a plain or a packed header.
-// AC: SPEC-0003 AC-55. Task: TASK-0577 AC-01
+// AC: SPEC-0003 AC-55
+// Task: TASK-0577 AC-01
 func TestSevenZipFixtures(t *testing.T) {
 	tree := list(t, bytes.NewReader(fixture(t, "tree-gnu.tar")))
 	small := slices.DeleteFunc(slices.Clone(tree), func(s string) bool { return strings.Contains(s, "top/data.bin") })
@@ -146,7 +147,8 @@ func TestSevenZipWithoutAttributes(t *testing.T) {
 }
 
 // TestRarFixtures: what RAR wrote decodes to its files, for rar 4 and rar 5.
-// AC: SPEC-0003 AC-55. Task: TASK-0577 AC-01
+// AC: SPEC-0003 AC-55
+// Task: TASK-0577 AC-01
 func TestRarFixtures(t *testing.T) {
 	for name, want := range map[string][]string{
 		"rar4": {
