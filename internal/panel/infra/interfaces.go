@@ -24,8 +24,7 @@ import (
 // swap and disks (ResourceReport, in memory with the node samples), and the
 // addresses an admin advertises for it.
 
-// HostFactsContractVersion is the first minor whose nodes report host facts;
-// like the rest of v1.13 it is not negotiated yet.
+// HostFactsContractVersion is the first minor whose nodes report host facts.
 const HostFactsContractVersion = DeleteFilesContractVersion
 
 // Bounds of the host facts (S-07, node_link.proto).

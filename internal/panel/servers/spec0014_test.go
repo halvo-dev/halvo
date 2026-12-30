@@ -393,8 +393,10 @@ func TestCrashPolicyIOWeightAndSpec(t *testing.T) {
 		t.Fatalf("PIDs %d in the current spec, want the node default", spec.GetLimits().GetPids())
 	}
 	spec.Limits.Pids = 512
+	// Nor does it know the crash settings and the autostart of v1.13.
+	spec.CrashPolicy.LockSeconds, spec.CrashPolicy.ExcerptLines, spec.Autostart = nil, nil, nil
 	if !proto.Equal(legacy, spec) {
-		t.Fatalf("v1.10 wire spec lost known fields or legacy PIDs: %v", legacy)
+		t.Fatalf("v1.10 wire spec lost known fields or legacy PIDs: %v\nwant %v", legacy, spec)
 	}
 	if w.server(id)["node_outdated"] != false {
 		t.Fatal("a v1.10 node must keep its file and install features enabled")
@@ -435,7 +437,6 @@ func TestPullDisabledSetting(t *testing.T) {
 //
 // Task: TASK-0691 AC-01 AC-02
 func TestEditorMaxBytesReachesTheNodes(t *testing.T) {
-	negotiateV113(t)
 	w := newRW(t, nil, paneltest.Options{})
 	ctx := context.Background()
 	away, old := w.p.EnrollNode("away"), w.p.EnrollNode("old")

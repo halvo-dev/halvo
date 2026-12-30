@@ -34,14 +34,15 @@ const MaxConcurrentNodes = 3
 // timeout), the swap and the 5 min reconnect check of D16 with margin.
 const CommandTTL = time.Hour
 
-// compatibility is a node's NodeUpdateState.compatibility (D41).
+// compatibility is a node's NodeUpdateState.compatibility (D41): previous is
+// every older version that the panel still accepts.
 func compatibility(contract *string) openapi.NodeUpdateStateCompatibility {
 	switch {
 	case contract == nil:
 		return openapi.NodeContractUnknown
 	case *contract == infra.ContractVersion:
 		return openapi.NodeContractCurrent
-	case *contract == infra.PreviousContractVersion:
+	case infra.SupportedContract(*contract):
 		return openapi.NodeContractPrevious
 	default:
 		return openapi.NodeContractOutdated

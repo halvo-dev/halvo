@@ -368,7 +368,7 @@ func TestVersionJSON(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.Product != "halvo" || v.Binary != "halvod" || v.ContractVersion != "v1.11" || !slices.Equal(v.ReleaseKeyIDs, []string{"CDE318EA2269FB9C"}) || v.TestKeys || strings.HasPrefix(v.Version, "v") {
+	if v.Product != "halvo" || v.Binary != "halvod" || v.ContractVersion != "v1.13" || !slices.Equal(v.ReleaseKeyIDs, []string{"CDE318EA2269FB9C"}) || v.TestKeys || strings.HasPrefix(v.Version, "v") {
 		t.Fatalf("version %+v", v)
 	}
 	if !strings.Contains(out.String(), `"release_key_ids":["CDE318EA2269FB9C"]`) {

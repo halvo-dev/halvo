@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
+	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/release"
 )
@@ -97,8 +98,16 @@ func TestContracts(t *testing.T) {
 		}
 	}
 	v := func(s string) *string { return &s }
-	if compatibility(v("v1.11")) != "current" || compatibility(v("v1.10")) != "previous" || compatibility(v("v1.9")) != "outdated" || compatibility(nil) != "unknown" {
-		t.Fatal("compatibility")
+	// The daemons of the first release speak v1.11: previous, so that the panel
+	// still offers them the update.
+	for contract, want := range map[string]openapi.NodeUpdateStateCompatibility{"v1.13": "current", "v1.12": "previous", "v1.11": "previous",
+		"v1.10": "previous", "v1.9": "outdated"} {
+		if got := compatibility(v(contract)); got != want {
+			t.Errorf("compatibility(%s) = %s, want %s", contract, got, want)
+		}
+	}
+	if compatibility(nil) != "unknown" {
+		t.Error("a node without a version is not unknown")
 	}
 	if Reportable("v1.2.3") != "1.2.3" || Reportable("dev") != "0.0.0-dev" {
 		t.Fatal("Reportable")

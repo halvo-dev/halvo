@@ -299,13 +299,17 @@ func parseSettings(t *testing.T, raw string) daemonsettings.Settings {
 	return s
 }
 
-// block is the message of a panel that checked nothing.
+// block is the message of a panel that checked nothing, as the link passes it on:
+// an empty one without a value.
 func block(s daemonsettings.Settings) *daemonv1.DaemonSettings {
 	p := s.Proto()
-	if p != nil && s.LogLevel != nil && p.LogLevel == 0 {
+	if p == nil {
+		return &daemonv1.DaemonSettings{}
+	}
+	if s.LogLevel != nil && p.LogLevel == 0 {
 		p.LogLevel = 99
 	}
-	if p != nil && s.Edge != nil && *s.Edge != daemonsettings.EdgeNone && p.Edge == 0 {
+	if s.Edge != nil && *s.Edge != daemonsettings.EdgeNone && p.Edge == 0 {
 		p.Edge = 99
 	}
 	return p
@@ -1432,9 +1436,18 @@ func TestDamagedStateWaitsForThePanel(t *testing.T) {
 				h.wantOpen("there is nothing to go back to", "10.0.0.5:8443")
 
 				// A panel that does not know the settings leaves them to the node.
+				// Until the first Hello tells that it is such a panel, they can
+				// still come.
 				h = damaged()
 				h.revision++
-				h.want("no block", h.send(&daemonv1.NodeSettings{SettingsRevision: h.revision}), statusApplied)
+				noBlock := &daemonv1.NodeSettings{SettingsRevision: h.revision}
+				for _, contract := range []string{"", "v1.13"} {
+					h.contract = func() string { return contract }
+					h.want("no block, version "+contract, h.send(noBlock), daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED)
+					h.wantOpen("no block, version " + contract)
+				}
+				h.contract = func() string { return "v1.12" }
+				h.want("no block", h.send(noBlock), statusApplied)
 				h.wantOpen("no block", ":2022", ":8443")
 
 				// The address of the panel comes up later than the NodeLink.

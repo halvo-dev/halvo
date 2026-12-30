@@ -205,7 +205,7 @@ func (h *Handlers) node(ctx context.Context, n infra.Node) (openapi.Node, error)
 	}
 	withView(&out, v)
 	if n.ContractVersion != nil && n.LastSeenAt != nil {
-		outdated := !n.Current()
+		outdated := !n.KnowsContainerSettings()
 		out.Settings.NodeOutdated = &outdated
 		fields, err := h.resources.UnappliedNodeSettings(ctx, n, v.UploadSFTP, v.Container.BridgeMTU)
 		if err != nil {

@@ -24,7 +24,6 @@ const ownLine = `sh prepare.sh && exec ./srv --port {{server.container_port}} --
 // SECRET_TOKEN is hidden from the owner.
 func newShellWorld(t *testing.T) (*lw, string) {
 	t.Helper()
-	negotiateV113(t)
 	w := newLW(t)
 	w.d.Contract = "v1.13"
 	w.d.MustHello(t)
@@ -317,7 +316,6 @@ func roleAdmin(t *testing.T, p *paneltest.Panel, root paneltest.User, name strin
 //
 // Task: TASK-0535 AC-01
 func TestOwnStartupCommandNeedsItsPermission(t *testing.T) {
-	negotiateV113(t)
 	w := newDW(t)
 	a := w.node("a", 65536, []string{"eu"}, "192.0.2.1", "25565-25569")
 	b := w.node("b", 16384, []string{"eu"}, "192.0.2.2", "25565-25569")

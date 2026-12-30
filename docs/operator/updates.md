@@ -147,7 +147,7 @@ The 5 minutes are only the limit for the reconnect. A node that does not come ba
 
 - If a data directory of a node is behind a symlink, [check the links](configuration.md#check-the-links-before-an-update) before the first update from 1.0.0-beta.1: newer versions refuse links that another user could change.
 - The panel refuses to update a node to a release whose contract is newer than the panel's own (`update_panel_first`): update the panel first.
-- Nodes one contract minor behind the panel keep working; the update page shows them as **Previous version, still supported** (**Vorherige Version, weiter unterstützt**) ([Nodes](nodes.md#node-versions)). Older ones show **Outdated** (**Veraltet**), are refused and show the `node.sh` command to re-run.
+- Nodes with an older NodeLink version that the panel still accepts (v1.10 or newer) keep working; the update page shows them as **Previous version, still supported** (**Vorherige Version, weiter unterstützt**) ([Nodes](nodes.md#node-versions)). Older ones show **Outdated** (**Veraltet**), are refused and show the `node.sh` command to re-run.
 
 ### A node with self-update turned off
 
@@ -156,6 +156,41 @@ A node with `HALVOD_SELF_UPDATE=disabled` refuses every node update from the pan
 Update such a node by hand: run the node install script on the node again with the options you installed it with ([Install](install.md#node)). It installs the daemon of the current release and keeps the servers and the enrollment.
 
 To let the panel update the node again, re-run `node.sh` with `--panel URL --self-update enabled`; it updates `/etc/halvo/halvod.env` and always restarts the daemon when the option is explicit. This also installs the channel's current halvod; add `--version <installed>` (for example `--panel URL --self-update enabled --version 1.2.3`) to keep the installed version. You can also set `HALVOD_SELF_UPDATE=enabled` (or remove the line) in that file and restart the daemon (`sudo systemctl restart halvod`). On the **Updates** page choose **Offer the update again** (**Update wieder anbieten**) in the node's row; its box can be ticked until the next run. If the node still refuses, the state comes back.
+
+### Back to a version without NodeLink v1.13
+
+1.0.0-beta.1 and 1.0.0-beta.2 do not speak NodeLink v1.13. After a rollback to one of them the containers of the servers go on running, whichever side went back.
+
+**Only the panel goes back.** The nodes can stay on the newer `halvod`: it notices that the panel is older, logs `the panel speaks an older NodeLink version than this daemon` and leaves out what that panel does not know.
+
+- The older panel refuses the newer database schema, so the rollback restores the dump of the update. Servers, settings and backups made since then are lost to the panel; [What a restore does not bring back](disaster-recovery.md#what-a-restore-does-not-bring-back) says what becomes of them on the nodes.
+- A server whose settings were changed after the dump keeps its running container and gets the settings of the dump at its next start.
+- `halvod` keeps its own settings from the newer panel, for example its listeners and the time zone. The older panel neither shows nor changes them.
+- If the newer panel had moved the port for files and console, the older panel still gives browsers the former one. `halvod` closes that 10 minutes after the move, or when it restarts, and then files and console of the node do not open. Set `HALVOD_LISTEN` in `/etc/halvo/halvod.env` to the port of the older panel, for example `HALVOD_LISTEN=:8443`, and run `systemctl restart halvod`. After the next update of the panel, remove the line and restart `halvod` again.
+- **SFTP with SSH keys only** (**SFTP nur mit SSH-Schlüsseln**) is off again if you turned it on after the dump, so SFTP takes passwords. Turn it on in the older panel; a node on the newer `halvod` applies it.
+- After the next update of the panel, the node uses its own values again, because the dump has no settings for `halvod`. Set them in the panel once more.
+- The other settings of a node, among them the limits for exports and remote pulls and the MTU of the server network, can be newer on the node than in the dump. [What a restore does not bring back](disaster-recovery.md#what-a-restore-does-not-bring-back) says which ones apply then.
+- The older panel can show such a node as **Outdated** (**Veraltet**), although its `halvod` is newer. It works all the same.
+
+**A node goes back.** An update that fails and rolls back by itself needs no preparation, because the node had none of the new features before. If you install an older `halvod` by hand, prepare the node while the newer one still runs:
+
+1. Stop the servers of the node that use shell mode, the host's network or a custom network. The older `halvod` cannot stop or kill them: both fail with `runtime_failed`, and the server runs on until the node is updated again.
+2. Remove `HALVOD_ALLOW_HOST_NETWORK`, `HALVOD_CUSTOM_NETWORK` and `HALVOD_ALLOW_DATA_MOUNT_TARGETS` from `/etc/halvo/halvod.env`. The older `halvod` does not start with a key it does not know; the servers run on, but the panel cannot reach the node.
+
+The panel keeps every setting. While the node is older:
+
+| On the older node | What happens |
+|---|---|
+| Servers without a newer feature | nothing changes: they start, stop and restart as before |
+| A server whose egg uses shell mode, an installer with a writable root file system, the image's own stop signal, SIGABRT or SIGKILL, a config file named by a variable, a config edit with a pattern or of a list element, or the Hytale sign-in | it does not start, install or move there: 503 `feature_unavailable` |
+| A server on the host's network or a custom network | it does not start: 503 `feature_unavailable`. Other servers of the node cannot change to these modes: 422 `network_mode_unavailable` |
+| A mount with a target outside `/mnt/` | it is left out, and the server starts without it |
+| Lock window after crashes, lines of the crash excerpt, time zone and autostart of a server; settings of `halvod`, exports and remote pulls; MTU of the server network | the panel does not send them; it refuses a new value with 503 `feature_unavailable` and accepts the default |
+| **SFTP with SSH keys only** (**SFTP nur mit SSH-Schlüsseln**), the two SFTP limits and the upload limit of the node | **Warning:** the older `halvod` does not know them. It asks for passwords again and passes them on to the panel, which refuses every one while the setting is on; SSH keys work. SFTP has the default limits again, and only the disk limit of the server bounds an upload |
+| A schedule step that deletes files, Docker's disk usage, the image cleanup, a diagnostics bundle, a link token for an installer | refused with `feature_unavailable` |
+| The download of a backup | it cannot be resumed; an interrupted one starts from the beginning |
+
+After the next update of the node all of it works again, also for the servers that ran on in the meantime.
 
 ## Docker Compose
 

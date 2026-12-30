@@ -343,7 +343,8 @@ func TestPullSettingsOfAnOlderNode(t *testing.T) {
 	}
 	const stored = "10.0.0.1 [443]|private|4"
 	for contract, sent := range map[string]string{
-		infra.PreviousContractVersion:     "|UNSPECIFIED|-",
+		infra.OldestContractVersion:       "|UNSPECIFIED|-",
+		infra.ContainerContractVersion:    "|UNSPECIFIED|-",
 		infra.UploadSFTPContractVersion:   "|UNSPECIFIED|-",
 		infra.PullSettingsContractVersion: "10.0.0.1 [443]|PRIVATE|4",
 	} {

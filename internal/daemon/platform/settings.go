@@ -405,6 +405,7 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 		_ = c.guard.SetContainerAccess(ctx, nil, c.ports())
 		return c.applied, err
 	}
+	c.remote.stored(previous, validated)
 	c.guard.SetBridgeMTU(validated.GetBridgeMtu())
 	if c.origins != nil {
 		if err := c.origins.Replace(validated.GetPanelOrigins()); err != nil {

@@ -61,12 +61,11 @@ func (w *mw) started(srv string, list []*daemonv1.SkippedMount) {
 	w.mustProcess(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: r}})
 }
 
-// v113Mounts is mw with a node that has NodeLink v1.13.
-func v113Mounts(t *testing.T) *mw {
+// mountsOn is mw with a node that has this version of NodeLink.
+func mountsOn(t *testing.T, contract string) *mw {
 	t.Helper()
-	negotiateV113(t)
 	w := newMW(t)
-	w.d.Contract = "v1.13"
+	w.d.Contract = contract
 	w.d.MustHello(t)
 	return w
 }
@@ -78,7 +77,7 @@ func v113Mounts(t *testing.T) *mw {
 // Task: TASK-0677 AC-01
 func TestSkippedMountsOfAStart(t *testing.T) {
 	t.Parallel()
-	w := newMW(t)
+	w := mountsOn(t, "v1.12")
 	srv := w.newServer()
 	maps1 := w.mount(map[string]any{"name": "maps", "target_path": "/mnt/maps"})
 	data := w.mount(map[string]any{"name": "data", "target_path": "/mnt/data", "read_only": false})
@@ -110,7 +109,7 @@ func TestSkippedMountsOfAStart(t *testing.T) {
 //
 // Task: TASK-0677 AC-01
 func TestSkippedMountsOfAReport(t *testing.T) {
-	w := v113Mounts(t)
+	w := mountsOn(t, "v1.13")
 	srv := w.newServer()
 	one := w.mount(map[string]any{"name": "one", "target_path": "/mnt/one"})
 	two := w.mount(map[string]any{"name": "two", "target_path": "/home/container/two", "source_path": "/srv/halvo/mounts/two"})
@@ -180,7 +179,7 @@ func TestSkippedMountsOfAReport(t *testing.T) {
 // Task: TASK-0677 negative case 1
 func TestAttackSkippedMountTellsNoHostPath(t *testing.T) {
 	t.Parallel()
-	w := newMW(t)
+	w := mountsOn(t, "v1.12")
 	srv := w.newServer()
 	shared := w.mount(map[string]any{"name": "shared", "target_path": "/mnt/shared", "source_path": "/srv/halvo/mounts/secret-customer"})
 	foreign := w.mount(map[string]any{"name": "foreign", "target_path": "/mnt/foreign", "source_path": "/srv/halvo/mounts/other-customer"})

@@ -113,11 +113,10 @@ func TestRunInTheImage(t *testing.T) {
 
 func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeployment) {
 	t.Helper()
-	savedContract, savedBackups, savedGroups, savedInterface := contractVersion, newBackups, archiveGroups, interfaceHere
+	savedBackups, savedGroups, savedInterface := newBackups, archiveGroups, interfaceHere
 	t.Cleanup(func() {
-		contractVersion, newBackups, archiveGroups, interfaceHere = savedContract, savedBackups, savedGroups, savedInterface
+		newBackups, archiveGroups, interfaceHere = savedBackups, savedGroups, savedInterface
 	})
-	contractVersion = "v1.13"
 	interfaceHere = func(name string) error {
 		if name != network.BridgeName {
 			return fmt.Errorf("the daemon looks for the interface %q", name)

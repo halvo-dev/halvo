@@ -57,7 +57,7 @@ func TestContainerDefaultsUpdateAndDelivery(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	admin := p.Login(p.CreateUser("container-admin", true))
 	d := p.EnrollNode("container")
-	d.Contract = infra.ContractVersion
+	d.Contract = infra.ContainerContractVersion
 	d.MustHello(t)
 	registry, ok := p.App.Registry.(*nodelink.MemRegistry)
 	if !ok {
@@ -110,7 +110,7 @@ func TestContainerDefaultsUpdateAndDelivery(t *testing.T) {
 	checkWire(d.MustHello(t).GetNodeSettings())
 
 	// A node that falls back to v1.10 gets none of them and the API says so.
-	d.Contract = infra.PreviousContractVersion
+	d.Contract = infra.OldestContractVersion
 	if wire := d.MustHello(t).GetNodeSettings(); !noContainerOverrides(wire) {
 		t.Fatalf("v1.10 received the defaults: %v", wire)
 	}
@@ -128,7 +128,7 @@ func TestContainerDefaultsUpdateAndDelivery(t *testing.T) {
 	// Going back to the defaults needs no support by the node and clears the
 	// overrides.
 	containerView(t, uploadSFTPPatch(p, d.NodeID, admin, containerDefaults()), containerDefaults())
-	d.Contract = infra.ContractVersion
+	d.Contract = infra.ContainerContractVersion
 	if wire := d.MustHello(t).GetNodeSettings(); !noContainerOverrides(wire) {
 		t.Fatalf("defaults must select the built-in values: %v", wire)
 	}
@@ -187,10 +187,10 @@ func TestContainerDefaultsRefusals(t *testing.T) {
 	}
 	refuse(regular, map[string]any{"pids": 100}, http.StatusForbidden, "")
 	refuse(admin, map[string]any{"pids": 100}, http.StatusServiceUnavailable, "node_outdated")
-	d.Contract = infra.PreviousContractVersion
+	d.Contract = infra.OldestContractVersion
 	d.MustHello(t)
 	refuse(admin, map[string]any{"dns_servers": []string{"192.0.2.53"}}, http.StatusServiceUnavailable, "node_outdated")
-	d.Contract = infra.ContractVersion
+	d.Contract = infra.ContainerContractVersion
 	d.MustHello(t)
 
 	// The panel listens on DNS port 53 of 192.0.2.10; the node has the
@@ -346,7 +346,7 @@ func TestBridgeMTUNeedsV113(t *testing.T) {
 	registry.SetUnsupportedNodeSettings(n.conn, node.HelloSession, nil)
 
 	outdated := openapi.UnappliedNodeSetting{Field: openapi.UnappliedBridgeMtu, Reason: openapi.UnappliedNodeOutdated}
-	for _, version := range []string{infra.UploadSFTPContractVersion, infra.ContractVersion, infra.PreviousContractVersion} {
+	for _, version := range []string{infra.UploadSFTPContractVersion, infra.ContainerContractVersion, infra.OldestContractVersion} {
 		n.d.Contract = version
 		if s := n.hello(8443, 2022).GetNodeSettings(); s == nil || s.GetBridgeMtu() != 0 {
 			t.Errorf("a %s node receives %v", version, s)
@@ -356,7 +356,7 @@ func TestBridgeMTUNeedsV113(t *testing.T) {
 	}
 	// The version of the other defaults is not enough, and a value that both
 	// miss is refused as a whole.
-	n.d.Contract = infra.ContractVersion
+	n.d.Contract = infra.ContainerContractVersion
 	n.hello(8443, 2022)
 	refused("next to another default", "node_outdated", map[string]any{"pids": 100, "bridge_mtu": 1450})
 	containerView(t, set(map[string]any{"pids": 100}), with(with(containerDefaults(), "bridge_mtu", 1400.0), "pids", 100.0))

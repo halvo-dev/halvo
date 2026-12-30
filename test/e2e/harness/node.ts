@@ -175,6 +175,10 @@ export function nodeContainerArgv(
     "host",
     "--volume",
     "/var/run/docker.sock:/var/run/docker.sock",
+    // Docker's names of the network namespaces: halvod compares them before it
+    // guards a server on a custom network.
+    "--volume",
+    "/var/run/docker/netns:/var/run/docker/netns:ro,rslave",
     // Shared propagation: dockerd sees the root mount and the volume mounts.
     "--mount",
     `type=bind,src=${base},dst=${base},bind-propagation=rshared`,

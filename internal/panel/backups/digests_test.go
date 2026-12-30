@@ -21,7 +21,6 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/backups"
 	"github.com/halvo/halvo/internal/panel/infra"
-	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -345,7 +344,6 @@ func TestContentDigestForeignListing(t *testing.T) {
 //
 // Task: TASK-0550 AC-02 (SPEC-0006 AC-72)
 func TestContentDigestMalformedInHello(t *testing.T) {
-	allowContractV113(t)
 	w := opsWorld(t, 5)
 	d := w.p.EnrollNode("wire")
 	d.Contract = infra.DeleteFilesContractVersion
@@ -370,15 +368,6 @@ func TestContentDigestMalformedInHello(t *testing.T) {
 			t.Errorf("backup %d: %s, want %s", i, got, want)
 		}
 	}
-}
-
-// allowContractV113 negotiates v1.13, which no release does yet.
-func allowContractV113(t *testing.T) {
-	t.Helper()
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
 }
 
 // The panel lists a gateway repository itself: it reads the trees of the
@@ -653,7 +642,6 @@ func TestArchiveDigestFromAnExport(t *testing.T) {
 //
 // Task: TASK-0550 AC-01 AC-02 (SPEC-0006 AC-72)
 func TestContentDigestNeedsContractV113(t *testing.T) {
-	allowContractV113(t)
 	for _, c := range []struct{ contract, tree, state, want string }{
 		{infra.DeleteFilesContractVersion, digestTree, "succeeded", "restic-tree:" + digestTree},
 		{infra.DeleteFilesContractVersion, strings.ToUpper(digestTree), "succeeded", ""},

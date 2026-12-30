@@ -76,7 +76,6 @@ func (w *lw) stored(server string) string {
 // will have.
 func v113World(t *testing.T) *lw {
 	t.Helper()
-	negotiateV113(t)
 	w := newLW(t)
 	w.d.Contract = "v1.13"
 	w.d.MustHello(t)
@@ -262,7 +261,6 @@ func TestPendingStartIsCleared(t *testing.T) {
 //
 // Task: TASK-0653 AC-01
 func TestPendingStartStaysBehindOnATransfer(t *testing.T) {
-	negotiateV113(t)
 	w := newTW(t)
 	for _, d := range []*paneltest.Daemon{w.src, w.dst} {
 		d.Contract = "v1.13"

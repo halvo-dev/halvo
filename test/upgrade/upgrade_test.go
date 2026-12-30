@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 
+	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
@@ -33,8 +34,8 @@ func TestOldDaemonRefusedUntilUpgraded(t *testing.T) {
 		return node
 	}
 	var minor int
-	if _, err := fmt.Sscanf(nodelink.PreviousContractVersion, "v1.%d", &minor); err != nil || minor < 1 {
-		t.Fatalf("previous minor: %q: %v", nodelink.PreviousContractVersion, err)
+	if _, err := fmt.Sscanf(infra.OldestContractVersion, "v1.%d", &minor); err != nil || minor < 1 {
+		t.Fatalf("previous minor: %q: %v", infra.OldestContractVersion, err)
 	}
 	d.Contract = fmt.Sprintf("v1.%d", minor-1)
 	_, err := d.Hello(nil, nil)

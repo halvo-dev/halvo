@@ -97,6 +97,8 @@ type linkHarness struct {
 	peers    chan *peer
 	hello    func(*daemonv1.HelloRequest) (*daemonv1.HelloResponse, error)
 	settings *daemonv1.NodeSettings
+	// beforeSpec runs while a GetServer is under way.
+	beforeSpec func()
 	// rpc answers the other unary procedures (SPEC-0003 RPCs).
 	rpc       func(procedure string, request proto.Message) (proto.Message, error)
 	calls     []string
@@ -172,6 +174,9 @@ func (h *linkHarness) open(ctx context.Context, spec connect.Spec) (connect.Clie
 				}
 				proto.Merge(m.(proto.Message), response)
 			case daemonv1connect.NodeLinkGetServerProcedure:
+				if h.beforeSpec != nil {
+					h.beforeSpec()
+				}
 				proto.Merge(m.(proto.Message), &daemonv1.GetServerResponse{
 					Server:       &daemonv1.ServerSpec{ServerId: request.(*daemonv1.GetServerRequest).GetServerId()},
 					NodeSettings: h.settings,

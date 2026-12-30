@@ -17,14 +17,9 @@ import (
 
 var exportFields = []string{"backup_export_max_bytes", "backup_archive_digest"}
 
-// exportNode is a node whose Hello speaks v1.13, which no release negotiates
-// yet, and may say that it builds exports.
+// exportNode is a node whose Hello may say that it builds exports.
 func exportNode(t *testing.T) (p *paneltest.Panel, admin string, d *paneltest.Daemon, hello func(contract string, exports bool) *daemonv1.NodeSettings) {
 	t.Helper()
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
 	p = paneltest.New(t, paneltest.Options{})
 	admin = p.Login(p.CreateUser("export-admin", true))
 	d = p.EnrollNode("exports")
@@ -172,7 +167,8 @@ func TestBackupExportSettingsNotApplied(t *testing.T) {
 		reason   openapi.UnappliedNodeSettingReason
 	}{
 		{infra.UploadSFTPContractVersion, false, openapi.UnappliedNodeOutdated},
-		{infra.PreviousContractVersion, false, openapi.UnappliedNodeOutdated},
+		{infra.ContainerContractVersion, false, openapi.UnappliedNodeOutdated},
+		{infra.OldestContractVersion, false, openapi.UnappliedNodeOutdated},
 		{infra.DeleteFilesContractVersion, false, openapi.UnappliedFeatureUnavailable},
 		{infra.DeleteFilesContractVersion, true, ""},
 	} {

@@ -17,7 +17,6 @@ import (
 // newLifecycleWorld is a lifecycle world whose node runs NodeLink v1.13.
 func newLifecycleWorld(t *testing.T) *lw {
 	t.Helper()
-	negotiateV113(t)
 	w := newLW(t)
 	w.d.Contract = "v1.13"
 	w.d.MustHello(t)
@@ -227,6 +226,8 @@ func TestLifecycleSettingsAreValidated(t *testing.T) {
 func TestLifecycleSettingsNeedACurrentNode(t *testing.T) {
 	t.Parallel()
 	w := newLW(t)
+	w.d.Contract = "v1.12"
+	w.d.MustHello(t)
 	srv := w.ownedServer(nil)
 	before, n := fmt.Sprint(w.adminServer(srv)), w.count(`SELECT count(*) FROM servers.servers`)
 	for _, body := range []map[string]any{
@@ -308,10 +309,12 @@ func TestLifecycleSettingsAreForAdmins(t *testing.T) {
 //
 // Task: TASK-0535 AC-02
 func TestDeployPassesOverAnOutdatedNodeForLifecycleSettings(t *testing.T) {
-	negotiateV113(t)
 	w := newDW(t)
-	w.node("bigger, but outdated", 16384, []string{"eu"}, "192.0.2.1", "25565", "25566")
+	bigger := w.node("bigger, but outdated", 16384, []string{"eu"}, "192.0.2.1", "25565", "25566")
 	current := w.node("current", 4096, []string{"eu"}, "192.0.2.2", "25565")
+	bigger.Contract, current.Contract = "v1.12", "v1.12"
+	bigger.MustHello(t)
+	current.MustHello(t)
 	body := with(deployBody("s", 512, map[string]any{"tags": []string{"eu"}}), map[string]any{"timezone": "UTC"})
 	outdatedReason(t, "without a current node", w.create(w.admin, body))
 	current.Contract = "v1.13"
@@ -331,10 +334,9 @@ func TestDeployPassesOverAnOutdatedNodeForLifecycleSettings(t *testing.T) {
 //
 // Task: TASK-0535 AC-02
 func TestTransferOfLifecycleSettings(t *testing.T) {
-	negotiateV113(t)
 	w := newTW(t)
-	w.src.Contract = "v1.13"
-	w.src.MustHello(t)
+	w.dst.Contract = "v1.12"
+	w.dst.MustHello(t)
 	w.exec(`UPDATE servers.servers SET timezone = 'UTC', autostart = false, crash_lock_seconds = 5 WHERE id = $1`, w.srv)
 	w.exec(`UPDATE infra.nodes SET crash_default_enabled = false, crash_default_excerpt_lines = 9 WHERE id = $1`, w.dst.NodeID)
 	wantStatus(t, "outdated target", w.start(w.srv, nil), http.StatusServiceUnavailable, "transfer_target_unavailable")

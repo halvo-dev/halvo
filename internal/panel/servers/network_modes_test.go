@@ -40,7 +40,6 @@ func allowNetworks(t *testing.T, p *paneltest.Panel, d *paneltest.Daemon, networ
 // and lan, has a macvlan pool and the ports 30000 to 30009.
 func newNetworkWorld(t *testing.T) *lw {
 	t.Helper()
-	negotiateV113(t)
 	w := newLW(t)
 	allowNetworks(t, w.p, w.d, gamesNetwork, lanNetwork)
 	setPool(t, w.p, w.admin, w.d.NodeID, pool("10.77.0.0/16", "10.77.0.1", "10.77.1.0/29"))
@@ -165,7 +164,6 @@ func TestNetworkModesOfANewServer(t *testing.T) {
 //
 // Task: TASK-0535 AC-02, negative case 2
 func TestNetworkModesNeedTheConsentOfTheNode(t *testing.T) {
-	negotiateV113(t)
 	w := newLW(t)
 	w.mustAllocs("203.0.113.5", "30000-30009")
 	srv := w.mustCreateWith(explicit(w.alloc("203.0.113.5", 30000)), nil)
@@ -216,7 +214,6 @@ func TestNetworkModesNeedTheConsentOfTheNode(t *testing.T) {
 //
 // Task: TASK-0535 AC-02, negative case 2
 func TestNetworkModesNeedTheirPermission(t *testing.T) {
-	negotiateV113(t)
 	w := newDW(t)
 	a := w.node("a", 65536, []string{"eu"}, "192.0.2.1", "25565-25584")
 	b := w.node("b", 16384, []string{"eu"}, "192.0.2.2", "25565-25584")
@@ -466,7 +463,6 @@ func TestOwnAddressRace(t *testing.T) {
 //
 // Task: TASK-0535 AC-02
 func TestOwnAddressesStayApart(t *testing.T) {
-	negotiateV113(t)
 	w := newLW(t)
 	network := &daemonv1.CustomNetwork{Name: "lan", Driver: daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_IPVLAN,
 		Subnet: "10.9.0.0/28", Gateway: "10.9.0.1", IpRange: "10.9.0.0/29"}
@@ -505,7 +501,6 @@ func TestOwnAddressesStayApart(t *testing.T) {
 //
 // Task: TASK-0535 AC-02
 func TestPoolThatOverlapsANetwork(t *testing.T) {
-	negotiateV113(t)
 	w := newLW(t)
 	allowNetworks(t, w.p, w.d, &daemonv1.CustomNetwork{Name: "lan", Driver: lanNetwork.GetDriver(), Subnet: "10.77.0.0/16", Gateway: "10.77.0.1", IpRange: "10.77.1.0/29"})
 	setPool(t, w.p, w.admin, w.d.NodeID, pool("10.77.0.0/16", "10.77.0.1", "10.77.1.0/29"))
@@ -532,7 +527,6 @@ func TestPoolThatOverlapsANetwork(t *testing.T) {
 //
 // Task: TASK-0535 AC-02, negative case 2
 func TestNetworkModePermissionUnderTheLock(t *testing.T) {
-	negotiateV113(t)
 	w := newTW(t)
 	allowNetworks(t, w.p, w.src, gamesNetwork)
 	user, _ := adminDelegate(t, w, []string{"admin.servers.allocations", "admin.servers.read", "admin.servers.startup"}, authz.AllNodes())
@@ -568,7 +562,6 @@ func TestNetworkModePermissionUnderTheLock(t *testing.T) {
 //
 // Task: TASK-0535 AC-02, negative case 2
 func TestTransferSkipsTheStartInANetworkMode(t *testing.T) {
-	negotiateV113(t)
 	for _, contract := range []string{"v1.13", "v1.12"} {
 		w := newTW(t)
 		allowNetworks(t, w.p, w.src)
@@ -600,7 +593,6 @@ func TestTransferSkipsTheStartInANetworkMode(t *testing.T) {
 //
 // Task: TASK-0535 AC-02, negative case 2
 func TestTransferOfNetworkModes(t *testing.T) {
-	negotiateV113(t)
 	w := newTW(t)
 	allowNetworks(t, w.p, w.src, gamesNetwork, lanNetwork)
 	unavailable := func(what string) {
@@ -662,7 +654,6 @@ func TestTransferOfNetworkModes(t *testing.T) {
 //
 // Task: TASK-0535 AC-02
 func TestNodeShowsItsNetworks(t *testing.T) {
-	negotiateV113(t)
 	w := newLW(t)
 	shown := func() string {
 		t.Helper()
@@ -736,7 +727,6 @@ func TestNodeShowsItsNetworks(t *testing.T) {
 //
 // Task: TASK-0535 AC-02, negative case 2
 func TestDeployPassesOverANodeWithoutTheNetwork(t *testing.T) {
-	negotiateV113(t)
 	w := newDW(t)
 	bigger := w.node("bigger", 65536, []string{"eu"}, "192.0.2.1", "25565-25569")
 	allowed := w.node("allowed", 16384, []string{"eu"}, "192.0.2.2", "25565-25569")

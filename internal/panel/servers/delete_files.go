@@ -149,8 +149,8 @@ func DeleteFilesFailure(results []DeletedPath) apierrors.Code {
 }
 
 // ValidateDeleteFilesOutcome checks a DeleteServerFilesOutcome without state
-// (S-07): 1–20 entries, known codes of at most 64 bytes, and counts that fit
-// their code.
+// (S-07): 1–20 entries, codes of at most 64 bytes, and counts that fit their
+// code.
 func ValidateDeleteFilesOutcome(o *daemonv1.DeleteServerFilesOutcome) error {
 	if n := len(o.GetResults()); n < 1 || n > MaxDeletePaths {
 		return ErrInvalidMessage
@@ -166,10 +166,10 @@ func ValidateDeleteFilesOutcome(o *daemonv1.DeleteServerFilesOutcome) error {
 			}
 			continue
 		}
-		if _, known := apierrors.Describe(apierrors.Code(code)); !known {
+		if !ValidNodeCode(code) {
 			return ErrInvalidMessage
 		}
-		if r.GetKeptEntries() > 0 && code != string(apierrors.FileDenied) && code != string(apierrors.FileLimitExceeded) {
+		if r.GetKeptEntries() > 0 && KnownCode(code) && code != string(apierrors.FileDenied) && code != string(apierrors.FileLimitExceeded) {
 			return ErrInvalidMessage
 		}
 	}
@@ -199,8 +199,12 @@ func (s *Service) storeDeleteFilesOutcome(ctx context.Context, tx pgx.Tx, cmd st
 	codes := make([]string, 0, paths)
 	var deleted, kept uint64
 	for _, r := range o.GetResults() {
-		results = append(results, DeletedPath{Code: r.GetErrorCode(), Partial: r.GetPartial(), DeletedEntries: r.GetDeletedEntries(), KeptEntries: r.GetKeptEntries()})
-		codes = append(codes, r.GetErrorCode())
+		code := r.GetErrorCode()
+		if code != "" {
+			code = NodeCode(code)
+		}
+		results = append(results, DeletedPath{Code: code, Partial: r.GetPartial(), DeletedEntries: r.GetDeletedEntries(), KeptEntries: r.GetKeptEntries()})
+		codes = append(codes, code)
 		deleted += r.GetDeletedEntries()
 		kept += r.GetKeptEntries()
 	}

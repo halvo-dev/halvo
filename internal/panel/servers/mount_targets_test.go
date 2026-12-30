@@ -25,8 +25,9 @@ func runtimeOf(t *testing.T, p *paneltest.Panel, d *paneltest.Daemon, r *daemonv
 //
 // Task: TASK-0535 AC-02
 func TestMountTargetsOfTheNode(t *testing.T) {
-	negotiateV113(t)
 	w := newMW(t)
+	w.d.Contract = "v1.12"
+	w.d.MustHello(t)
 	srv := w.newServer()
 	mount := func(name, target string) string {
 		t.Helper()
@@ -94,8 +95,9 @@ func TestMountTargetsOfTheNode(t *testing.T) {
 //
 // Task: TASK-0535 AC-02, negative case 1
 func TestMountTargetChangeFitsTheServers(t *testing.T) {
-	negotiateV113(t)
 	w := newMW(t)
+	w.d.Contract = "v1.12"
+	w.d.MustHello(t)
 	srv := w.newServer()
 	m := w.mount(map[string]any{"name": "maps", "target_path": "/mnt/maps"})
 	target := func() string {
@@ -139,7 +141,6 @@ func TestMountTargetChangeFitsTheServers(t *testing.T) {
 //
 // Task: TASK-0535 AC-02, negative case 1
 func TestMountChangeDuringATransferFitsBothNodes(t *testing.T) {
-	negotiateV113(t)
 	w := newMW(t)
 	w.d.Contract = "v1.13"
 	w.d.MustHello(t)
@@ -194,10 +195,9 @@ func TestMountChangeDuringATransferFitsBothNodes(t *testing.T) {
 //
 // Task: TASK-0535 AC-02
 func TestTransferOfMountTargets(t *testing.T) {
-	negotiateV113(t)
 	w := newTW(t)
-	w.src.Contract = "v1.13"
-	w.src.MustHello(t)
+	w.dst.Contract = "v1.12"
+	w.dst.MustHello(t)
 	runtimeOf(t, w.p, w.src, &daemonv1.NodeRuntimeReport{DataMountTargetsAllowed: true})
 	do := func(method, path string, body map[string]any, status int) paneltest.Response {
 		t.Helper()
@@ -256,7 +256,6 @@ func TestTransferOfMountTargets(t *testing.T) {
 //
 // Task: TASK-0535 AC-02
 func TestTransferLeavesMountsOfTheSourceBehind(t *testing.T) {
-	negotiateV113(t)
 	w := newTW(t)
 	w.src.Contract = "v1.13"
 	w.src.MustHello(t)

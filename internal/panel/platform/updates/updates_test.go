@@ -182,7 +182,7 @@ func TestCheckAndOverview(t *testing.T) {
 	if ov.Index.State != openapi.UpdateIndexNeverChecked || ov.Available != nil || ov.Preflight != nil {
 		t.Fatalf("before the first check: %+v", ov.Index)
 	}
-	if ov.Current.Version != "1.1.0" || ov.Current.ContractVersion != "v1.11" || !ov.ReleaseKeys.Present || ov.ReleaseKeys.KeyIds[0] != f.key.KeyIDString() {
+	if ov.Current.Version != "1.1.0" || ov.Current.ContractVersion != "v1.13" || !ov.ReleaseKeys.Present || ov.ReleaseKeys.KeyIds[0] != f.key.KeyIDString() {
 		t.Fatalf("current or keys: %+v %+v", ov.Current, ov.ReleaseKeys)
 	}
 	f.publish("stable", f.clk.Now().Add(-time.Hour), "1.1.0", "1.2.0")
@@ -709,8 +709,8 @@ func TestNodeUpdates(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// TASK-0508: both supported minors (v1.11, v1.10) know
-	// UpdateDaemon; a node whose last Hello was v1.8 does not.
+	// Every supported minor (v1.10 and later) knows UpdateDaemon; a node whose
+	// last Hello was v1.8 does not.
 	prev := f.p.EnrollNode("node-prev")
 	prev.Contract = "v1.10"
 	prev.MustHello(t)
@@ -861,7 +861,7 @@ func TestNodeUpdates(t *testing.T) {
 		t.Fatalf("compatibility: %v", compat)
 	}
 	// D17: a release with a newer contract than the panel's.
-	f.publishWith("stable", f.clk.Now().Add(-30*time.Minute), func(m *release.Manifest) { m.ContractVersion = "v1.12" }, "1.1.0", "1.3.0")
+	f.publishWith("stable", f.clk.Now().Add(-30*time.Minute), func(m *release.Manifest) { m.ContractVersion = "v1.14" }, "1.1.0", "1.3.0")
 	f.check()
 	if res := start("1.3.0", daemons[0]); res.Status != http.StatusConflict || res.Code() != "update_panel_first" {
 		t.Fatalf("panel first: %d %s", res.Status, res.Body)

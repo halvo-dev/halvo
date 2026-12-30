@@ -146,6 +146,7 @@ func Run(ctx context.Context, c config.Config) error {
 		return err
 	}
 	defer client.Close()
+	remote.contract = client.Contract
 	probe, probePath, err := DiskProbe(rt.RootDir, c.DockerRootDir)
 	if err != nil {
 		return err
@@ -470,9 +471,8 @@ func Run(ctx context.Context, c config.Config) error {
 		r.AppliedResources = manager.Applied(ctx)
 		r.Migrations = migrationStatus(ctx, db)
 		remote.announce(r) // the ports (SPEC-0005 D3, D40)
-		// Resumable backup downloads are v1.13 (SPEC-0006 D124). A v1.11
-		// panel ignores the field and warns about it, so the bump of
-		// enroll.ContractVersion turns it on.
+		// Resumable backup downloads are v1.13 (SPEC-0006 D124); the link
+		// leaves out what an older panel does not know.
 		r.SupportsBackupExports = backup.SupportsExports(contractVersion)
 		return nil
 	}

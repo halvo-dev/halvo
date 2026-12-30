@@ -116,51 +116,49 @@ const (
 	DeploymentImage  = "image"
 )
 
-// ContractVersion is the current NodeLink version (TASK-0508: v1.11
-// adds container settings and HTTP console tail). SPEC-0014 D55's v1.10
-// introduced crash policy, IO
-// weight, the file denylist, the runtime reports and the ini/xml/toml
-// config parsers; SPEC-0011 D39's v1.9 was the one M6 version with
-// transfers, mounts and the data-path TLS pin of D40; SPEC-0009 D74's v1.8 was the first with SFTP
-// public-key grants and SPEC-0010's sftp_read_only; SPEC-0008 D28's v1.7 was the first with
-// activity batches; SPEC-0007 D25's
-// v1.6 was the first with console results and node settings
-// pushes; SPEC-0006 D44's v1.5 was the first with backups, SPEC-0005 D34's v1.4 was
-// the first with port bindings, SPEC-0004 D27's v1.3
-// was the first with resource facts, SPEC-0003's v1.2 the first with
-// revocations. There is no rolling
-// compatibility in the pre-release (SPEC-0002 Q9) before M6; since
-// SPEC-0012 D41 Hello also accepts PreviousContractVersion and refuses every
-// other version, and a node whose last accepted version is older (a v1.1
-// daemon from before the upgrade) is offline and cannot open its stream.
-const ContractVersion = "v1.11"
+// ContractVersion is the current NodeLink version (SPEC-0012 D41: panel first,
+// nodes after). The panel also accepts the other SupportedContractVersions; a
+// node whose last accepted version is older than all of them is offline and
+// cannot open its stream. The release manifest names this version, so a release
+// with a newer one waits for the update of the panel (SPEC-0012 D17).
+const ContractVersion = "v1.13"
 
-// PreviousContractVersion is the previous contract minor (SPEC-0012 D41):
-// panel first, nodes after. Its nodes receive v1.10 fields and the resolved
-// legacy defaults (nodelink.ForContract, TASK-0508).
-const PreviousContractVersion = "v1.10"
+// The older versions that the panel accepts. nodelink.ForContract keeps from
+// their nodes what they do not know.
+const (
+	// UploadSFTPContractVersion is the first minor with the upload limit and
+	// the SFTP settings (TASK-0509). A v1.13 daemon speaks it with a panel of
+	// the first release, which does not know v1.13.
+	UploadSFTPContractVersion = "v1.12"
+	// ContainerContractVersion is the first minor with the container settings
+	// and the console tail over HTTP (TASK-0508), and what the daemons of the
+	// first release speak.
+	ContainerContractVersion = "v1.11"
+	// OldestContractVersion is the oldest minor that the panel accepts: crash
+	// policy, IO weight, the file denylist and the runtime reports (SPEC-0014
+	// D55). Its nodes receive the resolved legacy defaults.
+	OldestContractVersion = "v1.10"
+)
 
-// UploadSFTPContractVersion is the first minor with the TASK-0509 upload
-// and SFTP overrides. Accept it alongside the two established minors.
-const UploadSFTPContractVersion = "v1.12"
-
-// DeleteFilesContractVersion is the first minor with DeleteServerFiles
-// (TASK-0511, TASK-0622). It is not negotiated yet: v1.13 joins
-// SupportedContractVersions when all of its features are built, so no node
-// supports the command until then.
-const DeleteFilesContractVersion = "v1.13"
-
-// DaemonSettingsContractVersion is the first minor with the daemon settings and
-// the locks of single settings (TASK-0512, TASK-0539). It is not negotiated yet
-// either.
-const DaemonSettingsContractVersion = "v1.13"
-
-// PullSettingsContractVersion is the first minor with the settings for remote
-// pulls (TASK-0511, TASK-0692). It is not negotiated yet either.
-const PullSettingsContractVersion = "v1.13"
+// What v1.13 brought (TASK-0510 to TASK-0513). A feature that needs the version
+// asks for its own name.
+const (
+	// DeleteFilesContractVersion is the first minor with DeleteServerFiles
+	// (TASK-0511, TASK-0622).
+	DeleteFilesContractVersion = "v1.13"
+	// DaemonSettingsContractVersion is the first minor with the daemon settings
+	// and the locks of single settings (TASK-0512, TASK-0539).
+	DaemonSettingsContractVersion = "v1.13"
+	// PullSettingsContractVersion is the first minor with the settings for
+	// remote pulls (TASK-0511, TASK-0692).
+	PullSettingsContractVersion = "v1.13"
+	// EditorLimitContractVersion is the first minor with the editor limit of
+	// the panel (TASK-0691).
+	EditorLimitContractVersion = "v1.13"
+)
 
 // SupportedContractVersions lists the negotiated minors from newest to oldest.
-var SupportedContractVersions = []string{UploadSFTPContractVersion, ContractVersion, PreviousContractVersion}
+var SupportedContractVersions = []string{ContractVersion, UploadSFTPContractVersion, ContainerContractVersion, OldestContractVersion}
 
 // SupportedContract reports whether the panel can negotiate v.
 func SupportedContract(v string) bool { return slices.Contains(SupportedContractVersions, v) }
@@ -172,9 +170,10 @@ func (n Node) Online(now time.Time) bool {
 		n.ContractVersion != nil && SupportedContract(*n.ContractVersion)
 }
 
-// Current reports whether the node knows the v1.11 fields (TASK-0508).
-func (n Node) Current() bool {
-	return n.knowsContract(ContractVersion)
+// KnowsContainerSettings reports whether the node knows the v1.11 fields
+// (TASK-0508).
+func (n Node) KnowsContainerSettings() bool {
+	return n.knowsContract(ContainerContractVersion)
 }
 
 // SupportsUploadSFTP reports whether the current enrollment negotiated a
@@ -184,8 +183,7 @@ func (n Node) SupportsUploadSFTP() bool {
 }
 
 // SupportsDeleteFiles reports whether the current enrollment negotiated a
-// minor with DeleteServerFiles. It is false for every node while
-// SupportedContractVersions does not list DeleteFilesContractVersion.
+// minor with DeleteServerFiles.
 func (n Node) SupportsDeleteFiles() bool {
 	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
 }
@@ -230,10 +228,6 @@ func SupportsBackupExports(ctx context.Context, q db.DBTX, nodeID string) (bool,
 func (n Node) KnowsBackupExports() bool {
 	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
 }
-
-// EditorLimitContractVersion is the first minor with the editor limit of the
-// panel (TASK-0691). It is not negotiated yet either.
-const EditorLimitContractVersion = "v1.13"
 
 // SupportsEditorLimit reports whether the current enrollment negotiated a minor
 // that carries files.editor_max_bytes. Any other node reads up to 4 MiB.

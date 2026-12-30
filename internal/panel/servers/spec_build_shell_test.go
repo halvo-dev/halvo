@@ -272,7 +272,6 @@ func outdatedReason(t *testing.T, what string, res paneltest.Response) {
 // Task: TASK-0564 AC-02, AC-03
 // Task: TASK-0565 AC-01
 func TestShellEggNeedsACurrentNode(t *testing.T) {
-	negotiateV113(t)
 	w := newLW(t)
 	hello := func(contract string) {
 		w.d.Contract = contract
@@ -361,7 +360,6 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 //
 // Task: TASK-0564 AC-03
 func TestNodePowerRefusesAShellEggOnAnOlderNode(t *testing.T) {
-	negotiateV113(t)
 	w, owner, srv := powerWorld(t)
 	w.d.Contract = "v1.13"
 	w.d.MustHello(t)
@@ -388,23 +386,12 @@ func TestNodePowerRefusesAShellEggOnAnOlderNode(t *testing.T) {
 	w.wantQueued("stop", w.admin, "stop", 3)
 }
 
-// negotiateV113 adds v1.13 for one test, as the release that builds all of
-// its features will. The tests that use it do not run in parallel.
-func negotiateV113(t *testing.T) {
-	t.Helper()
-	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
-	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
-	nodelink.SupportedContractVersions = infra.SupportedContractVersions
-	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
-}
-
 // On a v1.13 node the same actions work, and a user's value is never judged
 // as part of a startup line: argv mode refuses /bin/sh as an argument (D57),
 // shell mode keeps it out of the line (D65).
 //
 // Task: TASK-0564 AC-03
 func TestShellEggRunsOnACurrentNode(t *testing.T) {
-	negotiateV113(t)
 	w := newLW(t)
 	w.d.Contract = "v1.13"
 	w.d.MustHello(t)
@@ -446,12 +433,11 @@ func TestShellEggRunsOnACurrentNode(t *testing.T) {
 //
 // Task: TASK-0564 AC-03
 func TestDeploySkipsOutdatedNodesForShellEggs(t *testing.T) {
-	negotiateV113(t)
 	w := newDW(t)
 	old := w.node("old", 65536, []string{"eu"}, "192.0.2.1", "25565-25569")
 	current := w.node("current", 16384, []string{"eu"}, "192.0.2.2", "25565-25569")
-	current.Contract = "v1.13"
-	current.MustHello(t)
+	old.Contract = "v1.12"
+	old.MustHello(t)
 	eu := map[string]any{"tags": []string{"eu"}}
 	body := deployBody("shell", 512, eu)
 	body["egg"], body["egg_id"] = "egg_id", w.p.CreateEgg(w.root, shellEgg()).ID
@@ -475,10 +461,9 @@ func TestDeploySkipsOutdatedNodesForShellEggs(t *testing.T) {
 //
 // Task: TASK-0564 AC-03
 func TestShellEggKeepsOffAnOlderTransferTarget(t *testing.T) {
-	negotiateV113(t)
 	w := newTW(t)
-	w.src.Contract = "v1.13"
-	w.src.MustHello(t)
+	w.dst.Contract = "v1.12"
+	w.dst.MustHello(t)
 	e, err := w.p.App.Eggs.Load(t.Context(), w.p.Pool, w.str(`SELECT egg_id FROM servers.servers WHERE id = $1`, w.srv))
 	if err != nil {
 		t.Fatal(err)
@@ -503,7 +488,6 @@ func TestShellEggKeepsOffAnOlderTransferTarget(t *testing.T) {
 //
 // Task: TASK-0564 AC-03
 func TestStartOnCompletionDropsAShellEgg(t *testing.T) {
-	negotiateV113(t)
 	f := newEggFixture(t)
 	f.d.Contract = "v1.13"
 	f.d.MustHello(t)
@@ -542,13 +526,12 @@ func TestStartOnCompletionDropsAShellEgg(t *testing.T) {
 // Task: TASK-0564 AC-03
 // Task: TASK-0565 AC-01
 func TestServersKeepOffShellEggsOnAnOlderNode(t *testing.T) {
-	negotiateV113(t)
 	w := newTW(t)
 	egg := w.str(`SELECT egg_id FROM servers.servers WHERE id = $1`, w.srv)
 	w.allocs(w.dst.NodeID, "25590")
 	other := w.server(w.dst.NodeID, w.allocID(w.dst.NodeID, 25590))
-	w.src.Contract = "v1.13"
-	w.src.MustHello(t)
+	w.dst.Contract = "v1.12"
+	w.dst.MustHello(t)
 	state := func() string {
 		return w.str(`SELECT string_agg(id || ' ' || egg_id || ' ' || generation, ',' ORDER BY id) || (SELECT version FROM eggs.eggs WHERE id = $1) FROM servers.servers`, egg)
 	}
@@ -594,7 +577,6 @@ func TestServersKeepOffShellEggsOnAnOlderNode(t *testing.T) {
 //
 // Task: TASK-0564 AC-03
 func TestTransferSkipsTheStartOfAShellEgg(t *testing.T) {
-	negotiateV113(t)
 	w := newTW(t)
 	for _, d := range []*paneltest.Daemon{w.src, w.dst} {
 		d.Contract = "v1.13"

@@ -33,7 +33,6 @@ type exportWorld struct {
 
 func newExportWorld(t *testing.T) *exportWorld {
 	t.Helper()
-	allowContractV113(t)
 	w := opsWorld(t, 5)
 	b := w.createBackup(t, false)
 	w.succeedBackup(t, b, w.deliverBackup(t, b), false)
@@ -714,7 +713,6 @@ func TestResumableDownloadLostBuild(t *testing.T) {
 //
 // Task: TASK-0551 AC-01 (SPEC-0006 D124)
 func TestExportNeedsACapableNode(t *testing.T) {
-	allowContractV113(t)
 	w := &exportWorld{world: opsWorld(t, 5)}
 	w.backup = w.createBackup(t, false)
 	w.succeedBackup(t, w.backup, w.deliverBackup(t, w.backup), false)
