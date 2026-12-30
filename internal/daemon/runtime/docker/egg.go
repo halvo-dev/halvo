@@ -277,6 +277,29 @@ func (r *Runtime) Subnets(ctx context.Context, except string) ([]netip.Prefix, e
 	return out, nil
 }
 
+// BridgeSubnets lists the subnets of Docker's networks that are on this node
+// only: all but those of the drivers macvlan and ipvlan, which are the network
+// of the node itself. A server in network mode HOST must not reach them
+// (SPEC-0017 D3).
+func (r *Runtime) BridgeSubnets(ctx context.Context) ([]netip.Prefix, error) {
+	res, err := r.client.NetworkList(ctx, client.NetworkListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	for _, n := range res.Items {
+		if n.Driver == "macvlan" || n.Driver == "ipvlan" {
+			continue
+		}
+		for _, c := range n.IPAM.Config {
+			if c.Subnet.IsValid() {
+				out = append(out, c.Subnet.Masked())
+			}
+		}
+	}
+	return out, nil
+}
+
 // Disconnect force-disconnects every container from the network (D42).
 func (r *Runtime) Disconnect(ctx context.Context, name string) (int, error) {
 	res, err := r.client.NetworkInspect(ctx, name, client.NetworkInspectOptions{})

@@ -53,7 +53,7 @@ func TestAttackOOMKillerStaysOn(t *testing.T) {
 	}
 	r.client = c
 	id := ids.New(ids.Server)
-	if _, err = r.CreateSandbox(t.Context(), macvlan.SandboxSpec{ServerID: id, Name: macvlan.SandboxPrefix + id, Image: "sha256:" + strings.Repeat("a", 64), Address: netip.MustParseAddr("192.0.2.7"), UID: 988, GID: 988}); err != nil {
+	if _, err = r.CreateSandbox(t.Context(), macvlan.SandboxSpec{Network: macvlan.NetworkName, ServerID: id, Name: macvlan.SandboxPrefix + id, Image: "sha256:" + strings.Repeat("a", 64), Address: netip.MustParseAddr("192.0.2.7"), UID: 988, GID: 988}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -152,7 +152,7 @@ func TestContainersReadTheirCgroupOnly(t *testing.T) {
 	}
 	d := &startedDocker{}
 	if _, err := startedRuntime(t, d, &sealed{}).CreateSandbox(t.Context(), macvlan.SandboxSpec{
-		Name: macvlan.SandboxPrefix + s.GetServerId(), ServerID: s.GetServerId(), Image: "sha256:abc", Address: netip.MustParseAddr("192.0.2.7"), UID: 988, GID: 988,
+		Name: macvlan.SandboxPrefix + s.GetServerId(), ServerID: s.GetServerId(), Image: "sha256:abc", Network: macvlan.NetworkName, Address: netip.MustParseAddr("192.0.2.7"), UID: 988, GID: 988,
 	}); err != nil {
 		t.Fatal(err)
 	}

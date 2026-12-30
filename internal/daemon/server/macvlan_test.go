@@ -21,6 +21,7 @@ type fakeMacvlan struct {
 	mu                                sync.Mutex
 	rt                                *fakeRuntime
 	calls                             []string
+	ports                             []runtime.PortBinding // of the last Prepare
 	prepareErr, confirmErr, reattachE error
 }
 
@@ -36,8 +37,11 @@ func (f *fakeMacvlan) seen() []string {
 	return slices.Clone(f.calls)
 }
 
-func (f *fakeMacvlan) Prepare(_ context.Context, _ string, n *daemonv1.ServerNetwork) (string, error) {
-	f.record("prepare " + n.GetAddressV4())
+func (f *fakeMacvlan) Prepare(_ context.Context, _ string, n *daemonv1.ServerNetwork, ports []runtime.PortBinding) (string, error) {
+	f.record("prepare " + n.GetNetworkName() + n.GetAddressV4())
+	f.mu.Lock()
+	f.ports = ports
+	f.mu.Unlock()
 	if f.rt.created() {
 		f.record("container existed before the guard")
 	}
@@ -55,7 +59,7 @@ func (f *fakeMacvlan) Confirm(_ context.Context, _ string, pid int) error {
 }
 
 func (f *fakeMacvlan) Reattach(_ context.Context, _ string, n *daemonv1.ServerNetwork, networkContainer string, _ int) error {
-	f.record("reattach " + networkContainer[:4] + " " + n.GetAddressV4())
+	f.record("reattach " + networkContainer[:4] + " " + n.GetNetworkName() + n.GetAddressV4())
 	return f.reattachE
 }
 

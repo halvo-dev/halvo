@@ -75,7 +75,7 @@ PostgreSQL (5432) must not be reachable from outside; the installer's PostgreSQL
 | 2022/tcp (`HALVOD_SFTP_LISTEN`) | SFTP clients | server files over SFTP; empty value disables it |
 | the servers' ports (TCP and UDP) | players | game traffic, exactly the ports assigned to servers |
 
-The Docker API must never listen on TCP (2375/2376). Macvlan servers have their own addresses on the parent network; filter them on that network ([Mounts and macvlan](mounts-and-macvlan.md#s-15-notes-for-macvlan)).
+The Docker API must never listen on TCP (2375/2376). Macvlan servers have their own addresses on the parent network; filter them on that network ([Mounts and macvlan](mounts-and-macvlan.md#s-15-notes-for-macvlan)). The rules of the host firewall apply to servers in [host mode](mounts-and-macvlan.md#host-network-mode), so their ports must be allowed there.
 
 **Outbound** the panel needs HTTPS to the download host, the ACME CA, your SMTP server and webhook targets. It also fetches from URLs that people enter: an egg to import, and a picture for a server or an egg ([Server and egg pictures](eggs.md#server-and-egg-pictures)). Once a day it fetches the update URL of every egg that has one ([Updates of imported eggs](eggs.md#updates-of-imported-eggs)). These fetches use HTTPS only and never reach private, loopback, link-local or metadata addresses; without outbound access they fail, uploads still work and new versions of eggs are not found. A node needs HTTPS to the panel, the download host, the image registries and the ACME CA. Game servers keep internet access by design (S-15).
 
@@ -161,5 +161,5 @@ Administrators can use `GET /api/application/users/{user_id}/export` with fresh 
 - **Keep the two database logins.** The panel runs on a login that cannot change roles; `halvo doctor` warns about single-login mode.
 - **Leave private-network access off.** `mail.allow_private_network` and `webhooks.allow_private_network` are off by default, so SMTP and webhook targets cannot point at internal services; turn them on only for a known internal host.
 - **Update promptly.** `halvo doctor` and the **Updates** page warn when update information is older than 30 days.
-- **Restrict mounts and macvlan.** Both are off by default; read the S-15 notes before you enable them ([Mounts and macvlan](mounts-and-macvlan.md)).
+- **Restrict mounts and the other network modes.** Admin mounts, macvlan, the host network and custom networks are off by default; read the S-15 notes before you enable them ([Mounts and macvlan](mounts-and-macvlan.md)).
 - **Keep node maintenance honest.** Maintenance mode refuses client access to a node's servers for everyone, root admins included ([Nodes](nodes.md#node-maintenance-mode)).

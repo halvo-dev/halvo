@@ -116,6 +116,13 @@ func (g *Guard) ValidatedSettings(s *daemonv1.NodeSettings, ownPorts []uint16) (
 	return next, refused
 }
 
+// ContainerAccess returns the applied container_access tuples.
+func (g *Guard) ContainerAccess() []netip.AddrPort {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.access)
+}
+
 // AccessStatus returns the node-level diagnostic, independent of server commands.
 func (g *Guard) AccessStatus() error { g.mu.Lock(); defer g.mu.Unlock(); return g.accessStatus }
 

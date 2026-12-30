@@ -57,7 +57,7 @@ func mnet(addr string) *daemonv1.ServerNetwork {
 func (n *node) start(id, addr string) (string, int) {
 	n.t.Helper()
 	ctx := n.t.Context()
-	sandbox, err := n.m.Prepare(ctx, id, mnet(addr))
+	sandbox, err := n.m.Prepare(ctx, id, mnet(addr), nil)
 	if err != nil {
 		n.t.Fatalf("prepare: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestMacvlanNeedsFlagAndPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.d.events = nil
-	if _, err := off.Prepare(t.Context(), srvA, mnet("192.168.50.130")); !errors.Is(err, ErrUnavailable) {
+	if _, err := off.Prepare(t.Context(), srvA, mnet("192.168.50.130"), nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("without the flag: %v", err)
 	}
 	if err := off.Reattach(t.Context(), srvA, mnet("192.168.50.130"), strings.Repeat("a", 64), 5); !errors.Is(err, ErrUnavailable) {
@@ -91,21 +91,21 @@ func TestMacvlanNeedsFlagAndPool(t *testing.T) {
 		t.Fatalf("effects without the flag: %v", n.d.events)
 	}
 	for _, addr := range []string{"192.168.50.20", "192.168.50.1", "10.0.0.7"} {
-		if _, err := n.m.Prepare(t.Context(), srvA, mnet(addr)); !errors.Is(err, ErrUnavailable) {
+		if _, err := n.m.Prepare(t.Context(), srvA, mnet(addr), nil); !errors.Is(err, ErrUnavailable) {
 			t.Errorf("%s: %v", addr, err)
 		}
 	}
 	other := mnet("192.168.50.130")
 	other.Gateway = "192.168.50.2"
-	if _, err := n.m.Prepare(t.Context(), srvA, other); !errors.Is(err, ErrUnavailable) {
+	if _, err := n.m.Prepare(t.Context(), srvA, other, nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("other gateway: %v", err)
 	}
 	n.m.SetPool(t.Context(), nil)
-	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130")); !errors.Is(err, ErrUnavailable) {
+	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130"), nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("no pool: %v", err)
 	}
 	n.m.SetPool(t.Context(), &daemonv1.MacvlanPool{Subnet: "192.168.50.0/24", Gateway: "192.168.50.140", IpRange: "192.168.50.128/26"})
-	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130")); !errors.Is(err, ErrUnavailable) {
+	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130"), nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("invalid pool: %v", err)
 	}
 }
@@ -150,7 +150,7 @@ func TestPidfdRace(t *testing.T) {
 		s.st.Pid = 999 // a new process
 		n.d.mu.Unlock()
 	}
-	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130")); !errors.Is(err, ErrGuardFailed) {
+	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130"), nil); !errors.Is(err, ErrGuardFailed) {
 		t.Fatalf("race: %v", err)
 	}
 	if n.d.sandboxes[sandboxName(srvA)] != nil || len(n.m.boxes) != 0 {
@@ -165,7 +165,7 @@ func TestPidfdRace(t *testing.T) {
 func TestIPv6MustBeDisabled(t *testing.T) {
 	n := newNode(t)
 	n.d.ipv6 = true
-	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130")); !errors.Is(err, ErrGuardFailed) {
+	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130"), nil); !errors.Is(err, ErrGuardFailed) {
 		t.Fatalf("IPv6: %v", err)
 	}
 	if slices.Contains(n.d.events, "guard") || n.d.sandboxes[sandboxName(srvA)] != nil {
@@ -173,7 +173,7 @@ func TestIPv6MustBeDisabled(t *testing.T) {
 	}
 	n.d.ipv6 = false
 	n.d.guardFail = errors.New("nft failed")
-	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130")); !errors.Is(err, ErrGuardFailed) {
+	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130"), nil); !errors.Is(err, ErrGuardFailed) {
 		t.Fatalf("guard apply failure: %v", err)
 	}
 }
@@ -184,7 +184,7 @@ func TestIPv6MustBeDisabled(t *testing.T) {
 func TestCreatedAndConfirmDetectReplacement(t *testing.T) {
 	ctx := t.Context()
 	n := newNode(t)
-	sandbox, err := n.m.Prepare(ctx, srvA, mnet("192.168.50.130"))
+	sandbox, err := n.m.Prepare(ctx, srvA, mnet("192.168.50.130"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,13 +358,13 @@ func TestNetworkFailsClosed(t *testing.T) {
 	n.d.mu.Lock()
 	n.d.network.Mode = "bridge"
 	n.d.mu.Unlock()
-	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130")); !errors.Is(err, ErrGuardFailed) {
+	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130"), nil); !errors.Is(err, ErrGuardFailed) {
 		t.Fatalf("deviating network: %v", err)
 	}
 	n.d.mu.Lock()
 	n.d.network = &NetworkInfo{Driver: "macvlan", Parent: n.m.Parent, Mode: "private", Subnet: netip.MustParsePrefix("192.168.50.0/24"), Gateway: netip.MustParseAddr("192.168.50.1")}
 	n.d.mu.Unlock()
-	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130")); !errors.Is(err, ErrGuardFailed) {
+	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130"), nil); !errors.Is(err, ErrGuardFailed) {
 		t.Fatalf("foreign network adopted: %v", err)
 	}
 	n.d.mu.Lock()
@@ -447,7 +447,7 @@ func TestReattach(t *testing.T) {
 func TestStartRemovesOrphans(t *testing.T) {
 	ctx := t.Context()
 	n := newNode(t)
-	sandbox, _ := n.m.Prepare(ctx, srvA, mnet("192.168.50.130"))
+	sandbox, _ := n.m.Prepare(ctx, srvA, mnet("192.168.50.130"), nil)
 	n.start(srvB, "192.168.50.131")
 	m := &Manager{Parent: n.m.Parent, Docker: n.d, NS: fakeNS{d: n.d}, NFT: n.nft, HostAddrs: n.m.HostAddrs, StateDir: n.m.StateDir}
 	m.SetPool(ctx, testPool())
@@ -524,7 +524,7 @@ func TestPoolWithHostAddressRefused(t *testing.T) {
 	n.hostM.Lock()
 	n.host = append(n.host, netip.MustParseAddr("192.168.50.150"))
 	n.hostM.Unlock()
-	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130")); !errors.Is(err, ErrUnavailable) {
+	if _, err := n.m.Prepare(t.Context(), srvA, mnet("192.168.50.130"), nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("host address in ip_range: %v", err)
 	}
 }

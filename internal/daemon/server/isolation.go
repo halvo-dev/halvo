@@ -152,8 +152,13 @@ func (a *actor) createContainer(command string, points *mountPoints) (*runtime.C
 	if err == nil && observed != nil {
 		// The bindings and the skipped mounts belong to this container
 		// identity (D44, D60; SPEC-0011 D19): journaled with the record, so
-		// a start resumed after a daemon restart still reports them.
+		// a start resumed after a daemon restart still reports them. Behind a
+		// guard of its own the container publishes nothing itself: its ports
+		// are those the guard was made for.
 		a.record.Ports = storeBindings(launch.Ports)
+		if a.guarded() {
+			a.record.Ports = storeBindings(a.guardedPorts)
+		}
 		a.record.SkippedMounts = skipped
 		// SPEC-0014 D49: the weight Docker kept for this container, read
 		// back from its inspection (review L3: Docker discards a weight its

@@ -189,6 +189,10 @@ type fakeSandbox struct {
 type fakeDocker struct {
 	mu        sync.Mutex
 	network   *NetworkInfo
+	networks  map[string]*NetworkInfo // of the operator
+	down      error                   // Docker does not answer for networks
+	specs     []SandboxSpec
+	startFail error
 	image     string
 	sandboxes map[string]*fakeSandbox // by name
 	servers   map[string]*ServerState
@@ -222,6 +226,16 @@ func (d *fakeDocker) MacvlanNetwork(context.Context) (*NetworkInfo, error) {
 	}
 	n := *d.network
 	return &n, nil
+}
+
+func (d *fakeDocker) CustomNetwork(_ context.Context, name string) (*NetworkInfo, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if n := d.networks[name]; n != nil {
+		c := *n
+		return &c, d.down
+	}
+	return nil, d.down
 }
 
 func (d *fakeDocker) CreateMacvlanNetwork(_ context.Context, s NetworkSpec) error {
@@ -264,7 +278,20 @@ func (d *fakeDocker) CreateSandbox(_ context.Context, s SandboxSpec) (string, er
 	d.created++
 	id := fmt.Sprintf("%064x", d.created)
 	d.lastImage = s.Image
-	d.sandboxes[s.Name] = &fakeSandbox{st: SandboxState{ID: id, Name: s.Name, ServerID: s.ServerID, Address: s.Address}, waitCh: make(chan struct{})}
+	d.specs = append(d.specs, s)
+	st := SandboxState{ID: id, Name: s.Name, ServerID: s.ServerID, Address: s.Address, Network: s.Network, NetworkID: "macvlan-id", Networks: 1}
+	if n := d.networks[s.Network]; n != nil {
+		st.NetworkID = n.ID
+		if !st.Address.IsValid() { // the first free one
+			st.Address = n.Gateway.Next()
+			for _, o := range d.sandboxes {
+				if o.st.Address == st.Address {
+					st.Address = st.Address.Next()
+				}
+			}
+		}
+	}
+	d.sandboxes[s.Name] = &fakeSandbox{st: st, waitCh: make(chan struct{})}
 	d.events = append(d.events, "sandbox-created")
 	return id, nil
 }
@@ -284,6 +311,9 @@ func (d *fakeDocker) find(nameOrID string) *fakeSandbox {
 func (d *fakeDocker) StartSandbox(_ context.Context, id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.startFail != nil {
+		return d.startFail
+	}
 	s := d.find(id)
 	d.nextPid++
 	s.st.Running, s.st.Pid = true, d.nextPid

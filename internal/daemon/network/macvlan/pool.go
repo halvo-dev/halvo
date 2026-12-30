@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/network"
 )
 
 // Code is a catalog error of contracts/errors.yaml.
@@ -40,7 +41,7 @@ const (
 
 // Names of D2, D4, D5 and D23.
 const (
-	NetworkName      = "halvo-macvlan"
+	NetworkName      = network.MacvlanNetworkName
 	SandboxPrefix    = "halvo-net-"
 	GuardFamily      = "inet"
 	GuardTable       = "halvo_guard"

@@ -106,6 +106,8 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // TASK-0653: the waiting start of the server runtime report. TASK-0677: the
 // mounts that the last start left out. TASK-0558: the time zone of a server, and
 // that the node allows mount targets below the data directory.
+// TASK-0559: the network modes host and custom: what the node allows, and the
+// name of the network.
 // TASK-0685: how the daemon is installed.
 // TASK-0691: the editor limit; an older node keeps 4 MiB.
 // TASK-0566: the pattern condition of a config edit and config file names with
@@ -191,10 +193,11 @@ var v113ClearedValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
 
 // v113BuiltValues are the v113Values and v113ClearedValues whose feature
 // exists, as v113Built is for fields: a v1.13 node sends and receives them, no
-// other node does. The task that builds one adds it here. TASK-0535: the
-// network modes host and custom; the daemon still checks the consent of its
-// operator at every start. TASK-0556: the stop signals SIGABRT and SIGKILL.
-// TASK-0670: the Hytale sign-in of an egg.
+// other node does. The task that builds one adds it here. TASK-0535, TASK-0559:
+// the network modes host and custom, and the port conflict that stops a server in
+// host mode; the daemon still checks the consent of its operator at every start.
+// TASK-0556: the stop signals SIGABRT and SIGKILL. TASK-0670: the Hytale sign-in
+// of an egg.
 var v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
 	"halvo.daemon.v1.EggFeature": {protoreflect.EnumNumber(daemonv1.EggFeature_EGG_FEATURE_HYTALE_OAUTH)},
 	"halvo.daemon.v1.NetworkMode": {
@@ -205,6 +208,7 @@ var v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
 		protoreflect.EnumNumber(daemonv1.StopSignal_STOP_SIGNAL_SIGABRT),
 		protoreflect.EnumNumber(daemonv1.StopSignal_STOP_SIGNAL_SIGKILL),
 	},
+	"halvo.daemon.v1.ExitReason": {protoreflect.EnumNumber(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT)},
 }
 
 // gatedValue reports whether the values in gate hold n of enum for a node on

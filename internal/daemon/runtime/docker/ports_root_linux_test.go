@@ -744,12 +744,19 @@ type hostProbe struct {
 
 func newHostProbe(t *testing.T) *hostProbe {
 	t.Helper()
-	l, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", ":0")
+	return hostProbeOn(t, "", 0)
+}
+
+// hostProbeOn is one on a single address, or on all of them, with a port of its
+// choice or of ours.
+func hostProbeOn(t *testing.T, address string, port uint16) *hostProbe {
+	t.Helper()
+	l, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", net.JoinHostPort(address, strconv.Itoa(int(port))))
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := &hostProbe{port: uint16(l.Addr().(*net.TCPAddr).Port)} //nolint:gosec // a port
-	p, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp", ":"+strconv.Itoa(int(h.port)))
+	p, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp", net.JoinHostPort(address, strconv.Itoa(int(h.port))))
 	if err != nil {
 		t.Fatal(err)
 	}

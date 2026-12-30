@@ -1,6 +1,7 @@
 package nodelink
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
@@ -57,7 +58,7 @@ func TestTASK0513ServerFieldsAreStripped(t *testing.T) {
 // before. A v1.13 node gets all modes and decides itself: it refuses a mode
 // its operator does not allow and a custom server without a name.
 //
-// Task: TASK-0513 AC-01 AC-03
+// Task: TASK-0513 AC-01 AC-03, TASK-0559 AC-02
 func TestTASK0513NetworkModesAreRefused(t *testing.T) {
 	for _, version := range task0513Versions(t) {
 		for name, c := range map[string]struct {
@@ -89,9 +90,10 @@ func TestTASK0513NetworkModesAreRefused(t *testing.T) {
 // What an older daemon must not be believed: that it allows host networking, a
 // custom network or data mount targets, or that a port conflict stopped a
 // server. The state change itself still counts: the reason is cleared. A v1.13
-// node is believed for all of them (TASK-0535, TASK-0558).
+// node is believed for all of them (TASK-0535, TASK-0558,
+// TASK-0559).
 //
-// Task: TASK-0513 AC-01 AC-03, TASK-0535 AC-02, TASK-0558 AC-02
+// Task: TASK-0513 AC-01 AC-03, TASK-0535 AC-02, TASK-0558 AC-02, TASK-0559 AC-02
 func TestTASK0513ReportsOfOlderNodes(t *testing.T) {
 	report := func(r *daemonv1.NodeRuntimeReport) *daemonv1.ConnectRequest {
 		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_NodeRuntime{NodeRuntime: r}}
@@ -105,15 +107,15 @@ func TestTASK0513ReportsOfOlderNodes(t *testing.T) {
 	conflict := exit(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT.Enum())
 	guard := exit(daemonv1.ExitReason_EXIT_REASON_NETWORK_GUARD_FAILED.Enum())
 	for _, version := range task0513Versions(t) {
-		want := report(&daemonv1.NodeRuntimeReport{IoWeightSupported: true})
+		want, wantConflict := report(&daemonv1.NodeRuntimeReport{IoWeightSupported: true}), exit(nil)
 		if version == infra.DeleteFilesContractVersion {
-			want = sent
+			want, wantConflict = sent, conflict
 		}
 		if got, ok := ForContract(sent, version); !ok || !proto.Equal(got, want) {
 			t.Errorf("runtime report of a %s node = %v, %v; want %v", version, got, ok, want)
 		}
-		if got, ok := ForContract(conflict, version); !ok || !proto.Equal(got, exit(nil)) {
-			t.Errorf("a port conflict of a %s node = %v, %v; want the state change without the reason", version, got, ok)
+		if got, ok := ForContract(conflict, version); !ok || !proto.Equal(got, wantConflict) {
+			t.Errorf("a port conflict of a %s node = %v, %v; want %v", version, got, ok, wantConflict)
 		}
 		if got, ok := ForContract(guard, version); !ok || !proto.Equal(got, guard) {
 			t.Errorf("a guard failure of a %s node = %v, %v; want it unchanged", version, got, ok)
@@ -136,6 +138,12 @@ func TestTASK0513SequencedEventsAreNeverRefused(t *testing.T) {
 		fields := daemonv1.File_halvo_daemon_v1_node_link_proto.Messages().ByName(message.Name()).Fields()
 		for _, n := range numbers {
 			delete(unbuilt, fields.ByNumber(n).FullName())
+		}
+	}
+	for enum, numbers := range v113BuiltValues {
+		values := daemonv1.File_halvo_daemon_v1_node_link_proto.Enums().ByName(enum.Name()).Values()
+		for _, n := range numbers {
+			delete(unbuilt, values.ByNumber(n).FullName())
 		}
 	}
 	state, operation, activity := &daemonv1.ServerStateChanged{}, &daemonv1.OperationEvent{}, &daemonv1.ActivityBatch{}
@@ -173,12 +181,12 @@ func TestTASK0513SequencedEventsAreNeverRefused(t *testing.T) {
 // Task: TASK-0513 AC-03
 func TestTASK0513EnumValuesOpenOnlyForV113(t *testing.T) {
 	versions := task0513Versions(t)
-	// TASK-0535 built the network modes host and custom, TASK-0556 the two stop
-	// signals, TASK-0670 the Hytale sign-in.
-	hytale := v113BuiltValues["halvo.daemon.v1.EggFeature"]
-	modes, signals := v113BuiltValues["halvo.daemon.v1.NetworkMode"], v113BuiltValues["halvo.daemon.v1.StopSignal"]
-	if both := []protoreflect.EnumNumber{3, 4}; len(v113BuiltValues) != 3 || !slices.Equal(modes, both) || !slices.Equal(signals, both) ||
-		!slices.Equal(hytale, []protoreflect.EnumNumber{6}) {
+	// TASK-0535 and TASK-0559 built the network modes host and custom with their
+	// exit reason, TASK-0556 the two stop signals, TASK-0670 the Hytale sign-in.
+	if !maps.EqualFunc(v113BuiltValues, map[protoreflect.FullName][]protoreflect.EnumNumber{
+		"halvo.daemon.v1.StopSignal": {3, 4}, "halvo.daemon.v1.NetworkMode": {3, 4}, "halvo.daemon.v1.ExitReason": {8},
+		"halvo.daemon.v1.EggFeature": {6},
+	}, slices.Equal) {
 		t.Fatalf("v113BuiltValues = %v, want only what is built", v113BuiltValues)
 	}
 	before := v113BuiltValues

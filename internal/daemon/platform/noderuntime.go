@@ -14,6 +14,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/advisory"
 	"github.com/halvo/halvo/internal/daemon/doctor"
+	"github.com/halvo/halvo/internal/daemon/network/macvlan"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"google.golang.org/protobuf/proto"
@@ -40,8 +41,9 @@ func probeIOWeight(dir string) resources.IOWeightProbe {
 
 // nodeRuntime is the TASK-0132 part of NodeRuntimeReport: the orphan
 // containers (D2) and the IO weight probe (D23, D49) next to TASK-0163's
-// remote-settings fields. refresh runs every sample interval and signals
-// Changed when the orphan set changes.
+// remote-settings fields, and the network modes that need a local flag
+// (SPEC-0017 D3, D4). refresh runs every sample interval and signals Changed
+// when the orphan set or the modes change.
 type nodeRuntime struct {
 	remoteSettingsDisabled bool
 	dataMountTargets       bool // --allow-data-mount-targets (SPEC-0017 D6)
@@ -52,8 +54,15 @@ type nodeRuntime struct {
 	changed                chan struct{}
 	// advisories is the SPEC-0012 D54 check; nil reports nothing.
 	advisories *advisory.Checker
+	// hostNetwork says why the node does not offer the mode HOST now, and
+	// customNetworks are those of the operator a server can join; nil offers
+	// nothing.
+	hostNetwork    func() error
+	customNetworks func(context.Context) []macvlan.CustomNetwork
 
 	mu        sync.Mutex
+	hostMode  bool
+	networks  []*daemonv1.CustomNetwork
 	last      []*daemonv1.OrphanContainer
 	refreshed bool
 }
@@ -78,6 +87,10 @@ func (n *nodeRuntime) report(ctx context.Context) *daemonv1.NodeRuntimeReport {
 		n.advisories.Result(ctx).Fill(r)
 	}
 	n.mu.Lock()
+	r.HostNetworkAllowed = n.hostMode
+	for _, c := range n.networks {
+		r.CustomNetworks = append(r.CustomNetworks, proto.CloneOf(c))
+	}
 	for _, o := range n.last {
 		r.Orphans = append(r.Orphans, proto.Clone(o).(*daemonv1.OrphanContainer))
 	}
@@ -85,9 +98,46 @@ func (n *nodeRuntime) report(ctx context.Context) *daemonv1.NodeRuntimeReport {
 	return r
 }
 
-// refresh lists the orphans; a changed set is logged (each new orphan once),
-// written for the doctor and signaled. A failed listing keeps the last set.
+// refresh reads what the report shows.
 func (n *nodeRuntime) refresh(ctx context.Context) {
+	n.refreshNetworks(ctx)
+	n.refreshOrphans(ctx)
+}
+
+// customDrivers are the drivers of the operator's networks in the report.
+var customDrivers = map[string]daemonv1.CustomNetworkDriver{
+	"bridge":  daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_BRIDGE,
+	"macvlan": daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_MACVLAN,
+	"ipvlan":  daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_IPVLAN,
+}
+
+// refreshNetworks reads the network modes that the node offers, and signals a
+// change.
+func (n *nodeRuntime) refreshNetworks(ctx context.Context) {
+	host := n.hostNetwork != nil && n.hostNetwork() == nil
+	var networks []*daemonv1.CustomNetwork
+	if n.customNetworks != nil {
+		for _, c := range n.customNetworks(ctx) {
+			out := &daemonv1.CustomNetwork{Name: c.Name, Driver: customDrivers[c.Driver]}
+			if !c.Bridged() {
+				out.Subnet, out.Gateway, out.IpRange = c.Subnet.String(), c.Gateway.String(), c.Range.String()
+			}
+			networks = append(networks, out)
+		}
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if host == n.hostMode && slices.EqualFunc(networks, n.networks, func(a, b *daemonv1.CustomNetwork) bool { return proto.Equal(a, b) }) {
+		return
+	}
+	n.hostMode, n.networks = host, networks
+	n.signal()
+}
+
+// refreshOrphans lists the orphans; a changed set is logged (each new orphan
+// once), written for the doctor and signaled. A failed listing keeps the last
+// set.
+func (n *nodeRuntime) refreshOrphans(ctx context.Context) {
 	if n.orphans == nil {
 		return
 	}
@@ -150,7 +200,8 @@ func writeOrphans(stateDir string, list []*daemonv1.OrphanContainer) {
 	_ = persistStateFile(stateDir, orphansStatus, string(b))
 }
 
-// lifecycleChecks are the doctor's checks of SPEC-0014 D2 and D49.
+// lifecycleChecks are the doctor's checks of SPEC-0014 D2 and D49 and of
+// SPEC-0017 D3.
 func lifecycleChecks(c config.Config) []doctor.Check {
 	probe := probeIOWeight(c.ServersDir)
 	weight := doctor.Check{ID: "io_weight", Status: doctor.OK, Detail: "supported (" + probe.Mode + " on " + probe.Device + ")"}
@@ -177,7 +228,7 @@ func lifecycleChecks(c config.Config) []doctor.Check {
 			orphans.Fix = "these containers carry Halvo labels but belong to no server of this node; Halvo never touches them: inspect and remove them with docker rm if they are not needed"
 		}
 	}
-	return []doctor.Check{weight, orphans}
+	return []doctor.Check{weight, orphans, hostNetworkCheck(c)}
 }
 
 // terminalSafe replaces control and format characters of Docker-provided

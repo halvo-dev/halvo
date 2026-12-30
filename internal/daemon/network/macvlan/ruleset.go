@@ -119,29 +119,41 @@ func GuardRuleset(addr netip.Addr, p Pool, in Inputs) (string, error) {
 	}
 	in = in.normalize()
 	var b strings.Builder
-	fmt.Fprintf(&b, "table %s %s {}\ndelete table %s %s\n", GuardFamily, GuardTable, GuardFamily, GuardTable)
-	fmt.Fprintf(&b, "table %s %s {\n", GuardFamily, GuardTable)
+	guardHead(&b, addr, p.Subnet)
+	fmt.Fprintf(&b, "\t\tip daddr != %s ip daddr %s drop\n", addr, p.Range)
+	guardTail(&b, in.Host, in)
+	return b.String(), nil
+}
+
+// guardHead begins a guard table with the rules up to the ones for single
+// destinations.
+func guardHead(b *strings.Builder, addr netip.Addr, subnet netip.Prefix) {
+	fmt.Fprintf(b, "table %s %s {}\ndelete table %s %s\n", GuardFamily, GuardTable, GuardFamily, GuardTable)
+	fmt.Fprintf(b, "table %s %s {\n", GuardFamily, GuardTable)
 	b.WriteString("\tchain output {\n\t\ttype filter hook output priority filter - 10; policy accept;\n")
 	b.WriteString("\t\toifname \"lo\" accept\n")
 	b.WriteString("\t\tmeta nfproto ipv6 drop\n")
-	fmt.Fprintf(&b, "\t\tip saddr != %s drop\n", addr)
+	fmt.Fprintf(b, "\t\tip saddr != %s drop\n", addr)
 	b.WriteString("\t\tip daddr 255.255.255.255 drop\n")
-	fmt.Fprintf(&b, "\t\tip daddr %s drop\n", lastAddr(p.Subnet))
+	fmt.Fprintf(b, "\t\tip daddr %s drop\n", lastAddr(subnet))
 	b.WriteString("\t\tip daddr 224.0.0.0/4 drop\n")
-	fmt.Fprintf(&b, "\t\tudp sport %s drop\n", lanServicePorts)
-	fmt.Fprintf(&b, "\t\tip daddr != %s ip daddr %s drop\n", addr, p.Range)
+	fmt.Fprintf(b, "\t\tudp sport %s drop\n", lanServicePorts)
+}
+
+// guardTail drops the service destinations, the addresses in host and the
+// panel, and ends the table.
+func guardTail(b *strings.Builder, host []netip.Addr, in Inputs) {
 	for _, rule := range network.ServiceDestinationDrops(false) {
-		fmt.Fprintf(&b, "\t\t%s\n", rule)
+		fmt.Fprintf(b, "\t\t%s\n", rule)
 	}
-	for _, a := range in.Host {
-		fmt.Fprintf(&b, "\t\tip daddr %s drop\n", a)
+	for _, a := range host {
+		fmt.Fprintf(b, "\t\tip daddr %s drop\n", a)
 	}
 	for _, a := range in.Panel {
-		fmt.Fprintf(&b, "\t\tip daddr %s tcp dport %d drop\n", a, in.PanelPort)
-		fmt.Fprintf(&b, "\t\tip daddr %s udp dport %d drop\n", a, in.PanelPort)
+		fmt.Fprintf(b, "\t\tip daddr %s tcp dport %d drop\n", a, in.PanelPort)
+		fmt.Fprintf(b, "\t\tip daddr %s udp dport %d drop\n", a, in.PanelPort)
 	}
 	b.WriteString("\t}\n}\n")
-	return b.String(), nil
 }
 
 // FenceTable is the D8 quarantine of a sandbox netns while its guard is

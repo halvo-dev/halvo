@@ -20,6 +20,7 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/network"
+	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -37,20 +38,27 @@ const addressPoll = time.Second
 // opTimeout bounds one Docker or nft operation of the guard.
 const opTimeout = 10 * time.Second
 
-// Labels of the daemon-owned objects.
+// Labels of the daemon-owned objects. SandboxLabel has the ID of the server.
 const (
 	labelNetwork = "halvo.network"
 	labelKey     = "halvo.macvlan.key"
-	labelSandbox = "halvo.netns_for"
+	SandboxLabel = "halvo.netns_for"
 	labelDigest  = "halvo.netns_holder.sha256"
 	networkValue = "macvlan"
 )
+
+// StateFile is the manager's file in the state directory. A node that never had
+// a macvlan network does not have it.
+const StateFile = "macvlan.json"
 
 // Manager owns halvo-macvlan, the parent filter and every sandbox guard of
 // the node. Without Parent (no --macvlan-parent) every macvlan start is
 // macvlan_unavailable, whatever the panel sends (D1, T-P04).
 type Manager struct {
 	Parent string
+	// Custom is the --custom-network list: the only networks of the operator
+	// that a server may join (SPEC-0017 D4). Empty (default) refuses the mode.
+	Custom []string
 	Docker Docker
 	NS     Namespaces
 	NFT    HostNFT
@@ -89,6 +97,11 @@ type Manager struct {
 	// inputFailures counts consecutive ticks whose host addresses could
 	// not be read (review F6).
 	inputFailures int
+
+	// reportMu guards what CustomNetworks last found; it never waits for mu.
+	reportMu sync.Mutex
+	refused  map[string]string
+	reported []CustomNetwork
 }
 
 type parentState struct {
@@ -107,8 +120,11 @@ type box struct {
 	inputs              Inputs
 	serverPid           int
 	pool                Pool // the pool the guard was written for
-	failed              bool
-	cancel              context.CancelFunc
+	// custom is the operator's network of a server in the mode CUSTOM; nil on
+	// halvo-macvlan, and then pool counts.
+	custom *CustomNetwork
+	failed bool
+	cancel context.CancelFunc
 	// key is Docker's SandboxKey, the nsfs bind mount of the sandbox netns
 	// (review F8): an identity that does not depend on the PID.
 	key string
@@ -124,6 +140,8 @@ type boxRecord struct {
 	Dev       uint64 `json:"dev"`
 	Ino       uint64 `json:"ino"`
 	Guard     string `json:"guard"`
+	// Network is the ID of the operator's network (mode CUSTOM).
+	Network string `json:"network,omitempty"`
 }
 
 func (m *Manager) logger() *slog.Logger {
@@ -146,6 +164,19 @@ func (m *Manager) Pool() *Pool {
 
 // Enabled reports --macvlan-parent.
 func (m *Manager) Enabled() bool { return m != nil && m.Parent != "" }
+
+// active reports that any sandbox can exist.
+func (m *Manager) active() bool { return m.Enabled() || m != nil && len(m.Custom) > 0 }
+
+// macvlansLocked counts the sandboxes on halvo-macvlan.
+func (m *Manager) macvlansLocked() (n int) {
+	for _, b := range m.boxes {
+		if b.custom == nil {
+			n++
+		}
+	}
+	return n
+}
 
 // SetPool applies NodeSettings.macvlan (D28): the settings controller calls
 // it with every accepted snapshot (it ignores lower revisions itself), from
@@ -186,7 +217,7 @@ func (m *Manager) SetPool(ctx context.Context, p *daemonv1.MacvlanPool) {
 // removeUnusedLocked drops the parent filter and halvo-macvlan once the
 // pool is gone and no sandbox exists.
 func (m *Manager) removeUnusedLocked(ctx context.Context) {
-	if len(m.boxes) > 0 {
+	if m.macvlansLocked() > 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, opTimeout)
@@ -283,7 +314,7 @@ func (m *Manager) ensureNetworkLocked(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrGuardFailed, err)
 	}
-	if n != nil && !matches(n, want) && ownStale(n) && n.Containers == 0 && len(m.boxes) == 0 {
+	if n != nil && !matches(n, want) && ownStale(n) && n.Containers == 0 && m.macvlansLocked() == 0 {
 		m.logger().Info("macvlan pool changed; recreating halvo-macvlan")
 		if err = m.Docker.RemoveMacvlanNetwork(ctx); err != nil {
 			return fmt.Errorf("%w: %w", ErrGuardFailed, err)
@@ -358,18 +389,23 @@ func sandboxName(serverID string) string { return SandboxPrefix + serverID }
 // address, its netns is opened through a pidfd and checked twice, IPv6 is
 // verified disabled, and `inet halvo_guard` is applied and read back. It
 // returns the sandbox container ID the server container must join. No
-// server process exists before it returns.
-func (m *Manager) Prepare(ctx context.Context, serverID string, n *daemonv1.ServerNetwork) (string, error) {
+// server process exists before it returns. In the mode CUSTOM the sandbox is on
+// the operator's network and publishes ports (SPEC-0017 D4).
+func (m *Manager) Prepare(ctx context.Context, serverID string, n *daemonv1.ServerNetwork, ports []runtime.PortBinding) (string, error) {
 	if !ids.Valid(ids.Server, serverID) {
 		return "", ErrGuardFailed
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.Enabled() {
+	custom := n.GetMode() == daemonv1.NetworkMode_NETWORK_MODE_CUSTOM
+	if !custom && !m.Enabled() {
 		return "", ErrUnavailable
 	}
 	if !m.started {
 		return "", fmt.Errorf("%w: the macvlan manager has not started", ErrGuardFailed)
+	}
+	if custom {
+		return m.prepareCustomLocked(ctx, serverID, n, ports)
 	}
 	addr, err := m.pool.Address(n)
 	if err != nil {
@@ -382,11 +418,16 @@ func (m *Manager) Prepare(ctx context.Context, serverID string, n *daemonv1.Serv
 	if err = m.ensureLocked(ctx, in); err != nil {
 		return "", err
 	}
-	m.releaseLocked(serverID)
-	b, err := m.createSandboxLocked(ctx, serverID, addr, in)
-	if err != nil {
+	return m.sandboxLocked(ctx, &box{serverID: serverID, addr: addr, inputs: in, pool: *m.pool}, nil)
+}
+
+// sandboxLocked replaces the server's sandbox by the one that b describes, with
+// its verified guard.
+func (m *Manager) sandboxLocked(ctx context.Context, b *box, ports []runtime.PortBinding) (string, error) {
+	m.releaseLocked(b.serverID)
+	if err := m.createSandboxLocked(ctx, b, ports); err != nil {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), opTimeout)
-		_ = m.Docker.RemoveSandbox(cleanup, sandboxName(serverID))
+		_ = m.Docker.RemoveSandbox(cleanup, sandboxName(b.serverID))
 		cancel()
 		return "", err
 	}
@@ -428,20 +469,25 @@ func (m *Manager) ensureHolderLocked(ctx context.Context) error {
 	return nil
 }
 
-func (m *Manager) createSandboxLocked(ctx context.Context, serverID string, addr netip.Addr, in Inputs) (*box, error) {
+// createSandboxLocked fills in the sandbox, its namespace and the guard of b.
+func (m *Manager) createSandboxLocked(ctx context.Context, b *box, ports []runtime.PortBinding) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*opTimeout)
 	defer cancel()
-	fail := func(what string, err error) (*box, error) {
-		return nil, fmt.Errorf("%w: %s: %w", ErrGuardFailed, what, err)
+	fail := func(what string, err error) error {
+		return fmt.Errorf("%w: %s: %w", ErrGuardFailed, what, err)
 	}
-	name := sandboxName(serverID)
+	name := sandboxName(b.serverID)
 	if err := m.Docker.RemoveSandbox(ctx, name); err != nil {
 		return fail("removing the earlier sandbox", err)
 	}
 	if err := m.ensureHolderLocked(ctx); err != nil {
 		return fail("holder image", err)
 	}
-	id, err := m.Docker.CreateSandbox(ctx, SandboxSpec{Name: name, ServerID: serverID, Image: m.holderID, Address: addr, UID: m.UID, GID: m.GID})
+	spec := SandboxSpec{Name: name, ServerID: b.serverID, Image: m.holderID, Network: NetworkName, Address: b.addr, Ports: ports, UID: m.UID, GID: m.GID}
+	if b.custom != nil {
+		spec.Network, spec.Custom = b.custom.Name, true
+	}
+	id, err := m.Docker.CreateSandbox(ctx, spec)
 	if err != nil {
 		return fail("creating the sandbox", err)
 	}
@@ -449,14 +495,17 @@ func (m *Manager) createSandboxLocked(ctx context.Context, serverID string, addr
 		return fail("starting the sandbox", err)
 	}
 	st, err := m.Docker.InspectSandbox(ctx, id)
-	if err != nil || st == nil || st.ID != id || !st.Running || st.Pid <= 1 || st.Address != addr {
+	if err == nil && st != nil && !b.addr.IsValid() {
+		b.addr = st.Address // assigned by Docker, checked with the guard
+	}
+	if err != nil || st == nil || st.ID != id || !st.Running || st.Pid <= 1 || !b.at(st) {
 		return fail("inspecting the sandbox", errors.Join(err, errors.New("not running with the server's address")))
 	}
 	ns, err := m.NS.Open(st.Pid, m.owned(ctx, id, st.Pid))
 	if err != nil {
 		return fail("opening the sandbox netns", err)
 	}
-	b := &box{serverID: serverID, sandboxID: id, pid: st.Pid, addr: addr, ns: ns, inputs: in, pool: *m.pool, key: st.SandboxKey}
+	b.sandboxID, b.pid, b.ns, b.key = id, st.Pid, ns, st.SandboxKey
 	if err = m.keyMatchesLocked(b); err != nil {
 		_ = ns.Close()
 		return fail("sandbox netns identity", err)
@@ -467,9 +516,25 @@ func (m *Manager) createSandboxLocked(ctx context.Context, serverID string, addr
 	}
 	if b.expected, err = m.applyGuard(ctx, b); err != nil {
 		_ = ns.Close()
-		return nil, err
+		return err
 	}
-	return b, nil
+	return nil
+}
+
+// at reports that the sandbox has the box's address, on its network.
+func (b *box) at(st *SandboxState) bool {
+	if st.Address != b.addr || !st.Address.IsValid() {
+		return false
+	}
+	return b.custom == nil || st.Networks == 1 && st.NetworkID == b.custom.ID
+}
+
+// ruleset is the guard of the box.
+func (b *box) ruleset() (string, error) {
+	if b.custom != nil {
+		return CustomRuleset(b.addr, *b.custom, b.inputs)
+	}
+	return GuardRuleset(b.addr, b.pool, b.inputs)
 }
 
 // keyMatchesLocked compares the opened netns with Docker's SandboxKey bind
@@ -513,7 +578,7 @@ func (m *Manager) guardCanonical(ctx context.Context, ns Netns) (string, error) 
 // applyGuard writes the guard into the sandbox netns and verifies the
 // read-back (D5, D6).
 func (m *Manager) applyGuard(ctx context.Context, b *box) (string, error) {
-	script, err := GuardRuleset(b.addr, *m.pool, b.inputs)
+	script, err := b.ruleset()
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrGuardFailed, err)
 	}
@@ -615,7 +680,7 @@ func (m *Manager) sandboxIntactLocked(ctx context.Context, b *box) error {
 	if err != nil {
 		return err
 	}
-	if st == nil || !st.Running || st.Pid != b.pid || st.Address != b.addr || st.SandboxKey != b.key {
+	if st == nil || !st.Running || st.Pid != b.pid || !b.at(st) || st.SandboxKey != b.key {
 		return errors.New("the sandbox was stopped, restarted or replaced")
 	}
 	id, err := m.NS.Identity(b.pid)
@@ -716,6 +781,10 @@ func (m *Manager) Reattach(ctx context.Context, serverID string, n *daemonv1.Ser
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	record, ok := m.previous.Boxes[serverID]
+	if b := m.boxes[serverID]; b != nil && b.custom != nil || ok && record.Network != "" {
+		return m.reattachCustomLocked(ctx, serverID, n, networkContainer, pid)
+	}
 	if !m.Enabled() || m.pool == nil {
 		return ErrUnavailable
 	}
@@ -732,20 +801,9 @@ func (m *Manager) Reattach(ctx context.Context, serverID string, n *daemonv1.Ser
 	ctx, cancel := context.WithTimeout(ctx, 3*opTimeout)
 	defer cancel()
 	fail := func(what string) error { return fmt.Errorf("%w: reattach: %s", ErrGuardFailed, what) }
-	record, ok := m.previous.Boxes[serverID]
-	if b := m.boxes[serverID]; b != nil {
-		// Already reattached in this run (a resumed start): verify again.
-		record, ok = boxRecord{SandboxID: b.sandboxID, Dev: b.ns.ID().Dev, Ino: b.ns.ID().Ino, Guard: b.expected}, true
-		b.cancel()
-		_ = b.ns.Close()
-		delete(m.boxes, serverID)
-	}
-	if !ok {
-		return fail("no persisted sandbox")
-	}
-	st, err := m.Docker.InspectSandbox(ctx, sandboxName(serverID))
-	if err != nil || st == nil || !st.Running || st.ID != record.SandboxID || st.ID != networkContainer || st.ServerID != serverID {
-		return fail("the sandbox is missing, stopped or replaced")
+	record, st, err := m.recordedLocked(ctx, serverID, networkContainer)
+	if err != nil {
+		return err
 	}
 	addr, err := m.pool.Address(&daemonv1.ServerNetwork{AddressV4: st.Address.String(), Gateway: m.pool.Gateway.String()})
 	if err != nil {
@@ -756,11 +814,48 @@ func (m *Manager) Reattach(ctx context.Context, serverID string, n *daemonv1.Ser
 	if n.GetMode() != daemonv1.NetworkMode_NETWORK_MODE_MACVLAN || n.GetAddressV4() != addr.String() {
 		return fail("the sandbox address is not the server's current address")
 	}
+	return m.readoptLocked(ctx, &box{serverID: serverID, addr: addr, inputs: in, pool: *m.pool}, record, st, pid)
+}
+
+// recordedLocked returns what is known about the server's sandbox from an
+// earlier run, or from this one (a resumed start: it is verified again), and
+// its state now.
+func (m *Manager) recordedLocked(ctx context.Context, serverID, networkContainer string) (boxRecord, *SandboxState, error) {
+	record, ok := m.previous.Boxes[serverID]
+	if b := m.boxes[serverID]; b != nil {
+		record, ok = b.record(), true
+		b.cancel()
+		_ = b.ns.Close()
+		delete(m.boxes, serverID)
+	}
+	if !ok {
+		return record, nil, fmt.Errorf("%w: reattach: no persisted sandbox", ErrGuardFailed)
+	}
+	st, err := m.Docker.InspectSandbox(ctx, sandboxName(serverID))
+	if err != nil || st == nil || !st.Running || st.ID != record.SandboxID || st.ID != networkContainer || st.ServerID != serverID {
+		return record, nil, fmt.Errorf("%w: reattach: the sandbox is missing, stopped or replaced", ErrGuardFailed)
+	}
+	return record, st, nil
+}
+
+func (b *box) record() boxRecord {
+	r := boxRecord{SandboxID: b.sandboxID, Dev: b.ns.ID().Dev, Ino: b.ns.ID().Ino, Guard: b.expected}
+	if b.custom != nil {
+		r.Network = b.custom.ID
+	}
+	return r
+}
+
+// readoptLocked is the common end of a reattach: the namespace and the guard
+// must be the recorded ones, then the guard is written again for the current
+// inputs and the server process must be in the namespace.
+func (m *Manager) readoptLocked(ctx context.Context, b *box, record boxRecord, st *SandboxState, pid int) error {
+	fail := func(what string) error { return fmt.Errorf("%w: reattach: %s", ErrGuardFailed, what) }
 	ns, err := m.NS.Open(st.Pid, m.owned(ctx, st.ID, st.Pid))
 	if err != nil {
 		return fail("opening the sandbox netns")
 	}
-	b := &box{serverID: serverID, sandboxID: st.ID, pid: st.Pid, addr: addr, ns: ns, inputs: in, pool: *m.pool, key: st.SandboxKey}
+	b.sandboxID, b.pid, b.ns, b.key = st.ID, st.Pid, ns, st.SandboxKey
 	closeFail := func(what string) error { _ = ns.Close(); return fail(what) }
 	if ns.ID() != (NSID{Dev: record.Dev, Ino: record.Ino}) {
 		return closeFail("the sandbox netns was replaced")
@@ -807,10 +902,10 @@ func (m *Manager) Start(ctx context.Context) error {
 	}
 	m.previous = m.loadLocked()
 	m.started = true
-	if !m.Enabled() {
+	if !m.active() && len(m.previous.Boxes) == 0 {
 		return nil
 	}
-	if m.previous.Parent != "" {
+	if m.Enabled() && m.previous.Parent != "" {
 		lctx, cancel := context.WithTimeout(ctx, opTimeout)
 		current, err := m.listCanonical(lctx)
 		cancel()
@@ -820,7 +915,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		}
 	}
 	var startErr error
-	if m.pool != nil {
+	if m.Enabled() && m.pool != nil {
 		in, err := m.inputs()
 		if err == nil {
 			err = m.ensureLocked(ctx, in)
@@ -830,26 +925,31 @@ func (m *Manager) Start(ctx context.Context) error {
 			m.logger().Error("macvlan network or parent filter not verified at start", "error", err.Error())
 		}
 	}
-	lctx, cancel := context.WithTimeout(ctx, opTimeout)
+	return errors.Join(startErr, m.sweepLocked(ctx))
+}
+
+// sweepLocked removes the sandboxes that no running server is in.
+func (m *Manager) sweepLocked(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
-	boxes, err := m.Docker.ListSandboxes(lctx)
+	boxes, err := m.Docker.ListSandboxes(ctx)
 	if err != nil {
-		return errors.Join(startErr, err)
+		return err
 	}
 	for _, s := range boxes {
-		srv, err := m.Docker.ServerContainer(lctx, s.ServerID)
+		srv, err := m.Docker.ServerContainer(ctx, s.ServerID)
 		if err == nil && srv != nil && srv.Running && srv.NetworkContainer == s.ID {
 			continue
 		}
-		_ = m.Docker.RemoveSandbox(lctx, s.ID)
+		_ = m.Docker.RemoveSandbox(ctx, s.ID)
 		delete(m.previous.Boxes, s.ServerID)
 	}
-	return startErr
+	return nil
 }
 
 // Run verifies every CheckInterval and on host address notifications.
 func (m *Manager) Run(ctx context.Context) {
-	if !m.Enabled() {
+	if !m.active() {
 		return
 	}
 	m.mu.Lock()
@@ -885,12 +985,20 @@ func (m *Manager) Run(ctx context.Context) {
 }
 
 // addressesChanged reports host addresses that differ from the ones the
-// parent filter was last written with.
+// parent filter or a guard was last written with.
 func (m *Manager) addressesChanged() bool {
 	in, err := m.inputs()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return err != nil || !in.Equal(m.parent.inputs)
+	if err != nil || m.Enabled() && !in.Equal(m.parent.inputs) {
+		return true
+	}
+	for _, b := range m.boxes {
+		if !b.inputs.Equal(in) {
+			return true
+		}
+	}
+	return false
 }
 
 // AddressesChanged schedules an immediate check (netlink, D8).
@@ -916,53 +1024,66 @@ func (m *Manager) Tick(ctx context.Context) {
 	var stop []string
 	m.mu.Lock()
 	func() {
-		if !m.Enabled() || !m.started || (m.pool == nil && len(m.boxes) == 0) {
+		if !m.active() || !m.started || (m.pool == nil && len(m.boxes) == 0) {
 			return
 		}
 		in, err := m.inputs()
-		if err != nil {
+		readable := err == nil
+		if !readable {
 			// Review F6: the checks still run against the last verified
 			// inputs; persistently unreadable addresses quarantine.
 			m.inputFailures++
 			m.logger().Warn("macvlan host addresses unreadable; checking against the last verified ones", "error", err.Error(), "failures", m.inputFailures)
 			if m.inputFailures >= maxInputFailures {
-				stop = m.failAllLocked()
+				stop = m.failAllLocked(nil)
 				return
 			}
 			in = m.parent.inputs
 		} else {
 			m.inputFailures = 0
 		}
+		// A server on an operator's network depends on no pool and no parent
+		// filter.
+		current := func(b *box) (Inputs, bool) {
+			if b.custom != nil && !readable {
+				return b.inputs, false
+			}
+			return in, !b.inputs.Equal(in) || b.custom == nil && b.pool != *m.pool
+		}
 		if m.pool == nil {
 			// The pool went away while servers use it.
-			stop = m.failAllLocked()
-			return
+			stop = m.failAllLocked(onMacvlan)
 		}
-		changed := !m.parent.inputs.Equal(in) || m.parent.pool != *m.pool
+		changed := m.pool != nil && (!m.parent.inputs.Equal(in) || m.parent.pool != *m.pool)
 		// D8: when the host (or panel) addresses or the pool changed, every
 		// affected macvlan server is fenced first; the parent filter and its
 		// guard are rewritten and verified, and only then is its fence
 		// lifted.
 		stale := map[*box]bool{}
 		for _, b := range m.boxes {
-			if !b.failed && (changed || !b.inputs.Equal(in) || b.pool != *m.pool) {
+			if b.failed {
+				continue
+			}
+			if _, old := current(b); old || changed && b.custom == nil {
 				stale[b] = true
 			}
 		}
 		stop = append(stop, m.fenceLocked(ctx, stale)...)
-		if err = m.ensureLocked(ctx, in); err != nil {
-			if ctx.Err() != nil {
-				return
+		if m.Enabled() && m.pool != nil {
+			if err = m.ensureLocked(ctx, in); err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				m.logger().Error("macvlan network or parent filter not verified; quarantining every macvlan server", "error", err.Error())
+				stop = append(stop, m.failAllLocked(onMacvlan)...)
 			}
-			m.logger().Error("macvlan network or parent filter not verified; quarantining every macvlan server", "error", err.Error())
-			stop = m.failAllLocked()
-			return
 		}
 		for _, b := range m.boxes {
 			if b.failed {
 				continue
 			}
-			if err = m.checkBoxLocked(ctx, b, in, stale[b]); err == nil && stale[b] {
+			want, _ := current(b)
+			if err = m.checkBoxLocked(ctx, b, want, stale[b]); err == nil && stale[b] {
 				err = m.unfenceLocked(ctx, b)
 			}
 			if err != nil {
@@ -986,8 +1107,10 @@ func (m *Manager) Tick(ctx context.Context) {
 func (m *Manager) checkBoxLocked(ctx context.Context, b *box, in Inputs, changed bool) error {
 	ctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
-	if _, err := m.pool.Address(&daemonv1.ServerNetwork{AddressV4: b.addr.String(), Gateway: m.pool.Gateway.String()}); err != nil {
-		return errors.New("the server address left the pool")
+	if b.custom == nil {
+		if _, err := m.pool.Address(&daemonv1.ServerNetwork{AddressV4: b.addr.String(), Gateway: m.pool.Gateway.String()}); err != nil {
+			return errors.New("the server address left the pool")
+		}
 	}
 	if err := m.sandboxIntactLocked(ctx, b); err != nil {
 		return err
@@ -1021,7 +1144,10 @@ func (m *Manager) checkBoxLocked(ctx context.Context, b *box, in Inputs, changed
 	if changed {
 		// D8: the host addresses or the pool changed; the fenced guard is
 		// rewritten and verified (a failure keeps the fence and stops).
-		b.inputs, b.pool = in, *m.pool
+		b.inputs = in
+		if b.custom == nil {
+			b.pool = *m.pool
+		}
 		if b.expected, err = m.applyGuard(ctx, b); err != nil {
 			return err
 		}
@@ -1085,11 +1211,15 @@ func (m *Manager) failLocked(b *box) {
 	}
 }
 
-// failAllLocked marks every sandbox failed and returns their servers.
-func (m *Manager) failAllLocked() []string {
+// onMacvlan selects the servers on halvo-macvlan.
+func onMacvlan(b *box) bool { return b.custom == nil }
+
+// failAllLocked marks the sandboxes that which selects failed (nil: every one)
+// and returns their servers.
+func (m *Manager) failAllLocked(which func(*box) bool) []string {
 	var out []string
 	for _, b := range m.boxes {
-		if !b.failed {
+		if !b.failed && (which == nil || which(b)) {
 			m.failLocked(b)
 			out = append(out, b.serverID)
 		}
@@ -1099,7 +1229,7 @@ func (m *Manager) failAllLocked() []string {
 
 // quarantineAllLocked quarantines every macvlan server without blocking.
 func (m *Manager) quarantineAllLocked() {
-	for _, id := range m.failAllLocked() {
+	for _, id := range m.failAllLocked(onMacvlan) {
 		go m.quarantine(id)
 	}
 }
@@ -1108,7 +1238,7 @@ func (m *Manager) statePath() string {
 	if m.StateDir == "" {
 		return ""
 	}
-	return filepath.Join(m.StateDir, "macvlan.json")
+	return filepath.Join(m.StateDir, StateFile)
 }
 
 func (m *Manager) loadLocked() persisted {
@@ -1146,7 +1276,7 @@ func (m *Manager) persistLocked() {
 		p.Boxes[id] = r
 	}
 	for id, b := range m.boxes {
-		p.Boxes[id] = boxRecord{SandboxID: b.sandboxID, Dev: b.ns.ID().Dev, Ino: b.ns.ID().Ino, Guard: b.expected}
+		p.Boxes[id] = b.record()
 	}
 	data, err := json.Marshal(p)
 	if err == nil {

@@ -92,7 +92,10 @@ func (mo *Monitor) Tick(ctx context.Context) {
 		if !ok {
 			continue
 		}
-		s.net = readNet(mo.Proc, c.Pid)
+		if !c.HostNetwork {
+			// In the network of the host these are the counters of the node.
+			s.net = readNet(mo.Proc, c.Pid)
+		}
 		seen[c.ID] = true
 		mo.mu.Lock()
 		prev := mo.samples[c.ID]

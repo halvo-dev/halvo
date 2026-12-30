@@ -469,11 +469,12 @@ func (a *actor) launch(command string) (runtime.Launch, error) {
 	}
 	a.plan, a.argv = &plan, argv
 	l := runtime.Launch{Command: command, Image: image, Argv: argv, Network: egg.Network != nil, HeapMiB: plan.HeapMiB, Cpuset: cpuset, Dedicated: dedicated, Ports: ports, IOWeight: a.ioWeight()}
-	if runtime.IsMacvlan(a.spec) {
-		// SPEC-0013 D3, D4: no bridge and no published ports; a start's
-		// container joins the verified sandbox, CreateServer's container
-		// (removed by the first start) has network mode none.
-		l.Network, l.Ports, l.NetworkContainer = false, nil, a.sandbox
+	if runtime.OffBridge(a.spec) {
+		// SPEC-0013 D3, D4, SPEC-0017 D3, D4: no bridge and no ports published
+		// by this container; a start's container joins the verified sandbox or
+		// the guarded host network, CreateServer's container (removed by the
+		// first start) has network mode none.
+		l.Network, l.Ports, l.NetworkContainer, l.Host = false, nil, a.sandbox, a.hostNetwork
 	}
 	if egg.Volumes != nil {
 		if !a.record.VolumeReady {
@@ -789,7 +790,7 @@ func (a *actor) startPre(c *store.Command) error {
 // it (SPEC-0002 D65); it goes into the container's STARTUP and to no process
 // of the host.
 func renderStartup(spec *daemonv1.ServerSpec, gateway string, plan resources.Plan) ([]string, error) {
-	c := template.NewContext(spec, gateway, int64(plan.HeapMiB))
+	c := templateContext(spec, gateway, int64(plan.HeapMiB))
 	if runtime.ShellMode(spec) {
 		if !runtime.ShellLineAllowed(spec.GetStartupArgv()) || plan.JVM != nil {
 			return nil, runtime.Failure("validation_failed")
@@ -821,6 +822,16 @@ func renderStartup(spec *daemonv1.ServerSpec, gateway string, plan resources.Pla
 	return argv, nil
 }
 
+// templateContext is what the startup line and the configuration files see.
+// server.ip and server.container_port are the endpoint that the game binds
+// (SPEC-0017 D3), like SERVER_IP and SERVER_PORT.
+func templateContext(spec *daemonv1.ServerSpec, gateway string, heapMiB int64) template.Context {
+	c := template.NewContext(spec, gateway, heapMiB)
+	ip, port := runtime.Endpoint(spec)
+	c.IP, c.ContainerPort = ip, int64(port)
+	return c
+}
+
 // facts are the node facts of the planner (THP, shared pool size).
 func (a *actor) facts() resources.Facts {
 	if f := a.manager.options.Egg.Facts; f != nil {
@@ -841,7 +852,7 @@ func (a *actor) heap() int64 {
 
 // targets renders the config files of the spec (values are templates).
 func (a *actor) targets(gateway string) ([]configfile.Target, error) {
-	ctx := template.NewContext(a.spec, gateway, a.heap())
+	ctx := templateContext(a.spec, gateway, a.heap())
 	render := func(text string) (string, error) { return template.Render(text, ctx) }
 	denied, err := fs.CompileDenylist(a.spec.GetFileDenylist())
 	if err != nil {

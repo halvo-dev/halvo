@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	daemonnetwork "github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -30,17 +32,34 @@ func (r *Runtime) MacvlanNetwork(ctx context.Context) (*macvlan.NetworkInfo, err
 		}
 		return nil, err
 	}
-	n := res.Network
-	if n.Name != macvlan.NetworkName {
+	if res.Network.Name != macvlan.NetworkName {
 		return nil, nil
 	}
-	info := &macvlan.NetworkInfo{Driver: n.Driver, Parent: n.Options["parent"], Mode: n.Options["macvlan_mode"], IPv6: n.EnableIPv6, Internal: n.Internal, Labels: n.Labels, Containers: len(n.Containers)}
+	return networkInfo(res.Network)
+}
+
+// CustomNetwork inspects an operator's network (SPEC-0017 D4). Docker also answers to
+// a part of an ID; the caller compares the name.
+func (r *Runtime) CustomNetwork(ctx context.Context, name string) (*macvlan.NetworkInfo, error) {
+	res, err := r.client.NetworkInspect(ctx, name, client.NetworkInspectOptions{})
+	if err != nil {
+		if isNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return networkInfo(res.Network)
+}
+
+func networkInfo(n dockernetwork.Inspect) (*macvlan.NetworkInfo, error) {
+	info := &macvlan.NetworkInfo{Name: n.Name, ID: n.ID, Scope: n.Scope, Bridge: n.Options["com.docker.network.bridge.name"],
+		Driver: n.Driver, Parent: n.Options["parent"], Mode: n.Options["macvlan_mode"], IPv6: n.EnableIPv6, Internal: n.Internal, Labels: n.Labels, Containers: len(n.Containers)}
 	for _, c := range n.IPAM.Config {
 		if c.Subnet.Addr().Is4() {
 			if info.Subnet.IsValid() {
-				return nil, errors.New("docker: halvo-macvlan has more than one IPv4 subnet")
+				return nil, fmt.Errorf("docker: the network %s has more than one IPv4 subnet", n.Name)
 			}
-			info.Subnet, info.Gateway = c.Subnet, c.Gateway
+			info.Subnet, info.Gateway, info.Range = c.Subnet, c.Gateway, c.IPRange
 		} else {
 			info.IPv6 = true
 		}
@@ -137,12 +156,50 @@ var sandboxSysctls = map[string]string{
 
 // CreateSandbox creates the sandbox container of D4 and D22.
 func (r *Runtime) CreateSandbox(ctx context.Context, s macvlan.SandboxSpec) (string, error) {
-	if !ids.Valid(ids.Server, s.ServerID) || s.Name != macvlan.SandboxPrefix+s.ServerID || !s.Address.Is4() || s.UID == 0 || s.GID == 0 || !strings.HasPrefix(s.Image, "sha256:") {
-		return "", runtime.Failure("validation_failed")
+	var defaults *daemonv1.NodeSettings
+	if s.Custom && r.config.NodeSettings != nil {
+		var err error
+		if defaults, err = r.config.NodeSettings(ctx); err != nil {
+			return "", err
+		}
+	}
+	options, err := sandboxOptions(s, defaults)
+	if err != nil {
+		return "", err
+	}
+	res, err := r.client.ContainerCreate(ctx, options)
+	if err != nil {
+		return "", err
+	}
+	return res.ID, nil
+}
+
+// validSandbox checks a sandbox once more before Docker gets it: halvo-macvlan
+// with an address, or an operator's network, where ports go without an address
+// (a bridge) and never with one.
+func validSandbox(s macvlan.SandboxSpec) bool {
+	if !ids.Valid(ids.Server, s.ServerID) || s.Name != macvlan.SandboxPrefix+s.ServerID || s.UID == 0 || s.GID == 0 || !strings.HasPrefix(s.Image, "sha256:") {
+		return false
+	}
+	if !s.Custom {
+		return s.Network == macvlan.NetworkName && s.Address.Is4() && len(s.Ports) == 0
+	}
+	if !daemonnetwork.ValidCustomName(s.Network) || daemonnetwork.ReservedName(s.Network) {
+		return false
+	}
+	if s.Address.IsValid() {
+		return s.Address.Is4() && len(s.Ports) == 0
+	}
+	return runtime.CheckBindings(s.Ports) == nil
+}
+
+func sandboxOptions(s macvlan.SandboxSpec, defaults *daemonv1.NodeSettings) (client.ContainerCreateOptions, error) {
+	if !validSandbox(s) {
+		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 	}
 	pids := int64(32)
 	host := &container.HostConfig{
-		NetworkMode:   container.NetworkMode(macvlan.NetworkName),
+		NetworkMode:   container.NetworkMode(s.Network),
 		RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyDisabled},
 		CapDrop:       []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, ReadonlyRootfs: true, ReadonlyPaths: readonlyPaths(),
 		Sysctls:   sandboxSysctls,
@@ -154,19 +211,37 @@ func (r *Runtime) CreateSandbox(ctx context.Context, s macvlan.SandboxSpec) (str
 		User:   strconv.FormatUint(uint64(s.UID), 10) + ":" + strconv.FormatUint(uint64(s.GID), 10),
 		Labels: map[string]string{"halvo.netns_for": s.ServerID},
 	}
-	res, err := r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: s.Name, Config: config, HostConfig: host,
-		NetworkingConfig: &dockernetwork.NetworkingConfig{EndpointsConfig: map[string]*dockernetwork.EndpointSettings{
-			macvlan.NetworkName: {IPAMConfig: &dockernetwork.EndpointIPAMConfig{IPv4Address: s.Address}},
-		}}})
-	if err != nil {
-		return "", err
+	endpoint := &dockernetwork.EndpointSettings{}
+	if s.Address.IsValid() {
+		endpoint.IPAMConfig = &dockernetwork.EndpointIPAMConfig{IPv4Address: s.Address}
 	}
-	return res.ID, nil
+	if s.Custom {
+		// SPEC-0017 D4: the server shares the resolv.conf of its sandbox, so
+		// the resolvers of the node go here. The alias is the one that a server
+		// has on the Halvo bridge; Docker's own bridge has none.
+		dns, err := daemonnetwork.ContainerDNS(defaults)
+		if err != nil {
+			return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
+		}
+		host.DNS = dns
+		if s.Network != dockernetwork.NetworkBridge {
+			endpoint.Aliases = []string{hostname(s.ServerID)}
+		}
+		if len(s.Ports) > 0 {
+			config.ExposedPorts, host.PortBindings = publish(s.Ports)
+		}
+	}
+	return client.ContainerCreateOptions{Name: s.Name, Config: config, HostConfig: host,
+		NetworkingConfig: &dockernetwork.NetworkingConfig{EndpointsConfig: map[string]*dockernetwork.EndpointSettings{s.Network: endpoint}}}, nil
 }
 
-// StartSandbox starts a sandbox container.
+// StartSandbox starts a sandbox container. A port that Docker cannot bind has
+// the codes of Start.
 func (r *Runtime) StartSandbox(ctx context.Context, id string) error {
 	if _, err := r.client.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
+		if code := bindFailure(err); code != "" {
+			return code
+		}
 		return err
 	}
 	return r.sealStarted(ctx, id)
@@ -189,10 +264,13 @@ func (r *Runtime) InspectSandbox(ctx context.Context, nameOrID string) (*macvlan
 	if c.State.Running {
 		st.Pid = c.State.Pid
 	}
+	if c.HostConfig != nil {
+		st.Network = string(c.HostConfig.NetworkMode)
+	}
 	if c.NetworkSettings != nil {
-		st.SandboxKey = c.NetworkSettings.SandboxKey
-		if e := c.NetworkSettings.Networks[macvlan.NetworkName]; e != nil {
-			st.Address = e.IPAddress
+		st.SandboxKey, st.Networks = c.NetworkSettings.SandboxKey, len(c.NetworkSettings.Networks)
+		if e := c.NetworkSettings.Networks[st.Network]; e != nil {
+			st.Address, st.NetworkID = e.IPAddress, e.NetworkID
 		}
 	}
 	return st, nil

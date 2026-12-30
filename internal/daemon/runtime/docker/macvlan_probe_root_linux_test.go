@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -17,7 +18,8 @@ import (
 
 // TestMain lets the test binary serve as the netns holder (D4: the holder
 // image is built from the running binary, here the test binary) and as the
-// in-netns privilege probe of the macvlan root tests.
+// in-netns privilege probe of the macvlan root tests, and as the netprobe of the
+// servers behind other networks.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 {
 		switch os.Args[1] {
@@ -28,6 +30,20 @@ func TestMain(m *testing.M) {
 			probeEPERM()
 			os.Exit(0)
 		}
+	}
+	if len(os.Args) == 3 && os.Args[1] == tenantCommand {
+		if err := tenantMain(strings.Fields(os.Args[2]), os.Stdin); err != nil {
+			fmt.Println("failed:", err)
+		}
+		os.Exit(0)
+	}
+	if len(os.Args) == 3 && (os.Args[1] == netprobeCommand || os.Args[1] == netprobeWait) {
+		if os.Args[1] == netprobeWait {
+			netprobeServer(os.Args[2])
+		} else {
+			netprobe(os.Args[2], os.Stdout)
+		}
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }

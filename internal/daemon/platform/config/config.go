@@ -18,6 +18,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/enroll"
 	"github.com/halvo/halvo/internal/daemon/image"
 	"github.com/halvo/halvo/internal/daemon/mounts"
+	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
 	"github.com/halvo/halvo/internal/shared/acmecert"
 	"github.com/halvo/halvo/internal/shared/safehttp"
@@ -106,6 +107,12 @@ type Config struct {
 	// halvo-macvlan sits on; empty (default) disables macvlan, whatever
 	// the panel sends (T-P04).
 	MacvlanParent string
+	// AllowHostNetwork is --allow-host-network (SPEC-0017 D3): the operator
+	// accepts servers in the network of the host. CustomNetworks are the
+	// --custom-network names (D4), the Docker networks a server may join. Both
+	// are local only; the panel reads them and cannot set them (T-P04).
+	AllowHostNetwork bool
+	CustomNetworks   []string
 
 	// SPEC-0004 § CLI. VolumeDir above is deprecated: it is only the source
 	// of the automatic loop-volume migration (D47).
@@ -298,6 +305,9 @@ func ParseEnv(args []string, env Env) (Config, error) {
 	if err := mounts.ValidateRoots(c.MountRoots, c.OwnDirs()); err != nil {
 		return Config{}, err
 	}
+	c.CustomNetworks = slices.Clone(r.networks)
+	slices.Sort(c.CustomNetworks)
+	c.CustomNetworks = slices.Compact(c.CustomNetworks)
 	for _, v := range r.mountOwners {
 		uid, err := strconv.ParseUint(v, 10, 32)
 		if err != nil || uid == 0 || uid > 4294967294 || uid == uint64(c.UID) {
@@ -408,6 +418,7 @@ func parseFlags(f *flag.FlagSet, args []string, command, invalid string) error {
 type rawFlags struct {
 	token, tokenFile, envFile, registryAuth, logLevel, fingerprint    string
 	images, prefixes, mountRoots, mountOwners, searchSkip, pullAllow  values
+	networks                                                          values
 	pullMaxBytes, pullPlainHTTP, selfUpdate, installerScratch         string
 	reserve, maxCompressed, ipv4, ipv6, installerMemory, projectRange string
 }
@@ -475,6 +486,8 @@ func newFlagSet(c *Config, command string) (*flag.FlagSet, *rawFlags) {
 		f.StringVar(&c.MountStagingDir, "mount-staging-dir", "/run/halvo/mounts", "staging mounts of admin mounts (root 0700)")
 		f.BoolVar(&c.DataMountTargets, "allow-data-mount-targets", false, "accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)")
 		f.StringVar(&c.MacvlanParent, "macvlan-parent", "", "interface for the macvlan network mode (SPEC-0013); empty disables macvlan")
+		f.BoolVar(&c.AllowHostNetwork, "allow-host-network", false, "offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services")
+		f.Var(&r.networks, "custom-network", "Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none")
 		f.StringVar(&r.registryAuth, "registry-auth-file", "", "Docker-format registry credentials (path or credential:<name>); default credential:registry-auth if present")
 		// SPEC-0014 D6, D7, D8, D59.
 		f.StringVar(&c.LogFile, "log-file", "", "write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald)")
@@ -543,6 +556,14 @@ func finishPaths(c Config, maxCompressed, installerMemory, installerScratch, res
 	}
 	if c.MacvlanParent != "" && !macvlan.ValidParent(c.MacvlanParent) {
 		return Config{}, errors.New("invalid --macvlan-parent interface name")
+	}
+	if len(c.CustomNetworks) > macvlan.MaxCustomNetworks {
+		return Config{}, fmt.Errorf("at most %d --custom-network names", macvlan.MaxCustomNetworks)
+	}
+	for _, name := range c.CustomNetworks {
+		if !network.ValidCustomName(name) || network.ReservedName(name) {
+			return Config{}, errors.New("--custom-network takes the name of a Docker network; host, none, default, halvo and halvo-macvlan are reserved")
+		}
 	}
 	if c.UsernsRemapUser == "" || strings.ContainsAny(c.UsernsRemapUser, ":\n/ ") || len(c.UsernsRemapUser) > 32 {
 		return Config{}, errors.New("invalid --userns-remap-user")

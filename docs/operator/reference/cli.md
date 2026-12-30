@@ -618,6 +618,8 @@ usage: halvod run [flags]
 flags:
   -allow-data-mount-targets
         accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
+  -allow-host-network
+        offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -634,6 +636,8 @@ flags:
         container user ID (default 988)
   -cpu-burst
         write cpu.max.burst = the CPU quota (default true)
+  -custom-network value
+        Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none
   -dev
         allow cleartext on loopback
   -disk-check-interval duration
@@ -729,6 +733,7 @@ flags:
 | Flag | Type | Default | Description |
 |---|---|---|---|
 | `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
+| `--allow-host-network` | bool | `false` | offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -737,6 +742,7 @@ flags:
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |
+| `--custom-network` | value | – | Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none |
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |
@@ -792,6 +798,8 @@ usage: halvod doctor [flags]
 flags:
   -allow-data-mount-targets
         accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
+  -allow-host-network
+        offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -808,6 +816,8 @@ flags:
         container user ID (default 988)
   -cpu-burst
         write cpu.max.burst = the CPU quota (default true)
+  -custom-network value
+        Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none
   -dev
         allow cleartext on loopback
   -disk-check-interval duration
@@ -909,6 +919,7 @@ flags:
 | Flag | Type | Default | Description |
 |---|---|---|---|
 | `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
+| `--allow-host-network` | bool | `false` | offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -917,6 +928,7 @@ flags:
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |
+| `--custom-network` | value | – | Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none |
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |
@@ -976,6 +988,8 @@ usage: halvod maintenance image-prune [flags]
 flags:
   -allow-data-mount-targets
         accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
+  -allow-host-network
+        offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -992,6 +1006,8 @@ flags:
         container user ID (default 988)
   -cpu-burst
         write cpu.max.burst = the CPU quota (default true)
+  -custom-network value
+        Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none
   -dev
         allow cleartext on loopback
   -disk-check-interval duration
@@ -1089,6 +1105,7 @@ flags:
 | Flag | Type | Default | Description |
 |---|---|---|---|
 | `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
+| `--allow-host-network` | bool | `false` | offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -1097,6 +1114,7 @@ flags:
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |
+| `--custom-network` | value | – | Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none |
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |
@@ -1154,6 +1172,8 @@ usage: halvod maintenance cleanup [flags]
 flags:
   -allow-data-mount-targets
         accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
+  -allow-host-network
+        offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -1170,6 +1190,8 @@ flags:
         container user ID (default 988)
   -cpu-burst
         write cpu.max.burst = the CPU quota (default true)
+  -custom-network value
+        Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none
   -dev
         allow cleartext on loopback
   -disk-check-interval duration
@@ -1265,6 +1287,7 @@ flags:
 | Flag | Type | Default | Description |
 |---|---|---|---|
 | `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
+| `--allow-host-network` | bool | `false` | offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -1273,6 +1296,7 @@ flags:
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |
+| `--custom-network` | value | – | Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none |
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |
@@ -1367,6 +1391,8 @@ usage: halvod uninstall [flags]
 flags:
   -allow-data-mount-targets
         accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6)
+  -allow-host-network
+        offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services
   -allowed-image value
         locally allowed image; repeatable
   -allowed-image-prefix value
@@ -1383,6 +1409,8 @@ flags:
         container user ID (default 988)
   -cpu-burst
         write cpu.max.burst = the CPU quota (default true)
+  -custom-network value
+        Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none
   -dev
         allow cleartext on loopback
   -disk-check-interval duration
@@ -1480,6 +1508,7 @@ flags:
 | Flag | Type | Default | Description |
 |---|---|---|---|
 | `--allow-data-mount-targets` | bool | `false` | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
+| `--allow-host-network` | bool | `false` | offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services |
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
@@ -1488,6 +1517,7 @@ flags:
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |
+| `--custom-network` | value | – | Docker network of this node that a server may join (SPEC-0017 D4), by its name; repeatable; default none |
 | `--dev` | bool | `false` | allow cleartext on loopback |
 | `--disk-check-interval` | duration | `1m0s` | disk measurement interval in the measured modes (10s–3600s) |
 | `--disk-reserve` | string | `1GiB` | minimum free disk reserve |

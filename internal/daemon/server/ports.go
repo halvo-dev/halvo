@@ -56,10 +56,12 @@ func (o PortOptions) hostHas(a netip.Addr) (bool, error) {
 }
 
 // bindings validates ServerSpec.ports with the daemon's own ports and the
-// bridge's IPv6 (D12) and the egress address against them (D10).
+// bridge's IPv6 (D12) and the egress address against them (D10). A server in
+// the network of the host needs no IPv6 on the bridge, and a server in a network
+// of the operator has none at all.
 func (a *actor) bindings() ([]runtime.PortBinding, netip.Addr, error) {
 	o := a.manager.options.Ports
-	b, err := runtime.ValidateBindings(a.spec.GetPorts(), o.own(), o.BridgeIPv6)
+	b, err := runtime.ValidateBindings(a.spec.GetPorts(), o.own(), runtime.IsHost(a.spec) || o.BridgeIPv6 && !runtime.IsCustom(a.spec))
 	if err != nil {
 		return nil, netip.Addr{}, err
 	}

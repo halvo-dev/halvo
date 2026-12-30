@@ -61,7 +61,7 @@ The purge reads the database from `HALVO_DATABASE_URL` or, by itself, from the i
 sudo halvod uninstall
 ```
 
-Stops the daemon and removes the `halvod` package. It **keeps** the node state, every server's data and the node-local backups, and lists the kept directories, including `/etc/halvo/halvod-tls/` (the data-path certificate and key). Server containers, the Docker networks and the nftables table are not touched.
+Stops the daemon and removes the `halvod` package. It **keeps** the node state, every server's data and the node-local backups, and lists the kept directories, including `/etc/halvo/halvod-tls/` (the data-path certificate and key). Server containers and the Docker networks are not touched, and the nftables tables that guard the servers stay until the next reboot. They apply only to traffic of the servers. The one exception is `netdev halvo_macvlan` on the parent interface of [macvlan servers](mounts-and-macvlan.md), which would also drop traffic of the node itself once its address changes: it is removed, unless a macvlan server still runs. The command says so then, with the command that deletes it.
 
 `halvod uninstall` reads `/etc/halvo/halvod.env` like `halvod run` (flag > environment > env file), so it uses the installation's `HALVOD_SERVERS_DIR`, `HALVOD_BACKUPS_DIR` and `HALVOD_STATE_DIR`. Pass `--servers-dir` (or another path flag) only to override the env file, for example when it is missing; a flag wins over the file.
 
@@ -69,12 +69,14 @@ Stops the daemon and removes the `halvod` package. It **keeps** the node state, 
 sudo halvod uninstall --purge
 ```
 
-Stops the daemon, then stops and removes every Halvo container (a container with a copy of Halvo's labels but another name than Halvo's stays) and unmounts the mounts below the paths it deletes and below the mount staging directory (`/run/halvo/mounts`). Then it removes the Docker networks `halvo` (with its bridge `halvo0`) and `halvo-macvlan`, the nftables table `inet halvo` and the images `halvod` built itself for macvlan servers (`halvo/netns-holder:<version>`, label `halvo.netns_holder.sha256`; only images with that label), purges the package and deletes the daemon's own paths:
+Stops the daemon, then stops and removes every Halvo container (a container with a copy of Halvo's labels but another name than Halvo's stays) and unmounts the mounts below the paths it deletes and below the mount staging directory (`/run/halvo/mounts`). Then it removes the Docker networks `halvo` (with its bridge `halvo0`) and `halvo-macvlan`, the nftables tables `inet halvo`, `netdev halvo_macvlan`, `inet halvo_host` and `inet halvo_host_<server>`, the systemd slices `halvo-host-<server>.slice` of the servers in [host mode](mounts-and-macvlan.md#host-network-mode) with the empty slices above them, and the images `halvod` built itself for macvlan servers (`halvo/netns-holder:<version>`, label `halvo.netns_holder.sha256`; only images with that label), purges the package and deletes the daemon's own paths:
 
 - the servers, backups, install-log, volume and update directories;
 - the daemon's entries in the state directory, including `panel.pem` (the pinned panel certificate) and the `.docker-installed-by-halvo` and `.docker-configured-by-halvo` markers;
 - `/etc/halvo/halvod.env`, `/etc/halvo/halvod-tls/` and `/var/log/halvo-node-install.log`;
 - the state directory and `/etc/halvo`, each only once nothing else is left in it.
+
+If a process still runs in the slice of a server, for example one that you moved there, the slice and the tables that guard it stay. The command names the slice and exits 1. End the process and run the command again.
 
 It lists every container, path and mount first and asks you to type `purge`. **Read that list before you confirm:** if it names a servers or backups directory you did not expect (an override flag, or an env file that was changed since the install), abort and fix the paths; whatever is listed is deleted. It refuses, with nothing changed, when:
 

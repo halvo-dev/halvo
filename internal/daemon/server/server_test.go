@@ -106,6 +106,9 @@ func (f *fakeRuntime) Create(_ context.Context, s *daemonv1.ServerSpec, l runtim
 	if f.process == nil {
 		f.creates++
 		f.process = &fakeProcess{container: runtime.Container{ID: fmt.Sprint(s.GetServerId(), "/container-", f.creates), ServerID: s.GetServerId(), Generation: s.GetGeneration(), NetworkContainer: l.NetworkContainer, IOWeight: l.IOWeight, Mounts: l.Mounts}, exit: make(chan struct{})}
+		if l.Host != nil {
+			f.process.container.HostNetwork, f.process.container.CgroupParent = true, l.Host.Slice
+		}
 		if f.discardIOWeight {
 			f.process.container.IOWeight = 0 // like Docker without a delegated io controller
 		}
