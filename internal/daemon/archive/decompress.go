@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/klauspost/compress/zstd"
-	"github.com/ulikunitz/xz"
 
 	"github.com/halvo/halvo/internal/daemon/fs"
 )
@@ -45,12 +44,7 @@ func (x *extractor) decoder(format Format, compressed io.Reader) (io.Reader, fun
 	case FormatTarBzip2:
 		return bzip2.NewReader(bufio.NewReaderSize(compressed, compressedBuffer)), func() {}, nil
 	case FormatTarXz:
-		blocks := newXZBlocks(compressed, maxXZBlocks)
-		r, err := xz.ReaderConfig{DictCap: maxXZDictionary}.NewReader(bufio.NewReaderSize(blocks, compressedBuffer))
-		if err != nil {
-			return nil, nil, x.decodeError(err)
-		}
-		return r, func() {}, nil
+		return newXZReader(compressed, maxXZDictionary, maxXZBlocks), func() {}, nil
 	case FormatTarZstd:
 		r, err := zstd.NewReader(bufio.NewReaderSize(compressed, compressedBuffer),
 			zstd.WithDecoderMaxWindow(maxZstdWindow), zstd.WithDecoderMaxMemory(maxDecoderMemory),
