@@ -8,6 +8,7 @@ import (
 	goruntime "runtime"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -54,13 +55,16 @@ func onOtherThread(fn func()) {
 }
 
 // onMainThread runs fn on the main thread. Every goroutine that waits here
-// holds a thread, so one of them gets the main thread.
+// holds a thread, so one of them gets the main thread. Go may have it wait for
+// the next timer meanwhile, and then no goroutine gets it: a timer that is due
+// ends that wait.
 func onMainThread(t *testing.T, fn func()) {
 	t.Helper()
 	var waiting sync.WaitGroup
 	found, stop := make(chan struct{}), make(chan struct{})
 	defer func() { close(stop); waiting.Wait() }()
 	for range 1000 {
+		time.AfterFunc(0, func() {})
 		tried := make(chan bool)
 		waiting.Go(func() {
 			goruntime.LockOSThread()
