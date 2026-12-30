@@ -24,6 +24,7 @@
 /CODEOWNERS                     @fackelmeyer
 /docs/CODEOWNERS                @fackelmeyer
 /deploy/ci-runner/              @fackelmeyer
+/packaging/                     @fackelmeyer
 /tools/repocheck/               @fackelmeyer
 # What task lint, test, attack and vuln run in CI, the release tool and the
 # update policy (threat model T-L03, G6 walk-through gap G6-2).

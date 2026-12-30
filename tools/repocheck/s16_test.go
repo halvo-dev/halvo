@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -106,6 +107,17 @@ func TestS16ListCopiesMatch(t *testing.T) {
 	}
 	if got := sortedS16(owned); !reflect.DeepEqual(got, want) {
 		t.Errorf(".github/CODEOWNERS: S-16 list = %v, want %v", got, want)
+	}
+}
+
+// The packages run as root on every installation, so a change of them needs a
+// review as well. They are no S-16 path: the test above keeps them out of that
+// list.
+//
+// Task: TASK-0735 AC-03
+func TestPackagingHasAnOwner(t *testing.T) {
+	if !slices.Contains(strings.Split(readRepoFile(t, ".github/CODEOWNERS"), "\n"), "/packaging/                     @fackelmeyer") {
+		t.Error(".github/CODEOWNERS names no owner for /packaging/")
 	}
 }
 

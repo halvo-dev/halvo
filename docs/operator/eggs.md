@@ -93,7 +93,7 @@ A node resolves the name of an image before it looks at its list of allowed pref
 | `eclipse-temurin:21-jre` | `docker.io/library/eclipse-temurin:21-jre` |
 | `index.docker.io/…`, `registry-1.docker.io/…` | `docker.io/…` |
 
-An image needs a tag or a digest. Without `--allowed-image-prefix` a node pulls from `yolks:`, `installers:`, `games:` and `steamcmd:` of `ghcr.io/pterodactyl`, `ghcr.io/parkervcp` and `ghcr.io/pelican-eggs`, and from `yolks:` and `installers:` of `ghcr.io/ptero-eggs`. Docker Hub is not in this list. To allow an image from there, give the node the whole prefix, for example `docker.io/itzg/minecraft-server:`. The option replaces the default list, so repeat the prefixes that you still need ([Configuration](configuration.md#daemon-flags)).
+An image needs a tag or a digest. Without `--allowed-image-prefix` a node pulls from `yolks:`, `installers:`, `games:` and `steamcmd:` of `ghcr.io/pterodactyl`, `ghcr.io/parkervcp` and `ghcr.io/pelican-eggs`, and from `yolks:` and `installers:` of `ghcr.io/ptero-eggs`. From Docker Hub it pulls only the official Java image `docker.io/library/eclipse-temurin:`, which the Forge egg of older Pterodactyl versions uses. To allow another image from there, give the node the whole prefix, for example `docker.io/itzg/minecraft-server:`. The option replaces the default list, so repeat the prefixes that you still need ([Configuration](configuration.md#daemon-flags)).
 
 ## How long a server may take to start and to stop
 
@@ -131,7 +131,7 @@ The panel adds each of them once. You can edit, rename or delete them like any o
 | Bungeecord, Mumble Server, Teamspeak3 Server | nothing to fill in |
 | Counter-Strike: Global Offensive | needs a Steam game server login token. This is the old game: Steam still offers its server files, but Valve no longer updates them. |
 | Custom Source Engine Game | needs the Steam app ID, the game name and a map |
-| Forge Minecraft | nothing to fill in: it installs the newest Minecraft version that Forge supports. If you set an older version, also choose the Java image that fits it. This holds for the egg that comes with Halvo. If you import the original Forge egg, for example from your old panel, its install script needs an image from Docker Hub, and the node refuses it with `image_not_allowed`. Allow it on the node with `--allowed-image-prefix docker.io/library/eclipse-temurin:`. This option replaces the default list, so repeat the prefixes that you still need ([Configuration](configuration.md#daemon-flags)). |
+| Forge Minecraft | nothing to fill in: it installs the newest Minecraft version that Forge supports. If you set an older version, also choose the Java image that fits it. This holds for the egg that comes with Halvo. |
 | Rust | needs an RCON password |
 | Sponge (SpongeVanilla) | installs SpongeVanilla for Minecraft 1.12.2; choose the Java 8 image |
 | Team Fortress 2 | needs a Steam game server login token |
