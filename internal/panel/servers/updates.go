@@ -219,7 +219,7 @@ func (s *Service) updateResourcesTx(ctx context.Context, tx pgx.Tx, subj authz.S
 	if err := s.insertCommand(ctx, tx, cmdID, Server{ID: srv.ID, NodeID: srv.NodeID, Generation: srv.Generation + 1}, ActionUpdateResources, now.Add(UpdateExpiry), now); err != nil {
 		return err
 	}
-	if err := s.admit(ctx, tx, subj, r, srv, next, in.Confirm, &cmdID); err != nil {
+	if err := s.admit(ctx, tx, subj, r, srv, next, in.Confirm, &cmdID, false); err != nil {
 		return err
 	}
 	if err := insertResourceUpdate(ctx, tx, cmdID, srv, next, now); err != nil {
@@ -300,8 +300,11 @@ func (s *Service) withOpenUpdate(ctx context.Context, tx pgx.Tx, srv Server) (Se
 // zero Server with only ID and NodeID) or an update of old to next, in the
 // caller's transaction that holds the node and server rows, and plans and
 // writes the dedicated core rows (S-11, D46, D49, D51, D54, D69). pending
-// is the update's command ID (nil at create).
-func (s *Service) admit(ctx context.Context, tx pgx.Tx, subj authz.Subject, r infra.Resources, old, next Server, confirm bool, pending *string) error {
+// is the update's command ID (nil at create). late is an update that the node
+// reports as done after its reservation was released. Its container has the new
+// values by then, so the update counts as a raise from old alone: what the
+// container uses is taken, but it is no reason to let the values apply.
+func (s *Service) admit(ctx context.Context, tx pgx.Tx, subj authz.Subject, r infra.Resources, old, next Server, confirm bool, pending *string, late bool) error {
 	others, err := nodeClaims(ctx, tx, old.NodeID, old.ID)
 	if err != nil {
 		return err
@@ -314,7 +317,9 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, subj authz.Subject, r in
 	}
 	if v, ok := appliedValues(old.Applied); ok && pending != nil {
 		mine.add(v)
-		before.add(v)
+		if !late {
+			before.add(v)
+		}
 	}
 	all := append(slices.Clone(others), mine)
 	// D69: an update that raises no memory value of the server is exempt.
@@ -434,8 +439,8 @@ var restartField = map[daemonv1.ResourceField]string{
 // (§ Behavior 17 table): success makes the values the desired resources
 // (generation + 1, restart_required from on_restart); a spec sync or a late
 // success whose base generation is outdated is only recorded, and so is a late
-// success of a server that moves or has moved. Failure deletes
-// the update's new core rows. The reported AppliedResources are stored either
+// success of a server that moves, has moved or has another open update. Failure
+// deletes the update's new core rows. The reported AppliedResources are stored either
 // way. The caller has locked the command row of nodeID.
 func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID string, cmd store.LockCommandRow, code *string, out *daemonv1.ResourceUpdateOutcome) error {
 	q := store.New(tx)
@@ -494,19 +499,26 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 	if late && !outdated {
 		// The admission below covers only the node that reports the success, and the
 		// caller holds no other node row. So a server that moves or has moved keeps
-		// its values, and its node gets them again.
+		// its values. So does one with another open update: that one was asked for when
+		// this one had failed, and the cores that it has reserved are not for this one.
 		_, moving, err := activeTransfer(ctx, tx, srv.ID, false)
 		if err != nil {
 			return dbErr("active transfer", err)
 		}
-		if outdated = moving || srv.NodeID != u.NodeID; outdated {
+		another, _, err := s.openUpdate(ctx, tx, srv.ID)
+		if err != nil {
+			return err
+		}
+		outdated = moving || another || srv.NodeID != u.NodeID
+	}
+	if outdated {
+		// Recorded only. The node works with the values of a late success, so it gets
+		// those that apply.
+		if late {
 			if err := q.RequestSpecSync(ctx, srv.ID); err != nil {
 				return dbErr("request spec sync", err)
 			}
 		}
-	}
-	if outdated {
-		// Recorded only.
 		if err := s.dropPendingCores(ctx, tx, srv, cmd.ID); err != nil {
 			return err
 		}
@@ -527,7 +539,7 @@ func (s *Service) applyUpdateResult(ctx context.Context, tx pgx.Tx, nodeID strin
 		if err != nil {
 			return err
 		}
-		if err := s.admit(ctx, tx, authz.Subject{}, r, srv, next, false, &cmd.ID); err != nil {
+		if err := s.admit(ctx, tx, authz.Subject{}, r, srv, next, false, &cmd.ID, true); err != nil {
 			pc := problem.CodeOf(err)
 			if pc == "" || pc == apierrors.Internal {
 				return err

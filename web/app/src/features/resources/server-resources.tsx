@@ -102,7 +102,7 @@ export function ServerLimitFacts({ server }: { server: Server }) {
   );
 }
 
-/** Pending, uncertain or failed resource update, quota repair and migration (AC-53). */
+/** Pending, uncertain, failed or drifted resource update, quota repair and migration (AC-53). */
 export function ResourceStatus({ server }: { server: Server }) {
   const { t, i18n } = useLingui();
   const phaseLabel = useMigrationPhaseLabel();
@@ -147,6 +147,32 @@ export function ResourceStatus({ server }: { server: Server }) {
             ? problemMessage(i18n, updateError)
             : t`The node did not apply the change.`}{" "}
           <Trans>The server keeps its previous values.</Trans>
+        </AlertDescription>
+      </Alert>,
+    );
+  } else if (update?.state === "drift") {
+    // SPEC-0004 D87: the node confirmed the change after it had been given up.
+    items.push(
+      <Alert key="drift" variant="destructive">
+        <CircleAlert />
+        <AlertTitle>
+          <Trans>The last resource change does not fit on the node</Trans>
+        </AlertTitle>
+        <AlertDescription className="flex flex-col gap-2">
+          <span>
+            {updateError !== undefined && <>{problemMessage(i18n, updateError)} </>}
+            <Trans>
+              The node confirmed the change too late, when the resources for it were no longer
+              reserved.
+            </Trans>
+          </span>
+          <span>
+            <Trans>
+              If the server is running, it keeps the new values until its next start. Then it gets
+              the limits shown here. A new change resolves this: one with lower values, or the same
+              one again once the node has enough free resources.
+            </Trans>
+          </span>
         </AlertDescription>
       </Alert>,
     );
@@ -301,13 +327,14 @@ function openDiagnostics() {
   if (target instanceof HTMLDetailsElement) target.open = true;
 }
 
-/** An open change, repair or migration: the diagnostics start open so it is seen. */
+/** A change that is open or did not apply, a repair, a migration: the diagnostics start open. */
 function hasOpenResourceWork(server: Server): boolean {
   const update = server.pending_resource_update?.state;
   return (
     update === "pending" ||
     update === "uncertain" ||
     update === "failed" ||
+    update === "drift" ||
     server.quota_repair_pending === true ||
     (server.storage_migration !== null && server.storage_migration !== undefined)
   );

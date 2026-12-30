@@ -11466,6 +11466,10 @@ msgid "If the reports stop, the node shows as offline and its servers cannot be 
 msgstr "If the reports stop, the node shows as offline and its servers cannot be started. The cause is usually the daemon or the network between node and panel."
 
 #: src/features/resources/server-resources.tsx
+msgid "If the server is running, it keeps the new values until its next start. Then it gets the limits shown here. A new change resolves this: one with lower values, or the same one again once the node has enough free resources."
+msgstr "If the server is running, it keeps the new values until its next start. Then it gets the limits shown here. A new change resolves this: one with lower values, or the same one again once the node has enough free resources."
+
+#: src/features/resources/server-resources.tsx
 msgid "If the server is slow without being throttled, the node is busy."
 msgstr "If the server is slow without being throttled, the node is busy."
 
@@ -23741,6 +23745,10 @@ msgid "The last panel health check found a problem."
 msgstr "The last panel health check found a problem."
 
 #: src/features/resources/server-resources.tsx
+msgid "The last resource change does not fit on the node"
+msgstr "The last resource change does not fit on the node"
+
+#: src/features/resources/server-resources.tsx
 msgid "The last resource change failed"
 msgstr "The last resource change failed"
 
@@ -24069,6 +24077,10 @@ msgstr "The node cannot use this value, for example because it has less memory."
 #: src/features/nodes/node-daemon-settings.tsx
 msgid "The node checks a change against its host and applies all of it or nothing. Servers keep running."
 msgstr "The node checks a change against its host and applies all of it or nothing. Servers keep running."
+
+#: src/features/resources/server-resources.tsx
+msgid "The node confirmed the change too late, when the resources for it were no longer reserved."
+msgstr "The node confirmed the change too late, when the resources for it were no longer reserved."
 
 #: src/lib/problem-messages.ts
 msgid "The node could not be authenticated. Enroll it again."

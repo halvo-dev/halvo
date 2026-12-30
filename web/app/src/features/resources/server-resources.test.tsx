@@ -17,6 +17,17 @@ const SERVER_ID = "srv_01jd0000000000000000000001";
 const subuser = makeUser({ id: "usr_01jd0000000000000000000003", root_admin: false });
 const owner = makeUser({ id: "usr_01jd0000000000000000000001", root_admin: false });
 
+/** A change that the node confirmed late and that no longer fits (SPEC-0004 D87). */
+function drift(code: string): NonNullable<Server["pending_resource_update"]> {
+  return {
+    command_id: "cmd_01jd0000000000000000000009",
+    state: "drift",
+    error_type: `urn:halvo:problem:${code}`,
+    requested_at: "2026-11-23T09:58:00Z",
+    finished_at: "2026-11-23T10:58:00Z",
+  };
+}
+
 function serveServer(value: Server | (() => ReturnType<typeof problem>)) {
   server.use(
     onGet("/api/client/servers/{server_id}", () =>
@@ -306,6 +317,48 @@ describe("server page desired vs running (SPEC-0004 AC-53)", () => {
     expect(region).toHaveTextContent("The last resource change failed");
     expect(region).toHaveTextContent("The server already uses more disk space than the new limit.");
   });
+
+  // Task: TASK-0748 AC-03
+  it.each([
+    [
+      "en",
+      "Resources",
+      "The last resource change does not fit on the node",
+      "The node does not have enough memory left to allocate.",
+      "it keeps the new values until its next start. Then it gets the limits shown here.",
+      "A new change resolves this: one with lower values, or the same one again once the node has enough free resources.",
+      "Running with 16 GiB",
+    ],
+    [
+      "de",
+      "Ressourcen",
+      "Die letzte Ressourcenänderung passt nicht auf den Knoten",
+      "Der Knoten hat nicht mehr genug Arbeitsspeicher zum Zuteilen.",
+      "behält er die neuen Werte bis zu seinem nächsten Start. Danach gelten die hier angezeigten Limits.",
+      "Eine neue Änderung behebt das: eine mit niedrigeren Werten oder dieselbe noch einmal, sobald der Knoten genug freie Ressourcen hat.",
+      "Läuft mit 16 GiB",
+    ],
+  ] as const)(
+    "shows a late change that does not fit, why, and what to do (%s)",
+    async (locale, name, title, reason, meanwhile, todo, running) => {
+      signIn(owner);
+      const value = makeResourceServer({
+        pending_resource_update: drift("node_capacity_exceeded"),
+      });
+      if (value.applied_resources == null) throw new Error("the fixture has a container");
+      serveServer({
+        ...value,
+        applied_resources: { ...value.applied_resources, memory_mib: 16384 },
+      });
+      renderApp(`/servers/${SERVER_ID}`, { locale });
+      const region = await screen.findByRole("region", { name });
+      for (const text of [title, reason, meanwhile, todo, running]) {
+        expect(region).toHaveTextContent(text);
+      }
+      // The diagnostics are open, so that the message is seen.
+      expect(region.closest("details")).toHaveAttribute("open");
+    },
+  );
 
   // AC: SPEC-0004 AC-53
   it("shows unlimited badges with the warning text", async () => {

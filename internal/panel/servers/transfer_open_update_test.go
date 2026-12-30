@@ -38,10 +38,16 @@ func openUpdateWorld(t *testing.T) *tw {
 	w.src.SystemInfo, w.dst.SystemInfo = system(65536, 16, 1), system(4096, 4, 1)
 	w.src.MustHello(t)
 	w.dst.MustHello(t)
+	w.reportDisk(w.dst.NodeID)
+	return w
+}
+
+// reportDisk gives the node 9216 MiB of disk for servers.
+func (w *tw) reportDisk(node string) {
+	w.t.Helper()
 	w.exec(`INSERT INTO infra.node_usage (node_id, sampled_at, received_at, cpu_pressure_avg10, cpu_pressure_avg60,
 memory_available_bytes, data_capacity_bytes, data_free_bytes, data_committed_bytes, reserve_monitor_tripped)
-VALUES ($1, $2, $2, 0, 0, 1, $3, $3, 0, false)`, w.dst.NodeID, w.p.Clock.Now(), int64(10<<30))
-	return w
+VALUES ($1, $2, $2, 0, 0, 1, $3, $3, 0, false)`, node, w.p.Clock.Now(), int64(10<<30))
 }
 
 func (w *tw) create(node string, s size) paneltest.Response {
