@@ -1,6 +1,6 @@
 # Mounts and macvlan
 
-Both features give containers more of the host than the default sandbox, so both are **off until the node operator turns them on in `halvod`**; the panel alone cannot enable them (threat T-P04). Read the S-15 notes before you do.
+These features give containers more of the host than the default sandbox, so all of them are **off until the node operator turns them on in `halvod`**; the panel alone cannot enable them (threat T-P04). Read the S-15 notes before you do. The page also describes the two other network modes that a node can allow: [host](#host-network-mode) and [custom networks](#custom-networks).
 
 S-15 is the rule that containers reach neither the host ports of the daemon or panel nor link-local metadata addresses (`169.254.169.254` and friends), while other outgoing traffic stays open (game servers and plugins need the internet).
 
@@ -101,3 +101,96 @@ The server runs inside a network namespace held by a small sandbox container (`h
 - S-15 protects the node, the panel and the metadata service, **not the rest of the network**. A macvlan server sits directly on the parent interface's network and can reach every other host there. Use a network segment meant for game servers, never a management or storage network, and let that network's firewall protect its other hosts.
 - The addresses in the pool must be routable to that segment and unused by DHCP or other hosts.
 - Inbound traffic to a macvlan server bypasses the node's host firewall: filter it on the network, not with `ufw` on the node.
+
+## Host network mode
+
+A server in host mode has no network of its own (SPEC-0017). It uses the addresses of the node directly, without the Halvo bridge and without published ports. Use it only for software that does not work on the bridge, and give such servers a node of their own if you can: the mode takes away one layer of isolation, and only the rules described below replace it.
+
+### Turning host mode on
+
+1. **Node:** set `HALVOD_ALLOW_HOST_NETWORK=true` in `/etc/halvo/halvod.env`, then restart `halvod`. The installer never sets it.
+2. **Panel:** set the server's **Network mode** (**Netzwerkmodus**) to **Host** in the **Startup** section of the server's admin page (admins only). It applies at the next start.
+
+The node refuses the start with `network_mode_unavailable` if one of these conditions is not met; the daemon log names it:
+
+- The node allows the mode, as described above.
+- The panel runs on another machine. A node next to its panel cannot offer the mode.
+- Docker uses the `systemd` cgroup driver, its default on hosts with systemd. `docker info --format '{{.CgroupDriver}}'` shows it.
+- The daemon knows a DNS server outside the node: one from the settings of the node, or one that the node itself asks. The local resolver of the node (`127.0.0.53`) is closed to servers.
+
+If `ufw` or `firewalld` is active, allow the server's ports there. Its rules apply to a server in host mode. The ports of a server on the bridge are different: Docker opens them itself.
+
+### How S-15 holds in host mode
+
+Two nftables tables guard a server in host mode:
+
+- `inet halvo_host_<server>` has the rules of this server. It matches the sockets in the systemd slice of the server, `halvo-host-<server>.slice`.
+- `inet halvo_host` is there for all of them, for as long as the node allows the mode. It drops everything of a socket in such a slice unless the daemon runs that server with verified rules. This concerns a server that has stopped and left a socket with another one, a server whose rules failed, and a container that somebody starts with `docker start`.
+
+| | Allowed | Dropped |
+|---|---|---|
+| **To the server** | TCP and UDP to its own ports (allocations); answers to the connections that it opened | everything else, also answers to a connection that somebody else opened, and packets from outside that carry an address of the node, of the panel or of a Docker bridge network as their source |
+| **From the server** | the internet; the ports of the servers on this node, by the address of their allocation, but on a loopback address only its own; the database hosts and other addresses of the container access setting; answers on the connections to its own ports | every other port of the node, also on `127.0.0.1` and `::1`; `169.254.0.0/16` with the metadata address, `fd00:ec2::254` and other link-local addresses; broadcast and multicast; the panel on a non-public address; every Docker bridge network; every protocol but TCP, UDP and ICMP, except around the packets of a tunnel (see below); a source address that the node does not have |
+
+The daemon loads both tables and reads them back before the container exists, so no program of the server ever runs without them. It checks them every 10 seconds. A deviation in the table of a server, or a change that the daemon cannot apply, stops this server with `network_guard_failed`; a deviation in `inet halvo_host` stops all servers in host mode. Such a server is cut off from the network before it is stopped. If that is not possible, it is killed at once.
+
+A change of the allocations, of the container access or of Docker's networks reaches the tables of running servers within 10 seconds.
+
+The rules leave the other traffic of the node alone, for example of a VPN, of a bridge or macvlan server or of a service of yours. There is one exception, for a server that sends from the address and port of a service of yours. Until the connection tracking of the node forgets that, the service gets no datagram and no new TCP connection from the remote address and port to which the server has sent. All other remote ends still reach it.
+
+**Tunnels and VPNs.** A server can use a tunnel of the node like every other program, and the tunnel keeps working for the others. This holds for WireGuard, GRE, IPIP, 6in4, VXLAN, IPsec with and without UDP port 4500, and for every VPN whose program sends the packets itself, such as OpenVPN without data channel offload. The rules judge the packet inside the tunnel. The packet around it has to go where the server may send, so the other end cannot be on this node or in one of its Docker networks. Three details:
+
+- If your firewall only lets answers in, open the UDP port of WireGuard, or port 4500 for IPsec. What a server sends through the tunnel does not count as a question to the firewall. Without the open port, WireGuard can take about 15 seconds when a server is the first to use it after a break; `PersistentKeepalive` prevents that, too.
+- A server gets no answers on UDP port 4500, or on the port of a WireGuard interface up to 5 minutes after you removed the interface. An allocation on such a port works, also at once.
+- **Do not allow the mode on a node that has an L2TP tunnel without a keepalive.** A server in host mode cannot use such a tunnel, and it can take the tunnel from everybody else: if it is the first to send through it after a pause of about two minutes, nobody on the node gets an answer through it any more. This lasts until nobody has used the tunnel for as long again, so a server that keeps sending decides how long. A keepalive of 20 seconds or less prevents it. Two other kinds send their packets in the same way and are not tested: FOU and GUE with one fixed port on both ends, and OpenVPN with data channel offload. `disable-dco` turns the offload off, and then a server can use OpenVPN.
+
+**If you write firewall rules of your own:** the tables keep who opened a connection in its connection label (`ct label`), in the bits 32 to 127. Do not use these bits. The connection mark (`ct mark`) and the packet mark are not used.
+
+### S-15 notes for host mode
+
+- **Abstract Unix sockets are open.** Firewall rules do not apply to them, so a server in host mode can connect to every abstract socket of the node. `halvod doctor` lists them, and the services that listen on every address, in the check `host_network`. Do not allow the mode on a node where such a socket trusts whoever connects.
+- **Servers in host mode are not separated from each other as on the bridge.** They run under the same user ID and share the ports of the node, so one can take a port before another one starts. They can also hand each other open sockets; such a socket stops working when the server that opened it stops. Let only servers of one owner use the mode on a node.
+- **An allocation below port 1024 is refused.** The server has no privilege to use such a port, so the start fails with `allocation_unavailable`. The setting `net.ipv4.ip_unprivileged_port_start` of the node moves this limit, for every program on the node.
+- **A server can occupy any other free port**, although nobody reaches it there. If it holds a port that the daemon needs, the daemon stops the server and takes the port; the server shows a port conflict. Start the other services of the node before. For a UDP service that sets `SO_REUSEADDR`, as IKE daemons often do, this does not help: a server can bind the same port next to it, and then the service gets nothing any more.
+- **A program cannot connect to itself through `127.0.0.1`**, unless the server has an allocation there. Set such connections (RCON, a local database) to the address of an allocation. An allocation on a loopback address is for its own server only; no other server in host mode reaches it.
+- **Servers on the Halvo bridge do not reach a server in host mode on the same node**, unless its allocation is added to the container access, which covers TCP only.
+- **The server sees the network interfaces of the node**, and the panel shows no network traffic for it. An outgoing IP address cannot be set.
+- **Do not start the container of a server yourself after a reboot of the node before `halvod` runs.** The tables are gone then, and `halvod` loads them when it starts. Containers of Halvo never start by themselves.
+- **There is a limit for the number of allocations.** Above 4096 entries in the rules, where ports in a row on one address count as one, the servers in host mode no longer reach the ports of the servers on this node. The daemon log says so. Everything else works on.
+- **If you take the permission back** and restart `halvod`, it stops the servers that still run in host mode and removes their tables. `inet halvo_host` goes as well, once nothing of these servers is left in the kernel, and at the latest with the next reboot.
+
+## Custom networks
+
+A server can join a Docker network that you created yourself, for example to reach a database container that is on no other network (SPEC-0017).
+
+### Turning a custom network on
+
+1. **Create the network** with Docker. The daemon never creates, changes or removes it.
+
+   ```sh
+   sudo docker network create backend
+   ```
+
+2. **Node:** name it in `/etc/halvo/halvod.env`, then restart `halvod`. Several names are separated by commas, 32 at most.
+
+   ```sh
+   HALVOD_CUSTOM_NETWORK=backend
+   ```
+
+3. **Panel:** set the server's **Network mode** (**Netzwerkmodus**) to **Custom network** (**Eigenes Docker-Netzwerk**) in the **Startup** section of the server's admin page, and choose the network. It applies at the next start.
+
+The daemon offers a network with the driver `bridge`, `macvlan` or `ipvlan`, the scope `local` and an IPv4 subnet between `/8` and `/30`; the drivers `macvlan` and `ipvlan` also need a gateway. It never offers the networks of Halvo, `host`, `none` and `default`. If it leaves out a network of the list, the daemon log says why (`a network of --custom-network is not offered`).
+
+- With the driver `bridge` the server keeps its allocations, and Docker publishes their ports. Allocations with an IPv6 address are refused.
+- With `macvlan` or `ipvlan` it gets an address of the network instead, from its `--ip-range` if it has one. Nothing is published on the node.
+
+### How S-15 holds in custom networks
+
+The server runs in the network namespace of a sandbox container, behind the same guard table as [in the macvlan mode](#how-s-15-holds-on-macvlan), whatever the driver is. Only the other addresses of the network are open to it in addition. The gateway of the network, the node, the panel and the metadata addresses stay closed. If the table is changed, or the network is removed or replaced, the server stops with `network_guard_failed`.
+
+### S-15 notes for custom networks
+
+- **The server reaches everything in the network**, on every port. Put only containers and hosts there that it may reach, and never the panel, its database or a service without a login.
+- **The container access setting does not apply**, and the server does not reach other servers through the address of the node. Put both into the same network instead.
+- **The gateway cannot be the DNS server.** If the router of a `macvlan` or `ipvlan` network is the only DNS server that the node knows, set other DNS servers in the settings of the node.
+- **The gateway gets no answer either.** On a `macvlan` or `ipvlan` network this concerns connections that arrive with the address of the router itself, for example through NAT loopback. Players elsewhere on the LAN and on the internet are not affected.

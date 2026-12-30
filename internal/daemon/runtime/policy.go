@@ -13,6 +13,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/egg/template"
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/image"
+	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"google.golang.org/protobuf/proto"
@@ -301,21 +302,69 @@ func IsMacvlan(s *daemonv1.ServerSpec) bool {
 	return s.GetNetwork().GetMode() == daemonv1.NetworkMode_NETWORK_MODE_MACVLAN
 }
 
+// IsHost reports a spec in network mode HOST (SPEC-0017 D3).
+func IsHost(s *daemonv1.ServerSpec) bool {
+	return s.GetNetwork().GetMode() == daemonv1.NetworkMode_NETWORK_MODE_HOST
+}
+
+// IsCustom reports a spec in network mode CUSTOM (SPEC-0017 D4).
+func IsCustom(s *daemonv1.ServerSpec) bool {
+	return s.GetNetwork().GetMode() == daemonv1.NetworkMode_NETWORK_MODE_CUSTOM
+}
+
+// OffBridge reports a spec whose server is not on the Halvo bridge: a guard of
+// its own has to be in place before it starts.
+func OffBridge(s *daemonv1.ServerSpec) bool { return IsMacvlan(s) || IsHost(s) || IsCustom(s) }
+
+// Endpoint is the address and port the game binds, in SERVER_IP and SERVER_PORT
+// and in the template keys server.ip and server.container_port. In network mode
+// HOST nothing is mapped, so they are those of the primary allocation; without
+// one, and in every other mode, they are the wildcard and container_port.
+func Endpoint(s *daemonv1.ServerSpec) (ip string, port uint32) {
+	if IsHost(s) {
+		for _, p := range s.GetPorts() {
+			if p.GetPrimary() {
+				return p.GetHostIp(), p.GetHostPort()
+			}
+		}
+	}
+	return "0.0.0.0", s.GetContainerPort()
+}
+
 // ValidateNetwork is the configuration-free part of ServerSpec.network
-// (SPEC-0013 D1, D3, D32(2); fail closed): an unknown mode, addresses on a
-// bridge spec, or a MACVLAN spec with ports, an egress address or a
-// non-canonical IPv4 address or gateway is validation_failed. Whether the
-// daemon offers macvlan and the address is in the pool is decided at the
-// start (macvlan_unavailable, T-P04).
+// (SPEC-0013 D1, D3, D32(2); SPEC-0017 D3, D4; fail closed): an unknown mode
+// and fields that do not belong to the mode are validation_failed. BRIDGE and
+// HOST have no address, only CUSTOM has a network name, and only BRIDGE an
+// egress address. MACVLAN has a canonical IPv4 address and gateway and no
+// ports; CUSTOM either that or neither address, depending on the driver of the
+// network. Whether the node offers the mode, the network and the address is
+// decided at the start (macvlan_unavailable, network_mode_unavailable, T-P04).
 func ValidateNetwork(s *daemonv1.ServerSpec) error {
 	n := s.GetNetwork()
-	switch n.GetMode() {
+	mode := n.GetMode()
+	addressed := n.GetAddressV4() != "" || n.GetGateway() != ""
+	switch mode {
 	case daemonv1.NetworkMode_NETWORK_MODE_UNSPECIFIED, daemonv1.NetworkMode_NETWORK_MODE_BRIDGE:
-		if n.GetAddressV4() != "" || n.GetGateway() != "" {
+		if addressed || n.GetNetworkName() != "" {
 			return Failure("validation_failed")
 		}
 		return nil
+	case daemonv1.NetworkMode_NETWORK_MODE_HOST:
+		if addressed || n.GetNetworkName() != "" || s.GetEgressIp() != "" {
+			return Failure("validation_failed")
+		}
+		return nil
+	case daemonv1.NetworkMode_NETWORK_MODE_CUSTOM:
+		if !network.ValidCustomName(n.GetNetworkName()) || s.GetEgressIp() != "" {
+			return Failure("validation_failed")
+		}
+		if !addressed {
+			return nil
+		}
 	case daemonv1.NetworkMode_NETWORK_MODE_MACVLAN:
+		if n.GetNetworkName() != "" {
+			return Failure("validation_failed")
+		}
 	default:
 		return Failure("validation_failed")
 	}

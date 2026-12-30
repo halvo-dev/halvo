@@ -67,9 +67,12 @@ type Options struct {
 	Activity *activity.Recorder
 	// Transfers runs SPEC-0011 transfers; nil refuses them (not_implemented).
 	Transfers Transfers
-	// Macvlan is the SPEC-0013 macvlan mode; nil refuses macvlan starts
-	// with macvlan_unavailable.
-	Macvlan Macvlan
+	// Macvlan is the SPEC-0013 macvlan mode and the operator's networks of
+	// SPEC-0017 D4; nil refuses such starts with macvlan_unavailable or
+	// network_mode_unavailable. HostNetwork is the mode HOST of SPEC-0017 D3;
+	// nil refuses it with network_mode_unavailable.
+	Macvlan     Macvlan
+	HostNetwork HostNetwork
 	// Updates is the SPEC-0012 daemon self-update; nil refuses
 	// UpdateDaemon (not_implemented).
 	Updates Updates

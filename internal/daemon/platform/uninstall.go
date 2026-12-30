@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/halvo/halvo/internal/daemon/doctor"
+	"github.com/halvo/halvo/internal/daemon/network/hostnet"
+	"github.com/halvo/halvo/internal/daemon/network/macvlan"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
@@ -39,13 +41,9 @@ const NodeInstallLog = "/var/log/halvo-node-install.log"
 // dockerConfiguredMarker records that node.sh configured Docker.
 const dockerConfiguredMarker = ".docker-configured-by-halvo"
 
-// daemonNetworks are the Docker networks the daemon creates (the bridge
-// network with its link halvo0, and the macvlan network), daemonNFTTable the
-// nftables table of its network guard (TASK-0263).
-var (
-	daemonNetworks = []string{"halvo", "halvo-macvlan"}
-	daemonNFTTable = []string{"inet", "halvo"}
-)
+// daemonNetworks are the Docker networks the daemon creates: the bridge
+// network with its link halvo0, and the macvlan network (TASK-0263).
+var daemonNetworks = []string{"halvo", "halvo-macvlan"}
 
 // holderImageLabel marks the netns-holder images halvod builds itself for
 // macvlan servers (internal/daemon/network/macvlan, LABEL at import). They
@@ -59,7 +57,7 @@ const holderImageLabel = "halvo.netns_holder.sha256"
 // operator may point it at a shared directory (review H1).
 var daemonStateEntries = []string{
 	"node.json", "node.key", "node.key.pending", "daemon.db", "daemon.db-wal", "daemon.db-shm", store.EnrollmentFile, HostKeyName,
-	"macvlan.json", "container-access.status", bridgeStatus, "firewall.state", "panel-addrs", mountNamespaceFile,
+	macvlan.StateFile, hostnet.StateFile, "container-access.status", bridgeStatus, "firewall.state", "panel-addrs", mountNamespaceFile,
 	"migration", "install-scripts", "config-staging",
 	// D9 accounts, the status files and the D52 ACME cache.
 	"etc", "machine-id", orphansStatus, remoteSettingsStatus, limitsState, doctor.ScratchStateFile, "acme",
@@ -82,6 +80,10 @@ type Containers interface {
 	ListTasks(context.Context) ([]runtime.TaskState, error)
 	Kill(context.Context, string) error
 	Remove(context.Context, string) error
+	// ListSandboxes and RemoveSandbox are about the containers that hold the
+	// network of a macvlan server or of a server in an operator's network.
+	ListSandboxes(context.Context) ([]macvlan.SandboxState, error)
+	RemoveSandbox(context.Context, string) error
 }
 
 // UninstallOptions configures `halvod uninstall [--purge]`.
@@ -112,6 +114,8 @@ type UninstallOptions struct {
 	DpkgLock func() (int, bool)
 	Sleep    func(context.Context, time.Duration)
 	LockWait time.Duration
+	// CgroupRoot is /sys/fs/cgroup unless a test sets it.
+	CgroupRoot string
 	// Mountinfo opens the mount table (/proc/self/mountinfo), Unmount
 	// unmounts one mount point without following its last component and
 	// EvalSymlinks resolves a path; nil uses the host's (tests set them).
@@ -122,16 +126,19 @@ type UninstallOptions struct {
 
 // Uninstall stops and removes the halvod service and package. Without
 // --purge it keeps the state, every server's data, the backups and the
-// update directory, and leaves the containers alone.
+// update directory, and leaves the containers alone. The network rules that
+// guard the containers stay too; the one that could affect the node's own
+// traffic goes, unless a macvlan server runs (releaseParent).
 //
 // --purge refuses on a host with a Halvo panel and when Docker cannot be
 // reached. Otherwise it lists exactly what it deletes, asks for
-// PurgeConfirmation, stops the daemon, stops and removes Halvo's server and
-// task containers (any failure aborts before anything is deleted), unmounts
+// PurgeConfirmation, stops the daemon, stops and removes Halvo's server, task
+// and network containers (any failure aborts before anything is deleted), unmounts
 // every mount strictly below the paths it deletes and below the mount
 // staging directory (the per-server quota bind mounts and staging mounts,
 // deepest first; a mount that stays aborts before anything is deleted and
-// is named, TASK-0257), purges the package and deletes only daemon-owned
+// is named, TASK-0257), removes the daemon's Docker networks, holder images,
+// slices and nftables tables, purges the package and deletes only daemon-owned
 // paths: the server, backup, install-log, volume and update directories,
 // the daemon's own entries in the state directory, the env file and
 // node.sh's data-path certificate directory (with its private key; kept
@@ -165,6 +172,9 @@ func Uninstall(ctx context.Context, o UninstallOptions) int {
 	if o.LockWait == 0 {
 		o.LockWait = DpkgLockWait
 	}
+	if o.CgroupRoot == "" {
+		o.CgroupRoot = "/sys/fs/cgroup"
+	}
 	if o.Mountinfo == nil {
 		o.Mountinfo = hostMountinfo
 	}
@@ -183,6 +193,7 @@ func Uninstall(ctx context.Context, o UninstallOptions) int {
 	code := 0
 	stopUnit(ctx, o, &code)
 	dpkgStep(ctx, o, &code, "remove the halvod package", "--remove", packageName)
+	releaseParent(ctx, o, &code)
 	say(o.Out, "kept: the node state, every server's data and the backups in")
 	for _, d := range []string{c.ServersDir, c.BackupsDir, c.InstallLogDir, c.VolumeDir, c.StateDir, c.UpdateDir} {
 		say(o.Out, "  "+d)
@@ -190,7 +201,7 @@ func Uninstall(ctx context.Context, o UninstallOptions) int {
 	if _, err := os.Lstat(o.TLSDir); err == nil {
 		say(o.Out, "  "+o.TLSDir+" (the data-path certificate and key)")
 	}
-	say(o.Out, "server containers were not touched; run halvod uninstall --purge to delete everything")
+	say(o.Out, "server containers were not touched, and the network rules that guard them stay until the next reboot; run halvod uninstall --purge to delete everything")
 	return code
 }
 
@@ -244,7 +255,7 @@ func purge(ctx context.Context, o UninstallOptions) int {
 	if len(containers) == 0 && len(targets) == 0 && len(mounts) == 0 && len(networkLeftovers(ctx, o)) == 0 {
 		// No data is left, so there is nothing to confirm. Only skip the
 		// package steps when dpkg confirms a complete purge (TASK-0420).
-		say(o.Out, "nothing left to purge: no Halvo container, path, mount, Docker network, nftables table or Halvo-labeled image remains")
+		say(o.Out, "nothing left to purge: no Halvo container, path, mount, Docker network, nftables table, slice or Halvo-labeled image remains")
 		code := 0
 		if !packagePurged(ctx, o.System) {
 			stopUnit(ctx, o, &code)
@@ -272,7 +283,7 @@ func purge(ctx context.Context, o UninstallOptions) int {
 			say(o.Out, "    "+m)
 		}
 	}
-	sayf(o.Out, "  the Docker networks %s (with the bridge halvo0), the nftables table %s and halvod's own images (label %s), where present\n", strings.Join(daemonNetworks, ", "), strings.Join(daemonNFTTable, " "), holderImageLabel)
+	sayf(o.Out, "  the Docker networks %s (with the bridge halvo0), the nftables tables %s and inet halvo_host_<server>, the slices halvo-host-<server>.slice and halvod's own images (label %s), where present\n", strings.Join(daemonNetworks, ", "), strings.Join(daemonTables, ", "), holderImageLabel)
 	sayf(o.Out, "Everything else, including the rest of %s, is kept.\nType %q to continue: ", c.StateDir, PurgeConfirmation)
 	line, _ := bufio.NewReader(io.LimitReader(o.In, 256)).ReadString('\n')
 	if strings.TrimSpace(line) != PurgeConfirmation {
@@ -292,6 +303,19 @@ func purge(ctx context.Context, o UninstallOptions) int {
 			return 1
 		}
 		sayf(o.Out, "removed container %s\n", id)
+	}
+	// They go after the servers, which use their network.
+	sandboxes, err := o.Containers.ListSandboxes(ctx)
+	if err != nil {
+		sayf(o.Out, "aborted: listing the network containers failed (%v); no data was deleted\n", err)
+		return 1
+	}
+	for _, s := range sandboxes {
+		if err := o.Containers.RemoveSandbox(ctx, s.ID); err != nil {
+			sayf(o.Out, "aborted: removing container %s failed (%v); no data was deleted\n", s.ID, err)
+			return 1
+		}
+		sayf(o.Out, "removed container %s\n", s.ID)
 	}
 	// The containers are gone, so nothing holds the mounts below the data
 	// any more; a mount left there keeps its directory from being deleted
@@ -375,8 +399,8 @@ func panelInstalled(ctx context.Context, sys selfupdate.System, stateDir string)
 	return false, ""
 }
 
-// networkLeftovers names the daemon's Docker networks, nftables table and
-// labeled images that still exist. A tool that cannot run (no Docker CLI,
+// networkLeftovers names the daemon's Docker networks, labeled images, slices
+// and nftables tables that still exist. A tool that cannot run (no Docker CLI,
 // no nft) finds nothing.
 func networkLeftovers(ctx context.Context, o UninstallOptions) []string {
 	var out []string
@@ -403,31 +427,32 @@ func networkLeftovers(ctx context.Context, o UninstallOptions) []string {
 			}
 		}
 	}
-	if _, err := o.System.Run(ctx, "nft", append([]string{"list", "table"}, daemonNFTTable...)...); err == nil {
-		out = append(out, "table "+strings.Join(daemonNFTTable, " "))
+	for _, slice := range leftoverSlices(o) {
+		out = append(out, "slice "+slice)
+	}
+	for _, table := range leftoverTables(ctx, o) {
+		out = append(out, "table "+table)
 	}
 	return out
 }
 
 // removeNetworks removes the daemon's Docker networks (the bridge halvo0
-// goes with its network), its nftables table (TASK-0263) and its labeled
-// images (TASK-0283) after the containers are gone.
+// goes with its network), its labeled images (TASK-0283), its slices and its
+// nftables tables (TASK-0263) after the containers are gone.
 func removeNetworks(ctx context.Context, o UninstallOptions, code *int) {
 	for _, l := range networkLeftovers(ctx, o) {
 		kind, name, _ := strings.Cut(l, " ")
 		switch kind {
 		case "network":
 			uninstallStep(ctx, o, code, "remove the Docker network "+name, "docker", "network", "rm", "--", name)
-			continue
 		case "image":
 			uninstallStep(ctx, o, code, "remove the Docker image "+name, "docker", "image", "rm", "--", name)
-			continue
 		}
-		uninstallStep(ctx, o, code, "delete the nftables table "+name, "nft", append([]string{"delete", "table"}, daemonNFTTable...)...)
 	}
+	removeTables(ctx, o, code, leftoverTables(ctx, o), removeSlices(ctx, o, code))
 }
 
-// halvoContainers describes Halvo's server and task containers.
+// halvoContainers describes Halvo's server, task and network containers.
 func halvoContainers(ctx context.Context, c Containers) ([]string, error) {
 	servers, err := c.List(ctx)
 	if err != nil {
@@ -437,12 +462,19 @@ func halvoContainers(ctx context.Context, c Containers) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	sandboxes, err := c.ListSandboxes(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out []string
 	for _, s := range servers {
 		out = append(out, s.ID+" (server "+s.ServerID+")")
 	}
 	for _, t := range tasks {
 		out = append(out, t.ID+" (task "+t.Name+")")
+	}
+	for _, s := range sandboxes {
+		out = append(out, s.ID+" (network of server "+s.ServerID+")")
 	}
 	return out, nil
 }

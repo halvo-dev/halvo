@@ -184,6 +184,8 @@ func (a *actor) exitReason(code int32) daemonv1.ExitReason {
 			return daemonv1.ExitReason_EXIT_REASON_DISK_RESERVE_REACHED
 		case strings.HasPrefix(c.ID, networkPrefix):
 			return daemonv1.ExitReason_EXIT_REASON_NETWORK_GUARD_FAILED
+		case strings.HasPrefix(c.ID, portPrefix):
+			return daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT
 		}
 	}
 	if len(a.open("stop")) > 0 {
@@ -294,8 +296,9 @@ func (a *actor) resumeArgv(observed *runtime.Container) {
 // InternalStop stops a running server with its stop method and kill
 // deadline through a journaled internal stop command (the measurement's
 // internal-stop:disk:<scan>, the reserve monitor's internal-stop:reserve:,
-// the migration's internal-stop:migration:). The stops of the measurement and
-// of the reserve monitor are safety stops. A stopped server is a no-op.
+// the migration's internal-stop:migration:). The stops of the measurement, of
+// the reserve monitor and for a port are safety stops. A stopped server is a
+// no-op.
 func (m *Manager) InternalStop(ctx context.Context, id, prefix string) error {
 	m.mu.Lock()
 	a := m.actors[id]
@@ -308,7 +311,7 @@ func (m *Manager) InternalStop(ctx context.Context, id, prefix string) error {
 	}
 	defer m.releaseActor(a)
 	return a.call(ctx, func() error {
-		if prefix == diskPrefix || prefix == reservePrefix {
+		if prefix == diskPrefix || prefix == reservePrefix || prefix == portPrefix {
 			return a.safetyStop(prefix)
 		}
 		if a.spec == nil || a.record.State == daemonv1.ServerState_SERVER_STATE_OFFLINE || a.record.State == daemonv1.ServerState_SERVER_STATE_STOPPING {
@@ -330,11 +333,13 @@ const (
 // safetyStop stops the server for the disk quota, the disk reserve or the
 // network guard: with its stop method, but it is killed after 30 s at the
 // latest. A stop that is already running and may take longer ends then, too.
-func (a *actor) safetyStop(prefix string) error {
+func (a *actor) safetyStop(prefix string) error { return a.stopWithin(prefix, safetyStopTimeout) }
+
+func (a *actor) stopWithin(prefix string, limit time.Duration) error {
 	if a.spec == nil || a.record.State == daemonv1.ServerState_SERVER_STATE_OFFLINE {
 		return nil
 	}
-	timeout := min(time.Duration(a.spec.GetStopTimeoutSeconds())*time.Second, safetyStopTimeout)
+	timeout := min(time.Duration(a.spec.GetStopTimeoutSeconds())*time.Second, limit)
 	if a.record.State != daemonv1.ServerState_SERVER_STATE_STOPPING {
 		return a.internalStop(prefix, timeout)
 	}

@@ -64,7 +64,9 @@ type Runtime struct {
 	config  Config
 	RootDir string
 	// ServerVersion is the Docker version reported at startup (D47).
-	ServerVersion           string
+	ServerVersion string
+	// CgroupDriver is Docker's cgroup driver, "systemd" or "cgroupfs".
+	CgroupDriver            string
 	swapAccountingSupported bool
 	// sealCgroup and ownCgroup are cgroup.Seal and cgroup.Own; tests replace
 	// them.
@@ -97,7 +99,7 @@ func New(ctx context.Context, cfg Config) (*Runtime, error) {
 		_ = c.Close()
 		return nil, errors.New("docker: cgroup v2 required; switch the host to the unified hierarchy")
 	}
-	return &Runtime{client: c, config: cfg, RootDir: info.Info.DockerRootDir, ServerVersion: info.Info.ServerVersion, swapAccountingSupported: info.Info.SwapLimit, kernelOOM: kernelOOM, sealCgroup: cgroup.Seal, ownCgroup: cgroup.Own, sealLeft: make(chan struct{}, 1)}, nil
+	return &Runtime{client: c, config: cfg, RootDir: info.Info.DockerRootDir, ServerVersion: info.Info.ServerVersion, CgroupDriver: info.Info.CgroupDriver, swapAccountingSupported: info.Info.SwapLimit, kernelOOM: kernelOOM, sealCgroup: cgroup.Seal, ownCgroup: cgroup.Own, sealLeft: make(chan struct{}, 1)}, nil
 }
 
 func (r *Runtime) Close() error { return r.client.Close() }
@@ -236,6 +238,7 @@ func (r *Runtime) inspect(ctx context.Context, id string) (*runtime.Container, e
 		out.Cpuset = c.HostConfig.CpusetCpus
 		out.IOWeight = uint32(c.HostConfig.BlkioWeight)
 		out.LogBytes = logBytes(c.HostConfig.LogConfig.Config)
+		out.HostNetwork, out.CgroupParent = c.HostConfig.NetworkMode.IsHost(), c.HostConfig.CgroupParent
 		if c.HostConfig.NetworkMode.IsContainer() {
 			out.NetworkContainer = c.HostConfig.NetworkMode.ConnectedContainer()
 		}
@@ -388,11 +391,15 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 	}
 	values := r.values()
+	if l.Host != nil && !validHostNetwork(s, l) || runtime.OffBridge(s) && l.Network {
+		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
+	}
+	ip, port := runtime.Endpoint(s)
 	env := []string{
 		// SPEC-0004 D18: SERVER_MEMORY is the planner heap, not the limit.
 		"SERVER_MEMORY=" + strconv.FormatUint(uint64(l.HeapMiB), 10),
-		"SERVER_IP=0.0.0.0",
-		"SERVER_PORT=" + strconv.FormatUint(uint64(s.GetContainerPort()), 10),
+		"SERVER_IP=" + ip,
+		"SERVER_PORT=" + strconv.FormatUint(uint64(port), 10),
 		"TZ=" + cmp.Or(l.Timezone, values.Timezone, "UTC"),
 	}
 	vars := make([]string, 0, len(s.GetEnvironment()))
@@ -466,6 +473,9 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 	// machine ID, read-only; the host's machine ID is never mounted.
 	if r.config.Identity != nil {
 		passwd, group := r.config.Identity.Accounts()
+		if l.Host != nil {
+			passwd, group = l.Host.Passwd, l.Host.Group
+		}
 		machineID, err := r.config.Identity.MachineID(s.GetServerId())
 		if err != nil || !mounttarget.ValidPath(passwd) || !mounttarget.ValidPath(group) || !mounttarget.ValidPath(machineID) {
 			return client.ContainerCreateOptions{}, runtime.Failure("runtime_failed")
@@ -484,8 +494,19 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		host.Mounts = append(host.Mounts, mount.Mount{Type: mount.TypeBind, Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly, BindOptions: &mount.BindOptions{Propagation: mount.PropagationRPrivate, NonRecursive: true}})
 	}
 	options := client.ContainerCreateOptions{Name: "halvo-" + s.GetServerId(), Config: config, HostConfig: host}
+	if l.Host != nil {
+		// SPEC-0017 D3: the host's network, in the slice the verified rules of
+		// this server match. Docker refuses it together with a user namespace.
+		// The extra host replaces the copy of the host's own hosts file.
+		name := hostname(s.GetServerId())
+		host.NetworkMode, host.UsernsMode, host.CgroupParent = "host", "host", l.Host.Slice
+		config.User = fmt.Sprintf("%d:%d", l.Host.UID, l.Host.GID)
+		config.Hostname, host.ExtraHosts = name, []string{name + ":127.0.0.1"}
+		host.Mounts = append(host.Mounts, mount.Mount{Type: mount.TypeBind, Source: l.Host.Resolver, Target: "/etc/resolv.conf", ReadOnly: true, BindOptions: &mount.BindOptions{Propagation: mount.PropagationRPrivate, NonRecursive: true}})
+		return options, nil
+	}
 	if l.NetworkContainer != "" {
-		// SPEC-0013 D4, D22: a macvlan server joins its verified sandbox's
+		// SPEC-0013 D4, D22, SPEC-0017 D4: the server joins its verified sandbox's
 		// netns by full container ID; no bridge, no published ports.
 		if l.Network || len(l.Ports) > 0 || !validContainerID(l.NetworkContainer) {
 			return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
@@ -517,6 +538,15 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		options.NetworkingConfig = &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{networkName: {Aliases: []string{hostname(s.GetServerId())}}}}
 	}
 	return options, nil
+}
+
+// validHostNetwork checks a launch into the host's network (SPEC-0017 D3): only
+// for a server in that mode, in its own slice, never as root, and with nothing
+// of the other modes.
+func validHostNetwork(s *daemonv1.ServerSpec, l runtime.Launch) bool {
+	h := l.Host
+	return runtime.IsHost(s) && !l.Network && len(l.Ports) == 0 && l.NetworkContainer == "" &&
+		h.Slice == runtime.HostSlice(s.GetServerId()) && h.UID > 0 && h.GID > 0 && mounttarget.ValidPath(h.Resolver)
 }
 
 // validContainerID accepts only a full 64-hex Docker container ID.

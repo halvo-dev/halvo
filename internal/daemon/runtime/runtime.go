@@ -54,6 +54,11 @@ type Container struct {
 	// LogBytes is what the container may use for its log with the limits it was
 	// created with; 0 is unknown.
 	LogBytes uint64
+	// HostNetwork is set for a container in the host's network namespace
+	// (SPEC-0017 D3), CgroupParent is the slice it was created in ("" for
+	// Docker's own).
+	HostNetwork  bool
+	CgroupParent string
 	// IOWeight is the BlkioWeight Docker kept for the container (0 when
 	// none was asked for or Docker discarded it; SPEC-0014 D49).
 	IOWeight uint32
@@ -124,15 +129,39 @@ type Launch struct {
 	// Timezone is the server's own TZ, a name KnownZone accepted; "" is the
 	// zone of the node.
 	Timezone string
-	// NetworkContainer is the verified macvlan sandbox the container joins
-	// (NetworkMode container:<id>, SPEC-0013 D4, D22); it excludes Network
-	// and Ports.
+	// NetworkContainer is the verified sandbox the container of a server in
+	// network mode MACVLAN or CUSTOM joins (NetworkMode container:<id>,
+	// SPEC-0013 D4, D22; SPEC-0017 D4); it excludes Network and Ports.
 	NetworkContainer string
+	// Host puts the container into the host's network namespace, behind a
+	// verified guard (SPEC-0017 D3); it excludes Network, Ports and
+	// NetworkContainer. Without it, the container of a server in network mode
+	// HOST has no network.
+	Host *HostNetwork
 	// IOWeight is Docker's BlkioWeight (cgroup v2 io.bfq.weight or
 	// io.weight), 10–1000; 0 applies none (SPEC-0014 D23, D49: only when the
 	// node's data device supports it).
 	IOWeight uint32
 }
+
+// HostNetwork is what the guard of a server in network mode HOST hands to its
+// container (SPEC-0017 D3). Docker does not combine the host's network with a
+// user namespace, so the process has the host IDs itself.
+type HostNetwork struct {
+	// Slice is the systemd slice the rules of the guard match, always
+	// HostSlice of the server.
+	Slice string
+	// UID and GID are the host IDs of the container user, as with a user
+	// namespace: the owner of the server's files stays the same.
+	UID, GID int
+	// Resolver is the host path of the resolv.conf, Passwd and Group those of
+	// the account files with UID and GID; all are mounted read-only.
+	Resolver, Passwd, Group string
+}
+
+// HostSlice is the systemd slice of a server in network mode HOST. The ID is a
+// valid server ID and holds no "-", which would nest the slice deeper.
+func HostSlice(serverID string) string { return "halvo-host-" + serverID + ".slice" }
 
 // Labeled is a container that carries the halvo.server_id label, as
 // listed (SPEC-0014 D2): ServerID is the label value as found, possibly not

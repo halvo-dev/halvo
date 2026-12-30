@@ -280,7 +280,7 @@ func (n *mvNode) server(m *macvlan.Manager, addr string) *mvServer {
 	ctx := t.Context()
 	spec := dockerSpec()
 	spec.Network = mvNet(addr)
-	sandbox, err := m.Prepare(ctx, spec.GetServerId(), spec.GetNetwork())
+	sandbox, err := m.Prepare(ctx, spec.GetServerId(), spec.GetNetwork(), nil)
 	if err != nil {
 		t.Fatalf("prepare %s: %v", addr, err)
 	}
@@ -450,7 +450,7 @@ func TestRootMacvlanGuard(t *testing.T) {
 
 	// Negative 2 (T-P04): without --macvlan-parent nothing is created.
 	off := n.manager("")
-	if _, err := off.Prepare(t.Context(), ids.New(ids.Server), mvNet(mvAddrA)); !errors.Is(err, macvlan.ErrUnavailable) {
+	if _, err := off.Prepare(t.Context(), ids.New(ids.Server), mvNet(mvAddrA), nil); !errors.Is(err, macvlan.ErrUnavailable) {
 		t.Fatalf("without the flag: %v", err)
 	}
 	if nw, _ := r.MacvlanNetwork(t.Context()); nw != nil {
@@ -784,7 +784,7 @@ func TestRootMacvlanGuard(t *testing.T) {
 	t.Run("restarted sandbox is detected before the server starts", func(t *testing.T) {
 		spec := dockerSpec()
 		spec.Network = mvNet("192.168.77.137")
-		sandbox, err := m.Prepare(t.Context(), spec.GetServerId(), spec.GetNetwork())
+		sandbox, err := m.Prepare(t.Context(), spec.GetServerId(), spec.GetNetwork(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -824,7 +824,7 @@ func TestRootMacvlanGuard(t *testing.T) {
 		if err := m4.Start(t.Context()); !errors.Is(err, macvlan.ErrGuardFailed) {
 			t.Fatalf("start with a deviating network: %v", err)
 		}
-		if _, err := m4.Prepare(t.Context(), ids.New(ids.Server), mvNet("192.168.77.138")); !errors.Is(err, macvlan.ErrGuardFailed) {
+		if _, err := m4.Prepare(t.Context(), ids.New(ids.Server), mvNet("192.168.77.138"), nil); !errors.Is(err, macvlan.ErrGuardFailed) {
 			t.Fatalf("deviating network adopted: %v", err)
 		}
 		sh(t, "docker", "network", "rm", macvlan.NetworkName)

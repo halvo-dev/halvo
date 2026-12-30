@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,8 +17,10 @@ import (
 	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/network/macvlan"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/client"
 )
 
@@ -115,6 +119,200 @@ func TestMacvlanCreateOptions(t *testing.T) {
 		if _, err = r.createOptions(s, l, nil); runtime.Code(err) != "validation_failed" {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// hostSpec is a server in network mode HOST with one allocation.
+func hostSpec() *daemonv1.ServerSpec {
+	s := dockerSpec()
+	s.ContainerPort = 25565
+	s.Network = &daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_HOST}
+	s.Ports = []*daemonv1.PortBinding{{HostIp: "203.0.113.7", HostPort: 25570, ContainerPort: 25565, Primary: true}}
+	return s
+}
+
+// SPEC-0017 D3: the container of a server in network mode HOST has the host's
+// network only in the slice of its guard, with the unprivileged host IDs, and
+// keeps every other limit of a server on the bridge.
+//
+// Task: TASK-0559 AC-01, AC-02
+// Threat: T-N03
+func TestAttackHostCreateOptions(t *testing.T) {
+	s := hostSpec()
+	r := &Runtime{config: Config{UID: 988, GID: 988, Policy: testPolicy(s.GetImage()), LogMaxSize: "10m", LogMaxFile: 3}}
+	good := func() runtime.Launch {
+		return runtime.Launch{Command: "command", Image: s.GetImage(), Argv: []string{"/halvo-test-server"}, HeapMiB: 32,
+			Host: &runtime.HostNetwork{Slice: runtime.HostSlice(s.GetServerId()), UID: 100988, GID: 100988, Resolver: "/var/lib/halvod/etc/host-network/resolv.conf"}}
+	}
+	options, err := r.createOptions(s, good(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, c := options.HostConfig, options.Config
+	if !h.NetworkMode.IsHost() || !h.UsernsMode.IsHost() || h.CgroupParent != "halvo-host-"+s.GetServerId()+".slice" || c.User != "100988:100988" {
+		t.Fatalf("network %q, userns %q, slice %q, user %q", h.NetworkMode, h.UsernsMode, h.CgroupParent, c.User)
+	}
+	if h.PidMode.IsHost() || h.IpcMode.IsHost() || h.UTSMode.IsHost() || h.Privileged || len(h.CapAdd) != 0 || fmt.Sprint(h.CapDrop) != "[ALL]" || !h.ReadonlyRootfs || !slices.Contains(h.SecurityOpt, "no-new-privileges:true") || h.PidsLimit == nil || h.Memory == 0 {
+		t.Fatalf("limits %+v", h)
+	}
+	// Nothing is published, and no option changes the host's own network.
+	if len(h.PortBindings) != 0 || len(c.ExposedPorts) != 0 || options.NetworkingConfig != nil || len(h.Sysctls) != 0 || len(h.DNS) != 0 {
+		t.Fatalf("ports %v, sysctls %v, dns %v", h.PortBindings, h.Sysctls, h.DNS)
+	}
+	resolver := slices.IndexFunc(h.Mounts, func(m mount.Mount) bool { return m.Target == "/etc/resolv.conf" })
+	if resolver < 0 || !h.Mounts[resolver].ReadOnly || h.Mounts[resolver].Source != "/var/lib/halvod/etc/host-network/resolv.conf" {
+		t.Fatalf("mounts %+v", h.Mounts)
+	}
+	// The game binds its allocation itself.
+	if !slices.Contains(c.Env, "SERVER_IP=203.0.113.7") || !slices.Contains(c.Env, "SERVER_PORT=25570") {
+		t.Fatalf("environment %v", c.Env)
+	}
+	for name, change := range map[string]func(*runtime.Launch){
+		"another slice":       func(l *runtime.Launch) { l.Host.Slice = "system.slice" },
+		"root":                func(l *runtime.Launch) { l.Host.UID = 0 },
+		"the root group":      func(l *runtime.Launch) { l.Host.GID = 0 },
+		"no resolver":         func(l *runtime.Launch) { l.Host.Resolver = "" },
+		"a relative resolver": func(l *runtime.Launch) { l.Host.Resolver = "../resolv.conf" },
+		"with the bridge":     func(l *runtime.Launch) { l.Network = true },
+		"with a sandbox":      func(l *runtime.Launch) { l.NetworkContainer = strings.Repeat("ab", 32) },
+		"with published ports": func(l *runtime.Launch) {
+			l.Ports = []runtime.PortBinding{{HostIP: netip.MustParseAddr("0.0.0.0"), HostPort: 25570, ContainerPort: 25565, Primary: true}}
+		},
+	} {
+		l := good()
+		change(&l)
+		if _, err = r.createOptions(s, l, nil); runtime.Code(err) != "validation_failed" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, mode := range map[string]*daemonv1.ServerNetwork{"bridge": nil, "macvlan": {Mode: daemonv1.NetworkMode_NETWORK_MODE_MACVLAN, AddressV4: "192.0.2.7", Gateway: "192.0.2.1"}, "custom": {Mode: daemonv1.NetworkMode_NETWORK_MODE_CUSTOM, NetworkName: "backend"}} {
+		other := hostSpec()
+		other.ServerId, other.Network = s.GetServerId(), mode
+		if mode.GetMode() == daemonv1.NetworkMode_NETWORK_MODE_MACVLAN {
+			other.Ports = nil
+		}
+		if _, err = r.createOptions(other, good(), nil); runtime.Code(err) != "validation_failed" {
+			t.Errorf("a server in mode %s: %v", name, err)
+		}
+	}
+	// The container has the host IDs, so its account files name them too.
+	r.config.Identity = &fakeIdentity{}
+	l := good()
+	l.Host.Passwd, l.Host.Group = "/var/lib/halvod/etc/host-network/passwd", "/var/lib/halvod/etc/host-network/group"
+	if options, err = r.createOptions(s, l, nil); err != nil {
+		t.Fatal(err)
+	}
+	for target, source := range map[string]string{"/etc/passwd": l.Host.Passwd, "/etc/group": l.Host.Group} {
+		if !slices.ContainsFunc(options.HostConfig.Mounts, func(m mount.Mount) bool { return m.Target == target && m.Source == source && m.ReadOnly }) {
+			t.Errorf("%s: %+v", target, options.HostConfig.Mounts)
+		}
+	}
+	r.config.Identity = nil
+	// Without its guard the container has no network at all.
+	l = good()
+	l.Host = nil
+	if options, err = r.createOptions(s, l, nil); err != nil || !options.HostConfig.NetworkMode.IsNone() {
+		t.Fatalf("without a guard: %v %v", options.HostConfig, err)
+	}
+	l.Network = true
+	if _, err = r.createOptions(s, l, nil); runtime.Code(err) != "validation_failed" {
+		t.Fatalf("a server in host mode on the bridge: %v", err)
+	}
+}
+
+// SPEC-0017 D4: the sandbox joins the operator's network. It publishes the
+// server's ports on a bridge, and has the resolvers of the node, which the
+// server shares.
+//
+// Task: TASK-0559 AC-01, Negative 2
+// Threat: T-N04
+func TestAttackCustomSandboxOptions(t *testing.T) {
+	id := ids.New(ids.Server)
+	spec := func(change func(*macvlan.SandboxSpec)) macvlan.SandboxSpec {
+		s := macvlan.SandboxSpec{Name: macvlan.SandboxPrefix + id, ServerID: id, Image: "sha256:" + strings.Repeat("a", 64), Network: "backend", Custom: true, UID: 988, GID: 988}
+		change(&s)
+		return s
+	}
+	ports := []runtime.PortBinding{{HostIP: netip.MustParseAddr("0.0.0.0"), HostPort: 25570, ContainerPort: 25565, Primary: true}}
+	settings := &daemonv1.NodeSettings{DnsServers: []string{"192.0.2.53"}}
+	options, err := sandboxOptions(spec(func(s *macvlan.SandboxSpec) { s.Ports = ports }), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, endpoint := options.HostConfig, options.NetworkingConfig.EndpointsConfig["backend"]
+	if h.NetworkMode != "backend" || len(options.NetworkingConfig.EndpointsConfig) != 1 || endpoint == nil || endpoint.IPAMConfig != nil || !slices.Equal(endpoint.Aliases, []string{hostname(id)}) {
+		t.Fatalf("network %q, endpoint %+v", h.NetworkMode, endpoint)
+	}
+	if len(h.PortBindings) != 2 || !slices.Equal(h.DNS, []netip.Addr{netip.MustParseAddr("192.0.2.53")}) || h.Sysctls["net.ipv6.conf.all.disable_ipv6"] != "1" || fmt.Sprint(h.CapDrop) != "[ALL]" || !h.ReadonlyRootfs {
+		t.Fatalf("host config %+v", h)
+	}
+	options, err = sandboxOptions(spec(func(s *macvlan.SandboxSpec) { s.Network, s.Address = "lan", netip.MustParseAddr("192.168.60.130") }), nil)
+	if err != nil || options.NetworkingConfig.EndpointsConfig["lan"].IPAMConfig.IPv4Address.String() != "192.168.60.130" || len(options.HostConfig.PortBindings) != 0 {
+		t.Fatalf("with an address: %+v %v", options.NetworkingConfig, err)
+	}
+	// Docker refuses an alias on its own bridge.
+	if options, err = sandboxOptions(spec(func(s *macvlan.SandboxSpec) { s.Network = "bridge" }), nil); err != nil || len(options.NetworkingConfig.EndpointsConfig["bridge"].Aliases) != 0 {
+		t.Fatalf("on Docker's bridge: %+v %v", options.NetworkingConfig, err)
+	}
+	for name, change := range map[string]func(*macvlan.SandboxSpec){
+		"the host's network":        func(s *macvlan.SandboxSpec) { s.Network = "host" },
+		"no network":                func(s *macvlan.SandboxSpec) { s.Network = "none" },
+		"the Halvo bridge":          func(s *macvlan.SandboxSpec) { s.Network = "halvo" },
+		"halvo-macvlan":             func(s *macvlan.SandboxSpec) { s.Network = "halvo-macvlan" },
+		"a container's network":     func(s *macvlan.SandboxSpec) { s.Network = "container:" + strings.Repeat("ab", 32) },
+		"an empty name":             func(s *macvlan.SandboxSpec) { s.Network = "" },
+		"an address and ports":      func(s *macvlan.SandboxSpec) { s.Address, s.Ports = netip.MustParseAddr("192.0.2.7"), ports },
+		"an IPv6 address":           func(s *macvlan.SandboxSpec) { s.Address = netip.MustParseAddr("fd00::7") },
+		"root":                      func(s *macvlan.SandboxSpec) { s.UID = 0 },
+		"not marked as custom":      func(s *macvlan.SandboxSpec) { s.Custom, s.Address = false, netip.MustParseAddr("192.0.2.7") },
+		"macvlan without a address": func(s *macvlan.SandboxSpec) { s.Custom, s.Network = false, "halvo-macvlan" },
+	} {
+		if _, err := sandboxOptions(spec(change), nil); runtime.Code(err) != "validation_failed" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// networkDocker is a Docker with networks, and with a port that is taken.
+func networkDocker(t *testing.T) *Runtime {
+	t.Helper()
+	c, err := client.New(client.WithHost("http://docker.test"), client.WithAPIVersion("1.56"), client.WithHTTPClient(&http.Client{Transport: dockerTransport(func(r *http.Request) (*http.Response, error) {
+		status, body := http.StatusOK, `[
+			{"Name":"bridge","Driver":"bridge","IPAM":{"Config":[{"Subnet":"172.17.0.0/16","Gateway":"172.17.0.1"}]}},
+			{"Name":"backend","Driver":"bridge","IPAM":{"Config":[{"Subnet":"172.30.0.0/16"},{"Subnet":"fd30::/64"}]}},
+			{"Name":"swarm","Driver":"overlay","IPAM":{"Config":[{"Subnet":"10.0.9.0/24"}]}},
+			{"Name":"lan","Driver":"macvlan","IPAM":{"Config":[{"Subnet":"192.168.60.0/24"}]}},
+			{"Name":"lan-ip","Driver":"ipvlan","IPAM":{"Config":[{"Subnet":"192.168.70.0/24"}]}},
+			{"Name":"host","Driver":"host","IPAM":{"Config":null}}]`
+		if strings.HasSuffix(r.URL.Path, "/start") {
+			status, body = http.StatusInternalServerError, `{"message":"failed to bind host port 0.0.0.0:25570/tcp: address already in use"}`
+		}
+		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	return &Runtime{client: c}
+}
+
+// The networks that a server in network mode HOST must not reach are those on
+// the node; the network of a macvlan or ipvlan is the one the node is in.
+//
+// Task: TASK-0559 AC-02
+func TestBridgeSubnets(t *testing.T) {
+	got, err := networkDocker(t).BridgeSubnets(t.Context())
+	if want := "[172.17.0.0/16 172.30.0.0/16 fd30::/64 10.0.9.0/24]"; err != nil || fmt.Sprint(got) != want {
+		t.Fatalf("got %v %v, want %s", got, err, want)
+	}
+}
+
+// The port of a sandbox that is taken has the same code as that of a server.
+//
+// Task: TASK-0559 AC-01
+func TestSandboxPortInUse(t *testing.T) {
+	if err := networkDocker(t).StartSandbox(t.Context(), "sandbox"); runtime.Code(err) != "allocation_in_use" {
+		t.Fatalf("got %v", err)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
@@ -98,12 +99,17 @@ type actor struct {
 	createFenced    bool
 	workers         workerCount
 
-	// SPEC-0013: the guard quarantine signal of the macvlan manager, the
-	// verified sandbox of the current container and a failed reattach
-	// (its exit reports EXIT_REASON_NETWORK_GUARD_FAILED).
-	networkCh   chan struct{}
-	sandbox     string
-	guardFailed bool
+	// SPEC-0013, SPEC-0017 D3: the quarantine signal of a guard, the verified
+	// sandbox or host network of the current container with the ports it was
+	// guarded for, and a failed reattach (its exit reports
+	// EXIT_REASON_NETWORK_GUARD_FAILED).
+	// networkOpen says that the server could not be cut off from the network.
+	networkCh    chan struct{}
+	networkOpen  atomic.Bool
+	sandbox      string
+	hostNetwork  *runtime.HostNetwork
+	guardedPorts []runtime.PortBinding
+	guardFailed  bool
 
 	// SPEC-0014: a crash start waits for the mailbox to drain (D1, D38);
 	// the reattach state of the current container's attach stream (D2).
@@ -420,6 +426,7 @@ func (a *actor) resume() error {
 		reason := a.exitReason(observed.ExitCode)
 		code := observed.ExitCode
 		event.ExitReason, event.ExitCode = &reason, &code
+		a.lockPortConflict(reason, code)
 		if !restarted {
 			crash = a.crashReason(isUp(previous), reason, code)
 		}
@@ -1015,11 +1022,12 @@ func (a *actor) startContainer(c *store.Command, points *mountPoints) error {
 	// SPEC-0013 D34: the next start clears the features the last one
 	// detected; monitor arms the new start.
 	a.pipeline.Features("", nil)
-	// SPEC-0013 D4, D22: a macvlan server's sandbox and verified guard
-	// exist before its container; no server process runs unguarded.
+	// SPEC-0013 D4, D22, SPEC-0017 D3, D4: the verified guard of a server that
+	// is not on the Halvo bridge exists before its container; no server process
+	// runs unguarded.
 	a.releaseNetwork()
-	if runtime.IsMacvlan(a.spec) {
-		if err = a.prepareNetwork(); err != nil {
+	if runtime.OffBridge(a.spec) {
+		if err = a.prepareNetwork(ports); err != nil {
 			a.releaseNetwork()
 			if fresh {
 				a.manager.options.Admission.Release(a.record.ID)
@@ -1062,9 +1070,9 @@ func (a *actor) startContainer(c *store.Command, points *mountPoints) error {
 		}
 		return a.runtimeFailure(c, err)
 	}
-	if a.sandbox != "" {
+	if a.guarded() {
 		if err = a.networkCreated(observed); err != nil {
-			// Never started: removed with its sandbox, the start fails.
+			// Never started: removed with its guard, the start fails.
 			return a.startRefused(c, fresh, codeGuardFailed)
 		}
 	}
@@ -1113,8 +1121,8 @@ func (a *actor) startContainer(c *store.Command, points *mountPoints) error {
 	c.ContainerID = observed.ID
 	a.verifyMounts(observed)
 	a.reportSkippedMounts()
-	// SPEC-0013 D22: the started process must be in the guarded netns.
-	if a.sandbox != "" {
+	// SPEC-0013 D22: the started process must be behind its guard.
+	if a.guarded() {
 		if err = a.networkStarted(observed); err != nil {
 			return a.killUnguarded(c, fresh, observed.ID, attachment)
 		}
@@ -1174,6 +1182,7 @@ func (a *actor) stop(c *store.Command, resume bool) error {
 			r := a.exitReason(code)
 			reason = &r
 			a.guardFailed = false
+			a.lockPortConflict(r, code)
 		}
 		var restarts []*store.Command
 		changed := []*store.Command{c}
@@ -1456,6 +1465,7 @@ func (a *actor) exited(code int32) error {
 	// decided before they are finished.
 	reason := a.exitReason(code)
 	a.guardFailed = false // consumed by this exit (review F12)
+	a.lockPortConflict(reason, code)
 	crash := a.crashReason(isUp(a.record.State), reason, code)
 	if crash != "" {
 		a.awaitOutput()

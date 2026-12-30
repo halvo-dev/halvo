@@ -58,14 +58,14 @@ func (noContainers) ListTasks(context.Context) ([]runtime.TaskState, error) { re
 func freeLock() (int, bool) { return 0, false }
 
 // emptyHost is a node after a complete purge: the configured directories
-// do not exist any more.
+// do not exist any more. It has no slices either, whatever the host of the test has.
 func emptyHost(t *testing.T) UninstallOptions {
 	t.Helper()
 	c, base := purgeHost(t)
 	if err := os.RemoveAll(base); err != nil {
 		t.Fatal(err)
 	}
-	return UninstallOptions{Config: c, In: strings.NewReader(""), PanelInstalled: noPanel, Containers: &noContainers{},
+	return UninstallOptions{Config: c, In: strings.NewReader(""), PanelInstalled: noPanel, Containers: &noContainers{}, CgroupRoot: t.TempDir(),
 		EnvFile: filepath.Join(base, "halvod.env"), TLSDir: filepath.Join(base, "halvod-tls"), InstallLog: filepath.Join(base, "install.log"),
 		DpkgLock: freeLock, Sleep: func(context.Context, time.Duration) {}}
 }
@@ -74,7 +74,7 @@ func emptyHost(t *testing.T) UninstallOptions {
 // partial purges and query failures still stop the unit and purge dpkg.
 func TestUninstallPurgeRerunPackageState(t *testing.T) {
 	const query = "dpkg-query --show --showformat=${db:Status-Abbrev} -- halvod"
-	const nothingLeft = "nothing left to purge: no Halvo container, path, mount, Docker network, nftables table or Halvo-labeled image remains\n"
+	const nothingLeft = "nothing left to purge: no Halvo container, path, mount, Docker network, nftables table, slice or Halvo-labeled image remains\n"
 	for _, tt := range []struct {
 		name     string
 		status   string
@@ -267,7 +267,7 @@ func TestUninstallPurgeRemovesNetworksAndLeftovers(t *testing.T) {
 	}
 	var order []string
 	containers := &fakeContainers{log: &order}
-	sys := &scriptSystem{out: map[string]string{"docker network ls": "bridge\nhalvo\nhalvo-macvlan\nhalvo-other\n", "nft list table inet halvo": "table inet halvo {}"}}
+	sys := &scriptSystem{out: map[string]string{"docker network ls": "bridge\nhalvo\nhalvo-macvlan\nhalvo-other\n", "nft list tables": "table inet halvo\ntable inet halvo_other\n"}}
 	var out bytes.Buffer
 	o := UninstallOptions{Config: c, In: strings.NewReader("purge\n"), Out: &out, System: sys, Containers: containers, PanelInstalled: noPanel,
 		EnvFile: filepath.Join(base, "halvod.env"), TLSDir: filepath.Join(base, "tls"), InstallLog: log, DpkgLock: freeLock}
@@ -294,7 +294,7 @@ func TestUninstallPurgeRemovesNetworksAndLeftovers(t *testing.T) {
 			t.Fatalf("%s not deleted: %q", p, sys.calls)
 		}
 	}
-	if !strings.Contains(out.String(), "the Docker networks halvo, halvo-macvlan (with the bridge halvo0), the nftables table inet halvo and halvod's own images (label halvo.netns_holder.sha256)") {
+	if !strings.Contains(out.String(), "the Docker networks halvo, halvo-macvlan (with the bridge halvo0), the nftables tables inet halvo, netdev halvo_macvlan, inet halvo_host and inet halvo_host_<server>, the slices halvo-host-<server>.slice and halvod's own images (label halvo.netns_holder.sha256)") {
 		t.Fatalf("output %s", out.String())
 	}
 	// A leftover network alone is not "nothing left": it asks first.

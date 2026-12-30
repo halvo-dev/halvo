@@ -3,15 +3,19 @@ package macvlan
 import (
 	"context"
 	"net/netip"
+
+	"github.com/halvo/halvo/internal/daemon/runtime"
 )
 
-// NetworkInfo is the observed Docker network halvo-macvlan.
+// NetworkInfo is an observed Docker network. Bridge is the interface of a
+// bridge network with a name of its own.
 type NetworkInfo struct {
-	Driver, Parent, Mode string
-	Subnet               netip.Prefix
-	Gateway              netip.Addr
-	IPv6, Internal       bool
-	Labels               map[string]string
+	Name, ID, Scope, Bridge string
+	Driver, Parent, Mode    string
+	Subnet, Range           netip.Prefix
+	Gateway                 netip.Addr
+	IPv6, Internal          bool
+	Labels                  map[string]string
 	// Containers counts the endpoints attached to the network.
 	Containers int
 }
@@ -29,10 +33,15 @@ type NetworkSpec struct {
 // SandboxSpec is the sandbox container of D4 and D22: image
 // halvo/netns-holder, `halvod netns-hold`, RestartPolicy no, CapDrop ALL,
 // no-new-privileges, read-only rootfs, non-root, no mounts, on
-// halvo-macvlan with the server's address and IPv6 disabled by sysctl.
+// Network with the server's address and IPv6 disabled by sysctl. On an
+// operator's network (Custom) with the driver bridge, Address is not set and
+// Docker publishes Ports.
 type SandboxSpec struct {
 	Name, ServerID, Image string
+	Network               string
+	Custom                bool
 	Address               netip.Addr
+	Ports                 []runtime.PortBinding
 	UID, GID              uint32
 }
 
@@ -41,8 +50,12 @@ type SandboxState struct {
 	ID, Name, ServerID string
 	Running            bool
 	Pid                int
-	// Address is the container's IPv4 address on halvo-macvlan.
-	Address netip.Addr
+	// Network is the Docker network the container was created on, NetworkID
+	// and Address (IPv4) are those of its endpoint there. Networks counts all
+	// networks it is attached to.
+	Network, NetworkID string
+	Address            netip.Addr
+	Networks           int
 	// SandboxKey is Docker's nsfs bind mount of the container's netns.
 	SandboxKey string
 }
@@ -69,6 +82,8 @@ type Docker interface {
 	MacvlanNetwork(ctx context.Context) (*NetworkInfo, error)
 	CreateMacvlanNetwork(ctx context.Context, s NetworkSpec) error
 	RemoveMacvlanNetwork(ctx context.Context) error
+	// CustomNetwork inspects any network by name.
+	CustomNetwork(ctx context.Context, name string) (*NetworkInfo, error)
 	// HolderImage inspects a local image by reference or ID (nil when
 	// absent).
 	HolderImage(ctx context.Context, ref string) (*HolderImage, error)
@@ -76,6 +91,8 @@ type Docker interface {
 	// ID the import reported.
 	ImportHolderImage(ctx context.Context, ref, digest string, rootfs []byte) (string, error)
 	CreateSandbox(ctx context.Context, s SandboxSpec) (string, error)
+	// StartSandbox fails with allocation_in_use or allocation_unavailable when
+	// a published port cannot be bound.
 	StartSandbox(ctx context.Context, id string) error
 	InspectSandbox(ctx context.Context, nameOrID string) (*SandboxState, error)
 	// RemoveSandbox force-removes the sandbox; absent is no error.

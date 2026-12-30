@@ -33,6 +33,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/link"
 	"github.com/halvo/halvo/internal/daemon/migrate"
 	"github.com/halvo/halvo/internal/daemon/network"
+	"github.com/halvo/halvo/internal/daemon/network/hostnet"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/quota"
 	"github.com/halvo/halvo/internal/daemon/resources"
@@ -340,6 +341,15 @@ func Run(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return err
 	}
+	// SPEC-0017 D3, D4: the networks of the operator, and the network of the
+	// host. Both only with their local flags.
+	if err = macvlans.OfferCustom(ctx, c.CustomNetworks); err != nil {
+		logger.Error("sandboxes that a killed daemon left behind are not removed", "error", err.Error())
+	}
+	hostNetwork, err := newHostNetwork(ctx, c, rt, guard, db, owner, remote.ownPorts, logger)
+	if err != nil {
+		return err
+	}
 	storedOrigins, err := db.NodeSettings(ctx)
 	if err != nil {
 		return err
@@ -380,7 +390,7 @@ func Run(ctx context.Context, c config.Config) error {
 	denylists := roots.NewDenylists(logger)
 	// SPEC-0014 D60: the live install output for the install stream.
 	installStream := &install.Stream{}
-	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, TakeNextDenylist: denylists.TakeNext, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Outcome, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
+	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, TakeNextDenylist: denylists.TakeNext, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Outcome, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, HostNetwork: hostNetwork, Egg: server.EggOptions{
 		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), Gate: func(id string, quota int64) *fs.RepairGate { return dirs.Identity(id, quota).Gate }, StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
 		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, Scratch: installers, StateDisk: stateAdmission, LogDisk: logAdmission,
 		Storage: dirs, Facts: func() resources.Facts { return resources.Facts{THPMadvise: facts.THP == resources.THPMadvise} },
@@ -390,6 +400,12 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	guard.Quarantine = manager
 	macvlans.SetQuarantine(manager.QuarantineNetwork)
+	hostNetwork.SetQuarantine(manager.QuarantineHostNetwork)
+	// A server in the host network can hold a port that the daemon needs.
+	holders := portHolders{find: hostnet.Holders, stop: manager.StopForPort, logger: logger}
+	remote.data.listen, remote.sftp.listen = holders.listen, holders.listen
+	certificateHolders := holders
+	certificateHolders.allocated = func(ctx context.Context) ([]netip.AddrPort, error) { return server.Allocations(ctx, db) }
 	if quarantined {
 		manager.Quarantine(ctx)
 	}
@@ -400,6 +416,7 @@ func Run(ctx context.Context, c config.Config) error {
 	// SPEC-0012 D54 (S-14, ADR-0030): the runtime advisory check, warn only.
 	advisories := newAdvisoryChecker(c, rt, facts.Kernel, recorder, logger)
 	nodeState.advisories = advisories
+	nodeState.hostNetwork, nodeState.customNetworks = hostNetwork.Available, macvlans.CustomNetworks
 	host := newHostCollector(c, probePath, rt.SwapAccountingSupported(), nodeState.signal, logger)
 	if c.ImageMode {
 		host.fromContainer(dockerPID)
@@ -559,7 +576,7 @@ func Run(ctx context.Context, c config.Config) error {
 	// is up, or by HTTP-01 on --tls-acme-http-listen during the order.
 	var acmeCert *acmeDataCert
 	if c.TLSACMEDomain != "" {
-		if acmeCert, err = newACMEDataCert(acmeDataConfig{Dir: c.TLSACMEDir, Domain: c.TLSACMEDomain, Challenge: c.TLSACMEChallenge, HTTPListen: c.TLSACMEHTTPListen, HTTPClient: publicACMEClient(public), Logger: logger}); err != nil {
+		if acmeCert, err = newACMEDataCert(acmeDataConfig{Dir: c.TLSACMEDir, Domain: c.TLSACMEDomain, Challenge: c.TLSACMEChallenge, HTTPListen: c.TLSACMEHTTPListen, Listen: certificateHolders.listen, HTTPClient: publicACMEClient(public), Logger: logger}); err != nil {
 			return err
 		}
 		acmeCert.onChange = client.Reconnect
@@ -658,6 +675,9 @@ func Run(ctx context.Context, c config.Config) error {
 	macvlanDone := make(chan struct{})
 	go func() { defer close(macvlanDone); macvlans.Run(ctx) }()
 	defer func() { <-macvlanDone }()
+	hostNetworkDone := make(chan struct{})
+	go func() { defer close(hostNetworkDone); hostNetwork.Run(ctx) }()
+	defer func() { <-hostNetworkDone }()
 	updatesDone := make(chan struct{})
 	go func() {
 		defer close(updatesDone)
