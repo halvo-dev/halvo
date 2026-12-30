@@ -40,7 +40,7 @@ type ImageStore struct {
 func (r *Runtime) ImageStore(ctx context.Context) (ImageStore, error) {
 	res, err := r.client.Info(ctx, client.InfoOptions{})
 	if err != nil {
-		return ImageStore{}, err
+		return ImageStore{}, unanswered(err)
 	}
 	s := ImageStore{Driver: res.Info.Driver, Containerd: slices.Contains(res.Info.DriverStatus, [2]string{"driver-type", snapshotterPlugin})}
 	if s.Containerd && res.Info.Containerd != nil {

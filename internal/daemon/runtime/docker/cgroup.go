@@ -48,10 +48,7 @@ func (r *Runtime) sealStarted(ctx context.Context, id string) error {
 		return nil
 	}
 	if !errors.Is(err, cgroup.ErrOccupied) {
-		select {
-		case r.sealLeft <- struct{}{}:
-		default: // one is waiting already
-		}
+		r.leaveSeal()
 		r.sealFailed(id, err)
 		return nil
 	}
@@ -72,8 +69,17 @@ func (r *Runtime) sealFailed(id string, err error) {
 	})
 }
 
+// leaveSeal asks for another round of SealRunning.
+func (r *Runtime) leaveSeal() {
+	select {
+	case r.sealLeft <- struct{}{}:
+	default: // one is waiting already
+	}
+}
+
 // SealLeft receives a value after a start that left the cgroup of its container
-// as it is: SealRunning has to be called again.
+// as it is, or that ended before Docker answered: SealRunning has to be called
+// again.
 func (r *Runtime) SealLeft() <-chan struct{} { return r.sealLeft }
 
 func (r *Runtime) seal(ctx context.Context, id string, timeout time.Duration) error {

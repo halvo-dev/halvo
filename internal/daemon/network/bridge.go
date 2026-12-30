@@ -169,10 +169,13 @@ func (g *Guard) followMTU(ctx context.Context) {
 
 // recreate replaces the network. The network lock and the starts are held.
 //
-// A container that ran once is bound to the ID of its former network and could
-// not start again. The server actor therefore never starts one twice: every start,
-// install and fixup creates its container. One that never ran finds the new
-// network by its name.
+// Docker binds a container to the ID of its network with the first start, also
+// if that fails after the network was connected, and could not start it again. One
+// that was never connected finds the new network by its name. The server actor
+// therefore creates a container for every start, install and fixup, and starts it
+// once. The exception is an installer whose start Docker did not answer in time:
+// it is started again if it does not run. If the network was replaced in between,
+// Docker can refuse that, and the installation fails and can be repeated.
 func (g *Guard) recreate(ctx context.Context) {
 	c := g.config()
 	n, err := g.Docker.Network(ctx, NetworkName)

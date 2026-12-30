@@ -135,6 +135,7 @@ type fakeTasks struct {
 	n       int
 	creates []string
 	starts  []string
+	sealed  []string // by SealTask
 	kills   int
 	removed []string
 	// refuseRemove fails every removal of an installer, as a hanging Docker.
@@ -195,6 +196,14 @@ func (f *fakeTasks) StartTask(_ context.Context, id string) error {
 			close(t.exit)
 		}
 		f.mu.Unlock()
+	}
+	return nil
+}
+func (f *fakeTasks) SealTask(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if t := f.byID(id); t != nil {
+		f.sealed = append(f.sealed, t.req.Name)
 	}
 	return nil
 }

@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/halvo/halvo/internal/daemon/runtime"
 )
 
 // D33: Docker says which store it uses; its answer is read again every time.
@@ -39,6 +42,23 @@ func TestImageStore(t *testing.T) {
 	}
 	if got, err := scratchRuntime(t, &scratchDocker{info: "x"}).ImageStore(t.Context()); err == nil {
 		t.Errorf("no answer: %+v", got)
+	}
+}
+
+// A Docker that is too slow for this question can answer the next one.
+//
+// Task: TASK-0759 AC-01
+func TestImageStoreWithoutAnAnswer(t *testing.T) {
+	for name, c := range map[string]struct {
+		info       reply
+		unanswered bool
+	}{
+		"too slow": {reply{err: context.DeadlineExceeded}, true},
+		"refused":  {reply{status: http.StatusInternalServerError, body: `{"message":"no"}`}, false},
+	} {
+		if _, err := answeringRuntime(t, &answers{steps: map[string][]reply{"info": {c.info}}}).ImageStore(t.Context()); err == nil || runtime.Unanswered(err) != c.unanswered {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

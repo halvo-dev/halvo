@@ -5,12 +5,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/netip"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/containerd/errdefs"
 	"github.com/halvo/halvo/internal/daemon/console"
 	"github.com/halvo/halvo/internal/daemon/image"
 	"github.com/halvo/halvo/internal/daemon/network"
@@ -364,17 +366,15 @@ func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string
 	if err != nil {
 		return "", err
 	}
-	if st, err := r.InspectTask(ctx, t.Name); err != nil {
-		return "", err
-	} else if st != nil {
-		return st.ID, nil
+	if id, err := r.existingTask(ctx, t.Name); id != "" || err != nil {
+		return id, err
 	}
 	image, err := r.client.ImageInspect(ctx, t.Image)
 	if err != nil {
 		if isNotFound(err) {
 			return "", runtime.Failure("image_unavailable")
 		}
-		return "", err
+		return "", unanswered(err)
 	}
 	labels := map[string]string{"halvo.task": "true"}
 	for k, v := range t.Labels {
@@ -384,13 +384,33 @@ func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string
 		Image: t.Image, Entrypoint: append([]string{}, t.Cmd...), Cmd: []string{}, Env: append([]string{}, t.Env...), User: t.User, WorkingDir: "/mnt/server", Healthcheck: noHealthcheck(), Labels: labels, AttachStdout: true, AttachStderr: true,
 	}
 	if err = r.restrictImage(ctx, image, config, host, t.Name[len("halvo-"):][:30], t.Labels["halvo.command_id"]); err != nil {
-		return "", err
+		return "", unanswered(err) // everything in there that has a limit is a request
 	}
 	res, err := r.create(ctx, client.ContainerCreateOptions{Name: t.Name, Config: config, HostConfig: host})
+	if errdefs.IsConflict(err) {
+		// Docker takes the name first. The container that has it is only there
+		// at the end of the create that nobody waited for.
+		if id, err := r.existingTask(ctx, t.Name); id != "" || err != nil {
+			return id, err
+		}
+		return "", fmt.Errorf("%w: %w", runtime.ErrUnanswered, err)
+	}
 	if err != nil {
 		return "", err
 	}
 	return res.ID, nil
+}
+
+// existingTask is the ID of the container with the name, "" if there is none.
+func (r *Runtime) existingTask(ctx context.Context, name string) (string, error) {
+	st, err := r.InspectTask(ctx, name)
+	if err != nil || st == nil {
+		return "", err
+	}
+	if st.ID == "" {
+		return "", runtime.ErrUnanswered // Docker gives no state of it
+	}
+	return st.ID, nil
 }
 
 // taskHostConfig validates a task's capabilities, mounts and limits and
@@ -485,6 +505,7 @@ func (r *Runtime) InspectTask(ctx context.Context, name string) (*runtime.TaskSt
 }
 
 func (r *Runtime) StartTask(ctx context.Context, id string) error { return r.Start(ctx, id) }
+func (r *Runtime) SealTask(ctx context.Context, id string) error  { return r.sealStarted(ctx, id) }
 func (r *Runtime) KillTask(ctx context.Context, id string) error {
 	err := r.Kill(ctx, id)
 	if err != nil && (isNotFound(err) || strings.Contains(err.Error(), "is not running")) {

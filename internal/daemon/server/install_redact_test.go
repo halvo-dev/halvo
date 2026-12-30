@@ -176,10 +176,10 @@ func TestAttackInstallLogAfterACrashAtTheCreation(t *testing.T) {
 	}
 }
 
-// S-13: the journal has the hidden variables of a running installer, nothing
-// else of its spec, and not longer than the install is open.
+// S-13: the journal has the hidden variables of a running installer and its image,
+// nothing else of its spec, and not longer than the install is open.
 //
-// Task: TASK-0657 AC-02
+// Task: TASK-0657 AC-02, TASK-0759 AC-01
 func TestAttackInstallJournalKeepsHiddenValuesShortly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEggHarness(t, true)
@@ -195,7 +195,7 @@ func TestAttackInstallJournalKeepsHiddenValuesShortly(t *testing.T) {
 		if err := proto.Unmarshal(e.result(t, c).InstallerSpec, &kept); err != nil {
 			t.Fatal(err)
 		}
-		if want := (&daemonv1.ServerSpec{ServerId: e.spec.GetServerId(), Generation: 1, RedactedVariables: []string{"TOKEN"}, Environment: map[string]string{"TOKEN": "hunter2"}}); !proto.Equal(&kept, want) {
+		if want := (&daemonv1.ServerSpec{ServerId: e.spec.GetServerId(), Generation: 1, RedactedVariables: []string{"TOKEN"}, Environment: map[string]string{"TOKEN": "hunter2"}, Install: &daemonv1.InstallSpec{Image: e.spec.GetInstall().GetImage()}}); !proto.Equal(&kept, want) {
 			t.Errorf("journaled %v", &kept)
 		}
 		e.tasks.finish(InstallerName(e.spec.GetServerId(), c.GetCommandId()), 3)
