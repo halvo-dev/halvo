@@ -583,7 +583,19 @@ func ValidateObservations(obs []*daemonv1.ServerObservation) error {
 // than one list, and the node row does not hold back an egg update or a mount
 // change, which take their servers in ID order (doc.go).
 func (s *Service) LockNodeServers(ctx context.Context, tx pgx.Tx, nodeID string, commandIDs []string) error {
-	return dbErr2("lock servers of node", store.New(tx).LockNodeServers(ctx, store.LockNodeServersParams{NodeID: nodeID, CommandIds: commandIDs}))
+	_, err := store.New(tx).LockNodeServers(ctx, store.LockNodeServersParams{NodeID: nodeID, CommandIds: commandIDs})
+	return dbErr2("lock servers of node", err)
+}
+
+// LockNodeServersAndCores is LockNodeServers for a Hello, which also changes
+// the dedicated cores of these servers, some of them on other nodes.
+func (s *Service) LockNodeServersAndCores(ctx context.Context, tx pgx.Tx, nodeID string, commandIDs []string) error {
+	list, err := store.New(tx).LockNodeServers(ctx, store.LockNodeServersParams{NodeID: nodeID, CommandIds: commandIDs})
+	if err != nil {
+		return dbErr("lock servers of node", err)
+	}
+	_, err = lockServerCores(ctx, tx, list...)
+	return err
 }
 
 // ApplySnapshot sets runtime_state of every server of the node from the

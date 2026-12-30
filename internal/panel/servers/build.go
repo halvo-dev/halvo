@@ -212,7 +212,7 @@ func (in BuildChange) allocationFields(err error, build BuildInput) error {
 // requestedResources is the part of in that UpdateResources makes, over what
 // the server has or its open update brings.
 func (s *Service) requestedResources(ctx context.Context, tx pgx.Tx, cur Server, in BuildChange) (UpdateInput, bool, error) {
-	base, err := s.withOpenUpdate(ctx, tx, cur)
+	base, _, err := s.withOpenUpdate(ctx, tx, cur)
 	if err != nil {
 		return UpdateInput{}, false, err
 	}

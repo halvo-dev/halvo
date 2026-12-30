@@ -428,10 +428,10 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		default:
 			acked = cur.Seq
 		}
-		// Every server this Hello can reach and the transfers of its entries,
-		// each in ID order and before the first entry (doc.go): the entries
-		// and the observations name them in the daemon's order, and that order
-		// counts for the effects.
+		// Every server this Hello can reach with its cores and the transfers of
+		// its entries, each in ID order and before the first entry (doc.go): the
+		// entries and the observations name them in the daemon's order, and that
+		// order counts for the effects.
 		reached := commandIDs
 		if h.Backups != nil && len(attempts) > 0 {
 			fenced, err := h.Backups.AttemptCommandsTx(ctx, tx, nodeID, attempts)
@@ -440,7 +440,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 			}
 			reached = slices.Concat(commandIDs, fenced)
 		}
-		if err := h.Servers.LockNodeServers(ctx, tx, nodeID, reached); err != nil {
+		if err := h.Servers.LockNodeServersAndCores(ctx, tx, nodeID, reached); err != nil {
 			return err
 		}
 		if err := h.Servers.LockCommandTransfers(ctx, tx, nodeID, commandIDs); err != nil {

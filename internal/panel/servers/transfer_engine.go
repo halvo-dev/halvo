@@ -251,6 +251,10 @@ func (s *Service) Advance(ctx context.Context, transferID string) error {
 		if err := s.lockTransferParties(ctx, tx, ref); err != nil {
 			return err
 		}
+		// With the server's cores on both nodes (lockServerCores).
+		if err := s.settleTransferCores(ctx, tx, ref); err != nil {
+			return err
+		}
 		t, err := getTransfer(ctx, tx, transferID, true)
 		if err != nil {
 			return err
@@ -305,6 +309,57 @@ func (s *Service) lockTransferParties(ctx context.Context, tx pgx.Tx, t Transfer
 	_, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id=$2 OR id=(SELECT owner_id FROM servers.servers WHERE id=$1)
  ORDER BY id FOR KEY SHARE`, t.ServerID, t.RequestedBy)
 	return dbErr2("lock owner and requester", err)
+}
+
+// settleTransferCores brings the server's cores on the other node of t in line
+// with its values after a resource update ended. The end of the update settles
+// only the cores of the node the server is on (dropPendingCores, adoptCores),
+// because its transaction holds the row of the reporting node alone. It wakes the
+// transfer for the others, whose steps hold both node rows. Until the update ends,
+// its cores stay reserved on both nodes. The caller holds the server.
+func (s *Service) settleTransferCores(ctx context.Context, tx pgx.Tx, t Transfer) error {
+	srv, err := s.load(ctx, tx, t.ServerID)
+	if err != nil {
+		return err
+	}
+	_, open, err := s.withOpenUpdate(ctx, tx, srv)
+	if err != nil {
+		return err
+	}
+	other := t.TargetNodeID
+	if srv.NodeID == other {
+		other = t.SourceNodeID
+	}
+	rows, err := serverCoresOn(ctx, tx, other, srv.ID)
+	if err != nil {
+		return err
+	}
+	snap := snapshot(rows)
+	var mine []*coreRow
+	for _, c := range rows {
+		if c.desired && (c.pending == nil || !eqPtr(c.pending, open)) {
+			mine = append(mine, c)
+		}
+	}
+	// The cores the server had before the update come first: its container on
+	// the source uses them.
+	slices.SortFunc(mine, func(a, b *coreRow) int {
+		if (a.pending == nil) != (b.pending == nil) {
+			if a.pending == nil {
+				return -1
+			}
+			return 1
+		}
+		return a.index - b.index
+	})
+	keep := 0
+	if srv.CPU.Mode == CPUDedicated {
+		keep = int(*srv.CPU.DedicatedCores)
+	}
+	for i, c := range mine {
+		c.pending, c.desired = nil, i < keep
+	}
+	return writeCores(ctx, tx, other, rows, snap)
 }
 
 func (s *Service) wakePending(ctx context.Context, nodes ...string) error {
@@ -1392,7 +1447,9 @@ func (s *Service) prepareMessage(ctx context.Context, t Transfer) (*daemonv1.Pre
 		}
 		var cores []int
 		if srv.CPU.Mode == CPUDedicated {
-			rows, err := tx.Query(ctx, `SELECT core_index FROM servers.dedicated_cores WHERE transfer_id=$1 AND transfer_role='target' ORDER BY core_index`, t.ID)
+			// The cores of an open update come last, and committedCores leaves them out.
+			rows, err := tx.Query(ctx, `SELECT core_index FROM servers.dedicated_cores WHERE transfer_id=$1 AND transfer_role='target'
+ ORDER BY pending_command_id IS NOT NULL, core_index`, t.ID)
 			if err != nil {
 				return err
 			}
