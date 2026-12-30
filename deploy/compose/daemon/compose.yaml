@@ -1,0 +1,153 @@
+# The node daemon in a container (SPEC-0017 D14; TASK-0684). The node script
+# (deploy/install/node.sh) is the normal way to install a node; this recipe is
+# the second one. Steps, updates and removal:
+# docs/operator/docker-daemon.md.
+#
+#   cp env.example .env          # set HALVOD_IMAGE (required)
+#   docker compose up -d         # after the enrollment
+#
+# The container has the rights of the service on the host, no fewer: halvod
+# compares its container with the host at every start and stops if one of the
+# options below is missing. The settings of halvod are in
+# /etc/halvo/halvod.env, not here. Never set HALVOD_DEPLOYMENT, the image does.
+name: halvod
+
+services:
+  halvod:
+    # An exact version with its digest, never "latest". The guide says how to
+    # check the image before you pin it ("The image").
+    image: ${HALVOD_IMAGE:?set HALVOD_IMAGE in .env (the image of the release with its digest)}
+    container_name: halvod
+    # A restart of Docker stops this container as well; this brings it back.
+    restart: unless-stopped
+    # halvod closes its connections first and then has 10 s for the last entries
+    # of the activity log. Docker's default would end it after 10 s in all.
+    stop_grace_period: 60s
+    privileged: true
+    network_mode: host
+    pid: host
+    cgroup: host
+    userns_mode: host
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    # Every directory has the same path as on the host: Docker resolves the
+    # paths that halvod gives it there. create_host_path: false everywhere, also
+    # in what you add: Docker would create a missing directory, and with
+    # userns-remap it would belong to root of the servers' containers.
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+      # The identity of the node, the servers and the backups.
+      - type: bind
+        source: /var/lib/halvod
+        target: /var/lib/halvod
+        bind:
+          create_host_path: false
+          propagation: rshared
+      # halvod.env, the TLS files and the certificate of the panel.
+      - type: bind
+        source: /etc/halvo
+        target: /etc/halvo
+        read_only: true
+        bind:
+          create_host_path: false
+      # The free space for images and containers. rslave: without it this
+      # container would keep the file systems of removed containers mounted.
+      - type: bind
+        source: /var/lib/docker
+        target: /var/lib/docker
+        bind:
+          create_host_path: false
+          propagation: rslave
+      - type: bind
+        source: /var/lib/containerd
+        target: /var/lib/containerd
+        bind:
+          create_host_path: false
+          propagation: rslave
+      # containerd's socket says which file systems hold the images. Its
+      # directory also has the root file systems of all containers: rslave.
+      - type: bind
+        source: /run/containerd
+        target: /run/containerd
+        bind:
+          create_host_path: false
+          propagation: rslave
+      # The network namespaces of servers in the macvlan mode.
+      - type: bind
+        source: /run/docker/netns
+        target: /run/docker/netns
+        bind:
+          create_host_path: false
+          propagation: rslave
+      # The settings of Docker and containerd. The directories, not the files:
+      # Docker would create a directory in the place of a missing file.
+      - type: bind
+        source: /etc/docker
+        target: /etc/docker
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/containerd
+        target: /etc/containerd
+        read_only: true
+        bind:
+          create_host_path: false
+      # The user IDs of Docker's userns-remap.
+      - type: bind
+        source: /etc/subuid
+        target: /etc/subuid
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /etc/subgid
+        target: /etc/subgid
+        read_only: true
+        bind:
+          create_host_path: false
+
+      # Only if the host has the file, for disk quotas of another program:
+      # - type: bind
+      #   source: /etc/projid
+      #   target: /etc/projid
+      #   read_only: true
+      #   bind:
+      #     create_host_path: false
+
+      # Only if HALVOD_SERVERS_DIR or HALVOD_BACKUPS_DIR is outside
+      # /var/lib/halvod. Create the directories first, as root:
+      # - type: bind
+      #   source: /srv/halvo/servers
+      #   target: /srv/halvo/servers
+      #   bind:
+      #     create_host_path: false
+      #     propagation: rshared
+      # - type: bind
+      #   source: /srv/halvo/backups
+      #   target: /srv/halvo/backups
+      #   bind:
+      #     create_host_path: false
+      #     propagation: rslave
+
+      # Only for admin mounts (HALVOD_MOUNT_ROOT=/srv/halvo/mounts). The guide
+      # says how /run/halvo/mounts is created at every start of the host:
+      # - type: bind
+      #   source: /run/halvo/mounts
+      #   target: /run/halvo/mounts
+      #   bind:
+      #     create_host_path: false
+      #     propagation: rshared
+      # - type: bind
+      #   source: /srv/halvo/mounts
+      #   target: /srv/halvo/mounts
+      #   bind:
+      #     create_host_path: false
+      #     propagation: rslave

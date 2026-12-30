@@ -2,6 +2,7 @@
 /bin/
 /dist/
 /.cache/binaries/
+/.cache/source-packages/
 
 # Go
 *.test

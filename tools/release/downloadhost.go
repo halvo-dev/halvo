@@ -223,7 +223,7 @@ func fetchLayout(ctx context.Context, o fetchOptions) error {
 	return nil
 }
 
-// fetchTimeout bounds one download (the panel image archives are the
+// fetchTimeout bounds one download (the image archives are the
 // largest files).
 const fetchTimeout = 30 * time.Minute
 

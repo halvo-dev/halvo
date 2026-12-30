@@ -25,9 +25,11 @@ func notArtifact(name string) bool {
 
 var (
 	reVer     = `(?P<v>[0-9][0-9A-Za-z.-]*)`
+	reImages  = panelImage.Name + `|` + daemonImage.Name
 	reTarball = regexp.MustCompile(`^halvo_` + reVer + `_linux_(?P<arch>[a-z0-9]+)\.tar\.gz$`)
-	reSBOM    = regexp.MustCompile(`^halvo(?:-panel|-packages)?_` + reVer + `_linux_(?P<arch>[a-z0-9]+)\.spdx\.json$`)
-	reImage   = regexp.MustCompile(`^halvo-panel_` + reVer + `_linux_(?P<arch>[a-z0-9]+)\.tar$`)
+	reSBOM    = regexp.MustCompile(`^(?:halvo|halvo-packages|` + reImages + `)_` + reVer + `_linux_(?P<arch>[a-z0-9]+)\.spdx\.json$`)
+	reImage   = regexp.MustCompile(`^(?:` + reImages + `)_` + reVer + `_linux_(?P<arch>[a-z0-9]+)\.tar$`)
+	reSources = regexp.MustCompile(`^` + daemonImage.Name + `-sources_` + reVer + `\.tar$`)
 	reDeb     = regexp.MustCompile(`^(?:halvo|halvod)_` + reVer + `_(?P<distro>[a-z0-9]+)_(?P<arch>[a-z0-9]+)\.deb$`)
 )
 
@@ -51,6 +53,14 @@ func classify(name, version string) (release.Artifact, error) {
 	if slices.Contains(installScripts, name) {
 		a.Kind, a.Arch = release.KindScript, "all"
 		return a, nil
+	}
+	if m, ok := match(reSources); ok {
+		// Clients refuse a manifest with a kind they do not know, so there
+		// is no kind of its own; none of them reads an sbom.
+		a.Kind, a.Arch = release.KindSBOM, "all"
+		return a, nil
+	} else if m != nil {
+		return a, fmt.Errorf("%s: version %s, release is %s", name, m["v"], version)
 	}
 	for _, c := range []struct {
 		re   *regexp.Regexp
@@ -200,10 +210,11 @@ func checkPreviousIndex(p, sigsPath string, keys []release.PublicKey) error {
 	return nil
 }
 
-// runImage is `release image`: the panel image of one architecture from a
-// release tarball's halvo binary (release.yml builds each architecture on a
-// native runner).
-func runImage(ctx context.Context, args []string) error {
+// runImage is `release image`: the images of one architecture from the files
+// of a release directory (release.yml builds each architecture on a native
+// runner): halvo and halvod of the tarball and the backup executables of the
+// daemon's package, so an image holds what the packages hold.
+func runImage(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := newFlags("image")
 	var o buildOptions
 	fs.StringVar(&o.Src, "src", "../..", "source checkout")
@@ -231,22 +242,58 @@ func runImage(ctx context.Context, args []string) error {
 		return err
 	}
 	rel := releaseDir(o.Out, o.Version)
-	f, err := os.Open(filepath.Join(rel, tarballName(o.Version, *arch))) //nolint:gosec // release tool and test files
+	work, err := os.MkdirTemp("", "halvo-image-bin-")
 	if err != nil {
 		return err
 	}
-	data, err := readTarGzFile(f, "halvo", maxMemberBytes)
-	_ = f.Close()
+	defer func() { _ = os.RemoveAll(work) }()
+	bins, backupDir, err := unpackImageInputs(o, rel, *arch, work)
 	if err != nil {
 		return err
 	}
-	bins, err := os.MkdirTemp("", "halvo-image-bin-")
+	return buildImages(ctx, o, rel, bins, backupDir, *arch, stdout)
+}
+
+// unpackImageInputs writes the programs of the images from the release
+// directory rel to work: the commands from the tarball, the daemon's backup
+// executables from its package, checked against the lock.
+func unpackImageInputs(o buildOptions, rel, arch, work string) (bins, backupDir string, err error) {
+	bins, backupDir = filepath.Join(work, "bin"), filepath.Join(work, "linux_"+arch)
+	for _, d := range []string{bins, backupDir} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			return "", "", err
+		}
+	}
+	for _, c := range commands {
+		f, err := os.Open(filepath.Join(rel, tarballName(o.Version, arch))) //nolint:gosec // release tool and test files
+		if err != nil {
+			return "", "", err
+		}
+		data, err := readTarGzFile(f, c, maxMemberBytes)
+		_ = f.Close()
+		if err != nil {
+			return "", "", err
+		}
+		if err := os.WriteFile(filepath.Join(bins, c), data, 0o700); err != nil { //nolint:gosec // executable
+			return "", "", err
+		}
+	}
+	// The packages of all distributions hold the same files.
+	debs, err := filepath.Glob(filepath.Join(rel, debName(release.PackageDaemon, o.Version, "*", arch)))
 	if err != nil {
-		return err
+		return "", "", err
 	}
-	defer func() { _ = os.RemoveAll(bins) }()
-	if err := os.WriteFile(filepath.Join(bins, "halvo"), data, 0o755); err != nil { //nolint:gosec // executable
-		return err
+	if len(debs) == 0 {
+		return "", "", fmt.Errorf("%s has no package of halvod for %s", rel, arch)
 	}
-	return buildImage(ctx, o, bins, *arch, filepath.Join(rel, imageName(o.Version, *arch)))
+	for _, n := range daemonBackupBinaries {
+		data, err := debFileBytes(debs[0], "/usr/lib/halvo/"+n)
+		if err != nil {
+			return "", "", fmt.Errorf("%s: %w", filepath.Base(debs[0]), err)
+		}
+		if err := os.WriteFile(filepath.Join(backupDir, n), data, 0o700); err != nil { //nolint:gosec // executable
+			return "", "", err
+		}
+	}
+	return bins, backupDir, verifyBackupBinaries(backupDir, daemonBackupBinaries, o.Pins)
 }

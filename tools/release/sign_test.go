@@ -67,8 +67,10 @@ func signCaseFor(t *testing.T, version string, key fakeKey, src, draft string) *
 	if err != nil {
 		t.Fatal(err)
 	}
+	sources, _ := fakeSourcePackages(t)
 	c.opts = signOptions{
-		Version: version, Repo: testRepo, PubKeys: []string{key.PublicFile}, SecKey: key.SecretFile,
+		SourcePackages: sources,
+		Version:        version, Repo: testRepo, PubKeys: []string{key.PublicFile}, SecKey: key.SecretFile,
 		Work: t.TempDir(), Src: src, RepoDir: src, Report: filepath.Join(c.rebuildWork, "rebuild-report.json"),
 		Yes: true, Upload: true, Now: time.Now, Stdin: strings.NewReader(""), Stdout: io.Discard,
 		GH:               fakeTool(t, "gh", "FAKE_DRAFT_DIR="+draft, "FAKE_UPLOAD_LOG="+c.uploads),

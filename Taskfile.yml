@@ -651,7 +651,7 @@ tasks:
   # release tool is the separate module tools/release; none of these tasks
   # pushes an image, a tag or a release (D46(4)).
   release:build:
-    desc: 'Build a release into dist/ (reproducible binaries, .deb packages, tarballs, panel images, SBOMs, unsigned manifest and index), e.g. task release:build VERSION=1.2.0'
+    desc: 'Build a release into dist/ (reproducible binaries, .deb packages, tarballs, images, SBOMs, the Debian sources of the daemon image, unsigned manifest and index), e.g. task release:build VERSION=1.2.0'
     requires:
       vars: [VERSION]
     vars:
@@ -661,10 +661,10 @@ tasks:
       - for arch in {{.ARCHES | replace "," " "}}; do go run ./tools/binaries fetch -platform "linux/$arch" -dir ".cache/binaries/release/linux_$arch"; done
       # Task also reads MIN_UPGRADE_FROM from the environment. Leave it unset
       # for tagged releases so the tool uses packaging/min-upgrade-from.
-      - cd tools/release && go run . build -src ../.. -out ../../dist -version "{{.VERSION}}" -arches "{{.ARCHES}}" -images={{.IMAGES}} -backup-binaries ../../.cache/binaries/release{{if .MIN_UPGRADE_FROM}} -min-upgrade-from "{{.MIN_UPGRADE_FROM}}"{{end}}
+      - cd tools/release && go run . build -src ../.. -out ../../dist -version "{{.VERSION}}" -arches "{{.ARCHES}}" -images={{.IMAGES}} -backup-binaries ../../.cache/binaries/release -source-packages ../../.cache/source-packages{{if .MIN_UPGRADE_FROM}} -min-upgrade-from "{{.MIN_UPGRADE_FROM}}"{{end}}
 
   release:image:
-    desc: 'Build the panel image of one architecture from dist/ (release.yml, native runner), e.g. task release:image VERSION=1.2.0 ARCH=arm64'
+    desc: 'Build the panel and daemon images of one architecture from dist/ (release.yml, native runner), e.g. task release:image VERSION=1.2.0 ARCH=arm64'
     requires:
       vars: [VERSION, ARCH]
     cmds:

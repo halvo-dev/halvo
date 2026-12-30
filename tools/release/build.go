@@ -33,10 +33,6 @@ func sbomName(v, arch string) string    { return "halvo_" + v + "_linux_" + arch
 func packagesSBOMName(v, arch string) string {
 	return "halvo-packages_" + v + "_linux_" + arch + ".spdx.json"
 }
-func imageName(v, arch string) string { return "halvo-panel_" + v + "_linux_" + arch + ".tar" }
-func imageSBOMName(v, arch string) string {
-	return "halvo-panel_" + v + "_linux_" + arch + ".spdx.json"
-}
 func debName(pkg, v, distro, arch string) string {
 	return pkg + "_" + v + "_" + distro + "_" + arch + ".deb"
 }
@@ -50,6 +46,9 @@ type buildOptions struct {
 	Arches         []string
 	Distros        []string
 	BackupBinaries string // directory with linux_<arch>/ subdirectories
+	// SourcePackages holds the Debian source packages of the daemon image;
+	// missing files are downloaded into it ("": a temporary directory).
+	SourcePackages string
 	Images         bool
 	WebUI          bool
 	Changelog      string
@@ -64,13 +63,13 @@ type buildOptions struct {
 	Binaries map[string]string
 	// ImageArches limits the images to these architectures (nil: all).
 	ImageArches []string
-	// buildImage replaces the Docker build of the panel image (tests).
+	// buildImage replaces the Docker build of the images (tests).
 	buildImage imageBuilder
 }
 
-// imageBuilder writes the panel image archive of arch with the halvo binary
-// of bins to dst.
-type imageBuilder func(ctx context.Context, o buildOptions, bins, arch, dst string) error
+// imageBuilder writes the archive of the image img for arch, made of files, to
+// dst.
+type imageBuilder func(ctx context.Context, o buildOptions, img imageSpec, files []imageFile, arch, dst string) error
 
 func runBuild(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := newFlags("build")
@@ -83,8 +82,9 @@ func runBuild(ctx context.Context, args []string, stdout io.Writer) error {
 	arches := fs.String("arches", strings.Join(defaultArches, ","), "architectures")
 	distros := fs.String("distros", strings.Join(defaultDistros, ","), "distribution codenames")
 	fs.StringVar(&o.BackupBinaries, "backup-binaries", "", "directory with linux_<arch>/{restic,rest-server,rclone} from `go run ./tools/binaries fetch`")
+	fs.StringVar(&o.SourcePackages, "source-packages", "", "directory with the Debian source packages of the daemon image; missing files are downloaded into it (default: a temporary directory)")
 	noBackup := fs.Bool("no-backup-binaries", false, "build packages without the backup executables (tests only; release:verify refuses them)")
-	fs.BoolVar(&o.Images, "images", true, "build the panel image archives with docker (never pushed)")
+	fs.BoolVar(&o.Images, "images", true, "build the image archives with docker (never pushed)")
 	fs.BoolVar(&o.WebUI, "webui", true, "build the SPA and embed it (pnpm)")
 	fs.StringVar(&o.Changelog, "changelog", "", "plain-text changelog file (default: packaging/release-notes/<version>.txt if present)")
 	fs.StringVar(&o.MinUpgradeFrom, "min-upgrade-from", "", "oldest version that may update to this one (default: packaging/min-upgrade-from)")
@@ -166,6 +166,17 @@ func buildRelease(ctx context.Context, o buildOptions, stdout io.Writer) (buildR
 		return buildResult{}, err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
+	// Before the long build: a source package may be missing.
+	sources := o.SourcePackages
+	if sources == "" {
+		sources = filepath.Join(work, "source-packages")
+	}
+	if err := os.MkdirAll(sources, 0o755); err != nil { //nolint:gosec // public files
+		return buildResult{}, err
+	}
+	if err := writeSourceArchive(ctx, o, rel, sources, stdout); err != nil {
+		return buildResult{}, err
+	}
 	for _, arch := range o.Arches {
 		bins, prebuilt := o.Binaries[arch]
 		if !prebuilt {
@@ -179,12 +190,11 @@ func buildRelease(ctx context.Context, o buildOptions, stdout io.Writer) (buildR
 			return buildResult{}, err
 		}
 		if o.Images && (o.ImageArches == nil || slices.Contains(o.ImageArches, arch)) {
-			_, _ = fmt.Fprintf(stdout, "build panel image linux/%s\n", arch)
-			build := o.buildImage
-			if build == nil {
-				build = buildImage
+			backupDir := ""
+			if o.BackupBinaries != "" {
+				backupDir = filepath.Join(o.BackupBinaries, "linux_"+arch) // checked by packageArch
 			}
-			if err := build(ctx, o, bins, arch, filepath.Join(rel, imageName(o.Version, arch))); err != nil {
+			if err := buildImages(ctx, o, rel, bins, backupDir, arch, stdout); err != nil {
 				return buildResult{}, err
 			}
 		}
@@ -212,7 +222,7 @@ func packageArch(o buildOptions, rel, bins, arch, work string) error {
 	backupDir := ""
 	if o.BackupBinaries != "" {
 		backupDir = filepath.Join(o.BackupBinaries, "linux_"+arch)
-		if err := verifyBackupBinaries(backupDir, o.Pins); err != nil {
+		if err := verifyBackupBinaries(backupDir, panelBackupBinaries, o.Pins); err != nil {
 			return err
 		}
 	}
@@ -327,9 +337,9 @@ func releaseMeta(o buildOptions) (meta, error) {
 	return m, nil
 }
 
-// verifyBackupBinaries checks the backup executables against the embedded
-// lock (SPEC-0006 D14) before they go into a package.
-func verifyBackupBinaries(dir string, pins map[string]binaries.Pin) error {
+// verifyBackupBinaries checks the named backup executables against the
+// embedded lock (SPEC-0006 D14) before they go into a package or an image.
+func verifyBackupBinaries(dir string, names []string, pins map[string]binaries.Pin) error {
 	if pins == nil {
 		var err error
 		if pins, err = binaries.Pins(); err != nil {
@@ -337,7 +347,7 @@ func verifyBackupBinaries(dir string, pins map[string]binaries.Pin) error {
 		}
 	}
 	platform := "linux/" + strings.TrimPrefix(filepath.Base(dir), "linux_")
-	for _, n := range panelBackupBinaries {
+	for _, n := range names {
 		sum, _, err := sha256File(filepath.Join(dir, n))
 		if err != nil {
 			return err
@@ -391,35 +401,49 @@ func writeSBOM(o buildOptions, rel, bins, arch string) error {
 	return os.WriteFile(filepath.Join(rel, sbomName(o.Version, arch)), doc, 0o644) //nolint:gosec // public release file
 }
 
-// buildImage builds the panel image for linux/arch and saves it as a
+// buildImages builds every image of the release for linux/arch into rel.
+func buildImages(ctx context.Context, o buildOptions, rel, bins, backupDir, arch string, stdout io.Writer) error {
+	build := o.buildImage
+	if build == nil {
+		build = buildImage
+	}
+	for _, img := range releaseImages {
+		_, _ = fmt.Fprintf(stdout, "build %s linux/%s\n", img.Title, arch)
+		if err := build(ctx, o, img, img.files(o.Src, bins, backupDir), arch, filepath.Join(rel, img.archiveName(o.Version, arch))); err != nil {
+			return fmt.Errorf("%s: %w", img.Title, err)
+		}
+	}
+	// The release carries the source of every Debian package in the image.
+	v, err := readImage(filepath.Join(rel, daemonImage.archiveName(o.Version, arch)), keepSmall)
+	if err != nil {
+		return fmt.Errorf("%s: %w", daemonImage.Title, err)
+	}
+	lock, err := readSourceLock(o.Src)
+	if err != nil {
+		return err
+	}
+	return checkImageSources(v, lock)
+}
+
+// buildImage builds the image img for linux/arch and saves it as a
 // `docker save` archive. The image is tagged only locally; nothing is
 // pushed (D46(4)).
-func buildImage(ctx context.Context, o buildOptions, bins, arch, dst string) error {
+func buildImage(ctx context.Context, o buildOptions, img imageSpec, files []imageFile, arch, dst string) error {
 	ctxDir, err := os.MkdirTemp("", "halvo-image-")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(ctxDir) }()
-	for from, to := range map[string]string{
-		filepath.Join(o.Src, "packaging", "image", "Dockerfile"):              "Dockerfile",
-		filepath.Join(bins, "halvo"):                                          "halvo",
-		filepath.Join(o.Src, "LICENSE"):                                       "LICENSE",
-		filepath.Join(o.Src, "packaging", "image", "packages.txt"):            "packages.txt",
-		filepath.Join(o.Src, "packaging", "image", "third-party-sources.txt"): "third-party-sources.txt",
-	} {
-		data, err := os.ReadFile(from) //nolint:gosec // source and build output
+	for _, f := range append(slices.Clone(files), imageFile{Src: filepath.Join(o.Src, filepath.FromSlash(img.Dir), "Dockerfile"), Mode: 0o644}) {
+		data, err := os.ReadFile(f.Src)
 		if err != nil {
 			return err
 		}
-		mode := os.FileMode(0o644)
-		if to == "halvo" {
-			mode = 0o755
-		}
-		if err := os.WriteFile(filepath.Join(ctxDir, to), data, mode); err != nil { //nolint:gosec // build context
+		if err := os.WriteFile(filepath.Join(ctxDir, filepath.Base(f.Src)), data, f.Mode); err != nil { //nolint:gosec // build context
 			return err
 		}
 	}
-	tag := "halvo-panel:" + o.Version + "-" + arch
+	tag := img.Name + ":" + o.Version + "-" + arch
 	steps := [][]string{
 		{"docker", "build", "--platform", "linux/" + arch, "--pull=false", "--tag", tag,
 			"--label", "org.opencontainers.image.version=" + o.Version,

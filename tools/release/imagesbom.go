@@ -1,7 +1,6 @@
 package main
 
 import (
-	"archive/tar"
 	"bytes"
 	"debug/buildinfo"
 	"encoding/json"
@@ -26,16 +25,20 @@ const (
 
 // isImageSBOM reports whether a is the SBOM syft wrote for an image of m:
 // exactly the entry `release assemble` creates for
-// halvo-panel_<version>_linux_<arch>.spdx.json, next to an image of the same
+// <image>_<version>_linux_<arch>.spdx.json, next to that image for the same
 // architecture.
 func isImageSBOM(m *release.Manifest, a release.Artifact) bool {
-	want, err := classify(imageSBOMName(m.Version, a.Arch), m.Version)
+	img, ok := imageByName(a.Name)
+	if !ok {
+		return false
+	}
+	want, err := classify(img.sbomName(m.Version, a.Arch), m.Version)
 	if err != nil {
 		return false
 	}
 	want.Size, want.SHA256 = a.Size, a.SHA256
 	return a == want && slices.ContainsFunc(m.Artifacts, func(i release.Artifact) bool {
-		return i.Kind == release.KindImage && i.Arch == a.Arch
+		return i.Kind == release.KindImage && i.Arch == a.Arch && i.Name == img.archiveName(m.Version, a.Arch)
 	})
 }
 
@@ -57,7 +60,11 @@ func isImageSBOM(m *release.Manifest, a release.Artifact) bool {
 // are not checked. The image itself is compared by compareImages and
 // checkImageContent.
 func checkImageSBOM(m *release.Manifest, img release.Artifact, dir string) error {
-	name := imageSBOMName(m.Version, img.Arch)
+	spec, ok := imageByName(img.Name)
+	if !ok {
+		return fmt.Errorf("%s: not an image of a release", img.Name)
+	}
+	name := spec.sbomName(m.Version, img.Arch)
 	i := slices.IndexFunc(m.Artifacts, func(a release.Artifact) bool { return a.Name == name && isImageSBOM(m, a) })
 	if i < 0 {
 		return fmt.Errorf("%s: the manifest lists no SBOM %s for this image", img.Name, name)
@@ -77,7 +84,7 @@ func checkImageSBOM(m *release.Manifest, img release.Artifact, dir string) error
 	if err := verifyArtifactFile(p, img); err != nil {
 		return err
 	}
-	v, err := readImage(p, keepPath("/usr/bin/halvo"))
+	v, err := readImage(p, keepPath(spec.goBinaries()...))
 	if err != nil {
 		return fmt.Errorf("%s: %w", img.Name, err)
 	}
@@ -176,49 +183,47 @@ func packageURL(p spdxPackage) (string, error) {
 	return u, nil
 }
 
-// imagePackages returns the packages syft finds in the panel image, as
-// packageKey, each read from the image's own files:
+// imagePackages returns the packages syft finds in an image, as packageKey,
+// each read from the image's own files:
 //
-//   - the Debian packages of the distroless base (var/lib/dpkg/status.d);
+//   - the Debian packages with a dpkg entry (var/lib/dpkg/status.d): those of
+//     the distroless base and, in the daemon image, those of the copied files;
 //   - the main module, the modules and the standard library in the build
-//     information of /usr/bin/halvo;
-//   - of the Debian files the Dockerfile copies, which have no dpkg entry,
-//     the two libraries syft recognizes by their content, with the source
-//     version of the image's packages.txt.
+//     information of every Go program;
+//   - of the Debian files the Dockerfile copies, those syft recognizes by
+//     their content, with the source version of the image's packages.txt. The
+//     panel image has no other entry of them.
 func imagePackages(v *imageView) (map[string]bool, error) {
 	out := map[string]bool{}
 	add := func(name, version, purl string) { out[packageKey(name, version, purl)] = true }
 	for p, e := range v.Files {
-		if !strings.HasPrefix(p, "/var/lib/dpkg/status.d/") || strings.HasSuffix(p, ".md5sums") || e.Type != tar.TypeReg {
+		if !isDpkgStatus(p, e) {
 			continue
 		}
-		field := map[string]string{}
-		for line := range strings.Lines(string(e.Data)) {
-			// Continuation lines start with a space.
-			if k, val, ok := strings.Cut(line, ":"); ok && !strings.HasPrefix(line, " ") {
-				field[k] = strings.TrimSpace(val)
-			}
-		}
+		field := controlFields(e.Data)
 		name, version := field["Package"], field["Version"]
 		if name == "" || version == "" {
 			return nil, fmt.Errorf("image: %s has no package name or version", p)
 		}
 		add(name, version, "pkg:deb/debian/"+name+"@"+version)
 	}
-	bi, err := buildinfo.Read(bytes.NewReader(v.Files["/usr/bin/halvo"].Data))
-	if err != nil {
-		return nil, fmt.Errorf("image: /usr/bin/halvo: %w", err)
-	}
-	// A release build has no main module version (-buildvcs=false).
-	add(bi.Main.Path, "UNKNOWN", "pkg:golang/"+bi.Main.Path)
-	add("stdlib", bi.GoVersion, "pkg:golang/stdlib@"+strings.TrimPrefix(bi.GoVersion, "go"))
-	for _, d := range bi.Deps {
-		if d.Replace != nil {
-			d = d.Replace
+	for _, p := range v.Spec.goBinaries() {
+		bi, err := buildinfo.Read(bytes.NewReader(v.Files[p].Data))
+		if err != nil {
+			return nil, fmt.Errorf("image: %s: %w", p, err)
 		}
-		add(d.Path, d.Version, "pkg:golang/"+d.Path+"@"+d.Version)
+		// Neither a release build (-buildvcs=false) nor the pinned restic has
+		// a main module version.
+		add(bi.Main.Path, "UNKNOWN", "pkg:golang/"+bi.Main.Path)
+		add("stdlib", bi.GoVersion, "pkg:golang/stdlib@"+strings.TrimPrefix(bi.GoVersion, "go"))
+		for _, d := range bi.Deps {
+			if d.Replace != nil {
+				d = d.Replace
+			}
+			add(d.Path, d.Version, "pkg:golang/"+d.Path+"@"+d.Version)
+		}
 	}
-	const list = "/usr/share/doc/halvo/packages.txt"
+	list := v.Spec.docPath("packages.txt")
 	if len(v.Files[list].Data) == 0 {
 		return nil, errors.New("image: no " + list)
 	}
@@ -228,7 +233,7 @@ func imagePackages(v *imageView) (map[string]bool, error) {
 			return nil, fmt.Errorf("image: %s: malformed line %q", list, line)
 		}
 		switch source, version := f[2], f[3]; source {
-		case "libzstd": // the package note in libzstd.so.1
+		case "libzstd", "util-linux": // the package note in libzstd.so.1, in nsenter and losetup
 			add(source, version, "pkg:deb/Debian/"+source+"@"+version)
 		case "krb5": // the upstream version in libkrb5.so.3
 			if i := strings.LastIndex(version, "-"); i > 0 {

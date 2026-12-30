@@ -70,10 +70,12 @@ func (f *fixture) run(name string, args ...string) (string, error) {
 	if strings.HasPrefix(call, "go run ./tools/accheck") {
 		return f.acReport, nil
 	}
-	// The fake unsigned build leaves one clean artifact for the secret scan
-	// of criterion 14.
+	// The fake unsigned build leaves one clean artifact and the source
+	// archive for the secret scan of criterion 14.
 	if version, ok := strings.CutPrefix(call, "task release:build VERSION="); ok {
-		f.write("dist/releases/"+version+"/manifest.json", `{"version":"`+version+`"}`+"\n")
+		dir := filepath.Join(f.c.root, "dist", "releases", version)
+		writeArtifact(f.t, dir, "manifest.json", []byte(`{"version":"`+version+`"}`+"\n"))
+		writeArtifact(f.t, dir, "halvod-sources_"+version+".tar", sourceArchive(f.t, "halvod-sources_"+version, sourceMembers()))
 	}
 	if strings.HasPrefix(call, "git ") {
 		return "", errors.New("unrelated evidence commit")
@@ -86,6 +88,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, c: config{root: t.TempDir(), results: "ci", freshVM: "fresh/report.md", version: "1.0.0-rc.1", now: fixedNow, fetch: notPublished}, acReport: cleanACReport}
 	f.write("docs/release/notes/1.0.0-rc.1.md", "# Halvo 1.0.0-rc.1\n\nFixture.\n\n## Security\n\nNo external review yet; waiver signed.\n")
 	f.write("docs/release/notes/TEMPLATE.md", releaseNotesTemplate(t))
+	f.write("packaging/image-halvod/source-packages.txt", sourceList())
 	f.write("specs/PARITY-COVERAGE.md", "| P-BASE-01 | Domain | claimed | SPEC-0001 |\n")
 	f.write("docs/parity/v1-parity-list.md", "P-BASE-01\n")
 	f.write("tasks/TASK-0001-fixture.md", "---\nid: TASK-0001\nspec: specs/SPEC-0001-fixture.md\nstatus: done\nsecurity_critical: false\nparity: [P-BASE-01]\n---\n")

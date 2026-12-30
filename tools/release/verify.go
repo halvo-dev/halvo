@@ -88,7 +88,7 @@ func sourceKeys() ([]release.PublicKey, error) {
 // source's key IDs and no test keys (D32); repackaging the tarballs'
 // binaries with the tagged source's packaging and the pinned backup
 // executables reproduces every tarball, package, SBOM and install script byte
-// for byte (review F1); and every image runs the tarball's halvo with the
+// for byte (review F1); and every image runs the tarball's program with the
 // expected config and has an SBOM that describes it (checkImageSBOM).
 func verifyRelease(ctx context.Context, o verifyOptions) error {
 	if err := checkReleaseVersion(o.Version); err != nil {
@@ -147,7 +147,6 @@ func verifyRelease(ctx context.Context, o verifyOptions) error {
 	}
 	defer func() { _ = os.RemoveAll(work) }()
 	bins := map[string]string{} // arch → directory with halvo and halvod
-	halvoSHA := map[string]string{}
 	for _, a := range m.Artifacts {
 		if a.Kind != release.KindBinary {
 			continue
@@ -176,7 +175,6 @@ func verifyRelease(ctx context.Context, o verifyOptions) error {
 			}
 		}
 		bins[a.Arch] = dir
-		halvoSHA[a.Arch] = copies["halvo"].SHA256
 	}
 	arches, distros, _ := releaseShape(m)
 	if len(arches) == 0 {
@@ -189,9 +187,22 @@ func verifyRelease(ctx context.Context, o verifyOptions) error {
 			return err
 		}
 	}
+	// The archive's own files, checked against the pins of the tagged source:
+	// the gate does not depend on the snapshot archive.
+	lock, err := readSourceLock(o.Src)
+	if err != nil {
+		return err
+	}
+	sources := filepath.Join(work, "source-packages")
+	if err := os.Mkdir(sources, 0o700); err != nil {
+		return err
+	}
+	if err := unpackSources(filepath.Join(rel, sourceArchiveName(o.Version)), lock, sources); err != nil {
+		return fmt.Errorf("verify: %w", err)
+	}
 	bo := buildOptions{
 		buildSpec: buildSpec{Src: o.Src, Version: o.Version, Epoch: m.ReleasedAt.UTC()},
-		Out:       filepath.Join(work, "out"), Arches: arches, Distros: distros, BackupBinaries: backup, Pins: o.Pins,
+		Out:       filepath.Join(work, "out"), Arches: arches, Distros: distros, BackupBinaries: backup, Pins: o.Pins, SourcePackages: sources,
 		Binaries: bins, Validity: release.MaxIndexValidity, Now: time.Now,
 	}
 	if _, err := buildRelease(ctx, bo, io.Discard); err != nil {
@@ -205,7 +216,7 @@ func verifyRelease(ctx context.Context, o verifyOptions) error {
 			continue
 		}
 		p := filepath.Join(rel, a.URL)
-		if err := checkImageContent(p, a, halvoSHA[a.Arch], o.Src); err != nil {
+		if err := checkImageContent(p, a, o.Src, bins[a.Arch], filepath.Join(backup, "linux_"+a.Arch)); err != nil {
 			return fmt.Errorf("verify: %w", err)
 		}
 		v, err := readImage(p, keepSmall)

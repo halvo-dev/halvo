@@ -8,10 +8,12 @@ import (
 	"go/token"
 	"io"
 	"io/fs"
+	"iter"
 	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -78,27 +80,37 @@ type workflowDoc struct {
 	Jobs        map[string]workflowJob `yaml:"jobs"`
 }
 
+// Empty fields are left out when a test writes a changed workflow.
 type workflowJob struct {
-	Concurrency *publicationConcurrency `yaml:"concurrency"`
-	Needs       any                     `yaml:"needs"`
-	Environment any                     `yaml:"environment"`
-	Permissions map[string]string       `yaml:"permissions"`
-	Env         map[string]string       `yaml:"env"`
-	Steps       []workflowStep          `yaml:"steps"`
+	Concurrency *publicationConcurrency `yaml:"concurrency,omitempty"`
+	If          string                  `yaml:"if,omitempty"`
+	Needs       any                     `yaml:"needs,omitempty"`
+	Environment any                     `yaml:"environment,omitempty"`
+	Permissions map[string]string       `yaml:"permissions,omitempty"`
+	Env         map[string]string       `yaml:"env,omitempty"`
+	RunsOn      any                     `yaml:"runs-on,omitempty"`
+	Steps       []workflowStep          `yaml:"steps,omitempty"`
 }
 
 type publicationConcurrency struct {
-	Group            string `yaml:"group"`
-	CancelInProgress *bool  `yaml:"cancel-in-progress"`
+	Group            string `yaml:"group,omitempty"`
+	CancelInProgress *bool  `yaml:"cancel-in-progress,omitempty"`
 }
 
 type workflowStep struct {
-	Name string            `yaml:"name"`
-	Uses string            `yaml:"uses"`
-	Run  string            `yaml:"run"`
-	With map[string]any    `yaml:"with"`
-	Env  map[string]string `yaml:"env"`
+	ID   string            `yaml:"id,omitempty"`
+	Name string            `yaml:"name,omitempty"`
+	If   string            `yaml:"if,omitempty"`
+	Uses string            `yaml:"uses,omitempty"`
+	Run  string            `yaml:"run,omitempty"`
+	With map[string]any    `yaml:"with,omitempty"`
+	Env  map[string]string `yaml:"env,omitempty"`
+	// ContinueOnError lets a step fail without stopping its job.
+	ContinueOnError any `yaml:"continue-on-error,omitempty"`
 }
+
+// daemonImageJob pushes the daemon image after the publish job.
+const daemonImageJob = "daemon-image"
 
 const (
 	candidateWorkflow     = "release-candidate.yml"
@@ -198,8 +210,10 @@ var candidateActions = map[string][]map[string]any{
 		candidateUpload(candidateArtifactName, candidateDir+"/"),
 	},
 	"anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c": {
-		candidateSBOM("amd64"),
-		candidateSBOM("arm64"),
+		candidateSBOM(panelImage, "amd64"),
+		candidateSBOM(panelImage, "arm64"),
+		candidateSBOM(daemonImage, "amd64"),
+		candidateSBOM(daemonImage, "arm64"),
 	},
 }
 
@@ -207,11 +221,11 @@ func candidateUpload(name, path string) map[string]any {
 	return map[string]any{"name": name, "path": path, "if-no-files-found": "error", "retention-days": 7}
 }
 
-func candidateSBOM(arch string) map[string]any {
-	image := candidateDir + "/halvo-panel_${{ env.VERSION }}_linux_" + arch
+func candidateSBOM(img imageSpec, arch string) map[string]any {
+	const version = "${{ env.VERSION }}"
 	return map[string]any{
-		"image": "docker-archive:" + image + ".tar", "format": "spdx-json",
-		"output-file": image + ".spdx.json", "syft-version": "${{ env.SYFT_VERSION }}",
+		"image": "docker-archive:" + candidateDir + "/" + img.archiveName(version, arch), "format": "spdx-json",
+		"output-file": candidateDir + "/" + img.sbomName(version, arch), "syft-version": "${{ env.SYFT_VERSION }}",
 		"upload-artifact": false, "upload-release-assets": false,
 	}
 }
@@ -240,8 +254,14 @@ const candidateImage = `set -eu
 task release:image VERSION="$VERSION" ARCH="$ARCH"
 docker run --rm --entrypoint /usr/bin/pg_dump "halvo-panel:${VERSION}-${ARCH}" --version
 docker run --rm --entrypoint /usr/bin/pg_restore "halvo-panel:${VERSION}-${ARCH}" --version
+docker run --rm "halvod:${VERSION}-${ARCH}" version
+docker run --rm --entrypoint /usr/lib/halvo/restic "halvod:${VERSION}-${ARCH}" version
+for program in /usr/sbin/nft /usr/bin/nsenter /usr/sbin/losetup; do
+  docker run --rm --entrypoint "$program" "halvod:${VERSION}-${ARCH}" --version
+done
 mkdir -p image-out
-mv "dist/releases/$VERSION/halvo-panel_${VERSION}_linux_${ARCH}.tar" image-out/`
+mv "dist/releases/$VERSION/halvo-panel_${VERSION}_linux_${ARCH}.tar" image-out/
+mv "dist/releases/$VERSION/halvod_${VERSION}_linux_${ARCH}.tar" image-out/`
 
 const candidateAssemble = `set -eu
 task release:assemble VERSION="$VERSION" MIN_UPGRADE_FROM="$VERSION"
@@ -344,6 +364,9 @@ func checkCandidateWorkflow(data []byte) []string {
 		sourceRecorded := false
 		for i, step := range job.Steps {
 			where := fmt.Sprintf("job %s step %d", jobName, i+1)
+			if step.If != "" {
+				add("%s: steps of a release candidate have no condition", where)
+			}
 			if step.Uses != "" {
 				if step.With["name"] == candidateArtifactName && !sourceRecorded {
 					add("%s: record the candidate source before uploading", where)
@@ -398,12 +421,14 @@ var (
 	repoCode = regexp.MustCompile(`(^|[\s;&|(])(task|go|pnpm|npm|npx|make|node)\s`)
 	// Which job may hold which write permission (review F4, F18): the
 	// OIDC token only where cosign and attestations run, packages only
-	// where the image is pushed, contents: write only to create, fill and
+	// where the images are pushed, contents: write only to create, fill and
 	// publish the draft.
 	allowedWrite = map[string][]string{
 		"sign":    {"id-token", "attestations"},
 		"upload":  {"contents"},
 		"publish": {"contents", "packages", "id-token", "attestations"},
+		// It pushes the image of the published release (TASK-0684).
+		daemonImageJob: {"packages", "id-token", "attestations"},
 	}
 	// Words that must not appear in any command or value outside the
 	// guard step: test build tags, Go flag injection, signing tools.
@@ -663,8 +688,9 @@ func allowedWriteAction(job, ref string) bool {
 // checkWorkflow checks release.yml (AC-03, negative cases 1 and 2): tag-only
 // trigger, actions pinned by commit SHA, no secret but GITHUB_TOKEN (so no
 // minisign or OpenPGP secret), no test build tags or Go flag injection, the
-// guard step before every build, and pushing or publishing only in the
-// publish job, in environment release, after release:verify.
+// guard step before every build, and publishing only in the publish job, in
+// environment release, after release:verify. An image is pushed there or, once
+// the release is public, in daemonImageJob.
 func checkWorkflow(data []byte) []string {
 	var problems []string
 	add := func(f string, a ...any) { problems = append(problems, "release.yml: "+fmt.Sprintf(f, a...)) }
@@ -727,6 +753,7 @@ func checkWorkflow(data []byte) []string {
 		if j.Permissions == nil {
 			add("job %s has no explicit permissions", jn)
 		}
+		pushes := jn == "publish" || jn == daemonImageJob
 		writes := false
 		for perm, level := range j.Permissions {
 			writes = writes || level == "write"
@@ -758,10 +785,10 @@ func checkWorkflow(data []byte) []string {
 			if strings.HasPrefix(s.Uses, "actions/setup-node@") && s.With["cache"] != nil {
 				add("%s: setup-node must not restore a cache", where)
 			}
-			if writes && jn != "publish" && s.Uses != "" && !allowedWriteAction(jn, s.Uses) {
+			if writes && !pushes && s.Uses != "" && !allowedWriteAction(jn, s.Uses) {
 				add("%s: action is not allowed in a job with a write token: %q", where, s.Uses)
 			}
-			if writes && jn != "publish" && (strings.HasPrefix(s.Uses, "actions/checkout@") || repoCode.MatchString(s.Run)) {
+			if writes && !pushes && (strings.HasPrefix(s.Uses, "actions/checkout@") || repoCode.MatchString(s.Run)) {
 				add("%s: a job with a write token runs repository or build code (F4)", where)
 			}
 			if isGuard {
@@ -777,25 +804,21 @@ func checkWorkflow(data []byte) []string {
 					add("%s runs %s before the %q step", where, c, guardStepName)
 				}
 			}
-			if strings.Contains(s.Run, "release:verify") {
-				verified = true
-			}
-			var publications []string
-			for _, w := range publishWords {
-				if strings.Contains(s.Run, w) {
-					publications = append(publications, w)
-				}
-			}
-			publisher, direct := sharedPublication(s.Run)
-			if publisher || direct {
-				publications = append(publications, "shared publication")
-			}
-			for _, w := range publications {
-				if jn != "publish" {
+			verified = verified || verifiesRelease(s)
+			publication := func(w string, allowed bool) {
+				if !allowed {
 					add("%s: %q outside the publish job (D46(4))", where, w)
 				} else if !verified {
 					add("%s: %q before release:verify (D6)", where, w)
 				}
+			}
+			for _, w := range publishWords {
+				if strings.Contains(s.Run, w) {
+					publication(w, pushes)
+				}
+			}
+			if publisher, direct := sharedPublication(s.Run); publisher || direct {
+				publication("shared publication", jn == "publish")
 			}
 		}
 		if jn == "publish" {
@@ -817,8 +840,107 @@ func checkWorkflow(data []byte) []string {
 	}
 	checkDownloadHostSteps(wf, add)
 	checkReleaseNotesStep(wf, add)
+	checkImagePushes(wf, add)
+	checkPublishingKeys(data, wf, add)
 	return problems
 }
+
+// verifiesRelease reports the step that checks the signatures. Nothing may
+// be added to it that skips it or hides its failure.
+func verifiesRelease(s workflowStep) bool {
+	return s.Run == `task release:verify VERSION="$VERSION"` && s.If == "" && len(s.Env) == 0 && s.ContinueOnError == nil
+}
+
+// The keys that the publishing jobs, and the workflow around them, may have.
+// The checks above see decoded fields only; any other key can change what a
+// step does without them (shell, working-directory, defaults, container).
+var (
+	workflowKeys   = []string{"concurrency", "env", "jobs", "name", "on", "permissions"}
+	workflowEnv    = []string{"COSIGN_VERSION", "SYFT_VERSION", "TASK_VERSION"}
+	publishingKeys = map[string][]string{
+		"publish":      {"concurrency", "env", "environment", "name", "needs", "permissions", "runs-on", "steps", "timeout-minutes"},
+		daemonImageJob: {"env", "if", "name", "needs", "permissions", "runs-on", "steps", "timeout-minutes"},
+	}
+	publishingStepKeys = []string{"env", "id", "if", "name", "run", "uses", "with"}
+	hostedRunner       = regexp.MustCompile(`^ubuntu-[0-9]{2}\.[0-9]{2}$`)
+)
+
+// checkPublishingKeys refuses every key and variable of the publishing jobs
+// that is not known, and a runner that is not GitHub's.
+func checkPublishingKeys(data []byte, wf workflowDoc, add func(string, ...any)) {
+	var doc map[string]yaml.Node
+	var jobs map[string]map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		add("%v", err)
+		return
+	}
+	if n := doc["jobs"]; n.Decode(&jobs) != nil {
+		add("jobs is no mapping of jobs")
+		return
+	}
+	known := func(where string, got iter.Seq[string], want []string) {
+		for _, k := range slices.Sorted(got) {
+			if !slices.Contains(want, k) {
+				add("%s: %q is not allowed; the checks of the publishing jobs do not know it", where, k)
+			}
+		}
+	}
+	known("workflow", maps.Keys(doc), workflowKeys)
+	known("env", maps.Keys(wf.Env), workflowEnv)
+	for _, jn := range slices.Sorted(maps.Keys(publishingKeys)) {
+		known("job "+jn, maps.Keys(jobs[jn]), publishingKeys[jn])
+		known("job "+jn+" env", maps.Keys(wf.Jobs[jn].Env), []string{"IMAGE_REPOSITORY"})
+		if r, ok := wf.Jobs[jn].RunsOn.(string); !ok || !hostedRunner.MatchString(r) {
+			add("job %s must run on a GitHub-hosted runner, not %v", jn, wf.Jobs[jn].RunsOn)
+		}
+		var steps []map[string]yaml.Node
+		if n := jobs[jn]["steps"]; n.Decode(&steps) != nil {
+			add("job %s: steps is no list of steps", jn)
+		}
+		for i, s := range steps {
+			known(fmt.Sprintf("job %s step %d", jn, i+1), maps.Keys(s), publishingStepKeys)
+		}
+	}
+}
+
+// checkImagePushes keeps one mechanism for all images: each is pushed by the
+// same script, which compares the pushed digest with the signed archive's. The
+// panel image is pushed in the publish job before the release is public. The
+// daemon image has a job of its own after that, only if its repository
+// variable is set, so it cannot hold back a release of the panel (SPEC-0017
+// D14) and a failed push can run again. That job repeats the steps of publish up
+// to the provenance of the image, with another value of IMAGE.
+func checkImagePushes(wf workflowDoc, add func(string, ...any)) {
+	publish, daemon := wf.Jobs["publish"], wf.Jobs[daemonImageJob]
+	push := slices.IndexFunc(publish.Steps, pushesImage)
+	if push < 0 {
+		add("job publish does not push the panel image")
+		return
+	}
+	public := slices.IndexFunc(publish.Steps, func(s workflowStep) bool { p, _ := sharedPublication(s.Run); return p })
+	if s := publish.Steps[push]; s.Env["IMAGE"] != panelImage.Name || s.If != "" || public >= 0 && public < push {
+		add("job publish must push the panel image before the release is published, without a condition")
+	}
+	if slices.ContainsFunc(publish.Steps[push+1:], pushesImage) {
+		add("job publish pushes more than the panel image")
+	}
+	variable := strings.TrimSuffix(strings.TrimPrefix(daemon.Env["IMAGE_REPOSITORY"], "${{ "), " }}")
+	if daemon.Needs != "publish" || !strings.HasPrefix(variable, "vars.") || variable == panelRepositoryVariable || daemon.If != variable+" != ''" {
+		add("job %s must run after publish, and only if the repository variable of the image is set", daemonImageJob)
+	}
+	want := slices.Clone(publish.Steps[:min(push+2, len(publish.Steps))])
+	want[push].Name = "Push the daemon image with the digests the signed archives name"
+	want[push].Env = maps.Clone(want[push].Env)
+	want[push].Env["IMAGE"] = daemonImage.Name
+	if !reflect.DeepEqual(daemon.Steps, want) {
+		add("job %s must have the steps of publish up to the provenance of the image, with IMAGE: %s", daemonImageJob, daemonImage.Name)
+	}
+}
+
+// panelRepositoryVariable names the repository of the panel image.
+const panelRepositoryVariable = "vars.HALVO_IMAGE_REPOSITORY"
+
+func pushesImage(s workflowStep) bool { return strings.Contains(s.Run, "docker push") }
 
 // The release-notes gate of the build job and the notes argument of
 // publish-channel (TASK-0516 AC-04): the build refuses unwritten notes, and

@@ -59,7 +59,7 @@ func main() {
 	case "assemble":
 		err = runAssemble(ctx, args, os.Stdout)
 	case "image":
-		err = runImage(ctx, args)
+		err = runImage(ctx, args, os.Stdout)
 	case "digest":
 		err = runDigest(args, os.Stdout)
 	case "check":

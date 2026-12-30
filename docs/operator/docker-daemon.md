@@ -1,10 +1,117 @@
 # The node daemon in a container
 
-> **Not available yet.** There is no published image of `halvod`, so do not follow this page now. Install every node with the node script ([Installation](install.md)).
-
 `halvod` normally runs as a service of its host; the node script installs it that way, and it is the right choice for almost every node. This page describes the second way, `halvod` in a Docker container (SPEC-0017 D14), and what the daemon expects of that container.
 
 The container is no additional protection. `halvod` needs root, Docker's socket and the namespaces of the host in both cases, so the container has the same rights as the service. Do not reduce them: with fewer rights the firewall and the limits that separate the servers from each other and from the host would not work, and `halvod` refuses to start.
+
+The image is part of every release whose files on the release page include `halvod_<version>_linux_<arch>.tar`. Its package is `ghcr.io/halvo-dev/halvod`, and the recipe is in [`deploy/compose/daemon/`](../../deploy/compose/daemon/README.md).
+
+## Install the node
+
+You need a Linux host with systemd and cgroup v2, a Docker Engine that runs as root, and its Compose plugin. Run the commands as root. In the examples the panel is `panel.example.com` and the node is `node1.example.com`.
+
+1. **Prepare a new Docker**, before its first container, with the settings that the node script gives it: userns-remap on, so that root in a server's container is no root on the host, and the userland proxy off. If the file exists, add the two keys to it.
+
+   ```sh
+   mkdir -p /etc/docker
+   cat > /etc/docker/daemon.json <<'EOF'
+   { "userns-remap": "default", "userland-proxy": false }
+   EOF
+   systemctl restart docker
+   ```
+
+   Leave an existing Docker as it is. Turning userns-remap on there affects every container on that Docker, so do it only on a node without servers ([User namespaces](nodes.md#user-namespaces-userns-remap)). Without it the node works as well, and `halvod doctor` recommends it.
+
+2. **Create the directories and the certificate** for the connections of browsers to the node. The name in it is the host of the node's public URL; for an address write `IP:203.0.113.7` instead of `DNS:…`.
+
+   ```sh
+   install -d -m 0755 /etc/halvo
+   install -d -m 0700 /etc/halvo/halvod-tls /var/lib/halvod
+   mkdir -p /etc/docker /etc/containerd /var/lib/containerd     # the recipe binds them
+   touch /etc/subuid /etc/subgid     # the recipe binds them; Docker writes to them with userns-remap
+   (umask 077; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+     -subj '/CN=Halvo node' -addext 'subjectAltName=DNS:node1.example.com' \
+     -keyout /etc/halvo/halvod-tls/halvod.key -out /etc/halvo/halvod-tls/halvod.crt)
+   ```
+
+3. **Write the settings** to `/etc/halvo/halvod.env`. They are the same as for the service ([Configuration](configuration.md)):
+
+   ```sh
+   (umask 077; cat > /etc/halvo/halvod.env <<'EOF'
+   HALVOD_TLS_CERT=/etc/halvo/halvod-tls/halvod.crt
+   HALVOD_TLS_KEY=/etc/halvo/halvod-tls/halvod.key
+   HALVOD_TIMEZONE=Europe/Berlin
+   EOF
+   )
+   ```
+
+   For a certificate from Let's Encrypt, leave out step 2's `openssl` and set `HALVOD_TLS_ACME_DOMAIN=node1.example.com` and `HALVOD_LISTEN=:443` instead of the first two lines ([TLS and domains](tls-and-domains.md#node-data-path-certificate)).
+
+4. **Get the recipe** and name the image in `.env`. Copy `compose.yaml` and `env.example` from `deploy/compose/daemon/` of the source of your version to a directory of the host, for example `/opt/halvod`:
+
+   ```sh
+   cd /opt/halvod
+   cp env.example .env     # set HALVOD_IMAGE, see "The image" below
+   ```
+
+5. **Enroll the node.** Create it in the panel ([Adding a node](nodes.md#adding-a-node)) and put the token into a file that only root can read. `--fingerprint` is only needed for a panel with a self-signed certificate:
+
+   ```sh
+   (umask 077; cat > /root/halvo-token)     # paste the token, then press Ctrl-D
+   docker compose run --rm -v /root/halvo-token:/root/halvo-token:ro halvod \
+     enroll --panel https://panel.example.com --token-file /root/halvo-token --fingerprint <sha256>
+   rm /root/halvo-token
+   ```
+
+6. **Start it** and look at the checks:
+
+   ```sh
+   docker compose up -d
+   docker compose logs halvod
+   docker exec halvod halvod doctor
+   ```
+
+The daemon's ports (8443 and 2022 by default) have to be open in the firewall of the host ([Firewall](security.md#ufw-and-firewalld)).
+
+### The image
+
+Set `HALVOD_IMAGE` to the exact version with its digest, never to `latest`. The digest makes sure that Docker runs exactly the image that you checked, so check it first:
+
+1. Read the digest:
+
+   ```sh
+   docker buildx imagetools inspect ghcr.io/halvo-dev/halvod:<version>     # prints "Digest: sha256:…"
+   ```
+
+2. Check with `cosign verify` that the image with this digest has the signature of the release workflow. [Verify an image](../release.md#verify-an-image) has the command. If it fails, do not use the image.
+
+3. Pin the digest:
+
+   ```sh
+   # .env: HALVOD_IMAGE=ghcr.io/halvo-dev/halvod:<version>@sha256:<digest>
+   ```
+
+You can also do without the registry. The archive `halvod_<version>_linux_<arch>.tar` on the release page holds the same image, and the manifest that is signed with the release key lists its SHA-256 ([Verifying a release yourself](../release.md#verifying-a-release-yourself)):
+
+```sh
+sha256sum halvod_<version>_linux_<arch>.tar     # compare with manifest.json
+docker load --input halvod_<version>_linux_<arch>.tar
+# .env: HALVOD_IMAGE=halvod:<version>-<arch>
+```
+
+The image contains programs of Debian, for example `nft`. Their source packages are in `halvod-sources_<version>.tar` on the same release page. You do not need them to run the node; pass them on if you pass the image on.
+
+### Update
+
+The servers keep running while the container of `halvod` is replaced. The console, the file manager and SFTP are not available for a few seconds.
+
+```sh
+# .env: HALVOD_IMAGE=… of the new version
+docker compose pull     # not for an image from an archive
+docker compose up -d
+```
+
+Update the panel before its nodes, as with the service. To go back, set the previous image and run `docker compose up -d` again.
 
 ## The options of the container
 
@@ -16,11 +123,15 @@ The container is no additional protection. `halvod` needs root, Docker's socket 
 | `cgroup: host` | `--cgroupns host` | CPU, memory and IO limits of the servers |
 | `userns_mode: host` | `--userns host` | required if Docker uses `userns-remap`, harmless otherwise |
 
+The recipe also has `stop_grace_period: 60s` (`--stop-timeout 60`). When it stops, `halvod` closes its connections and then has up to 10 seconds to save the last entries of the activity log; Docker's default of 10 seconds in all could cut that off. A normal stop takes only a moment.
+
 Docker itself has to run as root. `halvod` does not support a rootless Docker, neither as a service nor in a container.
 
 ## What the container needs from the host
 
 Bind every directory **at the same path** as on the host. Docker resolves the paths that `halvod` gives it on the host, not in the container.
+
+Every directory has to exist before the container starts, and it has to belong to root. With `-v`, Docker creates a missing one, and with `userns-remap` it gives it to the first remapped user, which is root of the servers' containers; `halvod` refuses such a directory. The recipe therefore has `create_host_path: false` for every bind: Docker creates nothing and ends with `bind source path does not exist: …`. Create the directory as root, or remove the bind if the table says that the host may lack it.
 
 | Path | Mode | Without it |
 |---|---|---|
@@ -30,6 +141,7 @@ Bind every directory **at the same path** as on the host. Docker resolves the pa
 | the backups directory (`HALVOD_BACKUPS_DIR`), if it is elsewhere | `rslave` or `rshared` | `halvod` does not start. It would not see a backup disk that you mount later, and would write the backups below its mount point |
 | `/etc/halvo` | read-only | the settings of `halvod.env` and the TLS files; `halvod` checks owner and mode of the file as it does on the host |
 | Docker's data directory (`/var/lib/docker`), and `/var/lib/containerd` with Docker's containerd image store | read and write | `halvod` cannot measure the free space for images and containers; without Docker's data directory it does not start |
+| `/run/containerd`, unless Docker starts a containerd of its own | `rslave` | `halvod` is not sure on which file system the images are, and `halvod doctor` warns (`image_storage`) |
 | `/run/docker/netns` | `rslave` | servers in the macvlan network mode do not start (`network_guard_failed`) |
 | `/run/halvo/mounts` | `rshared` | only for [admin mounts](#admin-mounts); with them `halvod` does not start |
 | each mount root (`HALVOD_MOUNT_ROOT`) | `rslave` or `rshared` | only for [admin mounts](#admin-mounts); with them `halvod` does not start |
@@ -76,7 +188,15 @@ docker exec <container> halvod doctor
 
 ## Admin mounts
 
-For [admin mounts](mounts-and-macvlan.md#admin-mounts) `halvod` prepares each directory below `/run/halvo/mounts` (`--mount-staging-dir`), and Docker takes it from there. A container has its own list of mounts, so Docker only sees them if the directory is shared with the host:
+For [admin mounts](mounts-and-macvlan.md#admin-mounts) `halvod` prepares each directory below `/run/halvo/mounts` (`--mount-staging-dir`), and Docker takes it from there. `/run` is empty after a restart of the host, so let systemd create the directory at every start, before Docker:
+
+```sh
+install -d -m 0755 /srv/halvo/mounts     # your mount root
+echo 'd /run/halvo/mounts 0700 root root' > /etc/tmpfiles.d/halvod.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/halvod.conf
+```
+
+A container has its own list of mounts, so Docker only sees them if the directory is shared with the host. The recipe has these binds as comments; with `docker run` they are:
 
 ```sh
 docker run … \
@@ -91,7 +211,7 @@ The staging directory needs `rshared`; `rslave` or a bind without an option is n
 
 - **Updates.** The self-update is always off, also with `HALVOD_SELF_UPDATE=enabled`: a new version is a new image. If you start an update of this node in the panel, it ends without a change and with the text of a node whose self-update was turned off (`HALVOD_SELF_UPDATE=disabled … update its packages by hand`). That text does not fit here; pull the new image and create the container again.
 - **Commands.** `halvod uninstall`, `halvod update apply` and `halvod setup-docker` only know the service of a host. In the container they end with `refused: halvod runs in its Docker image …` and change nothing. See [Remove the node](#remove-the-node), and [User namespaces](nodes.md#user-namespaces-userns-remap) for the keys of Docker on the host.
-- **A restart of Docker** also stops the container of `halvod`, unless Docker's `live-restore` is on. Give it a restart policy (`restart: unless-stopped`), so it comes back with Docker. With `live-restore` the container runs on, but it still looks at the Docker process that is gone: restart the container after each restart of Docker. Until then the node page shows no disks.
+- **A restart of Docker** also stops the container of `halvod`, unless Docker's `live-restore` is on. The restart policy of the recipe (`restart: unless-stopped`) brings it back with Docker. The servers stop with Docker as well and stay off until you start them. With `live-restore` the container runs on, but it still looks at the Docker process that is gone: restart the container after each restart of Docker. Until then the node page shows no disks.
 - **The disks on the node page** are those of the host. A directory that the container does not have from the host is left out, for example its own `/tmp`.
 - **The firewall check** of the doctor and of the node page looks for `ufw` and `firewalld` in the container and does not see those of the host. Check yourself that they allow the daemon's ports ([ufw and firewalld](security.md#ufw-and-firewalld)).
 - **Fixes with `systemctl` or `halvod.service`** in messages of `halvod` mean the service. Restart the container instead.
@@ -117,7 +237,7 @@ Remove the container of `halvod` first (`docker rm -f <container>`), then start 
    docker ps -aq --filter label=halvo.netns_for | xargs -r docker rm -f
    ```
 
-2. Remove Halvo's networks and firewall table. An error for one that does not exist is fine:
+2. Remove Halvo's networks and firewall table. An error for one that does not exist is fine. On a host without the program `nft` leave out the second command; the restart in step 3 removes the table as well:
 
    ```sh
    docker network rm halvo halvo-macvlan
@@ -126,6 +246,6 @@ Remove the container of `halvod` first (`docker rm -f <container>`), then start 
 
 3. Restart the host. This ends the mounts that `halvod` made in the servers directory and in `/run/halvo/mounts`.
 4. Delete the node in the panel.
-5. To delete the data as well, remove `/var/lib/halvod`, `/etc/halvo/halvod.env`, `/etc/halvo/halvod-tls`, and the servers and backups directories if they are elsewhere. If a panel runs on the same host, leave its files in `/etc/halvo` alone ([Panel and node on one host](uninstall.md#panel-and-node-on-one-host)).
+5. To delete the data as well, remove `/var/lib/halvod`, `/etc/halvo/halvod.env`, `/etc/halvo/halvod-tls`, `/etc/tmpfiles.d/halvod.conf` (admin mounts), and the servers and backups directories if they are elsewhere. If a panel runs on the same host, leave its files in `/etc/halvo` alone ([Panel and node on one host](uninstall.md#panel-and-node-on-one-host)).
 
 The images stay; `docker image ls` lists them.

@@ -539,8 +539,8 @@ none of these is needed to run `task test`.
 | `sigstore/cosign-installer` | `756fe2d284c7292c4e9b62c8a28f1e5629c59532` (v4.1.3) | 2026-11-04 | `Apache-2.0` | installs cosign in `release.yml` |
 | `actions/attest-build-provenance` | `4d101475d8b20a2381f78447822ac1eab6504dd8` (v4.2.2) | 2026-08-06 | `MIT` | SLSA provenance of the files and the pushed image (D5) |
 | `actions/download-artifact` | `9000827ccba6bdab643e8b6fd33ac0654aef8333` (v8.0.2) | 2026-10-07 | `MIT` | passes files between the release jobs, so build code never runs with a write or OIDC token (review F4) |
-| `anchore/sbom-action` | `66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c` (v0.24.3) | 2026-10-02 | `Apache-2.0` | panel image SBOMs |
-| syft (through `anchore/sbom-action`) | `v1.57.0` | 2026-11-05 | `Apache-2.0` | panel image SBOMs |
+| `anchore/sbom-action` | `66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c` (v0.24.3) | 2026-10-02 | `Apache-2.0` | SBOMs of the panel image and the daemon image |
+| syft (through `anchore/sbom-action`) | `v1.57.0` | 2026-11-05 | `Apache-2.0` | SBOMs of the panel image and the daemon image |
 | gh CLI | preinstalled on the runner; Jonas's installation | – | `MIT` | draft upload and download |
 | actionlint | `v1.7.7` (`go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7`, `task lint`) | 2025-01-19 | `MIT` | lints `release.yml` (D36, D46(3)) |
 
@@ -597,6 +597,58 @@ this closure is approved for the panel image only, redistributed
 unmodified, with the copyright files and source pointers above; the scoped
 rows in "Allowed licenses" cover it. A new PostgreSQL image digest needs the
 list re-checked (the build refuses any difference).
+
+### Daemon image (SPEC-0017 D14, TASK-0684)
+
+> **Needs the approval of Jonas.** The licenses `GPL-2.0-only` and
+> `GPL-2.0-or-later`, and the further uses of the licenses that
+> ["Allowed licenses"](#allowed-licenses) limits to the panel image, are not
+> approved yet. No image with these packages may be published before that.
+
+The image (`packaging/image-halvod/Dockerfile`) is **distroless static plus the
+programs that `halvod` runs**: `nft`, `nsenter`, `losetup` and restic. Both
+bases are pinned by digest:
+
+| Base | Pin | Shipped content and licenses |
+|---|---|---|
+| `gcr.io/distroless/static-debian13:nonroot` | `sha256:25ac8f0c3b2334a9eb05452266bd4697864a8c8ef0ef71e5e6480d7f92868329` | the base of the panel image, see above |
+| `debian:trixie-slim` | `sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2` | the three Debian programs and the shared libraries they load, exactly the packages below; `nftables` and its libraries come from the snapshot `20261104T212339Z` of the Debian archive |
+
+The image build fails unless the copied packages are exactly this list
+(`packaging/image-halvod/packages.txt`, shipped as
+`/usr/share/doc/halvod/packages.txt`), which is identical on amd64 and arm64.
+Every file is unmodified. Each package's Debian copyright file ships in
+`/usr/share/doc/<package>/copyright`, the license texts it refers to in
+`/usr/share/common-licenses/`. `halvod` starts the programs as separate
+processes and links none of the libraries.
+
+| Package | Version | Source package | License of the copied files |
+|---|---|---|---|
+| `nftables`, `libnftables1` | `1.1.3-1` | `nftables 1.1.3-1` | `GPL-2.0-only` |
+| `libxtables12` | `1.8.11-2` | `iptables 1.8.11-2` | `GPL-2.0-only` |
+| `libnftnl11` | `1.2.9-1` | `libnftnl 1.2.9-1` | `GPL-2.0-or-later` |
+| `util-linux` (`nsenter`) | `2.41.5-0+deb13u1` | `util-linux 2.41.5-0+deb13u1` | `GPL-2.0-only` |
+| `mount` (`losetup`) | `2.41.5-0+deb13u1` | `util-linux 2.41.5-0+deb13u1` | `GPL-2.0-or-later` |
+| `libsmartcols1` | `2.41.5-0+deb13u1` | `util-linux 2.41.5-0+deb13u1` | `LGPL-2.1-or-later` |
+| `libmnl0` | `1.0.5-3` | `libmnl 1.0.5-3` | `LGPL-2.1-or-later` |
+| `libc6` | `2.41-12+deb13u4` | `glibc 2.41-12+deb13u4` | `LGPL-2.1-or-later` |
+| `libgmp10` | `2:6.3.0+dfsg-3` | `gmp 2:6.3.0+dfsg-3` | `GPL-2.0-or-later` (dual `GPL-2.0-or-later` or `LGPL-3.0-or-later`; `nft` is `GPL-2.0-only`, which does not go together with LGPL-3.0) |
+| `libjansson4` | `2.14-2+b3` | `jansson 2.14-2` | `MIT` |
+| `libedit2` | `3.1-20250104-1` | `libedit 3.1-20250104-1` | `BSD-3-Clause` |
+| `libbsd0` | `0.12.2-2` | `libbsd 0.12.2-2` | `BSD-3-Clause`, `BSD-2-Clause` and similar permissive notices |
+| `libmd0` | `1.1.0-2+b1` | `libmd 1.1.0-2` | `BSD-3-Clause`, `BSD-2-Clause`, `ISC`, `Beerware`, public domain |
+| `libpcre2-8-0` | `10.46-1~deb13u3` | `pcre2 10.46-1~deb13u3` | `BSD-3-Clause` with the PCRE2 exception for binaries |
+| `libselinux1` | `3.8.1-1` | `libselinux 3.8.1-1` | public domain |
+| `libtinfo6` | `6.5+20250216-2` | `ncurses 6.5+20250216-2` | `X11` (MIT-style) |
+| `/usr/lib/halvo/restic` | `0.19.1` | not from Debian | `BSD-2-Clause`; the release binary of the `halvod` package ([Components](#components-chosen-so-far)), its license text ships as `/usr/share/doc/halvod/restic-license.txt` |
+
+Every release carries the unmodified Debian source packages of all of them, and
+of the packages in the distroless base, as `halvod-sources_<version>.tar`
+([The source packages](release.md#the-source-packages)); the build fails if one
+is missing or has another version. `/usr/share/doc/halvod/third-party-sources.txt`
+in the image names that archive and the source package of every GPL and LGPL
+part at <https://snapshot.debian.org/>. Whoever passes the image on without the
+release has to pass on the archive, too.
 
 ## Non-shipped release-gate tooling (TASK-0165)
 

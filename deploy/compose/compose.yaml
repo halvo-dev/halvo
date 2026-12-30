@@ -17,7 +17,7 @@ name: halvo
 x-panel: &panel
   # An exact version, never "latest". The registry name is a placeholder
   # until ADR-0016 names it; set HALVO_IMAGE in .env to the release's image
-  # with the digest from its signed manifest (D14).
+  # with its digest (D14); docs/operator/updates.md says how to check it.
   image: ${HALVO_IMAGE:-halvo-panel:0.1.0}
   # The panel listens on unprivileged ports and writes only its volume.
   read_only: true

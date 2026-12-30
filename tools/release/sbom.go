@@ -15,8 +15,8 @@ import (
 // spdxDocument is the subset of SPDX 2.3 (JSON) the release SBOMs use. The
 // SBOM of a binary tarball lists both binaries and every Go module linked
 // into them, read from the binaries' embedded build information; it is
-// reproducible like the binaries (D5). The panel image's SBOM, which also
-// covers its Debian files, comes from syft in release.yml.
+// reproducible like the binaries (D5). The images' SBOMs, which also
+// cover their Debian files, come from syft in release.yml.
 type spdxDocument struct {
 	SPDXVersion       string             `json:"spdxVersion"`
 	DataLicense       string             `json:"dataLicense"`

@@ -12,7 +12,7 @@ import (
 
 // imageConfig is the part of an OCI image config that decides how the image
 // runs; release:sign compares it with the local rebuild. It has the members
-// the panel image has. Any other (a volume, a health check, a stop signal) is
+// the release images have. Any other (a volume, a health check, a stop signal) is
 // refused, so an addition to the Dockerfile needs one here.
 type imageConfig struct {
 	Architecture string `json:"architecture"`
@@ -32,6 +32,7 @@ type imageConfig struct {
 // imageView is the flattened file system and the config of the single
 // image in a `docker save` archive.
 type imageView struct {
+	Spec   imageSpec // by the name of the archive
 	Config imageConfig
 	Files  map[string]pkgEntry
 	// ManifestDigest is the digest index.json names: the registry digest of
@@ -100,7 +101,7 @@ func imageFileBytes(p, file string) ([]byte, error) {
 // digest to Jonas's signature (D14, review F5).
 func runDigest(args []string, stdout io.Writer) error {
 	fs := newFlags("digest")
-	file := fs.String("file", "", "panel image archive")
+	file := fs.String("file", "", "image archive")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

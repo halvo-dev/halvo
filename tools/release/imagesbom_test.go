@@ -19,11 +19,13 @@ import (
 )
 
 // fixtureImage is buildImage without Docker: an archive with a layer of
-// distroless package data and a layer with halvo and the notice files. As
+// distroless package data and a layer with the image's own files. As
 // with docker build, two builds hold the same files in different archives:
-// compressed selects compressed gzip layers instead of stored ones.
+// compressed selects compressed gzip layers instead of stored ones. An image
+// built without backup executables gets those of fakeBackupBinaries, because
+// the SBOM check reads them.
 func fixtureImage(t *testing.T, compressed bool) imageBuilder {
-	return func(_ context.Context, o buildOptions, bins, arch, dst string) error {
+	return func(_ context.Context, o buildOptions, img imageSpec, files []imageFile, arch, dst string) error {
 		t.Helper()
 		read := func(p string) string {
 			data, err := os.ReadFile(p) //nolint:gosec // test file
@@ -32,45 +34,76 @@ func fixtureImage(t *testing.T, compressed bool) imageBuilder {
 			}
 			return string(data)
 		}
-		base := layerTar(t, []tarFile{
+		entries := []tarFile{
 			{Name: "./var/lib/dpkg/status.d/base-files", Mode: 0o644, Body: "Package: base-files\nVersion: 13.8+deb13u7\nArchitecture: " + arch + "\nDescription: base\n Version: 0\n"},
 			{Name: "./var/lib/dpkg/status.d/base-files.md5sums", Mode: 0o644, Body: "776b0aac9b17d49a0ac879da9801f51b  usr/lib/os-release\n"},
 			{Name: "./var/lib/dpkg/status.d/netbase", Mode: 0o644, Body: "Package: netbase\nVersion: 6.5\nArchitecture: all\n"},
-		}...)
-		top := []tarFile{{Name: "usr/bin/halvo", Mode: 0o755, Body: read(filepath.Join(bins, "halvo"))}}
-		for name, from := range map[string]string{
-			"LICENSE":                 "LICENSE",
-			"packages.txt":            "packaging/image/packages.txt",
-			"third-party-sources.txt": "packaging/image/third-party-sources.txt",
-		} {
-			top = append(top, tarFile{Name: "usr/share/doc/halvo/" + name, Mode: 0o644, Body: read(filepath.Join(o.Src, from))})
+		}
+		if img.Name == daemonImage.Name {
+			for _, p := range debianPackages(t) {
+				source := ""
+				if p.Source != (sourceID{p.Name, p.Version}) {
+					source = "Source: " + p.Source.Name + "\n"
+					if p.Source.Version != p.Version {
+						source = "Source: " + p.Source.Name + " (" + p.Source.Version + ")\n"
+					}
+				}
+				entries = append(entries, tarFile{Name: "./var/lib/dpkg/status.d/" + p.Name, Mode: 0o644, Body: "Package: " + p.Name + "\n" + source + "Version: " + p.Version + "\n"})
+			}
+		}
+		base := layerTar(t, entries...)
+		var top []tarFile
+		for _, f := range files {
+			top = append(top, tarFile{Name: f.Dst[1:], Mode: int64(f.Mode), Body: read(f.Src)})
+		}
+		for _, p := range img.goBinaries() {
+			if !slices.ContainsFunc(files, func(f imageFile) bool { return f.Dst == p }) {
+				top = append(top, tarFile{Name: p[1:], Mode: 0o755, Body: fixtureRestic(t, arch)})
+			}
 		}
 		topLayer := layerTar(t, top...)
-		change := &archiveChanges{Version: o.Version}
+		change := &archiveChanges{Image: &img, Version: o.Version}
 		if !compressed {
 			change.Blob = func(i int, _ []byte) []byte { return gzipLevel([][]byte{base, topLayer}[i], gzip.NoCompression) }
 		}
-		config := strings.Replace(testImageConfig, `"amd64"`, `"`+arch+`"`, 1)
-		return os.WriteFile(dst, []byte(read(imageArchive(t, config, [][]byte{base, topLayer}, change))), 0o600)
+		return os.WriteFile(dst, []byte(read(imageArchive(t, fixtureImageConfig(t, img, arch), [][]byte{base, topLayer}, change))), 0o600)
 	}
+}
+
+// fixtureImageConfig is the image config of img's Dockerfile.
+func fixtureImageConfig(t *testing.T, img imageSpec, arch string) string {
+	t.Helper()
+	return string(marshal(t, object{"architecture": arch, "os": "linux", "config": object{
+		"User": img.User, "Env": []string{img.Env}, "Entrypoint": []string{img.binaryPath()}, "Cmd": img.Cmd,
+	}}))
 }
 
 // sbomPackage is one package of a syft SBOM.
 type sbomPackage struct{ Name, Version, PURL string }
 
 // fixtureImagePackages is what syft lists for fixtureImage: the dpkg
-// entries, the modules of halvo and the two copied Debian libraries it
-// recognizes (packaging/image/packages.txt).
-func fixtureImagePackages(arch string) []sbomPackage {
+// entries, the modules of the Go programs and the copied Debian files it
+// recognizes (packages.txt of the image).
+func fixtureImagePackages(t *testing.T, img imageSpec, arch string) []sbomPackage {
+	t.Helper()
 	goVersion := runtime.Version()
-	return []sbomPackage{
+	pkgs := []sbomPackage{
 		{"base-files", "13.8+deb13u7", "pkg:deb/debian/base-files@13.8%2Bdeb13u7?arch=" + arch + "&distro=debian-13.7"},
 		{"netbase", "6.5", "pkg:deb/debian/netbase@6.5?arch=all&distro=debian-13.7"},
-		{"krb5", "1.21.3", "pkg:generic/krb5@1.21.3"},
-		{"libzstd", "1.5.7+dfsg-1", "pkg:deb/Debian/libzstd@1.5.7%2Bdfsg-1?distro=Debian"},
 		{"github.com/halvo/halvo", "UNKNOWN", "pkg:golang/github.com/halvo/halvo"},
 		{"stdlib", goVersion, "pkg:golang/stdlib@" + strings.TrimPrefix(goVersion, "go")},
 	}
+	if img.Name == daemonImage.Name {
+		for _, p := range debianPackages(t) {
+			pkgs = append(pkgs, sbomPackage{p.Name, p.Version, "pkg:deb/debian/" + p.Name + "@" + url.PathEscape(p.Version)})
+		}
+		return append(pkgs,
+			sbomPackage{"github.com/restic/restic", "UNKNOWN", "pkg:golang/github.com/restic/restic"},
+			sbomPackage{"util-linux", "2.41.5-0+deb13u1", "pkg:deb/Debian/util-linux@2.41.5-0%2Bdeb13u1?distro=Debian"})
+	}
+	return append(pkgs,
+		sbomPackage{"krb5", "1.21.3", "pkg:generic/krb5@1.21.3"},
+		sbomPackage{"libzstd", "1.5.7+dfsg-1", "pkg:deb/Debian/libzstd@1.5.7%2Bdfsg-1?distro=Debian"})
 }
 
 // syftDocument has the shape of syft's spdx-json for a docker-archive,
@@ -116,16 +149,18 @@ func writeSyftDocument(t *testing.T, p, digest string, pkgs []sbomPackage) {
 	writeFile(t, p, string(data))
 }
 
-// writeFixtureImageSBOM writes the SBOM syft would write for the image of
+// writeFixtureImageSBOMs writes the SBOMs syft would write for the images of
 // arch in the release directory rel.
-func writeFixtureImageSBOM(t *testing.T, rel, version, arch string) {
+func writeFixtureImageSBOMs(t *testing.T, rel, version, arch string) {
 	t.Helper()
-	writeSyftDocument(t, filepath.Join(rel, imageSBOMName(version, arch)), imageSBOMDigest(t, rel, version, arch), fixtureImagePackages(arch))
+	for _, img := range releaseImages {
+		writeSyftDocument(t, filepath.Join(rel, img.sbomName(version, arch)), imageSBOMDigest(t, rel, img, version, arch), fixtureImagePackages(t, img, arch))
+	}
 }
 
-func imageSBOMDigest(t *testing.T, rel, version, arch string) string {
+func imageSBOMDigest(t *testing.T, rel string, img imageSpec, version, arch string) string {
 	t.Helper()
-	v, err := readImage(filepath.Join(rel, imageName(version, arch)), keepSmall)
+	v, err := readImage(filepath.Join(rel, img.archiveName(version, arch)), keepSmall)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,18 +237,23 @@ func TestCompareReleaseImageSBOM(t *testing.T) {
 	src, draft, _, _ := cachedFixtureRelease(t, version, fixtureOptions{Scripts: true}, false)
 	// The local rebuild: the same files without SBOMs of the images.
 	local := copyFixtureDir(t, draft)
-	name, image := imageSBOMName(version, "amd64"), imageName(version, "amd64")
+	name, image := panelImage.sbomName(version, "amd64"), panelImage.archiveName(version, "amd64")
 	for _, arch := range []string{"amd64", "arm64"} {
-		if err := os.Remove(filepath.Join(releaseDir(local, version), imageSBOMName(version, arch))); err != nil {
-			t.Fatal(err)
+		for _, img := range releaseImages {
+			if err := os.Remove(filepath.Join(releaseDir(local, version), img.sbomName(version, arch))); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	reassemble(t, src, local, version)
 
-	packages := func(change func([]sbomPackage) []sbomPackage) func(*testing.T, string) {
+	imagePackages := func(img imageSpec, change func([]sbomPackage) []sbomPackage) func(*testing.T, string) {
 		return func(t *testing.T, rel string) {
-			writeSyftDocument(t, filepath.Join(rel, name), imageSBOMDigest(t, rel, version, "amd64"), change(fixtureImagePackages("amd64")))
+			writeSyftDocument(t, filepath.Join(rel, img.sbomName(version, "amd64")), imageSBOMDigest(t, rel, img, version, "amd64"), change(fixtureImagePackages(t, img, "amd64")))
 		}
+	}
+	packages := func(change func([]sbomPackage) []sbomPackage) func(*testing.T, string) {
+		return imagePackages(panelImage, change)
 	}
 	without := func(pkg string) func(*testing.T, string) {
 		return packages(func(l []sbomPackage) []sbomPackage {
@@ -253,14 +293,14 @@ func TestCompareReleaseImageSBOM(t *testing.T) {
 	}{
 		{"as syft writes it", func(*testing.T, string) {}, nil},
 		{"SBOM of the other architecture", func(t *testing.T, rel string) {
-			data, err := os.ReadFile(filepath.Join(rel, imageSBOMName(version, "arm64"))) //nolint:gosec // test file
+			data, err := os.ReadFile(filepath.Join(rel, panelImage.sbomName(version, "arm64"))) //nolint:gosec // test file
 			if err != nil {
 				t.Fatal(err)
 			}
 			writeFile(t, filepath.Join(rel, name), string(data))
 		}, []string{name, "describes image sha256:", image}},
 		{"SBOM of another image with the same packages", func(t *testing.T, rel string) {
-			writeSyftDocument(t, filepath.Join(rel, name), strings.Repeat("ab", 32), fixtureImagePackages("amd64"))
+			writeSyftDocument(t, filepath.Join(rel, name), strings.Repeat("ab", 32), fixtureImagePackages(t, panelImage, "amd64"))
 		}, []string{name, "describes image sha256:" + strings.Repeat("ab", 32)}},
 		{"no SBOM", func(t *testing.T, rel string) {
 			if err := os.Remove(filepath.Join(rel, name)); err != nil {
@@ -306,13 +346,34 @@ func TestCompareReleaseImageSBOM(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			writeFile(t, filepath.Join(rel, imageSBOMName(version, "riscv64")), string(data))
-		}, []string{imageSBOMName(version, "riscv64"), "not in the local rebuild"}},
+			writeFile(t, filepath.Join(rel, panelImage.sbomName(version, "riscv64")), string(data))
+		}, []string{panelImage.sbomName(version, "riscv64"), "not in the local rebuild"}},
 		{"SBOM without its image", func(t *testing.T, rel string) {
 			if err := os.Remove(filepath.Join(rel, image)); err != nil {
 				t.Fatal(err)
 			}
 		}, []string{name, "not in the local rebuild"}},
+		// Task: TASK-0684 AC-01. The daemon image takes the same way.
+		{"daemon image without its SBOM", func(t *testing.T, rel string) {
+			if err := os.Remove(filepath.Join(rel, daemonImage.sbomName(version, "amd64"))); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{daemonImage.archiveName(version, "amd64"), "no SBOM"}},
+		{"daemon SBOM without restic", imagePackages(daemonImage, func(l []sbomPackage) []sbomPackage {
+			return slices.DeleteFunc(l, func(p sbomPackage) bool { return p.Name == "github.com/restic/restic" })
+		}), []string{daemonImage.sbomName(version, "amd64"), "missing: github.com/restic/restic"}},
+		{"daemon SBOM of the panel image", func(t *testing.T, rel string) {
+			data, err := os.ReadFile(filepath.Join(rel, name)) //nolint:gosec // test file
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(rel, daemonImage.sbomName(version, "amd64")), string(data))
+		}, []string{daemonImage.sbomName(version, "amd64"), "it describes image"}},
+		{"daemon SBOM without its image", func(t *testing.T, rel string) {
+			if err := os.Remove(filepath.Join(rel, daemonImage.archiveName(version, "amd64"))); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{daemonImage.sbomName(version, "amd64"), "not in the local rebuild"}},
 		{"missing tarball SBOM", func(t *testing.T, rel string) {
 			if err := os.Remove(filepath.Join(rel, sbomName(version, "amd64"))); err != nil {
 				t.Fatal(err)
@@ -375,14 +436,14 @@ func TestImageRefusedByCommands(t *testing.T) {
 		want   func(version string) string
 	}{
 		{"no SBOM", func(t *testing.T, rel, version string) {
-			if err := os.Remove(filepath.Join(rel, imageSBOMName(version, "arm64"))); err != nil {
+			if err := os.Remove(filepath.Join(rel, panelImage.sbomName(version, "arm64"))); err != nil {
 				t.Fatal(err)
 			}
-		}, func(version string) string { return "no SBOM " + imageSBOMName(version, "arm64") }},
+		}, func(version string) string { return "no SBOM " + panelImage.sbomName(version, "arm64") }},
 		{"second image", func(t *testing.T, rel, version string) {
-			replaceWithSecondImage(t, version, filepath.Join(rel, imageName(version, "amd64")))
+			replaceWithSecondImage(t, version, filepath.Join(rel, panelImage.archiveName(version, "amd64")))
 		}, func(version string) string {
-			return imageName(version, "amd64") + ": image: manifest.json describes another image than index.json"
+			return panelImage.archiveName(version, "amd64") + ": image: manifest.json describes another image than index.json"
 		}},
 	} {
 		t.Run("rebuild/"+tc.name, func(t *testing.T) {

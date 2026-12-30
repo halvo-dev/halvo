@@ -76,7 +76,13 @@ Every archive or compression format the scan cannot open fails closed:
 zstd, xz, lzip, lz4, 7z, rar, Unix compress, cpio, squashfs and an ar
 archive inside another archive, as do a read error, a link or special file
 at the root, a missing or empty release directory, and a missing `dpkg-deb`
-when the release has an ar archive. Content without a recognizable archive
+when the release has an ar archive. The one exception is the archive of the
+Debian source packages, which are xz files (`sourcescan.go`): a file in
+`halvod-sources_<version>.tar` is accepted without a look inside if its name,
+size and SHA-256 are those in `packaging/image-halvod/source-packages.txt`. A
+file that is not in the list, occurs twice, differs or is missing fails, and
+so does a release without the archive, or an archive with PAX records or any
+other data besides its files. Content without a recognizable archive
 or compression format (binaries, text, images, fonts) is scanned as plain
 bytes. `dpkg-deb` is the only executable besides `go`, `git` and `task`; it
 gets a fixed mode and the artifact path. On macOS install it with

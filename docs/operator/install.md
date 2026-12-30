@@ -1,6 +1,6 @@
 # Installation
 
-Halvo installs with one command per host (ADR-0021). The panel host gets PostgreSQL and the panel; every node gets Docker and the daemon. Docker Compose is a second, documented way to run the panel. Nodes always use the node script, because `halvod` runs on the host, not in a container.
+Halvo installs with one command per host (ADR-0021). The panel host gets PostgreSQL and the panel; every node gets Docker and the daemon. Docker Compose is a second, documented way to run the panel. For nodes, use the node script: `halvod` then runs as a service of the host. There is also an image of `halvod` with [a Compose recipe](docker-daemon.md), for hosts on which you want to install nothing but Docker.
 
 The script sources and their tests live in `deploy/install/` ([details](../../deploy/install/README.md)) and `deploy/compose/` ([details](../../deploy/compose/README.md)).
 
@@ -214,13 +214,14 @@ docker compose up -d
 docker compose exec panel /usr/bin/halvo setup code
 ```
 
-- `HALVO_PUBLIC_URL` is **required**: `docker compose up` refuses to start without it. The other lines of `env.example` are optional: `HALVO_IMAGE` (pin the digest from the signed manifest), `HALVO_HTTPS_PORT` and `HALVO_HTTP_PORT` (host ports, default 443 and 80), `HALVO_ACME_EMAIL`.
+- `HALVO_PUBLIC_URL` is **required**: `docker compose up` refuses to start without it. The other lines of `env.example` are optional: `HALVO_IMAGE` (with the digest of the image, see [Updates](updates.md#docker-compose)), `HALVO_HTTPS_PORT` and `HALVO_HTTP_PORT` (host ports, default 443 and 80), `HALVO_ACME_EMAIL`.
 - `env.example` documents `HALVO_DATABASE_OWNER_URL=` without a value. Never give it one: the owner URL is `./secrets/database-owner-url`, mounted only into the `migrate` service.
 - Keep a copy of `./secrets/master.key` offline. Nothing secret is in `compose.yaml`, `.env` or the environment.
 - The image sets `HALVO_DEPLOYMENT=compose`: the panel never updates itself; see [Updates](updates.md#docker-compose).
 - If the first start failed (for example `./secrets/` was missing), PostgreSQL initialised its volume without the Halvo logins. On a fresh install only: `docker compose down -v`, `sudo ./init.sh`, `docker compose up -d`.
+- On a Docker with `userns-remap`, `init.sh` gives the secret files the shifted host IDs of the containers' users. Run it again after you turned `userns-remap` on or off; Docker then uses another data directory, so move the volumes first ([details](../../deploy/compose/README.md#docker-with-userns-remap)).
 
-Nodes for a Compose panel are installed with `node.sh` as above.
+Nodes for a Compose panel are installed with `node.sh` as above. The other way is [the daemon in a container](docker-daemon.md).
 
 ## Troubleshooting
 

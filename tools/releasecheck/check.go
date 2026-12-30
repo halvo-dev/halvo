@@ -212,7 +212,9 @@ func evaluate(c config, run runner) []criterion {
 	command(14, "task", "release:repro")
 	// No private key may ship in an artifact of the unsigned build (every
 	// profile; criterion 14).
-	rows[13].require(scanArtifacts(filepath.Join(c.root, "dist", "releases", c.version), c.timeout))
+	sources, err := readPinnedArchives(c.root, c.version, sourceArchives)
+	rows[13].require(err)
+	rows[13].require(scanArtifacts(filepath.Join(c.root, "dist", "releases", c.version), c.timeout, sources))
 	command(15, "task", "a11y")
 	command(16, "task", "i18n:check")
 	command(16, "task", "gen:check")
