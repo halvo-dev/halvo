@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -184,6 +186,87 @@ func TestOnlyTheTwoDaemonTimeoutsMayGo(t *testing.T) {
 	other := openAPI[:i] + strings.Replace(openAPI[i:], "            app.name:", "            app.other_name:", 1)
 	if err := checkAdditive(base, load(other, errorsText, permissionsText)); err == nil || !strings.Contains(err.Error(), property+"app.name was removed") {
 		t.Errorf("a third key was removed: %v", err)
+	}
+}
+
+// Of a permission in the baseline only the German description may change, and
+// it may not go away. Every other field is changed once, also one that a later
+// catalog adds to the entry.
+//
+// Task: TASK-0608
+func TestPermissionExtendsOnlyByGermanDescription(t *testing.T) {
+	base := permissionEntry{
+		Key: "server.console.command", Group: "console", Action: "command", Scope: "server",
+		DescriptionEN: "Send console commands.", DescriptionDE: "Konsolenbefehle senden.",
+		GrantableTo: []string{"subuser"}, Implies: []string{"server.console.read"}, NodeScoped: true,
+	}
+	if !permissionExtends(base, base) {
+		t.Fatal("an unchanged permission was refused")
+	}
+	fields := reflect.TypeFor[permissionEntry]()
+	for i := range fields.NumField() {
+		now := base
+		switch field := reflect.ValueOf(&now).Elem().Field(i); field.Kind() {
+		case reflect.String:
+			field.SetString("Changed.")
+		case reflect.Bool:
+			field.SetBool(!field.Bool())
+		case reflect.Slice:
+			field.Set(reflect.ValueOf([]string{"changed"}))
+		default:
+			t.Fatalf("no change for the field %s", fields.Field(i).Name)
+		}
+		name := fields.Field(i).Name
+		if got, want := permissionExtends(base, now), name == "DescriptionDE"; got != want {
+			t.Errorf("changed %s: accepted = %t, want %t", name, got, want)
+		}
+	}
+	for _, german := range []string{"", " \t"} {
+		now := base
+		now.DescriptionDE = german
+		if permissionExtends(base, now) {
+			t.Errorf("accepted the German description %q", german)
+		}
+	}
+}
+
+// The comparisons with the frozen events let only the German description change.
+//
+// Task: TASK-0608
+func TestFrozenEventChangesOnlyItsGermanDescription(t *testing.T) {
+	base := activityEntry{
+		Name: "server:backup.start", DescriptionEN: "Backup start.", DescriptionDE: "Sicherung: Starten.",
+	}
+	same := func(now activityEntry) bool {
+		a, _ := json.Marshal(base)
+		b, _ := json.Marshal(withGermanDescription(now, base))
+		return string(a) == string(b)
+	}
+	for name, tt := range map[string]struct {
+		change func(*activityEntry)
+		want   bool
+	}{
+		"other German words":  {func(e *activityEntry) { e.DescriptionDE = "Backup: Starten." }, true},
+		"no German":           {func(e *activityEntry) { e.DescriptionDE = "" }, false},
+		"blank German":        {func(e *activityEntry) { e.DescriptionDE = " " }, false},
+		"other English words": {func(e *activityEntry) { e.DescriptionEN = "Backup started." }, false},
+		"other name":          {func(e *activityEntry) { e.Name = "server:backup.begin" }, false},
+		"other scope":         {func(e *activityEntry) { e.Scope = "admin" }, false},
+		"other subjects":      {func(e *activityEntry) { e.Subjects = []string{"server"} }, false},
+		"other property":      {func(e *activityEntry) { e.Properties = map[string]activityProperty{"name": {Type: "string"}} }, false},
+		"webhook":             {func(e *activityEntry) { e.Webhook = true }, false},
+		"mail":                {func(e *activityEntry) { e.Mail = new(string) }, false},
+		"allowed for a node":  {func(e *activityEntry) { e.NodeAllowed = true }, false},
+		"test only":           {func(e *activityEntry) { e.TestOnly = new(bool) }, false},
+		"other sender":        {func(e *activityEntry) { e.EmittedBy = "daemon" }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := base
+			tt.change(&now)
+			if got := same(now); got != tt.want {
+				t.Errorf("same = %t, want %t", got, tt.want)
+			}
+		})
 	}
 }
 

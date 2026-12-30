@@ -155,7 +155,7 @@ func Describe(key Permission) (Description, bool) {
 	case AdminBackupsManage:
 		return Description{Key: AdminBackupsManage, Group: "backups", Action: "manage", Scope: "admin", DescriptionEN: "Manage every backup, including those of deleted servers.", DescriptionDE: "Alle Backups verwalten, auch die gelöschter Server.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminBackupsRead}, NodeScoped: true}, true
 	case AdminBackupsRead:
-		return Description{Key: AdminBackupsRead, Group: "backups", Action: "read", Scope: "admin", DescriptionEN: "See every backup, suspicious snapshots and the recovery status.", DescriptionDE: "Alle Backups, verdächtige Snapshots und den Recovery-Status ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, NodeScoped: true}, true
+		return Description{Key: AdminBackupsRead, Group: "backups", Action: "read", Scope: "admin", DescriptionEN: "See every backup, suspicious snapshots and the recovery status.", DescriptionDE: "Alle Backups, verdächtige Snapshots und den Wiederherstellungsstatus ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, NodeScoped: true}, true
 	case AdminDatabaseHostsManage:
 		return Description{Key: AdminDatabaseHostsManage, Group: "database_hosts", Action: "manage", Scope: "admin", DescriptionEN: "Manage database hosts and orphaned databases.", DescriptionDE: "Datenbank-Hosts und verwaiste Datenbanken verwalten.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminDatabaseHostsRead}}, true
 	case AdminDatabaseHostsRead:
@@ -169,21 +169,21 @@ func Describe(key Permission) (Description, bool) {
 	case AdminLogsRead:
 		return Description{Key: AdminLogsRead, Group: "logs", Action: "read", Scope: "admin", DescriptionEN: "Read and download the panel logs, which include client IP addresses.", DescriptionDE: "Die Panel-Protokolle lesen und herunterladen; sie enthalten Client-IP-Adressen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}}, true
 	case AdminMountsManage:
-		return Description{Key: AdminMountsManage, Group: "mounts", Action: "manage", Scope: "admin", DescriptionEN: "Create, change and delete mounts and assign them to servers.", DescriptionDE: "Mounts erstellen, ändern, löschen und Servern zuweisen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminMountsRead}}, true
+		return Description{Key: AdminMountsManage, Group: "mounts", Action: "manage", Scope: "admin", DescriptionEN: "Create, change and delete mounts and assign them to servers.", DescriptionDE: "Mounts anlegen, ändern, löschen und Servern zuweisen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminMountsRead}}, true
 	case AdminMountsRead:
 		return Description{Key: AdminMountsRead, Group: "mounts", Action: "read", Scope: "admin", DescriptionEN: "See mounts with their host paths and restrictions.", DescriptionDE: "Mounts mit ihren Host-Pfaden und Einschränkungen ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}}, true
 	case AdminNodesManage:
 		return Description{Key: AdminNodesManage, Group: "nodes", Action: "manage", Scope: "admin", DescriptionEN: "Manage daemon nodes.", DescriptionDE: "Daemon-Knoten verwalten.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminNodesRead}, NodeScoped: true}, true
 	case AdminNodesPower:
-		return Description{Key: AdminNodesPower, Group: "nodes", Action: "power", Scope: "admin", DescriptionEN: "Queue a power action for the servers on a node.", DescriptionDE: "Lösen Sie eine Energieaktion für die Server eines Nodes aus.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminNodesRead}, NodeScoped: true}, true
+		return Description{Key: AdminNodesPower, Group: "nodes", Action: "power", Scope: "admin", DescriptionEN: "Queue a power action for the servers on a node.", DescriptionDE: "Eine Power-Aktion für die Server eines Knotens auslösen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminNodesRead}, NodeScoped: true}, true
 	case AdminNodesRead:
-		return Description{Key: AdminNodesRead, Group: "nodes", Action: "read", Scope: "admin", DescriptionEN: "See daemon nodes and their allocations.", DescriptionDE: "Daemon-Knoten und ihre Zuweisungen ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, NodeScoped: true}, true
+		return Description{Key: AdminNodesRead, Group: "nodes", Action: "read", Scope: "admin", DescriptionEN: "See daemon nodes and their allocations.", DescriptionDE: "Daemon-Knoten und ihre Ports ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, NodeScoped: true}, true
 	case AdminRolesManage:
 		return Description{Key: AdminRolesManage, Group: "roles", Action: "manage", Scope: "admin", DescriptionEN: "Create, edit and delete admin roles.", DescriptionDE: "Admin-Rollen anlegen, bearbeiten und löschen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminRolesRead}}, true
 	case AdminRolesRead:
 		return Description{Key: AdminRolesRead, Group: "roles", Action: "read", Scope: "admin", DescriptionEN: "See admin roles.", DescriptionDE: "Admin-Rollen ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}}, true
 	case AdminServersAllocations:
-		return Description{Key: AdminServersAllocations, Group: "servers", Action: "allocations", Scope: "admin", DescriptionEN: "Change allocations and network settings of any server.", DescriptionDE: "Allocations und Netzwerkeinstellungen beliebiger Server ändern.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminServersRead}, NodeScoped: true}, true
+		return Description{Key: AdminServersAllocations, Group: "servers", Action: "allocations", Scope: "admin", DescriptionEN: "Change allocations and network settings of any server.", DescriptionDE: "Ports und Netzwerkeinstellungen beliebiger Server ändern.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminServersRead}, NodeScoped: true}, true
 	case AdminServersCreate:
 		return Description{Key: AdminServersCreate, Group: "servers", Action: "create", Scope: "admin", DescriptionEN: "Create servers on any node.", DescriptionDE: "Server auf beliebigen Knoten anlegen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminServersRead}, NodeScoped: true}, true
 	case AdminServersDatabases:
@@ -193,7 +193,7 @@ func Describe(key Permission) (Description, bool) {
 	case AdminServersDetails:
 		return Description{Key: AdminServersDetails, Group: "servers", Action: "details", Scope: "admin", DescriptionEN: "Change name, description, external ID and owner of any server.", DescriptionDE: "Name, Beschreibung, externe ID und Besitzer beliebiger Server ändern.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminServersRead}, NodeScoped: true}, true
 	case AdminServersFiles:
-		return Description{Key: AdminServersFiles, Group: "servers", Action: "files", Scope: "admin", DescriptionEN: "Read and change files of any server that the egg's file denylist blocks, in the web file manager only (not over SFTP).", DescriptionDE: "Dateien beliebiger Server lesen und ändern, die die Sperrliste des Eggs blockiert, nur im Web-Dateimanager (nicht über SFTP).", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminServersRead}, NodeScoped: true}, true
+		return Description{Key: AdminServersFiles, Group: "servers", Action: "files", Scope: "admin", DescriptionEN: "Read and change files of any server that the egg's file denylist blocks, in the web file manager only (not over SFTP).", DescriptionDE: "Dateien beliebiger Server lesen und ändern, die die Sperrliste des Eggs blockiert, nur in der Dateiverwaltung im Browser (nicht über SFTP).", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminServersRead}, NodeScoped: true}, true
 	case AdminServersInstallLog:
 		return Description{Key: AdminServersInstallLog, Group: "servers", Action: "install_log", Scope: "admin", DescriptionEN: "Read the full install log and the live install output of any server.", DescriptionDE: "Das vollständige Installationsprotokoll und die laufende Installationsausgabe beliebiger Server lesen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminServersRead}, NodeScoped: true}, true
 	case AdminServersRead:
@@ -219,29 +219,29 @@ func Describe(key Permission) (Description, bool) {
 	case AdminUpdatesRead:
 		return Description{Key: AdminUpdatesRead, Group: "updates", Action: "read", Scope: "admin", DescriptionEN: "See the installed and available versions, the update preflight and the update runs of the panel and the nodes.", DescriptionDE: "Installierte und verfügbare Versionen, die Update-Vorprüfung und die Update-Läufe von Panel und Knoten ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}}, true
 	case AdminUsersApiKeysDelete:
-		return Description{Key: AdminUsersApiKeysDelete, Group: "users", Action: "api_keys_delete", Scope: "admin", DescriptionEN: "Revoke the API keys of a user.", DescriptionDE: "Widerrufen Sie API-Schlüssel eines Benutzers.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+		return Description{Key: AdminUsersApiKeysDelete, Group: "users", Action: "api_keys_delete", Scope: "admin", DescriptionEN: "Revoke the API keys of a user.", DescriptionDE: "API-Schlüssel eines Benutzers widerrufen.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersApiKeysRead:
-		return Description{Key: AdminUsersApiKeysRead, Group: "users", Action: "api_keys_read", Scope: "admin", DescriptionEN: "List the API keys of a user.", DescriptionDE: "Zeigen Sie die API-Schlüssel eines Benutzers an.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+		return Description{Key: AdminUsersApiKeysRead, Group: "users", Action: "api_keys_read", Scope: "admin", DescriptionEN: "List the API keys of a user.", DescriptionDE: "API-Schlüssel eines Benutzers auflisten.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersExport:
 		return Description{Key: AdminUsersExport, Group: "users", Action: "export", Scope: "admin", DescriptionEN: "Export another user's account data.", DescriptionDE: "Kontodaten anderer Benutzer exportieren.", GrantableTo: []GrantTarget{"admin_role"}}, true
 	case AdminUsersIdentityUnlink:
-		return Description{Key: AdminUsersIdentityUnlink, Group: "users", Action: "identity_unlink", Scope: "admin", DescriptionEN: "Unlink the external identity of a user.", DescriptionDE: "Trennen Sie die externe Identität eines Benutzers.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+		return Description{Key: AdminUsersIdentityUnlink, Group: "users", Action: "identity_unlink", Scope: "admin", DescriptionEN: "Unlink the external identity of a user.", DescriptionDE: "Externes Konto eines Benutzers trennen.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersManage:
 		return Description{Key: AdminUsersManage, Group: "users", Action: "manage", Scope: "admin", DescriptionEN: "Create, edit, suspend and delete users and assign roles.", DescriptionDE: "Benutzer anlegen, bearbeiten, sperren und löschen sowie Rollen zuweisen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersPasswordReset:
-		return Description{Key: AdminUsersPasswordReset, Group: "users", Action: "password_reset", Scope: "admin", DescriptionEN: "Send a password reset email to a user.", DescriptionDE: "Senden Sie einem Benutzer eine E-Mail zum Zurücksetzen des Passworts.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+		return Description{Key: AdminUsersPasswordReset, Group: "users", Action: "password_reset", Scope: "admin", DescriptionEN: "Send a password reset email to a user.", DescriptionDE: "Einem Benutzer eine Mail zum Zurücksetzen des Passworts senden.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersPreferences:
-		return Description{Key: AdminUsersPreferences, Group: "users", Action: "preferences", Scope: "admin", DescriptionEN: "Edit the timezone and language of a user.", DescriptionDE: "Bearbeiten Sie Zeitzone und Sprache eines Benutzers.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUsersRead}}, true
+		return Description{Key: AdminUsersPreferences, Group: "users", Action: "preferences", Scope: "admin", DescriptionEN: "Edit the timezone and language of a user.", DescriptionDE: "Zeitzone und Sprache eines Benutzers bearbeiten.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersRead:
 		return Description{Key: AdminUsersRead, Group: "users", Action: "read", Scope: "admin", DescriptionEN: "See the user directory.", DescriptionDE: "Benutzerverzeichnis ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key"}}, true
 	case AdminUsersServersSuspension:
-		return Description{Key: AdminUsersServersSuspension, Group: "users", Action: "servers_suspension", Scope: "admin", DescriptionEN: "Suspend or unsuspend all servers owned by a user.", DescriptionDE: "Sperren oder entsperren Sie alle Server eines Benutzers.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+		return Description{Key: AdminUsersServersSuspension, Group: "users", Action: "servers_suspension", Scope: "admin", DescriptionEN: "Suspend or unsuspend all servers owned by a user.", DescriptionDE: "Alle Server eines Benutzers sperren oder entsperren.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersSetup:
 		return Description{Key: AdminUsersSetup, Group: "users", Action: "setup", Scope: "admin", DescriptionEN: "Resend account setup mails.", DescriptionDE: "Mails zur Kontoeinrichtung erneut senden.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersSshKeysDelete:
-		return Description{Key: AdminUsersSshKeysDelete, Group: "users", Action: "ssh_keys_delete", Scope: "admin", DescriptionEN: "Delete the SSH keys of a user.", DescriptionDE: "Löschen Sie SSH-Schlüssel eines Benutzers.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+		return Description{Key: AdminUsersSshKeysDelete, Group: "users", Action: "ssh_keys_delete", Scope: "admin", DescriptionEN: "Delete the SSH keys of a user.", DescriptionDE: "SSH-Schlüssel eines Benutzers löschen.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminUsersSshKeysRead:
-		return Description{Key: AdminUsersSshKeysRead, Group: "users", Action: "ssh_keys_read", Scope: "admin", DescriptionEN: "List the SSH keys of a user.", DescriptionDE: "Zeigen Sie die SSH-Schlüssel eines Benutzers an.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
+		return Description{Key: AdminUsersSshKeysRead, Group: "users", Action: "ssh_keys_read", Scope: "admin", DescriptionEN: "List the SSH keys of a user.", DescriptionDE: "SSH-Schlüssel eines Benutzers auflisten.", GrantableTo: []GrantTarget{"admin_role"}, Implies: []Permission{AdminUsersRead}}, true
 	case AdminWebhooksManage:
 		return Description{Key: AdminWebhooksManage, Group: "webhooks", Action: "manage", Scope: "admin", DescriptionEN: "Manage global webhooks.", DescriptionDE: "Globale Webhooks verwalten.", GrantableTo: []GrantTarget{"admin_role", "api_key"}, Implies: []Permission{AdminWebhooksRead}}, true
 	case AdminWebhooksRead:
@@ -249,13 +249,13 @@ func Describe(key Permission) (Description, bool) {
 	case ServerActivityRead:
 		return Description{Key: ServerActivityRead, Group: "activity", Action: "read", Scope: "server", DescriptionEN: "Read server activity.", DescriptionDE: "Serveraktivität lesen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerAllocationsCreate:
-		return Description{Key: ServerAllocationsCreate, Group: "allocations", Action: "create", Scope: "server", DescriptionEN: "Add allocations from the node's automatic range.", DescriptionDE: "Allocations aus dem automatischen Bereich des Knotens hinzufügen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerAllocationsCreate, Group: "allocations", Action: "create", Scope: "server", DescriptionEN: "Add allocations from the node's automatic range.", DescriptionDE: "Ports aus dem automatischen Bereich des Knotens hinzufügen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerAllocationsDelete:
-		return Description{Key: ServerAllocationsDelete, Group: "allocations", Action: "delete", Scope: "server", DescriptionEN: "Remove allocations from the server.", DescriptionDE: "Allocations vom Server entfernen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerAllocationsDelete, Group: "allocations", Action: "delete", Scope: "server", DescriptionEN: "Remove allocations from the server.", DescriptionDE: "Ports vom Server entfernen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerAllocationsRead:
-		return Description{Key: ServerAllocationsRead, Group: "allocations", Action: "read", Scope: "server", DescriptionEN: "See all allocations of the server.", DescriptionDE: "Alle Allocations des Servers ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerAllocationsRead, Group: "allocations", Action: "read", Scope: "server", DescriptionEN: "See all allocations of the server.", DescriptionDE: "Alle Ports des Servers ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerAllocationsUpdate:
-		return Description{Key: ServerAllocationsUpdate, Group: "allocations", Action: "update", Scope: "server", DescriptionEN: "Change allocation notes and the primary allocation.", DescriptionDE: "Notizen und primäre Allocation ändern.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerAllocationsUpdate, Group: "allocations", Action: "update", Scope: "server", DescriptionEN: "Change allocation notes and the primary allocation.", DescriptionDE: "Notizen und primären Port ändern.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerBackupsCreate:
 		return Description{Key: ServerBackupsCreate, Group: "backups", Action: "create", Scope: "server", DescriptionEN: "Create backups.", DescriptionDE: "Backups erstellen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerBackupsDelete:
@@ -271,13 +271,13 @@ func Describe(key Permission) (Description, bool) {
 	case ServerConsoleRead:
 		return Description{Key: ServerConsoleRead, Group: "console", Action: "read", Scope: "server", DescriptionEN: "Read the server console.", DescriptionDE: "Serverkonsole lesen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerDatabasesCreate:
-		return Description{Key: ServerDatabasesCreate, Group: "databases", Action: "create", Scope: "server", DescriptionEN: "Create databases.", DescriptionDE: "Datenbanken erstellen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerDatabasesCreate, Group: "databases", Action: "create", Scope: "server", DescriptionEN: "Create databases.", DescriptionDE: "Datenbanken anlegen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerDatabasesDelete:
 		return Description{Key: ServerDatabasesDelete, Group: "databases", Action: "delete", Scope: "server", DescriptionEN: "Delete databases.", DescriptionDE: "Datenbanken löschen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerDatabasesRead:
 		return Description{Key: ServerDatabasesRead, Group: "databases", Action: "read", Scope: "server", DescriptionEN: "See databases and operation progress.", DescriptionDE: "Datenbanken und Vorgangsfortschritt ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerDatabasesUpdate:
-		return Description{Key: ServerDatabasesUpdate, Group: "databases", Action: "update", Scope: "server", DescriptionEN: "Rotate database passwords.", DescriptionDE: "Datenbankpasswörter rotieren.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerDatabasesUpdate, Group: "databases", Action: "update", Scope: "server", DescriptionEN: "Rotate database passwords.", DescriptionDE: "Datenbankpasswörter ändern.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerDatabasesViewPassword:
 		return Description{Key: ServerDatabasesViewPassword, Group: "databases", Action: "view_password", Scope: "server", DescriptionEN: "See database passwords.", DescriptionDE: "Datenbankpasswörter ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerDetailsRead:
@@ -305,7 +305,7 @@ func Describe(key Permission) (Description, bool) {
 	case ServerPowerStop:
 		return Description{Key: ServerPowerStop, Group: "power", Action: "stop", Scope: "server", DescriptionEN: "Stop the server.", DescriptionDE: "Server stoppen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSchedulesCreate:
-		return Description{Key: ServerSchedulesCreate, Group: "schedules", Action: "create", Scope: "server", DescriptionEN: "Create schedules.", DescriptionDE: "Zeitpläne erstellen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerSchedulesCreate, Group: "schedules", Action: "create", Scope: "server", DescriptionEN: "Create schedules.", DescriptionDE: "Zeitpläne anlegen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSchedulesDelete:
 		return Description{Key: ServerSchedulesDelete, Group: "schedules", Action: "delete", Scope: "server", DescriptionEN: "Delete schedules.", DescriptionDE: "Zeitpläne löschen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSchedulesRead:
@@ -313,9 +313,9 @@ func Describe(key Permission) (Description, bool) {
 	case ServerSchedulesUpdate:
 		return Description{Key: ServerSchedulesUpdate, Group: "schedules", Action: "update", Scope: "server", DescriptionEN: "Change schedules and tasks and execute schedules.", DescriptionDE: "Zeitpläne und Aufgaben ändern und Zeitpläne ausführen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSettingsChangeIcon:
-		return Description{Key: ServerSettingsChangeIcon, Group: "settings", Action: "change_icon", Scope: "server", DescriptionEN: "Upload, fetch or remove the server icon.", DescriptionDE: "Laden Sie das Server-Icon hoch, rufen Sie es per URL ab oder entfernen Sie es.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerSettingsChangeIcon, Group: "settings", Action: "change_icon", Scope: "server", DescriptionEN: "Upload, fetch or remove the server icon.", DescriptionDE: "Server-Symbol hochladen, von einer URL abrufen oder entfernen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSettingsDescription:
-		return Description{Key: ServerSettingsDescription, Group: "settings", Action: "description", Scope: "server", DescriptionEN: "Change the server description.", DescriptionDE: "Ändern Sie die Serverbeschreibung.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerSettingsDescription, Group: "settings", Action: "description", Scope: "server", DescriptionEN: "Change the server description.", DescriptionDE: "Serverbeschreibung ändern.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSettingsReinstall:
 		return Description{Key: ServerSettingsReinstall, Group: "settings", Action: "reinstall", Scope: "server", DescriptionEN: "Reinstall the server.", DescriptionDE: "Server neu installieren.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSettingsRename:
@@ -331,9 +331,9 @@ func Describe(key Permission) (Description, bool) {
 	case ServerSubusersDelete:
 		return Description{Key: ServerSubusersDelete, Group: "subusers", Action: "delete", Scope: "server", DescriptionEN: "Remove subusers.", DescriptionDE: "Unterbenutzer entfernen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSubusersRead:
-		return Description{Key: ServerSubusersRead, Group: "subusers", Action: "read", Scope: "server", DescriptionEN: "See the server's subusers and their permissions.", DescriptionDE: "Unterbenutzer des Servers und ihre Rechte ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerSubusersRead, Group: "subusers", Action: "read", Scope: "server", DescriptionEN: "See the server's subusers and their permissions.", DescriptionDE: "Unterbenutzer des Servers und ihre Berechtigungen ansehen.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerSubusersUpdate:
-		return Description{Key: ServerSubusersUpdate, Group: "subusers", Action: "update", Scope: "server", DescriptionEN: "Change subuser permissions.", DescriptionDE: "Rechte von Unterbenutzern ändern.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
+		return Description{Key: ServerSubusersUpdate, Group: "subusers", Action: "update", Scope: "server", DescriptionEN: "Change subuser permissions.", DescriptionDE: "Berechtigungen von Unterbenutzern ändern.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerWebhooksManage:
 		return Description{Key: ServerWebhooksManage, Group: "webhooks", Action: "manage", Scope: "server", DescriptionEN: "Manage server webhooks.", DescriptionDE: "Server-Webhooks verwalten.", GrantableTo: []GrantTarget{"admin_role", "api_key", "subuser"}}, true
 	case ServerWebhooksRead:

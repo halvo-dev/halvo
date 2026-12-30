@@ -89,7 +89,7 @@ func TestTASK0509Operations(t *testing.T) {
 	}
 	for _, key := range task0509PermissionKeys {
 		d, ok := permissions.Describe(key)
-		if !ok || d.DescriptionEN == "" || !strings.Contains(d.DescriptionDE, "Sie") || d.Scope != permissions.AdminScope {
+		if !ok || d.DescriptionEN == "" || d.DescriptionDE == "" || strings.Contains(d.DescriptionDE, "Sie") || d.Scope != permissions.AdminScope {
 			t.Errorf("permission %s: %+v", key, d)
 		}
 	}

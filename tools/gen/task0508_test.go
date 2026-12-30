@@ -156,7 +156,7 @@ func TestTASK0508PanelShapes(t *testing.T) {
 		t.Error("sendServerCommand must return 204 after a confirmed write")
 	}
 	p, _ := permissions.Describe(permissions.ServerSettingsDescription)
-	if p.DescriptionEN == "" || !strings.Contains(p.DescriptionDE, "Sie") || !slices.Contains(p.GrantableTo, permissions.Subuser) {
+	if p.DescriptionEN == "" || p.DescriptionDE == "" || strings.Contains(p.DescriptionDE, "Sie") || !slices.Contains(p.GrantableTo, permissions.Subuser) {
 		t.Errorf("description permission has invalid catalog metadata: %+v", p)
 	}
 }

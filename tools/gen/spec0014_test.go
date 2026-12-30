@@ -542,7 +542,7 @@ func TestSPEC0014ActivityDelta(t *testing.T) {
 	}
 	for _, e := range baseline.Events {
 		a, _ := json.Marshal(e)
-		b, _ := json.Marshal(withoutLaterEventChanges(now[e.Name]))
+		b, _ := json.Marshal(withGermanDescription(withoutLaterEventChanges(now[e.Name]), e))
 		if string(a) != string(b) {
 			t.Errorf("frozen event %s changed beyond D63", e.Name)
 		}

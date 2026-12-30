@@ -520,7 +520,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Allocation create.",
-      "description_de": "Zuweisung: Erstellen.",
+      "description_de": "Port: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -538,7 +538,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Allocation delete.",
-      "description_de": "Zuweisung: Löschen.",
+      "description_de": "Port: Löschen.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -556,7 +556,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Allocation IP changed in bulk.",
-      "description_de": "IP-Adresse mehrerer Zuweisungen geändert.",
+      "description_de": "IP-Adresse mehrerer Ports geändert.",
       "node_allowed": false,
       "emitted_by": "panel/infra"
     },
@@ -577,7 +577,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Change a node allocation.",
-      "description_de": "Knotenzuweisung ändern.",
+      "description_de": "Port eines Knotens ändern.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -631,7 +631,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup repository moved to another node after its node was lost.",
-      "description_de": "Sicherungs-Repository nach Verlust seines Knotens auf einen anderen Knoten verschoben.",
+      "description_de": "Backup-Repository nach Verlust seines Knotens auf einen anderen Knoten verschoben.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -646,7 +646,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup delete.",
-      "description_de": "Sicherung: Löschen.",
+      "description_de": "Backup: Löschen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -661,7 +661,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Force a backup to the failed state.",
-      "description_de": "Fehlerstatus einer Sicherung erzwingen.",
+      "description_de": "Fehlerstatus eines Backups erzwingen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -681,7 +681,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Review a suspicious backup.",
-      "description_de": "Verdächtige Sicherung prüfen.",
+      "description_de": "Verdächtiges Backup prüfen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -696,7 +696,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup unlock.",
-      "description_de": "Sicherung: Entsperren.",
+      "description_de": "Backup: Entsperren.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -717,7 +717,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Change an administrative backup.",
-      "description_de": "Sicherung administrativ ändern.",
+      "description_de": "Backup administrativ ändern.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -736,7 +736,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup_target create.",
-      "description_de": "Sicherungsziel: Erstellen.",
+      "description_de": "Backup-Ziel: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -755,7 +755,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup_target delete.",
-      "description_de": "Sicherungsziel: Löschen.",
+      "description_de": "Backup-Ziel: Löschen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -769,7 +769,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Rotate backup target credentials.",
-      "description_de": "Zugangsdaten des Sicherungsziels rotieren.",
+      "description_de": "Zugangsdaten des Backup-Ziels erneuern.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -789,7 +789,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup_target update.",
-      "description_de": "Sicherungsziel: Ändern.",
+      "description_de": "Backup-Ziel: Ändern.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -856,7 +856,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Database_host create.",
-      "description_de": "Datenbankhost: Erstellen.",
+      "description_de": "Datenbank-Host: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/databases"
     },
@@ -875,7 +875,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Database_host delete.",
-      "description_de": "Datenbankhost: Löschen.",
+      "description_de": "Datenbank-Host: Löschen.",
       "node_allowed": false,
       "emitted_by": "panel/databases"
     },
@@ -895,7 +895,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Database_host update.",
-      "description_de": "Datenbankhost: Ändern.",
+      "description_de": "Datenbank-Host: Ändern.",
       "node_allowed": false,
       "emitted_by": "panel/databases"
     },
@@ -955,7 +955,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Egg create.",
-      "description_de": "Egg: Erstellen.",
+      "description_de": "Egg: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/eggs"
     },
@@ -1007,7 +1007,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Egg icon removed.",
-      "description_de": "Egg-Icon: Entfernt.",
+      "description_de": "Egg-Symbol: Entfernt.",
       "node_allowed": false,
       "emitted_by": "panel/eggs"
     },
@@ -1030,7 +1030,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Egg icon set.",
-      "description_de": "Egg-Icon: Gesetzt.",
+      "description_de": "Egg-Symbol: Geändert.",
       "node_allowed": false,
       "emitted_by": "panel/eggs"
     },
@@ -1272,7 +1272,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Panel log uploaded to the paste target.",
-      "description_de": "Panel-Protokoll an den Paste-Dienst hochgeladen.",
+      "description_de": "Panel-Protokoll zum Paste-Dienst hochgeladen.",
       "node_allowed": false,
       "emitted_by": "panel/admin"
     },
@@ -1318,7 +1318,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Mount create.",
-      "description_de": "Mount: Erstellen.",
+      "description_de": "Mount: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/infra"
     },
@@ -1372,7 +1372,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Change a node backup target.",
-      "description_de": "Sicherungsziel eines Knotens ändern.",
+      "description_de": "Backup-Ziel eines Knotens ändern.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -1391,7 +1391,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Node create.",
-      "description_de": "Knoten: Erstellen.",
+      "description_de": "Knoten: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/infra"
     },
@@ -1528,7 +1528,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Node diagnostics uploaded to the paste target.",
-      "description_de": "Knoten-Diagnose an den Paste-Dienst hochgeladen.",
+      "description_de": "Knoten-Diagnose zum Paste-Dienst hochgeladen.",
       "node_allowed": false,
       "emitted_by": "panel/admin"
     },
@@ -1588,7 +1588,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Power action queued for a node.",
-      "description_de": "Energieaktion für einen Node eingereiht.",
+      "description_de": "Power-Aktion für einen Knoten eingereiht.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -1646,7 +1646,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Recovery init.",
-      "description_de": "Wiederherstellung: Initialisieren.",
+      "description_de": "Wiederherstellung: Wörter einrichten.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -1660,7 +1660,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Recovery rotate.",
-      "description_de": "Wiederherstellung: Rotieren.",
+      "description_de": "Wiederherstellung: Wörter erneuern.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -1679,7 +1679,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Role create.",
-      "description_de": "Rolle: Erstellen.",
+      "description_de": "Rolle: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/authz"
     },
@@ -1738,7 +1738,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Server allocations.",
-      "description_de": "Server: Zuweisungen ändern.",
+      "description_de": "Server: Ports ändern.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -1767,7 +1767,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Server create.",
-      "description_de": "Server: Erstellen.",
+      "description_de": "Server: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -2257,7 +2257,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "User create.",
-      "description_de": "Benutzer: Erstellen.",
+      "description_de": "Benutzer: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/auth"
     },
@@ -2271,7 +2271,7 @@
       "webhook": false,
       "mail": null,
       "description_en": "User account data exported by an admin.",
-      "description_de": "Kontodaten durch einen Administrator exportiert.",
+      "description_de": "Kontodaten durch einen Admin exportiert.",
       "node_allowed": false,
       "emitted_by": "panel/auth"
     },
@@ -2608,7 +2608,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Webhook create.",
-      "description_de": "Webhook: Erstellen.",
+      "description_de": "Webhook: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/webhooks"
     },
@@ -2672,7 +2672,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Rotate webhook secret.",
-      "description_de": "Webhook-Secret rotieren.",
+      "description_de": "Webhook-Geheimnis erneuern.",
       "node_allowed": false,
       "emitted_by": "panel/webhooks"
     },
@@ -2984,7 +2984,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Allocation create.",
-      "description_de": "Zuweisung: Erstellen.",
+      "description_de": "Port: Hinzufügen.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -3007,7 +3007,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Allocation delete.",
-      "description_de": "Zuweisung: Löschen.",
+      "description_de": "Port: Entfernen.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -3030,7 +3030,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Allocation primary.",
-      "description_de": "Zuweisung: Primärzuweisung setzen.",
+      "description_de": "Port: Primären Port ändern.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -3058,7 +3058,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Allocation update.",
-      "description_de": "Zuweisung: Ändern.",
+      "description_de": "Port: Ändern.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -3080,7 +3080,7 @@
       "webhook": true,
       "mail": "backup_finished",
       "description_en": "Backup complete.",
-      "description_de": "Sicherung: Abgeschlossen.",
+      "description_de": "Backup: Abgeschlossen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3105,7 +3105,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup delete.",
-      "description_de": "Sicherung: Löschen.",
+      "description_de": "Backup: Löschen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3120,7 +3120,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup download.",
-      "description_de": "Sicherung: Herunterladen.",
+      "description_de": "Backup: Herunterladen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3140,7 +3140,7 @@
       "webhook": true,
       "mail": "backup_finished",
       "description_en": "Backup fail.",
-      "description_de": "Sicherung: Fehlgeschlagen.",
+      "description_de": "Backup: Fehlgeschlagen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3155,7 +3155,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup lock.",
-      "description_de": "Sicherung: Sperren.",
+      "description_de": "Backup: Sperren.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3179,7 +3179,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup rename.",
-      "description_de": "Sicherung: Umbenennen.",
+      "description_de": "Backup: Umbenennen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3198,7 +3198,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup restore.",
-      "description_de": "Sicherung: Wiederherstellen.",
+      "description_de": "Backup: Wiederherstellen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3217,7 +3217,7 @@
       "webhook": true,
       "mail": "restore_finished",
       "description_en": "Backup restore complete.",
-      "description_de": "Sicherung: Wiederherstellung abgeschlossen.",
+      "description_de": "Backup: Wiederherstellung abgeschlossen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3237,7 +3237,7 @@
       "webhook": true,
       "mail": "restore_finished",
       "description_en": "Backup restore fail.",
-      "description_de": "Sicherung: Wiederherstellung fehlgeschlagen.",
+      "description_de": "Backup: Wiederherstellung fehlgeschlagen.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3260,7 +3260,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup start.",
-      "description_de": "Sicherung: Starten.",
+      "description_de": "Backup: Starten.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3275,7 +3275,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Backup unlock.",
-      "description_de": "Sicherung: Entsperren.",
+      "description_de": "Backup: Entsperren.",
       "node_allowed": false,
       "emitted_by": "panel/backups"
     },
@@ -3369,7 +3369,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Database create.",
-      "description_de": "Datenbank: Erstellen.",
+      "description_de": "Datenbank: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/databases"
     },
@@ -3411,7 +3411,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Database rotate password.",
-      "description_de": "Datenbank: Passwort rotieren.",
+      "description_de": "Datenbank: Passwort erneuern.",
       "node_allowed": false,
       "emitted_by": "panel/databases"
     },
@@ -3770,7 +3770,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Power kill.",
-      "description_de": "Energiezustand: Beenden erzwingen.",
+      "description_de": "Power-Aktion: Beenden erzwingen.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -3797,7 +3797,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Power restart.",
-      "description_de": "Energiezustand: Neu starten.",
+      "description_de": "Power-Aktion: Neu starten.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -3824,7 +3824,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Power start.",
-      "description_de": "Energiezustand: Starten.",
+      "description_de": "Power-Aktion: Starten.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -3851,7 +3851,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Power stop.",
-      "description_de": "Energiezustand: Stoppen.",
+      "description_de": "Power-Aktion: Stoppen.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -3911,7 +3911,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Schedule create.",
-      "description_de": "Zeitplan: Erstellen.",
+      "description_de": "Zeitplan: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/schedules"
     },
@@ -4051,7 +4051,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Server icon removed.",
-      "description_de": "Server-Icon: Entfernt.",
+      "description_de": "Server-Symbol: Entfernt.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -4074,7 +4074,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Server icon set.",
-      "description_de": "Server-Icon: Gesetzt.",
+      "description_de": "Server-Symbol: Geändert.",
       "node_allowed": false,
       "emitted_by": "panel/servers"
     },
@@ -4263,7 +4263,7 @@
       "webhook": true,
       "mail": "subuser_added",
       "description_en": "Subuser create.",
-      "description_de": "Mitbenutzer: Erstellen.",
+      "description_de": "Unterbenutzer: Einladen.",
       "node_allowed": false,
       "emitted_by": "panel/authz"
     },
@@ -4279,7 +4279,7 @@
       "webhook": true,
       "mail": "subuser_removed",
       "description_en": "Subuser delete.",
-      "description_de": "Mitbenutzer: Löschen.",
+      "description_de": "Unterbenutzer: Entfernen.",
       "node_allowed": false,
       "emitted_by": "panel/authz"
     },
@@ -4302,7 +4302,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Subuser update.",
-      "description_de": "Mitbenutzer: Ändern.",
+      "description_de": "Unterbenutzer: Ändern.",
       "node_allowed": false,
       "emitted_by": "panel/authz"
     },
@@ -4326,7 +4326,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Task create.",
-      "description_de": "Aufgabe: Erstellen.",
+      "description_de": "Aufgabe: Hinzufügen.",
       "node_allowed": false,
       "emitted_by": "panel/schedules"
     },
@@ -4403,7 +4403,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Webhook create.",
-      "description_de": "Webhook: Erstellen.",
+      "description_de": "Webhook: Anlegen.",
       "node_allowed": false,
       "emitted_by": "panel/webhooks"
     },
@@ -4470,7 +4470,7 @@
       "webhook": true,
       "mail": null,
       "description_en": "Rotate webhook secret.",
-      "description_de": "Webhook-Secret rotieren.",
+      "description_de": "Webhook-Geheimnis erneuern.",
       "node_allowed": false,
       "emitted_by": "panel/webhooks"
     },

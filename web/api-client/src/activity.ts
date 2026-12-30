@@ -522,7 +522,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Allocation create.",
-    "description_de": "Zuweisung: Erstellen."
+    "description_de": "Port: Anlegen."
   },
   {
     "name": "admin:allocation.delete",
@@ -540,7 +540,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Allocation delete.",
-    "description_de": "Zuweisung: Löschen."
+    "description_de": "Port: Löschen."
   },
   {
     "name": "admin:allocation.ip-change",
@@ -558,7 +558,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/infra",
     "description_en": "Allocation IP changed in bulk.",
-    "description_de": "IP-Adresse mehrerer Zuweisungen geändert."
+    "description_de": "IP-Adresse mehrerer Ports geändert."
   },
   {
     "name": "admin:allocation.update",
@@ -579,7 +579,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Change a node allocation.",
-    "description_de": "Knotenzuweisung ändern."
+    "description_de": "Port eines Knotens ändern."
   },
   {
     "name": "admin:api-key.create",
@@ -633,7 +633,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup repository moved to another node after its node was lost.",
-    "description_de": "Sicherungs-Repository nach Verlust seines Knotens auf einen anderen Knoten verschoben."
+    "description_de": "Backup-Repository nach Verlust seines Knotens auf einen anderen Knoten verschoben."
   },
   {
     "name": "admin:backup.delete",
@@ -648,7 +648,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup delete.",
-    "description_de": "Sicherung: Löschen."
+    "description_de": "Backup: Löschen."
   },
   {
     "name": "admin:backup.force-fail",
@@ -663,7 +663,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Force a backup to the failed state.",
-    "description_de": "Fehlerstatus einer Sicherung erzwingen."
+    "description_de": "Fehlerstatus eines Backups erzwingen."
   },
   {
     "name": "admin:backup.review-suspicious",
@@ -683,7 +683,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Review a suspicious backup.",
-    "description_de": "Verdächtige Sicherung prüfen."
+    "description_de": "Verdächtiges Backup prüfen."
   },
   {
     "name": "admin:backup.unlock",
@@ -698,7 +698,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup unlock.",
-    "description_de": "Sicherung: Entsperren."
+    "description_de": "Backup: Entsperren."
   },
   {
     "name": "admin:backup.update",
@@ -719,7 +719,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Change an administrative backup.",
-    "description_de": "Sicherung administrativ ändern."
+    "description_de": "Backup administrativ ändern."
   },
   {
     "name": "admin:backup_target.create",
@@ -738,7 +738,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup_target create.",
-    "description_de": "Sicherungsziel: Erstellen."
+    "description_de": "Backup-Ziel: Anlegen."
   },
   {
     "name": "admin:backup_target.delete",
@@ -757,7 +757,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup_target delete.",
-    "description_de": "Sicherungsziel: Löschen."
+    "description_de": "Backup-Ziel: Löschen."
   },
   {
     "name": "admin:backup_target.rotate-credential",
@@ -771,7 +771,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Rotate backup target credentials.",
-    "description_de": "Zugangsdaten des Sicherungsziels rotieren."
+    "description_de": "Zugangsdaten des Backup-Ziels erneuern."
   },
   {
     "name": "admin:backup_target.update",
@@ -791,7 +791,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup_target update.",
-    "description_de": "Sicherungsziel: Ändern."
+    "description_de": "Backup-Ziel: Ändern."
   },
   {
     "name": "admin:database.cleanup",
@@ -858,7 +858,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/databases",
     "description_en": "Database_host create.",
-    "description_de": "Datenbankhost: Erstellen."
+    "description_de": "Datenbank-Host: Anlegen."
   },
   {
     "name": "admin:database_host.delete",
@@ -877,7 +877,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/databases",
     "description_en": "Database_host delete.",
-    "description_de": "Datenbankhost: Löschen."
+    "description_de": "Datenbank-Host: Löschen."
   },
   {
     "name": "admin:database_host.update",
@@ -897,7 +897,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/databases",
     "description_en": "Database_host update.",
-    "description_de": "Datenbankhost: Ändern."
+    "description_de": "Datenbank-Host: Ändern."
   },
   {
     "name": "admin:egg-index.source-add",
@@ -957,7 +957,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/eggs",
     "description_en": "Egg create.",
-    "description_de": "Egg: Erstellen."
+    "description_de": "Egg: Anlegen."
   },
   {
     "name": "admin:egg.delete",
@@ -1009,7 +1009,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/eggs",
     "description_en": "Egg icon removed.",
-    "description_de": "Egg-Icon: Entfernt."
+    "description_de": "Egg-Symbol: Entfernt."
   },
   {
     "name": "admin:egg.icon-update",
@@ -1032,7 +1032,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/eggs",
     "description_en": "Egg icon set.",
-    "description_de": "Egg-Icon: Gesetzt."
+    "description_de": "Egg-Symbol: Geändert."
   },
   {
     "name": "admin:egg.import",
@@ -1274,7 +1274,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/admin",
     "description_en": "Panel log uploaded to the paste target.",
-    "description_de": "Panel-Protokoll an den Paste-Dienst hochgeladen."
+    "description_de": "Panel-Protokoll zum Paste-Dienst hochgeladen."
   },
   {
     "name": "admin:maintenance.cleanup",
@@ -1320,7 +1320,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/infra",
     "description_en": "Mount create.",
-    "description_de": "Mount: Erstellen."
+    "description_de": "Mount: Anlegen."
   },
   {
     "name": "admin:mount.delete",
@@ -1374,7 +1374,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Change a node backup target.",
-    "description_de": "Sicherungsziel eines Knotens ändern."
+    "description_de": "Backup-Ziel eines Knotens ändern."
   },
   {
     "name": "admin:node.create",
@@ -1393,7 +1393,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/infra",
     "description_en": "Node create.",
-    "description_de": "Knoten: Erstellen."
+    "description_de": "Knoten: Anlegen."
   },
   {
     "name": "admin:node.daemon_settings.update",
@@ -1530,7 +1530,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/admin",
     "description_en": "Node diagnostics uploaded to the paste target.",
-    "description_de": "Knoten-Diagnose an den Paste-Dienst hochgeladen."
+    "description_de": "Knoten-Diagnose zum Paste-Dienst hochgeladen."
   },
   {
     "name": "admin:node.enroll",
@@ -1590,7 +1590,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Power action queued for a node.",
-    "description_de": "Energieaktion für einen Node eingereiht."
+    "description_de": "Power-Aktion für einen Knoten eingereiht."
   },
   {
     "name": "admin:node.update",
@@ -1648,7 +1648,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Recovery init.",
-    "description_de": "Wiederherstellung: Initialisieren."
+    "description_de": "Wiederherstellung: Wörter einrichten."
   },
   {
     "name": "admin:recovery.rotate",
@@ -1662,7 +1662,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Recovery rotate.",
-    "description_de": "Wiederherstellung: Rotieren."
+    "description_de": "Wiederherstellung: Wörter erneuern."
   },
   {
     "name": "admin:role.create",
@@ -1681,7 +1681,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/authz",
     "description_en": "Role create.",
-    "description_de": "Rolle: Erstellen."
+    "description_de": "Rolle: Anlegen."
   },
   {
     "name": "admin:role.delete",
@@ -1740,7 +1740,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Server allocations.",
-    "description_de": "Server: Zuweisungen ändern."
+    "description_de": "Server: Ports ändern."
   },
   {
     "name": "admin:server.create",
@@ -1769,7 +1769,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Server create.",
-    "description_de": "Server: Erstellen."
+    "description_de": "Server: Anlegen."
   },
   {
     "name": "admin:server.delete",
@@ -2259,7 +2259,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/auth",
     "description_en": "User create.",
-    "description_de": "Benutzer: Erstellen."
+    "description_de": "Benutzer: Anlegen."
   },
   {
     "name": "admin:user.data-export",
@@ -2273,7 +2273,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/auth",
     "description_en": "User account data exported by an admin.",
-    "description_de": "Kontodaten durch einen Administrator exportiert."
+    "description_de": "Kontodaten durch einen Admin exportiert."
   },
   {
     "name": "admin:user.delete",
@@ -2610,7 +2610,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/webhooks",
     "description_en": "Webhook create.",
-    "description_de": "Webhook: Erstellen."
+    "description_de": "Webhook: Anlegen."
   },
   {
     "name": "admin:webhook.delete",
@@ -2674,7 +2674,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/webhooks",
     "description_en": "Rotate webhook secret.",
-    "description_de": "Webhook-Secret rotieren."
+    "description_de": "Webhook-Geheimnis erneuern."
   },
   {
     "name": "admin:webhook.update",
@@ -2986,7 +2986,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Allocation create.",
-    "description_de": "Zuweisung: Erstellen."
+    "description_de": "Port: Hinzufügen."
   },
   {
     "name": "server:allocation.delete",
@@ -3009,7 +3009,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Allocation delete.",
-    "description_de": "Zuweisung: Löschen."
+    "description_de": "Port: Entfernen."
   },
   {
     "name": "server:allocation.primary",
@@ -3032,7 +3032,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Allocation primary.",
-    "description_de": "Zuweisung: Primärzuweisung setzen."
+    "description_de": "Port: Primären Port ändern."
   },
   {
     "name": "server:allocation.update",
@@ -3060,7 +3060,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Allocation update.",
-    "description_de": "Zuweisung: Ändern."
+    "description_de": "Port: Ändern."
   },
   {
     "name": "server:backup.complete",
@@ -3082,7 +3082,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup complete.",
-    "description_de": "Sicherung: Abgeschlossen."
+    "description_de": "Backup: Abgeschlossen."
   },
   {
     "name": "server:backup.delete",
@@ -3107,7 +3107,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup delete.",
-    "description_de": "Sicherung: Löschen."
+    "description_de": "Backup: Löschen."
   },
   {
     "name": "server:backup.download",
@@ -3122,7 +3122,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup download.",
-    "description_de": "Sicherung: Herunterladen."
+    "description_de": "Backup: Herunterladen."
   },
   {
     "name": "server:backup.fail",
@@ -3142,7 +3142,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup fail.",
-    "description_de": "Sicherung: Fehlgeschlagen."
+    "description_de": "Backup: Fehlgeschlagen."
   },
   {
     "name": "server:backup.lock",
@@ -3157,7 +3157,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup lock.",
-    "description_de": "Sicherung: Sperren."
+    "description_de": "Backup: Sperren."
   },
   {
     "name": "server:backup.rename",
@@ -3181,7 +3181,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup rename.",
-    "description_de": "Sicherung: Umbenennen."
+    "description_de": "Backup: Umbenennen."
   },
   {
     "name": "server:backup.restore",
@@ -3200,7 +3200,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup restore.",
-    "description_de": "Sicherung: Wiederherstellen."
+    "description_de": "Backup: Wiederherstellen."
   },
   {
     "name": "server:backup.restore-complete",
@@ -3219,7 +3219,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup restore complete.",
-    "description_de": "Sicherung: Wiederherstellung abgeschlossen."
+    "description_de": "Backup: Wiederherstellung abgeschlossen."
   },
   {
     "name": "server:backup.restore-fail",
@@ -3239,7 +3239,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup restore fail.",
-    "description_de": "Sicherung: Wiederherstellung fehlgeschlagen."
+    "description_de": "Backup: Wiederherstellung fehlgeschlagen."
   },
   {
     "name": "server:backup.start",
@@ -3262,7 +3262,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup start.",
-    "description_de": "Sicherung: Starten."
+    "description_de": "Backup: Starten."
   },
   {
     "name": "server:backup.unlock",
@@ -3277,7 +3277,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/backups",
     "description_en": "Backup unlock.",
-    "description_de": "Sicherung: Entsperren."
+    "description_de": "Backup: Entsperren."
   },
   {
     "name": "server:console.command",
@@ -3371,7 +3371,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/databases",
     "description_en": "Database create.",
-    "description_de": "Datenbank: Erstellen."
+    "description_de": "Datenbank: Anlegen."
   },
   {
     "name": "server:database.delete",
@@ -3413,7 +3413,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/databases",
     "description_en": "Database rotate password.",
-    "description_de": "Datenbank: Passwort rotieren."
+    "description_de": "Datenbank: Passwort erneuern."
   },
   {
     "name": "server:database.view-password",
@@ -3772,7 +3772,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Power kill.",
-    "description_de": "Energiezustand: Beenden erzwingen."
+    "description_de": "Power-Aktion: Beenden erzwingen."
   },
   {
     "name": "server:power.restart",
@@ -3799,7 +3799,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Power restart.",
-    "description_de": "Energiezustand: Neu starten."
+    "description_de": "Power-Aktion: Neu starten."
   },
   {
     "name": "server:power.start",
@@ -3826,7 +3826,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Power start.",
-    "description_de": "Energiezustand: Starten."
+    "description_de": "Power-Aktion: Starten."
   },
   {
     "name": "server:power.stop",
@@ -3853,7 +3853,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Power stop.",
-    "description_de": "Energiezustand: Stoppen."
+    "description_de": "Power-Aktion: Stoppen."
   },
   {
     "name": "server:reinstall",
@@ -3913,7 +3913,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/schedules",
     "description_en": "Schedule create.",
-    "description_de": "Zeitplan: Erstellen."
+    "description_de": "Zeitplan: Anlegen."
   },
   {
     "name": "server:schedule.delete",
@@ -4053,7 +4053,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Server icon removed.",
-    "description_de": "Server-Icon: Entfernt."
+    "description_de": "Server-Symbol: Entfernt."
   },
   {
     "name": "server:settings.icon-update",
@@ -4076,7 +4076,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/servers",
     "description_en": "Server icon set.",
-    "description_de": "Server-Icon: Gesetzt."
+    "description_de": "Server-Symbol: Geändert."
   },
   {
     "name": "server:settings.rename",
@@ -4265,7 +4265,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/authz",
     "description_en": "Subuser create.",
-    "description_de": "Mitbenutzer: Erstellen."
+    "description_de": "Unterbenutzer: Einladen."
   },
   {
     "name": "server:subuser.delete",
@@ -4281,7 +4281,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/authz",
     "description_en": "Subuser delete.",
-    "description_de": "Mitbenutzer: Löschen."
+    "description_de": "Unterbenutzer: Entfernen."
   },
   {
     "name": "server:subuser.update",
@@ -4304,7 +4304,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/authz",
     "description_en": "Subuser update.",
-    "description_de": "Mitbenutzer: Ändern."
+    "description_de": "Unterbenutzer: Ändern."
   },
   {
     "name": "server:task.create",
@@ -4328,7 +4328,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/schedules",
     "description_en": "Task create.",
-    "description_de": "Aufgabe: Erstellen."
+    "description_de": "Aufgabe: Hinzufügen."
   },
   {
     "name": "server:task.delete",
@@ -4405,7 +4405,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/webhooks",
     "description_en": "Webhook create.",
-    "description_de": "Webhook: Erstellen."
+    "description_de": "Webhook: Anlegen."
   },
   {
     "name": "server:webhook.delete",
@@ -4472,7 +4472,7 @@ export const activityCatalog = [
     "node_allowed": false,
     "emitted_by": "panel/webhooks",
     "description_en": "Rotate webhook secret.",
-    "description_de": "Webhook-Secret rotieren."
+    "description_de": "Webhook-Geheimnis erneuern."
   },
   {
     "name": "server:webhook.update",

@@ -577,19 +577,19 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"ip":         {Type: "string", MaxLen: 45, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"port_count": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation create.", DescriptionDE: "Zuweisung: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation create.", DescriptionDE: "Port: Anlegen."}, true
 	case AdminAllocationDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"count": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation delete.", DescriptionDE: "Zuweisung: Löschen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation delete.", DescriptionDE: "Port: Löschen."}, true
 	case AdminAllocationIpChange:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"count": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Allocation IP changed in bulk.", DescriptionDE: "IP-Adresse mehrerer Zuweisungen geändert."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Allocation IP changed in bulk.", DescriptionDE: "IP-Adresse mehrerer Ports geändert."}, true
 	case AdminAllocationUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node", "allocation"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Change a node allocation.", DescriptionDE: "Knotenzuweisung ändern."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Change a node allocation.", DescriptionDE: "Port eines Knotens ändern."}, true
 	case AdminApiKeyCreate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user", "api_key"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Application API key created.", DescriptionDE: "Anwendungs-API-Schlüssel: Erstellt."}, true
 	case AdminApiKeyDelete:
@@ -598,35 +598,35 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target", "node"}, Properties: map[string]Property{
 			"repository_id":  {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "brp", Values: []string{}, Optional: false},
 			"source_node_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "node", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup repository moved to another node after its node was lost.", DescriptionDE: "Sicherungs-Repository nach Verlust seines Knotens auf einen anderen Knoten verschoben."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup repository moved to another node after its node was lost.", DescriptionDE: "Backup-Repository nach Verlust seines Knotens auf einen anderen Knoten verschoben."}, true
 	case AdminBackupDelete:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup delete.", DescriptionDE: "Sicherung: Löschen."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup delete.", DescriptionDE: "Backup: Löschen."}, true
 	case AdminBackupForceFail:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Force a backup to the failed state.", DescriptionDE: "Fehlerstatus einer Sicherung erzwingen."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Force a backup to the failed state.", DescriptionDE: "Fehlerstatus eines Backups erzwingen."}, true
 	case AdminBackupReviewSuspicious:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"decision": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Review a suspicious backup.", DescriptionDE: "Verdächtige Sicherung prüfen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Review a suspicious backup.", DescriptionDE: "Verdächtiges Backup prüfen."}, true
 	case AdminBackupUnlock:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup unlock.", DescriptionDE: "Sicherung: Entsperren."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup unlock.", DescriptionDE: "Backup: Entsperren."}, true
 	case AdminBackupUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Change an administrative backup.", DescriptionDE: "Sicherung administrativ ändern."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Change an administrative backup.", DescriptionDE: "Backup administrativ ändern."}, true
 	case AdminBackupTargetCreate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup_target create.", DescriptionDE: "Sicherungsziel: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup_target create.", DescriptionDE: "Backup-Ziel: Anlegen."}, true
 	case AdminBackupTargetDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup_target delete.", DescriptionDE: "Sicherungsziel: Löschen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup_target delete.", DescriptionDE: "Backup-Ziel: Löschen."}, true
 	case AdminBackupTargetRotateCredential:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Rotate backup target credentials.", DescriptionDE: "Zugangsdaten des Sicherungsziels rotieren."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Rotate backup target credentials.", DescriptionDE: "Zugangsdaten des Backup-Ziels erneuern."}, true
 	case AdminBackupTargetUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup_target update.", DescriptionDE: "Sicherungsziel: Ändern."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup_target update.", DescriptionDE: "Backup-Ziel: Ändern."}, true
 	case AdminDatabaseCleanup:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"database", "database_host"}, Properties: map[string]Property{
 			"schema": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -640,15 +640,15 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"database_host"}, Properties: map[string]Property{
 			"engine": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"name":   {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database_host create.", DescriptionDE: "Datenbankhost: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database_host create.", DescriptionDE: "Datenbank-Host: Anlegen."}, true
 	case AdminDatabaseHostDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"database_host"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database_host delete.", DescriptionDE: "Datenbankhost: Löschen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database_host delete.", DescriptionDE: "Datenbank-Host: Löschen."}, true
 	case AdminDatabaseHostUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"database_host"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database_host update.", DescriptionDE: "Datenbankhost: Ändern."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database_host update.", DescriptionDE: "Datenbank-Host: Ändern."}, true
 	case AdminEggIndexSourceAdd:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg_index_source"}, Properties: map[string]Property{
 			"enabled": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -661,7 +661,7 @@ func Describe(name Name) (Definition, bool) {
 	case AdminEggCreate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg create.", DescriptionDE: "Egg: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg create.", DescriptionDE: "Egg: Anlegen."}, true
 	case AdminEggDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -671,11 +671,11 @@ func Describe(name Name) (Definition, bool) {
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg duplicate.", DescriptionDE: "Egg: Duplizieren."}, true
 	case AdminEggIconDelete:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg icon removed.", DescriptionDE: "Egg-Icon: Entfernt."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg icon removed.", DescriptionDE: "Egg-Symbol: Entfernt."}, true
 	case AdminEggIconUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{
 			"source": {Type: "string", MaxLen: 6, MaxItems: 0, Prefix: "", Values: []string{"upload", "url"}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg icon set.", DescriptionDE: "Egg-Icon: Gesetzt."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/eggs", DescriptionEN: "Egg icon set.", DescriptionDE: "Egg-Symbol: Geändert."}, true
 	case AdminEggImport:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"egg"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -719,7 +719,7 @@ func Describe(name Name) (Definition, bool) {
 			"expires":     {Type: "string", MaxLen: 3, MaxItems: 0, Prefix: "", Values: []string{"1h", "1d", "14d"}, Optional: false},
 			"lines":       {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"target_host": {Type: "string", MaxLen: 253, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Panel log uploaded to the paste target.", DescriptionDE: "Panel-Protokoll an den Paste-Dienst hochgeladen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Panel log uploaded to the paste target.", DescriptionDE: "Panel-Protokoll zum Paste-Dienst hochgeladen."}, true
 	case AdminMaintenanceCleanup:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
 			"deleted_rows": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -730,7 +730,7 @@ func Describe(name Name) (Definition, bool) {
 			"name":           {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"read_only":      {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"user_mountable": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Mount create.", DescriptionDE: "Mount: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Mount create.", DescriptionDE: "Mount: Anlegen."}, true
 	case AdminMountDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"mount"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -740,11 +740,11 @@ func Describe(name Name) (Definition, bool) {
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Mount update.", DescriptionDE: "Mount: Ändern."}, true
 	case AdminNodeBackupTarget:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"node", "backup_target"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Change a node backup target.", DescriptionDE: "Sicherungsziel eines Knotens ändern."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"node", "backup_target"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Change a node backup target.", DescriptionDE: "Backup-Ziel eines Knotens ändern."}, true
 	case AdminNodeCreate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node create.", DescriptionDE: "Knoten: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node create.", DescriptionDE: "Knoten: Anlegen."}, true
 	case AdminNodeDaemonSettingsUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
@@ -774,7 +774,7 @@ func Describe(name Name) (Definition, bool) {
 			"expires":     {Type: "string", MaxLen: 3, MaxItems: 0, Prefix: "", Values: []string{"1h", "1d", "14d"}, Optional: false},
 			"node_id":     {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "node", Values: []string{}, Optional: false},
 			"target_host": {Type: "string", MaxLen: 253, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Node diagnostics uploaded to the paste target.", DescriptionDE: "Knoten-Diagnose an den Paste-Dienst hochgeladen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Node diagnostics uploaded to the paste target.", DescriptionDE: "Knoten-Diagnose zum Paste-Dienst hochgeladen."}, true
 	case AdminNodeEnroll:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node enroll.", DescriptionDE: "Knoten: Registrieren."}, true
 	case AdminNodeImagePrune:
@@ -785,7 +785,7 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"action": {Type: "string", MaxLen: 7, MaxItems: 0, Prefix: "", Values: []string{"start", "stop", "restart", "kill"}, Optional: false},
 			"count":  {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power action queued for a node.", DescriptionDE: "Energieaktion für einen Node eingereiht."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power action queued for a node.", DescriptionDE: "Power-Aktion für einen Knoten eingereiht."}, true
 	case AdminNodeUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
@@ -797,13 +797,13 @@ func Describe(name Name) (Definition, bool) {
 			"old_origin":        {Type: "string", MaxLen: 255, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/activity", DescriptionEN: "Public panel URL changed; re-register passkeys from the previous domain.", DescriptionDE: "Öffentliche Panel-URL geändert. Registrieren Sie Passkeys der bisherigen Domain erneut."}, true
 	case AdminRecoveryInit:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Recovery init.", DescriptionDE: "Wiederherstellung: Initialisieren."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Recovery init.", DescriptionDE: "Wiederherstellung: Wörter einrichten."}, true
 	case AdminRecoveryRotate:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Recovery rotate.", DescriptionDE: "Wiederherstellung: Rotieren."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"backup_target"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Recovery rotate.", DescriptionDE: "Wiederherstellung: Wörter erneuern."}, true
 	case AdminRoleCreate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"role"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/authz", DescriptionEN: "Role create.", DescriptionDE: "Rolle: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/authz", DescriptionEN: "Role create.", DescriptionDE: "Rolle: Anlegen."}, true
 	case AdminRoleDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"role"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -815,13 +815,13 @@ func Describe(name Name) (Definition, bool) {
 	case AdminServerAllocations:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"server"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server allocations.", DescriptionDE: "Server: Zuweisungen ändern."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server allocations.", DescriptionDE: "Server: Ports ändern."}, true
 	case AdminServerCreate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"server", "node", "egg"}, Properties: map[string]Property{
 			"command_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "cmd", Values: []string{}, Optional: false},
 			"egg_id":     {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "egg", Values: []string{}, Optional: false},
 			"node_id":    {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "node", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server create.", DescriptionDE: "Server: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server create.", DescriptionDE: "Server: Anlegen."}, true
 	case AdminServerDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"server"}, Properties: map[string]Property{
 			"command_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "cmd", Values: []string{}, Optional: false},
@@ -921,9 +921,9 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
 			"setup_pending": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"source":        {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"cli", "api"}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User create.", DescriptionDE: "Benutzer: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User create.", DescriptionDE: "Benutzer: Anlegen."}, true
 	case AdminUserDataExport:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: false, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User account data exported by an admin.", DescriptionDE: "Kontodaten durch einen Administrator exportiert."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: false, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User account data exported by an admin.", DescriptionDE: "Kontodaten durch einen Admin exportiert."}, true
 	case AdminUserDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
 			"username": {Type: "string", MaxLen: 32, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -979,7 +979,7 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"webhook"}, Properties: map[string]Property{
 			"endpoint_origin": {Type: "string", MaxLen: 512, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"name":            {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/webhooks", DescriptionEN: "Webhook create.", DescriptionDE: "Webhook: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/webhooks", DescriptionEN: "Webhook create.", DescriptionDE: "Webhook: Anlegen."}, true
 	case AdminWebhookDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"webhook"}, Properties: map[string]Property{
 			"endpoint_origin": {Type: "string", MaxLen: 512, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -993,7 +993,7 @@ func Describe(name Name) (Definition, bool) {
 	case AdminWebhookRotateSecret:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"webhook"}, Properties: map[string]Property{
 			"secret_version": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/webhooks", DescriptionEN: "Rotate webhook secret.", DescriptionDE: "Webhook-Secret rotieren."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/webhooks", DescriptionEN: "Rotate webhook secret.", DescriptionDE: "Webhook-Geheimnis erneuern."}, true
 	case AdminWebhookUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"webhook"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
@@ -1051,64 +1051,64 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "allocation"}, Properties: map[string]Property{
 			"ip":   {Type: "string", MaxLen: 45, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"port": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation create.", DescriptionDE: "Zuweisung: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation create.", DescriptionDE: "Port: Hinzufügen."}, true
 	case ServerAllocationDelete:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "allocation"}, Properties: map[string]Property{
 			"ip":   {Type: "string", MaxLen: 45, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"port": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation delete.", DescriptionDE: "Zuweisung: Löschen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation delete.", DescriptionDE: "Port: Entfernen."}, true
 	case ServerAllocationPrimary:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "allocation"}, Properties: map[string]Property{
 			"ip":   {Type: "string", MaxLen: 45, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"port": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation primary.", DescriptionDE: "Zuweisung: Primärzuweisung setzen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation primary.", DescriptionDE: "Port: Primären Port ändern."}, true
 	case ServerAllocationUpdate:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "allocation"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
 			"ip":      {Type: "string", MaxLen: 45, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"port":    {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation update.", DescriptionDE: "Zuweisung: Ändern."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Allocation update.", DescriptionDE: "Port: Ändern."}, true
 	case ServerBackupComplete:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"bytes":      {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"incomplete": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "backup_finished", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup complete.", DescriptionDE: "Sicherung: Abgeschlossen."}, true
+		}, Webhook: true, Mail: "backup_finished", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup complete.", DescriptionDE: "Backup: Abgeschlossen."}, true
 	case ServerBackupDelete:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"reason": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"user", "transfer"}, Optional: true},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup delete.", DescriptionDE: "Sicherung: Löschen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup delete.", DescriptionDE: "Backup: Löschen."}, true
 	case ServerBackupDownload:
-		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup download.", DescriptionDE: "Sicherung: Herunterladen."}, true
+		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup download.", DescriptionDE: "Backup: Herunterladen."}, true
 	case ServerBackupFail:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"error_type": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "backup_finished", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup fail.", DescriptionDE: "Sicherung: Fehlgeschlagen."}, true
+		}, Webhook: true, Mail: "backup_finished", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup fail.", DescriptionDE: "Backup: Fehlgeschlagen."}, true
 	case ServerBackupLock:
-		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup lock.", DescriptionDE: "Sicherung: Sperren."}, true
+		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup lock.", DescriptionDE: "Backup: Sperren."}, true
 	case ServerBackupRename:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"new_name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"old_name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup rename.", DescriptionDE: "Sicherung: Umbenennen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup rename.", DescriptionDE: "Backup: Umbenennen."}, true
 	case ServerBackupRestore:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"truncate": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup restore.", DescriptionDE: "Sicherung: Wiederherstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup restore.", DescriptionDE: "Backup: Wiederherstellen."}, true
 	case ServerBackupRestoreComplete:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"skipped_absolute_symlinks": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "restore_finished", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup restore complete.", DescriptionDE: "Sicherung: Wiederherstellung abgeschlossen."}, true
+		}, Webhook: true, Mail: "restore_finished", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup restore complete.", DescriptionDE: "Backup: Wiederherstellung abgeschlossen."}, true
 	case ServerBackupRestoreFail:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"error_type": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "restore_finished", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup restore fail.", DescriptionDE: "Sicherung: Wiederherstellung fehlgeschlagen."}, true
+		}, Webhook: true, Mail: "restore_finished", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup restore fail.", DescriptionDE: "Backup: Wiederherstellung fehlgeschlagen."}, true
 	case ServerBackupStart:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{
 			"name":      {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"scheduled": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup start.", DescriptionDE: "Sicherung: Starten."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup start.", DescriptionDE: "Backup: Starten."}, true
 	case ServerBackupUnlock:
-		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup unlock.", DescriptionDE: "Sicherung: Entsperren."}, true
+		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "backup"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/backups", DescriptionEN: "Backup unlock.", DescriptionDE: "Backup: Entsperren."}, true
 	case ServerConsoleCommand:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"command_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "cmd", Values: []string{}, Optional: true},
@@ -1125,7 +1125,7 @@ func Describe(name Name) (Definition, bool) {
 	case ServerDatabaseCreate:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "database", "database_host"}, Properties: map[string]Property{
 			"schema": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database create.", DescriptionDE: "Datenbank: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database create.", DescriptionDE: "Datenbank: Anlegen."}, true
 	case ServerDatabaseDelete:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "database", "database_host"}, Properties: map[string]Property{
 			"schema": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1133,7 +1133,7 @@ func Describe(name Name) (Definition, bool) {
 	case ServerDatabaseRotatePassword:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "database", "database_host"}, Properties: map[string]Property{
 			"schema": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database rotate password.", DescriptionDE: "Datenbank: Passwort rotieren."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/databases", DescriptionEN: "Database rotate password.", DescriptionDE: "Datenbank: Passwort erneuern."}, true
 	case ServerDatabaseViewPassword:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "database"}, Properties: map[string]Property{
 			"count":   {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1211,22 +1211,22 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"command_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "cmd", Values: []string{}, Optional: false},
 			"source":     {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"api", "schedule"}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power kill.", DescriptionDE: "Energiezustand: Beenden erzwingen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power kill.", DescriptionDE: "Power-Aktion: Beenden erzwingen."}, true
 	case ServerPowerRestart:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"command_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "cmd", Values: []string{}, Optional: false},
 			"source":     {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"api", "schedule"}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power restart.", DescriptionDE: "Energiezustand: Neu starten."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power restart.", DescriptionDE: "Power-Aktion: Neu starten."}, true
 	case ServerPowerStart:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"command_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "cmd", Values: []string{}, Optional: false},
 			"source":     {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"api", "schedule"}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power start.", DescriptionDE: "Energiezustand: Starten."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power start.", DescriptionDE: "Power-Aktion: Starten."}, true
 	case ServerPowerStop:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"command_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "cmd", Values: []string{}, Optional: false},
 			"source":     {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"api", "schedule"}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power stop.", DescriptionDE: "Energiezustand: Stoppen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Power stop.", DescriptionDE: "Power-Aktion: Stoppen."}, true
 	case ServerReinstall:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"command_id": {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "cmd", Values: []string{}, Optional: false},
@@ -1239,7 +1239,7 @@ func Describe(name Name) (Definition, bool) {
 	case ServerScheduleCreate:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "schedule"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/schedules", DescriptionEN: "Schedule create.", DescriptionDE: "Zeitplan: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/schedules", DescriptionEN: "Schedule create.", DescriptionDE: "Zeitplan: Anlegen."}, true
 	case ServerScheduleDelete:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "schedule"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1266,11 +1266,11 @@ func Describe(name Name) (Definition, bool) {
 	case ServerSettingsDescription:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Settings description.", DescriptionDE: "Einstellungen: Beschreibung ändern."}, true
 	case ServerSettingsIconDelete:
-		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server icon removed.", DescriptionDE: "Server-Icon: Entfernt."}, true
+		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server icon removed.", DescriptionDE: "Server-Symbol: Entfernt."}, true
 	case ServerSettingsIconUpdate:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"source": {Type: "string", MaxLen: 6, MaxItems: 0, Prefix: "", Values: []string{"upload", "url"}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server icon set.", DescriptionDE: "Server-Icon: Gesetzt."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/servers", DescriptionEN: "Server icon set.", DescriptionDE: "Server-Symbol: Geändert."}, true
 	case ServerSettingsRename:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server"}, Properties: map[string]Property{
 			"new_name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1311,19 +1311,19 @@ func Describe(name Name) (Definition, bool) {
 	case ServerSubuserCreate:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "user", "subuser"}, Properties: map[string]Property{
 			"permission_count": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "subuser_added", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/authz", DescriptionEN: "Subuser create.", DescriptionDE: "Mitbenutzer: Erstellen."}, true
+		}, Webhook: true, Mail: "subuser_added", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/authz", DescriptionEN: "Subuser create.", DescriptionDE: "Unterbenutzer: Einladen."}, true
 	case ServerSubuserDelete:
-		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "user", "subuser"}, Properties: map[string]Property{}, Webhook: true, Mail: "subuser_removed", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/authz", DescriptionEN: "Subuser delete.", DescriptionDE: "Mitbenutzer: Löschen."}, true
+		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "user", "subuser"}, Properties: map[string]Property{}, Webhook: true, Mail: "subuser_removed", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/authz", DescriptionEN: "Subuser delete.", DescriptionDE: "Unterbenutzer: Entfernen."}, true
 	case ServerSubuserUpdate:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "user", "subuser"}, Properties: map[string]Property{
 			"added_count":   {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"removed_count": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/authz", DescriptionEN: "Subuser update.", DescriptionDE: "Mitbenutzer: Ändern."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/authz", DescriptionEN: "Subuser update.", DescriptionDE: "Unterbenutzer: Ändern."}, true
 	case ServerTaskCreate:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "schedule", "task"}, Properties: map[string]Property{
 			"action":   {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"sequence": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/schedules", DescriptionEN: "Task create.", DescriptionDE: "Aufgabe: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/schedules", DescriptionEN: "Task create.", DescriptionDE: "Aufgabe: Hinzufügen."}, true
 	case ServerTaskDelete:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "schedule", "task"}, Properties: map[string]Property{
 			"action":   {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1339,7 +1339,7 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "webhook"}, Properties: map[string]Property{
 			"endpoint_origin": {Type: "string", MaxLen: 512, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 			"name":            {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/webhooks", DescriptionEN: "Webhook create.", DescriptionDE: "Webhook: Erstellen."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/webhooks", DescriptionEN: "Webhook create.", DescriptionDE: "Webhook: Anlegen."}, true
 	case ServerWebhookDelete:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "webhook"}, Properties: map[string]Property{
 			"endpoint_origin": {Type: "string", MaxLen: 512, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1353,7 +1353,7 @@ func Describe(name Name) (Definition, bool) {
 	case ServerWebhookRotateSecret:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "webhook"}, Properties: map[string]Property{
 			"secret_version": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
-		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/webhooks", DescriptionEN: "Rotate webhook secret.", DescriptionDE: "Webhook-Secret rotieren."}, true
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/webhooks", DescriptionEN: "Rotate webhook secret.", DescriptionDE: "Webhook-Geheimnis erneuern."}, true
 	case ServerWebhookUpdate:
 		return Definition{Name: name, Scope: "server", Subjects: []string{"server", "webhook"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
