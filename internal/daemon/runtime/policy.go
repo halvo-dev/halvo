@@ -121,6 +121,21 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	return p.validateInstall(s)
 }
 
+// ValidateNew is Validate for a spec from the panel that replaces held (nil:
+// none). A started pattern beyond the panel's limit of one pattern is refused
+// unless held has it: servers of an egg from before that limit go on (S-07).
+func (p Policy) ValidateNew(s, held *daemonv1.ServerSpec) error {
+	if err := p.Validate(s); err != nil {
+		return err
+	}
+	for _, re := range s.GetStarted().GetRegexes() {
+		if !slices.Contains(held.GetStarted().GetRegexes(), re) && configfile.TooLarge(re) {
+			return Failure("validation_failed")
+		}
+	}
+	return nil
+}
+
 // ShellMode reports a spec whose egg runs in shell mode (SPEC-0002 D63).
 func ShellMode(s *daemonv1.ServerSpec) bool {
 	return s.GetStartupMode() == daemonv1.StartupMode_STARTUP_MODE_SHELL

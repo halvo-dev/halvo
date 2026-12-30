@@ -1,6 +1,7 @@
 package format_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -44,6 +45,32 @@ func TestEditPatterns(t *testing.T) {
 		if new(format.Patterns).CheckEdit(p) == nil {
 			t.Errorf("%q is accepted", p)
 		}
+	}
+}
+
+// A rule and a started pattern are bounded in their compiled size, with room for
+// every pattern of a common form (S-07).
+//
+// Task: TASK-0662 AC-01
+func TestPatternSize(t *testing.T) {
+	validate := func(pattern string) []string {
+		d := base()
+		d.Started.Regexes = []string{pattern}
+		d.Variables[0].Rules.Patterns = []string{pattern}
+		return pointers(format.Validate(d))
+	}
+	for _, p := range []string{`^[\w .-]{1,1000}$`, `^(([a-z0-9-]{1,63}\.){1,8}[a-z]{2,63}|(\d{1,3}\.){3}\d{1,3})(:\d{1,5})?$`, strings.Repeat("a", 1024), strings.Repeat("x{1000}", 6)} {
+		if got := validate(p); len(got) != 0 {
+			t.Errorf("%q is refused at %v", p, got)
+		}
+	}
+	for _, p := range []string{strings.Repeat("x{1000}", 7), strings.Repeat(".{0,1000}", 113), "((a{30}){30}){9}" + strings.Repeat("x{1000}", 5), "("} {
+		if got := validate(p); !slices.Equal(got, []string{"/started/regexes/0", "/variables/0/rules/patterns/0"}) {
+			t.Errorf("%q is refused at %v", p, got)
+		}
+	}
+	if err := new(format.Patterns).Check(strings.Repeat("x{1000}", 7)); !errors.Is(err, format.ErrPatternCost) {
+		t.Errorf("a large pattern: %v", err)
 	}
 }
 

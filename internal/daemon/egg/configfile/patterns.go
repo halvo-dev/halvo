@@ -15,6 +15,19 @@ import (
 // that no spec is refused because a machine is slow.
 const MaxPatternCost = 1 << 20
 
+// MaxPatternProgram is the panel's limit of one pattern (eggs/format), in the
+// unit of programSize. A search takes at most this size times the length of the
+// text.
+const MaxPatternProgram = 1 << 15
+
+// TooLarge reports whether a pattern that passed Patterns.Check is beyond
+// MaxPatternProgram. Check does not refuse it: a server that has such a pattern
+// already must go on (runtime.Policy.ValidateNew).
+func TooLarge(s string) bool {
+	tree, err := syntax.Parse(s, syntax.Perl)
+	return err != nil || programSize(tree, MaxPatternProgram) > MaxPatternProgram
+}
+
 var (
 	errPattern     = errors.New("invalid pattern")
 	errPatternCost = errors.New("the patterns of the spec are too costly together")

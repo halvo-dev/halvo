@@ -16,15 +16,23 @@ import (
 // sees a part of the same patterns, so it takes every egg that is valid here.
 const MaxPatternCost = 1 << 20
 
-// maxPatternProgram is the daemon's bound of a compiled condition (S-07).
-const maxPatternProgram = 4096
+// MaxPatternProgram bounds the compiled size of one pattern, in the unit of
+// programSize (S-07). A repeat of 1000, the most that RE2 takes, is about 5000,
+// so it leaves room for six of them. A search takes at most this size times the
+// length of the text: this is what bounds a check of a value (CheckValue). The
+// daemon has the same limit for a spec that it does not hold yet.
+const MaxPatternProgram = 1 << 15
+
+// maxConditionProgram is the daemon's bound of a compiled condition of a config
+// edit (S-07), far below the one of any other pattern.
+const maxConditionProgram = 4096
 
 var (
 	// ErrPattern is a pattern that RE2 does not take, or a condition that is
 	// too complex by itself.
 	ErrPattern = errors.New("format: invalid pattern")
-	// ErrPatternCost is a pattern beyond MaxPatternCost.
-	ErrPatternCost = errors.New("format: the patterns of the egg are too costly together")
+	// ErrPatternCost is a pattern beyond MaxPatternProgram or MaxPatternCost.
+	ErrPatternCost = errors.New("format: the pattern is too costly, alone or with the others of the egg")
 )
 
 // Patterns checks the patterns of one egg, each distinct one once. The zero
@@ -42,7 +50,30 @@ type pattern struct {
 
 // Check returns ErrPattern or ErrPatternCost for a pattern that the egg cannot
 // have. It only parses the pattern: one that parses compiles.
-func (p *Patterns) Check(s string) error { return p.check(s).err }
+func (p *Patterns) Check(s string) error {
+	return p.check(s).err
+}
+
+// keep counts a pattern that the egg already has and takes it whatever it
+// costs (ValidateUpdate). What it leaves of MaxPatternCost, if anything, is
+// there for new patterns: call it before the first Check. Beyond the bound it
+// does not parse the pattern anymore, the count can only refuse others.
+func (p *Patterns) keep(s string) {
+	if _, ok := p.seen[s]; ok {
+		return
+	}
+	if p.seen == nil {
+		p.seen = map[string]pattern{}
+	}
+	c := pattern{size: MaxPatternCost + 1} // too large for a new condition
+	if p.cost += textCost(s); p.cost <= MaxPatternCost {
+		if tree, err := syntax.Parse(s, syntax.Perl); err == nil {
+			c.size = programSize(tree, MaxPatternCost)
+			p.cost += c.size
+		}
+	}
+	p.seen[s] = c
+}
 
 // CheckEdit is Check for a condition of a config edit (when_current_matches):
 // 1 to 1024 bytes without NUL, and bounded in its compiled size.
@@ -53,7 +84,7 @@ func (p *Patterns) CheckEdit(s string) error {
 	switch c := p.check(s); {
 	case c.err != nil:
 		return c.err
-	case c.size > maxPatternProgram:
+	case c.size > maxConditionProgram:
 		return ErrPattern
 	}
 	return nil
@@ -79,7 +110,7 @@ func (p *Patterns) check(s string) pattern {
 		c.err = ErrPattern
 		return c
 	}
-	if c.size = programSize(tree, MaxPatternCost); c.size > MaxPatternCost-p.cost {
+	if c.size = programSize(tree, MaxPatternCost); c.size > min(MaxPatternProgram, MaxPatternCost-p.cost) {
 		c.err = ErrPatternCost
 		return c
 	}

@@ -12,7 +12,12 @@
     { "prefix": "(?i)[", "repeat": "a-z", "count": 100, "suffix": "]", "cost": 9774 },
     { "prefix": "(?i)[", "repeat": "B-𞥃", "count": 10, "suffix": "]", "cost": 627044 },
     { "prefix": "(?i)[", "repeat": "B-\\x{1E943}", "count": 10, "suffix": "]", "cost": 627644 },
-    { "prefix": "", "repeat": "x{0,1000}", "count": 111, "suffix": "", "cost": 557000 }
+    { "prefix": "", "repeat": "x{0,1000}", "count": 6, "suffix": "", "cost": 30110 }
+  ],
+  "patterns_too_large": [
+    { "prefix": "", "repeat": "x{0,1000}", "count": 7, "suffix": "" },
+    { "prefix": "", "repeat": "x{1000}", "count": 7, "suffix": "" },
+    { "prefix": "(?:", "repeat": "x*", "count": 11, "suffix": "){1000}" }
   ],
   "patterns_too_costly": [
     { "prefix": "(?i)[", "repeat": "B-𞥃", "count": 170, "suffix": "]" },
