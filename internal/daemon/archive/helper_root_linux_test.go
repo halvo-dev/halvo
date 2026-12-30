@@ -56,8 +56,13 @@ func misbehave(what string) int {
 	if failure := backup.ConfineArchiveHelper(); failure != 0 {
 		return int(failure)
 	}
-	// The header of a file shows the test that the helper is at work.
-	if tar.NewWriter(os.Stdout).WriteHeader(&tar.Header{Name: "started", Typeflag: tar.TypeReg, Mode: 0o644, Size: 1 << 20}) != nil {
+	// The start of a file shows the test that the helper is at work. It is more
+	// than the pipe holds, so the helper still runs when the test reads it.
+	out := tar.NewWriter(os.Stdout)
+	if out.WriteHeader(&tar.Header{Name: "started", Typeflag: tar.TypeReg, Mode: 0o644, Size: 1 << 20}) != nil {
+		return 1
+	}
+	if _, err := out.Write(make([]byte, 512<<10)); err != nil {
 		return 1
 	}
 	switch what {
@@ -170,6 +175,7 @@ func TestRootAttackHelperEnds(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			seen := false
+			c.lim.RatioGraceBytes = 1 << 20 // what the helper writes is larger than the archive
 			c.lim.Helper = watched{h, func() {
 				running := groups()
 				if seen = len(running) == 1; seen && c.end != nil {
