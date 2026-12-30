@@ -23,6 +23,8 @@
 //     resources-online, features-online] → artifacts; community and default
 //     eggs, image pulls and downloads; features is SPEC-0013's EULA and
 //     Java-version flows (TASK-0126), features-online the same on Paper.
+//     With HALVO_E2E_STEAMCMD=1 (TASK-0567, nightly.yml): m1 →
+//     eggs-steamcmd → artifacts instead, which downloads whole games.
 //   schedules and databases (HALVO_E2E_SCHED_DB=1, `task e2e:sched-db`,
 //     SPEC-0007/TASK-0066): m1 → [schedules, databases] → artifacts, on the
 //     schedule-clock panel (tools/schedpanel) with a MariaDB host on the node.
@@ -89,6 +91,7 @@ const network = networkSuiteFromEnv();
 const parity = parityFromEnv();
 const dataFs = dataFsFromEnv();
 const flow = suite === "online" ? "eggs-online" : "eggs";
+const steamcmd = suite === "online" && process.env.HALVO_E2E_STEAMCMD === "1";
 const chrome = { ...devices["Desktop Chrome"] };
 
 /** SPEC-0009 (TASK-0089): the auth projects before the enforcement flow. */
@@ -211,7 +214,8 @@ export default defineConfig({
     !adminSuite &&
     !transfers &&
     !parity &&
-    !network
+    !network &&
+    !steamcmd
       ? [
           {
             name: flow,
@@ -221,6 +225,16 @@ export default defineConfig({
           },
           ...later,
           ...restart,
+        ]
+      : []),
+    ...(steamcmd
+      ? [
+          {
+            name: "eggs-steamcmd",
+            testMatch: /eggs-steamcmd-online\.spec\.ts$/,
+            dependencies: ["m1"],
+            use: chrome,
+          },
         ]
       : []),
     ...(backupsEnabled && !transfers
@@ -333,7 +347,9 @@ export default defineConfig({
                   : network
                     ? ["network-macvlan"]
                     : suite === "online"
-                      ? [last, "features-online"]
+                      ? steamcmd
+                        ? ["eggs-steamcmd"]
+                        : [last, "features-online"]
                       : [backupsEnabled ? "backups" : last],
     },
   ],

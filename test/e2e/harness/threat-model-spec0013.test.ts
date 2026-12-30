@@ -102,8 +102,8 @@ describe("SPEC-0013 wiring (AC-07, D26, D29)", () => {
       config,
       /name: "network-macvlan",\n\s+testMatch: \/network-macvlan\\\.spec\\\.ts\$\//,
     );
-    // The formatter may wrap the condition (TASK-0138 adds !parity).
-    assert.match(config, /&&\s+!network\n/);
+    // The formatter may wrap the condition (TASK-0138 adds !parity, TASK-0567 !steamcmd).
+    assert.match(config, /&&\s+!network(\s+&&\s+!steamcmd)?\n/);
   });
 
   it("--macvlan-parent halvo-mvp0 only in the network suite (D1)", () => {

@@ -768,6 +768,21 @@ binaries read-only). Approved as a test-only fixture through the task's
 the database host fixtures above; it is not an addition to the shipped-code
 allowlist.
 
+## Community eggs of the importer corpus: TASK-0017, TASK-0567
+
+The compatibility corpus in `internal/panel/eggs/importer/testdata/corpus` holds unmodified community eggs as test data. They are in the source repository, but in no binary, image or egg catalog. [SOURCES.md](../internal/panel/eggs/importer/testdata/corpus/SOURCES.md) there names the repository, commit, path, license and copyright of every file, and `LICENSES/` holds the license texts; `TestCorpusLicenses` checks both and accepts only `MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`, `ISC` and `MPL-2.0`.
+
+| Collection | Commit | License |
+|---|---|---|
+| `pelican-eggs/games-steamcmd` (TASK-0567: every JSON egg, 238 files) | `3cb272c0037b1f8b0ac38998998719a155e500fa` | `MIT`, Copyright (c) 2024 Michael Parker and Contributors |
+| `pelican-eggs/games-standalone` | `b3441be995893469d7f2baba4292cdb7e67b413e` | `MIT`, Copyright (c) 2024 Michael Parker and Contributors |
+| `pelican-eggs/minecraft` | `c6f2262eb351054d1be44d3f6a3a605ae163d682` | `MIT`, Copyright (c) 2018 Michael Parker and Contributors |
+| `pelican-eggs/generic` | `eec3d4b153ccb8b901905b486f29d4d199154f5b` | `MIT`, Copyright (c) 2018 Michael Parker and Contributors |
+| `pelican-eggs/voice` | `b25c93abbacbfc8162a4035d2944995d47288444` | `MIT`, Copyright (c) 2018 Michael Parker and Contributors |
+| `pterodactyl/panel` (`database/seeds/eggs` only) | `faf31120647f4082b615995ea919989e25ef8701` | `MIT`, Copyright (c) 2015 - 2020 Dane Everitt |
+
+The games these eggs install have their own licenses. Halvo ships none of them; the nightly SteamCMD job downloads two of them anonymously to a disposable runner.
+
 ## Test-only fixtures (not distributed): TASK-0035 / SPEC-0004 D52
 
 Pelican Panel (AGPL-3.0, third-party authors) and Pelican Wings (MIT) are black-box test-only fixtures, downloaded and executed only on the benchmark host. No code is copied, adapted, vendored, linked or shipped with Halvo (ADR-0015, ADR-0040.9). These fixture licenses are scoped exceptions, not additions to the general shipped-code allowlist. The probe is original Halvo code; Paper/spark and their compile APIs are not bundled in its jar.
