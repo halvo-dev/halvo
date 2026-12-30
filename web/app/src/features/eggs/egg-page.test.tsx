@@ -188,10 +188,25 @@ describe("/admin/eggs/$eggId editor (AC-35)", () => {
     });
   });
 
+  // Task: TASK-0670 AC-01
+  it("stores the Hytale sign-in for an egg that did not have it", async () => {
+    const bodies = captureUpdates();
+    const { user } = await openEditor();
+    const hytale = within(await region("General")).getByLabelText("Hytale sign-in");
+    expect(hytale).not.toBeChecked();
+    await user.click(hytale);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    const { definition } = makeEggRecord();
+    expect(bodies[0]?.definition).toEqual({
+      ...definition,
+      features: [...definition.features, "hytale_oauth"],
+    });
+  });
+
   // Task: TASK-0595
   it("offers the newer options only for an egg that has them", async () => {
     await openEditor();
-    expect(within(await region("General")).queryByLabelText("Hytale sign-in")).toBeNull();
     const stop = await region("Stop and start detection");
     expect(within(stop).queryByLabelText("Use the stop signal of the image")).toBeNull();
     fireEvent.click(within(stop).getByLabelText("Send a signal"));
@@ -811,7 +826,7 @@ describe("startup mode and installer of a saved egg (TASK-0595)", () => {
     server.use(
       onPut("/api/application/eggs/{egg_id}", () =>
         problem("feature_unavailable", {
-          detail: `${SERVER}: The egg uses shell mode or a writable installer, which require a NodeLink v1.13 or newer Hello.`,
+          detail: `${SERVER}: The egg uses shell mode, a writable installer, the native stop, SIGABRT or SIGKILL, the Hytale sign-in, or config files with a regular expression, array elements or placeholders in the file name, which require a NodeLink v1.13 or newer Hello.`,
         }),
       ),
       http.get("/api/application/servers/:server_id", ({ params }) =>
@@ -830,7 +845,7 @@ describe("startup mode and installer of a saved egg (TASK-0595)", () => {
     const link = await screen.findByRole("link", { name: "Lobby" });
     expect(link).toHaveAttribute("href", `/admin/servers/${SERVER}`);
     expect(link.closest("[role=alert]")).toHaveTextContent(
-      "Nothing was saved. The node of the server Lobby runs an older daemon",
+      "Nothing was saved. The egg uses something that the daemon on the node of the server Lobby does not support yet. Update that node, then save again.",
     );
     // The change is still in the editor.
     expect(within(startup).getByRole("radio", { name: "Shell mode" })).toBeChecked();

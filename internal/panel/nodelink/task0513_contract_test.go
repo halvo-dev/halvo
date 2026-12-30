@@ -174,9 +174,11 @@ func TestTASK0513SequencedEventsAreNeverRefused(t *testing.T) {
 func TestTASK0513EnumValuesOpenOnlyForV113(t *testing.T) {
 	versions := task0513Versions(t)
 	// TASK-0535 built the network modes host and custom, TASK-0556 the two stop
-	// signals.
+	// signals, TASK-0670 the Hytale sign-in.
+	hytale := v113BuiltValues["halvo.daemon.v1.EggFeature"]
 	modes, signals := v113BuiltValues["halvo.daemon.v1.NetworkMode"], v113BuiltValues["halvo.daemon.v1.StopSignal"]
-	if both := []protoreflect.EnumNumber{3, 4}; len(v113BuiltValues) != 2 || !slices.Equal(modes, both) || !slices.Equal(signals, both) {
+	if both := []protoreflect.EnumNumber{3, 4}; len(v113BuiltValues) != 3 || !slices.Equal(modes, both) || !slices.Equal(signals, both) ||
+		!slices.Equal(hytale, []protoreflect.EnumNumber{6}) {
 		t.Fatalf("v113BuiltValues = %v, want only what is built", v113BuiltValues)
 	}
 	before := v113BuiltValues

@@ -193,7 +193,9 @@ var v113ClearedValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
 // other node does. The task that builds one adds it here. TASK-0535: the
 // network modes host and custom; the daemon still checks the consent of its
 // operator at every start. TASK-0556: the stop signals SIGABRT and SIGKILL.
+// TASK-0670: the Hytale sign-in of an egg.
 var v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
+	"halvo.daemon.v1.EggFeature": {protoreflect.EnumNumber(daemonv1.EggFeature_EGG_FEATURE_HYTALE_OAUTH)},
 	"halvo.daemon.v1.NetworkMode": {
 		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_HOST),
 		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_CUSTOM),

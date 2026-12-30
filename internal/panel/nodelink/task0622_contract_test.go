@@ -47,8 +47,8 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 // network modes host and custom with their consent and the network name
 // (TASK-0535), the consent to mount targets in the data directory (TASK-0558),
 // the mounts that the last start left out (TASK-0677), the editor limit
-// (TASK-0691), and the pattern condition and the file names with placeholders of
-// config files (TASK-0566).
+// (TASK-0691), the pattern condition and the file names with placeholders of
+// config files (TASK-0566), and the Hytale sign-in of an egg (TASK-0670).
 var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
 	"halvo.daemon.v1.BackupOutcome.tree_id", "halvo.daemon.v1.SnapshotInfo.tree_id",
@@ -75,13 +75,14 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.ServerRuntimeReport.pending_start", "halvo.daemon.v1.ServerRuntimeReport.skipped_mounts",
 	"halvo.daemon.v1.NodeSettings.editor_max_bytes",
 	"halvo.daemon.v1.ConfigEdit.when_current_matches", "halvo.daemon.v1.ConfigFile.path_template",
+	"halvo.daemon.v1.EGG_FEATURE_HYTALE_OAUTH",
 }
 
 // Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
 // unchanged. Every other v1.13 shape stays refused or stripped for it, at
 // every path, and older nodes still get none of them.
 //
-// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0556 AC-01, TASK-0557 AC-01 AC-02, TASK-0558 AC-02 AC-03, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0535 AC-02, TASK-0539 AC-01, TASK-0637 AC-01 AC-03, TASK-0677 AC-01, TASK-0615 AC-01, TASK-0691 AC-01, TASK-0566 AC-02
+// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0556 AC-01, TASK-0557 AC-01 AC-02, TASK-0558 AC-02 AC-03, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0535 AC-02, TASK-0539 AC-01, TASK-0637 AC-01 AC-03, TASK-0677 AC-01, TASK-0615 AC-01, TASK-0691 AC-01, TASK-0566 AC-02, TASK-0670 AC-01
 func TestTASK0622OnlyBuiltFieldsPassForV113(t *testing.T) {
 	negotiateV113(t)
 	shapes, unbuilt := v113Shapes(), v113Shapes()

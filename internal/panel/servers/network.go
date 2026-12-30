@@ -76,10 +76,11 @@ var featureIDs = map[string]daemonv1.EggFeature{
 	"gsl_token":        daemonv1.EggFeature_EGG_FEATURE_GSL_TOKEN,
 	"pid_limit":        daemonv1.EggFeature_EGG_FEATURE_PID_LIMIT,
 	"steam_disk_space": daemonv1.EggFeature_EGG_FEATURE_STEAM_DISK_SPACE,
+	"hytale_oauth":     daemonv1.EggFeature_EGG_FEATURE_HYTALE_OAUTH,
 }
 
 // specFeatures is ServerSpec.features: the egg's known feature ids, unique,
-// in enum order (the egg format allows at most 5).
+// in enum order (the egg format allows each of them once).
 func specFeatures(names []string) []daemonv1.EggFeature {
 	out := []daemonv1.EggFeature{}
 	for _, n := range names {

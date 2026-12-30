@@ -776,7 +776,7 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
       {/* TASK-0313 (density rule 3): identity on the left, tags and features
           on the right from 1280 px. */}
       <div className="grid min-w-0 gap-5 xl:grid-cols-2 xl:items-start">
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
               pointer="/name"
@@ -801,7 +801,7 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
             hint={<Trans>Plain text, at most 4096 bytes.</Trans>}
           />
         </div>
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-4">
           <ListField
             legend={t`Tags`}
             description={<Trans>Lowercase letters, digits and hyphens.</Trans>}
@@ -827,7 +827,7 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
               <Trans>Features</Trans>
             </legend>
             <p className="text-sm text-muted-foreground">
-              <Trans>Stored with the egg; nothing acts on them yet.</Trans>
+              <Trans>The console offers the matching dialog when it is needed.</Trans>
             </p>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
               {features.map((feature, index) => (

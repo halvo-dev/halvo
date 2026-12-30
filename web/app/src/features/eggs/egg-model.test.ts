@@ -6,6 +6,7 @@ import {
   diffVariables,
   emptyDefinition,
   emptyStartup,
+  FEATURES,
   fromDraft,
   moveItem,
   pointer,
@@ -88,6 +89,20 @@ const FULL: Full<EggDefinition> = {
   runtime: "jvm",
   startup_mode: "shell",
 };
+
+// Task: TASK-0670 AC-01. The type makes the fixture name every feature of the
+// contract, so the editor cannot miss a new one unnoticed.
+it("offers every feature of the contract", () => {
+  const contract: Record<EggDefinition["features"][number], true> = {
+    eula: true,
+    java_version: true,
+    gsl_token: true,
+    pid_limit: true,
+    steam_disk_space: true,
+    hytale_oauth: true,
+  };
+  expect(FEATURES).toEqual(Object.keys(contract));
+});
 
 describe("draft round trip (AC-35: every definition field)", () => {
   it.each([

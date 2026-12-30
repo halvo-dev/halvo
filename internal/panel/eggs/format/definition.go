@@ -20,6 +20,10 @@ import (
 // FormatV1 is the only definition format.
 const FormatV1 = "halvo.egg/v1"
 
+// FeatureHytale is the Hytale device sign-in (SPEC-0013 D35), the one feature
+// that a node before NodeLink v1.13 does not know.
+const FeatureHytale = "hytale_oauth"
+
 // Limits of a definition (SPEC-0002 § Contract delta, § Limits).
 const (
 	MaxCanonicalBytes   = 512 << 10
@@ -27,7 +31,7 @@ const (
 	MaxAuthorBytes      = 254
 	MaxDescriptionBytes = 4096
 	MaxTags             = 16
-	MaxFeatures         = 5
+	MaxFeatures         = 6
 	MaxImages           = 16
 	MaxLabelChars       = 64
 	MaxImageRefBytes    = 255
@@ -76,7 +80,7 @@ const (
 
 // Enumerations of the format.
 var (
-	Features      = []string{"eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space"}
+	Features      = []string{"eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space", FeatureHytale}
 	StopKinds     = []string{StopSignal, StopCommand, StopNative}
 	StopSignals   = []string{"SIGTERM", "SIGINT", "SIGABRT", "SIGKILL"}
 	Parsers       = []string{"properties", "file", "json", "yaml", "ini", "xml", "toml"} // ini, xml, toml: SPEC-0014 D17, D35

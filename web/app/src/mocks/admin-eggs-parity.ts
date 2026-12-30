@@ -272,7 +272,7 @@ export function createEggParityHandlers(ctx: CoreOpsContext): HttpHandler[] {
         return undefined;
       }
       return problem("feature_unavailable", {
-        detail: `${server.id}: The egg uses shell mode or a writable installer, which require a NodeLink v1.13 or newer Hello.`,
+        detail: `${server.id}: The egg uses shell mode, a writable installer, the native stop, SIGABRT or SIGKILL, the Hytale sign-in, or config files with a regular expression, array elements or placeholders in the file name, which require a NodeLink v1.13 or newer Hello.`,
       });
     }),
 

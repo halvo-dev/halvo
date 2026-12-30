@@ -304,6 +304,8 @@ func TestTranslationRows(t *testing.T) {
 			all(issue("warning", "limit_exceeded", "/author", "/author"), that("≤ 254 bytes", func(d format.Definition) bool { return len(d.Author) == 253 }))},
 		{"description truncated", func(m map[string]any) { m["description"] = strings.Repeat("d", 5000) },
 			all(issue("warning", "limit_exceeded", "/description", "/description"), that("4096 bytes", func(d format.Definition) bool { return len(d.Description) == 4096 }))},
+		{"features", func(m map[string]any) { m["features"] = []any{"eula", "hytale_oauth"} },
+			all(noIssue("feature_unknown"), that("kept", func(d format.Definition) bool { return slices.Equal(d.Features, []string{"eula", "hytale_oauth"}) }))},
 		{"features unknown", func(m map[string]any) { m["features"] = []any{"eula", "fly"} },
 			all(issue("warning", "feature_unknown", "/features/1", ""), that("eula kept", func(d format.Definition) bool { return slices.Equal(d.Features, []string{"eula"}) }))},
 		{"docker_images invalid", func(m map[string]any) { m["docker_images"] = map[string]any{"bad": "Not An Image"} },

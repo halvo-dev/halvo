@@ -2,6 +2,10 @@
 
 Halvo accepts community eggs in PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 format as JSON or YAML. Native `halvo.egg/v1` definitions use JSON. Review the translated definition and its issues in the import preview before confirming it.
 
+## Hytale sign-in
+
+An egg with the feature `hytale_oauth` tells the console when the server waits for a Hytale account. The import, the egg editor and every export keep the feature. A server of such an egg needs a node with NodeLink v1.13 or newer: on an older node the panel refuses to create, start or transfer it with `feature_unavailable`. If your nodes are older, remove the feature from the egg; the server then runs without the notice.
+
 ## File denylists
 
 Some community exporters serialize a filtered `file_denylist` as an object with gaps in its numeric keys. Halvo imports these entries in numeric key order. For example, `{"10":"c","0":"a","2":"b"}` becomes `["a","b","c"]`. Each key must be a decimal integer that fits in an int, without a sign or leading zeros except `0`. Empty objects become empty lists.

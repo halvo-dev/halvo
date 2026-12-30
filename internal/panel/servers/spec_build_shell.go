@@ -2,6 +2,7 @@ package servers
 
 import (
 	"context"
+	"slices"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
@@ -12,8 +13,9 @@ import (
 	"github.com/halvo/halvo/internal/panel/servers/store"
 )
 
-// Shell mode, writable installers, the newer stops and the newer config file
-// edits in the spec (SPEC-0002 D63, D68, D72).
+// Shell mode, writable installers, the newer stops, the newer config file
+// edits and the Hytale sign-in in the spec (SPEC-0002 D63, D68, D72; SPEC-0013
+// D35).
 // The spec carries the startup line as the egg has it: the panel puts no
 // variable value into it, not even for a check (D65). A node before NodeLink
 // v1.13 knows none of them, so every action that would run such an egg
@@ -32,11 +34,12 @@ func addEggMode(spec *daemonv1.ServerSpec, def format.Definition) {
 }
 
 // eggSupported reports whether node can run servers of the egg. Shell mode, a
-// writable installer, every stop but a command, SIGTERM and SIGINT, and what
-// NewerConfigFiles names belong to v1.13, the minor SupportsDeleteFiles stands
-// for.
+// writable installer, every stop but a command, SIGTERM and SIGINT, the Hytale
+// sign-in and what NewerConfigFiles names belong to v1.13, the minor
+// SupportsDeleteFiles stands for.
 func eggSupported(node infra.Node, def format.Definition) bool {
-	return !def.Shell() && !def.WritableInstaller() && knownStop(def.Stop) && !def.NewerConfigFiles() || node.SupportsDeleteFiles()
+	return !def.Shell() && !def.WritableInstaller() && knownStop(def.Stop) && !def.NewerConfigFiles() &&
+		!slices.Contains(def.Features, format.FeatureHytale) || node.SupportsDeleteFiles()
 }
 
 // knownStop reports whether a node before v1.13 knows the stop. The zero
@@ -85,7 +88,7 @@ func requireEggSupport(node infra.Node, def format.Definition) error {
 	if eggSupported(node, def) {
 		return nil
 	}
-	p := problem.New(apierrors.FeatureUnavailable, "The egg uses shell mode, a writable installer, the native stop, SIGABRT or SIGKILL, or config files with a regular expression, array elements or placeholders in the file name, which require a NodeLink "+
+	p := problem.New(apierrors.FeatureUnavailable, "The egg uses shell mode, a writable installer, the native stop, SIGABRT or SIGKILL, the Hytale sign-in, or config files with a regular expression, array elements or placeholders in the file name, which require a NodeLink "+
 		infra.DeleteFilesContractVersion+" or newer Hello.")
 	p.Reason = "node_outdated"
 	return p

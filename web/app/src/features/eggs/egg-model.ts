@@ -146,6 +146,7 @@ export const FEATURES: readonly EggFeature[] = [
   "gsl_token",
   "pid_limit",
   "steam_disk_space",
+  "hytale_oauth",
 ];
 export const STOP_SIGNALS: readonly EggStopSignal[] = ["SIGTERM", "SIGINT"];
 
