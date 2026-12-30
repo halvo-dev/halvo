@@ -95,7 +95,7 @@ sudo halvod doctor
 sudo systemctl restart halvod.service
 ```
 
-Use the path from the error for a custom `--servers-dir` or backups root. Re-run `node.sh` after resolving failures. The installer now stops on any failed doctor check, including failures outside `quota_directories`; advisory warnings remain non-fatal. It waits up to 120 seconds for the active daemon's API listener before printing `halvod is running`. This confirms local startup; the panel's node page confirms the connection to the panel. If the wait times out, inspect the journal and the configured listen address; a successful `systemctl restart` alone does not mean initialization finished.
+Use the path from the error for a custom `--servers-dir` or backups root. Re-run `node.sh` after resolving failures. The installer waits up to 120 seconds for the active daemon's API listener and then runs the doctor, also after a timeout. It stops on any failed doctor check, including failures outside `quota_directories`; advisory warnings remain non-fatal. `halvod is running` at the end means that the daemon is ready and that no check failed; the panel's node page confirms the connection to the panel. If the wait times out, inspect the journal and the configured listen address; a successful `systemctl restart` alone does not mean initialization finished.
 
 ### Data directory behind a symlink
 

@@ -16,9 +16,9 @@
 # terminal unless --token-file is given; with --fingerprint halvod pins the
 # panel's certificate itself, TASK-0186), starts halvod, reports an active
 # ufw or firewalld that blocks the data path or SFTP (audit J-10; changed
-# only with --open-firewall) and prints `halvod doctor`. An existing Docker and its
-# daemon.json are never changed; no device is formatted. Every step is logged
-# to /var/log/halvo-node-install.log without secrets.
+# only with --open-firewall) and prints `halvod doctor` once halvod is ready. An
+# existing Docker and its daemon.json are never changed; no device is formatted.
+# Every step is logged to /var/log/halvo-node-install.log without secrets.
 #
 # With --docker-mode rootless (SPEC-0017 D15, TASK-0585; only on a server
 # without Docker) the same Docker CE runs as the user halvo-docker instead of
@@ -2094,24 +2094,29 @@ start_daemon() {
 # wait_daemon waits for startup (including the quota probes) to reach the
 # API listener. Type=simple systemd units are active before that point.
 # Match the listener to MainPID, so an unrelated service cannot pass.
+# Otherwise it returns 1 with the reason in DAEMON_PROBLEM.
+DAEMON_PROBLEM=""
 wait_daemon() {
 	local addr port pid listeners attempt
 	addr=$(env_listen "$ETC_DIR/halvod.env")
 	port=${addr##*:}
 	port=${port:-8443}
-	valid_port "$port" || die "invalid halvod API listen port: $port"
+	if ! valid_port "$port"; then
+		DAEMON_PROBLEM="invalid halvod API listen port: $port"
+		return 1
+	fi
 	for ((attempt = 0; attempt < 120; attempt++)); do
 		pid=$(systemctl show --property=MainPID --value halvod.service 2>/dev/null) || pid=0
 		if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && systemctl is-active --quiet halvod.service 2>/dev/null; then
 			listeners=$(ss -Hltnp "sport = :$port" 2>/dev/null) || listeners=""
 			if [[ "$listeners" == *",pid=$pid,"* ]] && systemctl is-active --quiet halvod.service 2>/dev/null; then
-				say "halvod is running"
 				return 0
 			fi
 		fi
 		sleep 1
 	done
-	die "halvod did not become ready on port $port within 120s; run sudo halvod doctor and journalctl -u halvod.service --no-pager to diagnose startup"
+	DAEMON_PROBLEM="halvod did not become ready on port $port within 120s; run sudo halvod doctor and journalctl -u halvod.service --no-pager to diagnose startup"
+	return 1
 }
 
 # check_node_firewall checks halvod's data-path and SFTP ports (audit J-10)
@@ -2145,6 +2150,18 @@ run_doctor() {
 	elif ((rc == 1)); then
 		say "halvod doctor reported warnings (see above); the panel's node page shows the same checks."
 	fi
+}
+
+# check_daemon runs the doctor when halvod is ready, because only the running
+# daemon knows some of the answers, such as whether servers can use its network
+# (TASK-0729). The doctor also runs when halvod does not become ready: it can
+# often name the reason. Only a node that passes both is reported as running.
+check_daemon() {
+	local ready=1
+	timed_step daemon-health wait_daemon || ready=0
+	timed_step doctor run_doctor
+	((ready == 1)) || die "$DAEMON_PROBLEM"
+	say "halvod is running"
 }
 
 print_uninstall_hint() {
@@ -2196,8 +2213,7 @@ main() {
 	cleanup_panel_trust
 	timed_step daemon-start start_daemon
 	timed_step firewall check_node_firewall
-	timed_step doctor run_doctor
-	timed_step daemon-health wait_daemon
+	check_daemon
 	print_uninstall_hint
 	log_only "---- finished"
 }
