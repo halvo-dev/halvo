@@ -5,9 +5,14 @@
 package client
 
 import (
+	"context"
 	"net/http"
 
+	"github.com/halvo/halvo/gen/daemonapi"
+	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/compat/bridge"
 	"github.com/halvo/halvo/internal/panel/compat/core"
+	"github.com/halvo/halvo/internal/panel/compat/datapath"
 )
 
 // Handler answers the client routes, the WebSocket bridge and the links into
@@ -15,13 +20,22 @@ import (
 type Handler struct {
 	Unimplemented
 	*core.Services
+	bridge   *bridge.Bridge
+	files    nodeFiles
+	updating func() bool
 }
 
-// New returns the handler over the native services.
-func New(services *core.Services) *Handler { return &Handler{Services: services} }
+// nodeFiles is the File API of the nodes: *datapath.Client.
+type nodeFiles interface {
+	Do(ctx context.Context, subject authz.Subject, serverID string, call datapath.Call) (*datapath.Answer, error)
+	Archive(ctx context.Context, subject authz.Subject, serverID string, call datapath.Call) (daemonapi.FileOperation, error)
+}
 
-// ServeBridge answers /compat/ws/ (D28).
-func (Unimplemented) ServeBridge(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }
+// New returns the handler over the native services and the WebSocket bridge.
+// updating reports whether the panel updates itself.
+func New(services *core.Services, console *bridge.Bridge, updating func() bool) *Handler {
+	return &Handler{Services: services, bridge: console, files: services.Files, updating: updating}
+}
 
 // ServeLink answers a link of another panel into its web interface (D36) and
 // reports whether it did; the web interface answers the others.

@@ -54,6 +54,13 @@ const (
 // natively.
 const maintenanceRetryAfter = 30 * time.Second
 
+// Updating refuses a call while the panel updates itself.
+func Updating() *problem.Error {
+	p := problem.New(apierrors.Maintenance, "")
+	p.RetryAfter = maintenanceRetryAfter
+	return p
+}
+
 var errUnauthenticated = problem.New(apierrors.TokenInvalid, "")
 
 // refuseKey is the answer to a key that does not work. Beyond the limit of the

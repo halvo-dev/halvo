@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net/mail"
 	"net/url"
@@ -21,10 +22,30 @@ import (
 type rule struct {
 	compat.Field
 	below []*rule
+	// asIs is a text whose spaces count: a password, or the name of a file.
+	asIs bool
 }
 
-// rulesOf returns the rules of a dialect as a tree.
-func rulesOf(d compat.Dialect, fields []compat.Field) *rule {
+// paths are the fields of the file routes that name a file or a directory, by
+// the ID of the route: "notes" and "notes " are two files (D22).
+var paths = map[string][]string{
+	"C28": {"directory"},
+	"C29": {"file"},
+	"C30": {"file"},
+	"C31": {"root", "files.*.from", "files.*.to"},
+	"C32": {"location"},
+	"C33": {"file"},
+	"C34": {"root", "files.*", "name"},
+	"C35": {"root", "file"},
+	"C36": {"root", "files.*"},
+	"C37": {"root", "name"},
+	"C38": {"root", "files.*.file"},
+	"C39": {"directory", "filename"},
+}
+
+// rulesOf returns the rules of a dialect as a tree. asIs are the names of the
+// fields that are taken as they are, besides the secret ones.
+func rulesOf(d compat.Dialect, fields []compat.Field, asIs []string) *rule {
 	root := &rule{Field: compat.Field{Kind: compat.Object}}
 	for _, f := range fields {
 		if !f.Dialects.Has(d) {
@@ -40,6 +61,7 @@ func rulesOf(d compat.Dialect, fields []compat.Field) *rule {
 			}
 			if i == len(path)-1 {
 				next.Field, next.Name = f, part
+				next.asIs = f.Secret || slices.Contains(asIs, f.Name)
 			}
 			at = next
 		}
@@ -54,6 +76,37 @@ func (r *rule) child(name string) *rule {
 		}
 	}
 	return nil
+}
+
+// clean is clean for a value of r and what is below it, without the texts that
+// are taken as they are. An empty one is null too.
+func (r *rule) clean(value any) any {
+	if r == nil {
+		return clean(value)
+	}
+	switch v := value.(type) {
+	case string:
+		if r.asIs && v != "" {
+			return v
+		}
+	case map[string]any:
+		out := maps.Clone(v)
+		for key, member := range out {
+			below := r.child(key)
+			if below == nil {
+				below = r.child("*")
+			}
+			out[key] = below.clean(member)
+		}
+		return out
+	case []any:
+		out := slices.Clone(v)
+		for i, element := range out {
+			out[i] = r.child("*").clean(element)
+		}
+		return out
+	}
+	return clean(value)
 }
 
 // checker applies the rules of a dialect to a request.
@@ -91,11 +144,7 @@ func (c *checker) object(r *rule, path string, value map[string]any) map[string]
 // breaks a rule.
 func (c *checker) member(f *rule, name string, value any, present bool) (out any, ok bool) {
 	required := f.Required.Has(c.dialect)
-	if text, isText := value.(string); !f.Secret || !isText {
-		value = clean(value)
-	} else if text == "" { // the spaces of a password count
-		value = nil
-	}
+	value = f.clean(value)
 	list, isList := listOf(value)
 	switch {
 	case !present && !required:

@@ -559,6 +559,7 @@ describe("keys in the format of another panel (SPEC-0016 D5 to D7)", () => {
       scopes: [
         "admin.users.read",
         "admin.users.manage",
+        "admin.users.preferences",
         "admin.servers.read",
         "admin.servers.databases",
       ],

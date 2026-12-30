@@ -334,6 +334,14 @@ func (rd *Reader) checkServer(ctx context.Context, q *store.Queries, sub authz.S
 	return acc.OwnerID, nil
 }
 
+// showsAdmins reports whether server activity has the events of acting admins.
+func (rd *Reader) showsAdmins(ctx context.Context) (bool, error) {
+	if rd.Setting == nil {
+		return false, nil
+	}
+	return rd.Setting(ctx, gensettings.ActivityShowAdminOnServers)
+}
+
 // Server lists the server:* events of one server (D4): IPs only for
 // holders of admin.activity.ips, events of acting admins only with
 // activity.show_admin_on_servers, and user identities as server-local
@@ -349,11 +357,9 @@ func (rd *Reader) Server(ctx context.Context, sub authz.Subject, serverID string
 	if len(fields) > 0 {
 		return openapi.ServerActivityList{}, problem.Validation(fields...)
 	}
-	showAdmin := false
-	if rd.Setting != nil {
-		if showAdmin, err = rd.Setting(ctx, gensettings.ActivityShowAdminOnServers); err != nil {
-			return openapi.ServerActivityList{}, err
-		}
+	showAdmin, err := rd.showsAdmins(ctx)
+	if err != nil {
+		return openapi.ServerActivityList{}, err
 	}
 	beforeAt, beforeID := pg.bounds()
 	list, err := q.ListServerEvents(ctx, store.ListServerEventsParams{
@@ -367,15 +373,24 @@ func (rd *Reader) Server(ctx context.Context, sub authz.Subject, serverID string
 		rows[i] = row(r)
 	}
 	rows, next := trim(rows, pg.limit)
-	n, err := rd.names(ctx, q, rows)
+	data, err := rd.serverEvents(ctx, q, sub, serverID, owner, rows)
 	if err != nil {
 		return openapi.ServerActivityList{}, err
+	}
+	return openapi.ServerActivityList{Data: data, NextCursor: next}, nil
+}
+
+// serverEvents is the D4 server projection of rows.
+func (rd *Reader) serverEvents(ctx context.Context, q *store.Queries, sub authz.Subject, serverID, owner string, rows []row) ([]openapi.ServerActivityEvent, error) {
+	n, err := rd.names(ctx, q, rows)
+	if err != nil {
+		return nil, err
 	}
 	members := map[string]string{}
 	if userIDs := keys(n.users); len(userIDs) > 0 {
 		ms, err := q.ServerMemberships(ctx, store.ServerMembershipsParams{ServerID: serverID, UserIds: userIDs})
 		if err != nil {
-			return openapi.ServerActivityList{}, fmt.Errorf("activity: memberships: %w", err)
+			return nil, fmt.Errorf("activity: memberships: %w", err)
 		}
 		for _, m := range ms {
 			members[m.UserID] = m.ID
@@ -395,18 +410,18 @@ func (rd *Reader) Server(ctx context.Context, sub authz.Subject, serverID string
 	// just the name (D4).
 	avatars, err := rd.avatars(ctx, sub, serverID, rows, func(userID string) bool { return userID == owner || members[userID] != "" })
 	if err != nil {
-		return openapi.ServerActivityList{}, err
+		return nil, err
 	}
 	ips := rd.seesIPs(ctx, sub)
-	out := openapi.ServerActivityList{Data: make([]openapi.ServerActivityEvent, 0, len(rows)), NextCursor: next}
+	out := make([]openapi.ServerActivityEvent, 0, len(rows))
 	for _, r := range rows {
 		props, err := r.properties()
 		if err != nil {
-			return openapi.ServerActivityList{}, err
+			return nil, err
 		}
 		subs, err := r.subjects()
 		if err != nil {
-			return openapi.ServerActivityList{}, err
+			return nil, err
 		}
 		ev := openapi.ServerActivityEvent{
 			Id: r.ID, OccurredAt: r.OccurredAt.UTC(), Event: r.Event, BatchId: r.BatchID, Properties: props,
@@ -437,7 +452,7 @@ func (rd *Reader) Server(ctx context.Context, sub authz.Subject, serverID string
 		if ips {
 			ev.Ip = ipString(r.Ip)
 		}
-		out.Data = append(out.Data, ev)
+		out = append(out, ev)
 	}
 	return out, nil
 }
@@ -454,23 +469,31 @@ func trim(rows []row, limit int) ([]row, *string) {
 // globalList renders account and admin activity with global IDs (D4) for sub.
 func (rd *Reader) globalList(ctx context.Context, sub authz.Subject, q *store.Queries, rows []row, limit int, showIP func(row) bool) (openapi.ActivityList, error) {
 	rows, next := trim(rows, limit)
-	n, err := rd.names(ctx, q, rows)
+	data, err := rd.globalEvents(ctx, sub, q, rows, showIP)
 	if err != nil {
 		return openapi.ActivityList{}, err
+	}
+	return openapi.ActivityList{Data: data, NextCursor: next}, nil
+}
+
+func (rd *Reader) globalEvents(ctx context.Context, sub authz.Subject, q *store.Queries, rows []row, showIP func(row) bool) ([]openapi.ActivityEvent, error) {
+	n, err := rd.names(ctx, q, rows)
+	if err != nil {
+		return nil, err
 	}
 	avatars, err := rd.avatars(ctx, sub, "", rows, func(string) bool { return true })
 	if err != nil {
-		return openapi.ActivityList{}, err
+		return nil, err
 	}
-	out := openapi.ActivityList{Data: make([]openapi.ActivityEvent, 0, len(rows)), NextCursor: next}
+	out := make([]openapi.ActivityEvent, 0, len(rows))
 	for _, r := range rows {
 		props, err := r.properties()
 		if err != nil {
-			return openapi.ActivityList{}, err
+			return nil, err
 		}
 		subs, err := r.subjects()
 		if err != nil {
-			return openapi.ActivityList{}, err
+			return nil, err
 		}
 		ev := openapi.ActivityEvent{
 			Id: r.ID, OccurredAt: r.OccurredAt.UTC(), Event: r.Event, BatchId: r.BatchID, Properties: props,
@@ -494,7 +517,7 @@ func (rd *Reader) globalList(ctx context.Context, sub authz.Subject, q *store.Qu
 		if showIP(r) {
 			ev.Ip = ipString(r.Ip)
 		}
-		out.Data = append(out.Data, ev)
+		out = append(out, ev)
 	}
 	return out, nil
 }
@@ -540,10 +563,18 @@ func (rd *Reader) Account(ctx context.Context, sub authz.Subject, in AccountQuer
 	for i, r := range list {
 		rows[i] = row(r)
 	}
+	return rd.globalList(ctx, sub, q, rows, pg.limit, rd.accountIPs(ctx, sub))
+}
+
+// accountIPs is the D4 rule for the IPs of the account activity: those of the
+// events that sub performed, and of all with admin.activity.ips.
+func (rd *Reader) accountIPs(ctx context.Context, sub authz.Subject) func(row) bool {
 	ips := rd.seesIPs(ctx, sub)
-	return rd.globalList(ctx, sub, q, rows, pg.limit, func(r row) bool {
-		return ips || (r.ActorKind == string(genactivity.UserActor) && r.ActorID != nil && *r.ActorID == sub.UserID)
-	})
+	return func(r row) bool { return ips || performedBy(r, sub) }
+}
+
+func performedBy(r row, sub authz.Subject) bool {
+	return r.ActorKind == string(genactivity.UserActor) && r.ActorID != nil && *r.ActorID == sub.UserID
 }
 
 // AccountExport returns at most maxEvents of sub's account activity, newest

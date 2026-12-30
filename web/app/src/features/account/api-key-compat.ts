@@ -34,7 +34,7 @@ export const COMPAT_RESOURCES = [
     id: "users",
     names: { pterodactyl: ["users"], pelican: ["user"] },
     read: ["admin.users.read"],
-    write: ["admin.users.manage"],
+    write: ["admin.users.manage", "admin.users.preferences"],
     needs: [],
   },
   {

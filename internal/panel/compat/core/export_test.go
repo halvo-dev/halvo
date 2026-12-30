@@ -3,6 +3,9 @@ package core
 // FailureAnswer is failureAnswer.
 var FailureAnswer = failureAnswer
 
+// AnswerFits is answerFits.
+var AnswerFits = answerFits
+
 // Checkable is checkable for the tests.
 var Checkable = checkable
 
@@ -14,3 +17,6 @@ func DecodeInto(call *Call, target any) error {
 	}
 	return call.refuse(invalid)
 }
+
+// WithoutIncludes is withoutIncludes.
+var WithoutIncludes = withoutIncludes

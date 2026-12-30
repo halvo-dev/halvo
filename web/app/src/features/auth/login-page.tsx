@@ -36,6 +36,14 @@ function targetOf(next: string | undefined): string | undefined {
 }
 
 /**
+ * The pages of other panels that integrations link to. The panel, not the app,
+ * knows which page of Halvo shows the same object, so it is asked again after
+ * the sign-in (SPEC-0016 D36).
+ */
+const PANEL_LINK =
+  /^\/(?:server\/|admin\/servers\/view\/|admin\/users\/view\/|admin\/servers\/[^/]+\/edit(?:[?#]|$))/;
+
+/**
  * Continues a sign-in: into the app (the page asked for, else the account's
  * start page), or to the second step or the first-factor setup with `next`
  * kept for afterwards.
@@ -49,7 +57,7 @@ export function useContinueSignIn(next: string | undefined) {
       queryClient.clear();
       takeSignInMark();
       const href = targetOf(next) ?? (await startPageAfterSignIn(queryClient));
-      await router.navigate({ href, replace: true });
+      await router.navigate({ href, replace: true, reloadDocument: PANEL_LINK.test(href) });
       return;
     }
     const target = targetOf(next);

@@ -166,3 +166,9 @@ func write(w http.ResponseWriter, status int, body []byte) {
 
 // attribute is a field as the upstream texts name it.
 func attribute(field string) string { return strings.ReplaceAll(field, "_", " ") }
+
+// ServeUpdating answers Updating outside of /api/, where a person may read it.
+func ServeUpdating(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", strconv.Itoa(problem.RetryAfterSeconds(maintenanceRetryAfter)))
+	http.Error(w, "The panel is being updated; try again shortly.", http.StatusServiceUnavailable)
+}

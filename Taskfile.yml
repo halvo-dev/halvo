@@ -517,6 +517,8 @@ tasks:
         - ./internal/panel/compat/core FuzzRequest
         - ./internal/panel/compat/identity FuzzReferences
         - ./internal/panel/compat/datapath FuzzRefusal
+        # TASK-0530 AC-02: the messages of a client of the console bridge.
+        - ./internal/panel/compat/bridge FuzzFrame
       # SPEC-0002 AC-09, AC-22, AC-23, AC-34 (TASK-0016 to TASK-0018) and
       # SPEC-0003 AC-48 (TASK-0026), same budget per target. Each target is
       # located by its definition; a target that is missing or defined in

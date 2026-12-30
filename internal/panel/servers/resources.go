@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -605,17 +606,24 @@ func ownedKey(f string) string {
 // renderOnce substitutes every placeholder of t in one pass (S-05).
 func renderOnce(t string, ctx map[string]string) string {
 	var b strings.Builder
+	renderTo(&b, t, ctx, math.MaxInt)
+	return b.String()
+}
+
+// renderTo is renderOnce into b. It stops at the first value or text after
+// which b has more than limit bytes.
+func renderTo(b *strings.Builder, t string, ctx map[string]string, limit int) {
 	rest := t
-	for {
+	for b.Len() <= limit {
 		open := strings.Index(rest, "{{")
 		if open < 0 {
 			b.WriteString(rest)
-			return b.String()
+			return
 		}
 		end := strings.Index(rest[open+2:], "}}")
 		if end < 0 {
 			b.WriteString(rest)
-			return b.String()
+			return
 		}
 		b.WriteString(rest[:open])
 		b.WriteString(ctx[rest[open+2:open+2+end]])

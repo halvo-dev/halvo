@@ -295,6 +295,36 @@ func TestCalls(t *testing.T) {
 	}
 }
 
+// An archive that is extracted over the files that are there replaces them:
+// the token says that its user may, and without that there is none. In a new
+// directory nothing is replaced, and the token does not say more than needed.
+//
+// Task: TASK-0531 AC-02 (S-01, S-02)
+func TestAttackMergeOfAnArchive(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	var token string
+	w.serve(func(rw http.ResponseWriter, r *http.Request) {
+		token, _ = strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		_, _ = rw.Write([]byte("{}"))
+	})
+	const base = tokens.PermFilesArchive + " " + tokens.PermFilesCreate
+	for want, mode := range map[string]*daemonapi.ExtractionMode{
+		base:                                new(daemonapi.ExtractionModeNew),
+		base + " " + tokens.PermFilesUpdate: new(daemonapi.ExtractionModeMerge),
+	} {
+		answer, err := w.do(datapath.Call{Operation: "extractArchive", Body: daemonapi.ExtractionRequest{Path: "a.zip", Destination: ".", Mode: mode}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		read(t, answer)
+		claims, err := w.verifier.Verify(token, tokens.ScopeFilesWrite, w.server)
+		if err != nil || strings.Join(claims.Perms, " ") != want {
+			t.Errorf("%s: %q (%v)", *mode, claims.Perms, err)
+		}
+	}
+}
+
 // A call goes only to the connected node with the key that it reported: any
 // other listener gets no request, and none is sent before the key is checked.
 //
