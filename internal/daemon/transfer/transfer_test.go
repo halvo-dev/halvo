@@ -11,12 +11,14 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
@@ -1057,6 +1059,65 @@ func (s stallingDoer) Do(r *http.Request) (*http.Response, error) {
 	return nil, r.Context().Err()
 }
 func (s stallingDoer) CloseIdleConnections() {}
+
+// A target that takes the whole stream and never answers ends the attempt at
+// the deadline of the stream, or at once when the transfer is canceled. The
+// repository of the server is not held longer than that.
+//
+// Task: TASK-0764 AC-02, AC-03
+func TestTransferTargetNeverAnswers(t *testing.T) {
+	const canceledAfter = 11 * time.Minute
+	for name, after := range map[string]time.Duration{"deadline": minStream, "cancel": canceledAfter} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := &fixture{src: newNode(t), serverID: ids.New(ids.Server), transferID: ids.New(ids.Transfer), repoID: ids.New(ids.BackupRepository), limit: 256 << 20,
+					peer: &peerServer{srv: &httptest.Server{URL: "https://node2.example:8443"}, spki: make([]byte, 32)}}
+				defer f.src.svc.Close()
+				must(t, storage{f.src}.Provision(t.Context(), f.serverID, f.limit))
+				f.tree(t)
+				f.repository(t, 1<<20)
+				silent := silentDoer{taken: make(chan struct{}, 1)}
+				f.src.peer = func(context.Context, string, []byte) (Doer, error) { return silent, nil }
+				start, canceled := time.Now(), make(chan struct{})
+				if name == "cancel" {
+					time.AfterFunc(canceledAfter, func() {
+						defer close(canceled)
+						if o, err := f.src.svc.CancelSource(context.Background(), f.serverID, f.transferID); err != nil || !o.GetFenceReleased() {
+							t.Error(o, err)
+						}
+					})
+				}
+				// The command itself could run much longer than the stream may.
+				_, err := f.src.svc.Out(t.Context(), command("transfer-out", MaxStream), f.out(1, f.peer.spki, true), f.limit)
+				if name == "cancel" {
+					<-canceled
+				}
+				if took := time.Since(start); runtime.Code(err) != "transfer_target_unavailable" || took != after {
+					t.Fatalf("ended after %v: %v, want transfer_target_unavailable after %v", took, err, after)
+				}
+				if len(silent.taken) != 1 {
+					t.Fatal("the target did not take the whole stream")
+				}
+				if h := f.src.repoHoldState(); h != [2]int{1, 1} {
+					t.Fatalf("repository holds granted and ended: %v", h)
+				}
+			})
+		})
+	}
+}
+
+// silentDoer is a target that takes the whole stream and then says nothing.
+type silentDoer struct{ taken chan struct{} }
+
+func (s silentDoer) Do(r *http.Request) (*http.Response, error) {
+	if _, err := io.Copy(io.Discard, r.Body); err != nil {
+		return nil, err
+	}
+	s.taken <- struct{}{}
+	<-r.Context().Done()
+	return nil, r.Context().Err()
+}
+func (silentDoer) CloseIdleConnections() {}
 
 // N6 (review): the target URL is an https origin only.
 func TestValidateOutTargetURL(t *testing.T) {

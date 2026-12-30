@@ -12,6 +12,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/network/nfttest"
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
+	"github.com/halvo/halvo/internal/daemon/store"
 )
 
 // A VPN that came after halvod has a route over the subnets of its network. An MTU
@@ -93,5 +94,81 @@ func TestRootAVPNRouteKeepsTheBridge(t *testing.T) {
 	}
 	if n := look(); n.ID == first.ID || n.MTU != 1400 {
 		t.Errorf("without the VPN: %+v", n)
+	}
+}
+
+// A new node beside a VPN that has the default subnets takes others, with a real
+// Docker and the real routes, and keeps them without the VPN and after somebody
+// removed the network.
+//
+// Task: TASK-0710 AC-01, AC-02
+func TestRootANewNodeBesideAVPN(t *testing.T) {
+	nfttest.LockHostTable(t)
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := exec.CommandContext(t.Context(), args[0], args[1:]...).CombinedOutput(); err != nil { //nolint:gosec // test: fixed commands
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	policy, err := doctorPolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt, err := docker.New(t.Context(), docker.Config{UID: 988, GID: 988, Policy: policy, LogMaxSize: "10m", LogMaxFile: 3})
+	if err != nil {
+		t.Fatal("Docker is required:", err)
+	}
+	db, err := store.Open(t.Context(), t.TempDir(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_ = exec.CommandContext(ctx, "ip", "link", "del", "halvovpn0").Run()
+		if n, err := rt.Network(ctx, network.NetworkName); err == nil && n != nil {
+			_ = rt.RemoveNetwork(ctx, n.ID)
+		}
+		_ = exec.CommandContext(ctx, "nft", "delete", "table", "inet", "halvo").Run()
+		_, _ = db.Close(), rt.Close()
+	})
+	// start is a new halvod on this node.
+	start := func() error {
+		t.Helper()
+		guard := &network.Guard{Docker: rt, NFT: network.ExecNFT{}, Routes: HostRoutes, Interface: interfaceHere, PanelKnown: true,
+			Config: guardConfig(netip.MustParsePrefix(network.DefaultIPv4), netip.MustParsePrefix(network.DefaultIPv6), 443)}
+		if err := loadSubnets(t.Context(), subnetConfig(t, nil), db, guard); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := guard.Start(t.Context(), ""); err != nil {
+			return err
+		}
+		return guard.Require()
+	}
+	want := func(what string) {
+		t.Helper()
+		if err := start(); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		n, err := rt.Network(t.Context(), network.NetworkName)
+		if err != nil || n == nil || n.IPv4.String() != "172.16.208.0/20" || n.IPv6.String() != "fd48:616c:766f:1::/64" || n.GatewayIPv4.String() != "172.16.208.1" {
+			t.Fatalf("%s: network %+v, %v", what, n, err)
+		}
+	}
+	run("ip", "link", "add", "halvovpn0", "type", "dummy")
+	run("ip", "link", "set", "halvovpn0", "up")
+	run("ip", "route", "add", "172.28.0.0/14", "dev", "halvovpn0")
+	run("ip", "route", "add", network.DefaultIPv6, "dev", "halvovpn0")
+	want("first start")
+	want("restart")
+	run("ip", "link", "del", "halvovpn0")
+	run("docker", "network", "rm", network.NetworkName)
+	want("without the VPN and the network")
+
+	run("docker", "network", "rm", network.NetworkName)
+	run("ip", "link", "add", "halvovpn0", "type", "dummy")
+	run("ip", "link", "set", "halvovpn0", "up")
+	run("ip", "route", "add", "172.16.192.0/18", "dev", "halvovpn0")
+	if err := start(); err == nil || !strings.Contains(err.Error(), "172.16.208.0/20 of the halvo network overlaps the host route 172.16.192.0/18") || !strings.Contains(err.Error(), settingIPv4) {
+		t.Errorf("a later VPN over the subnet: %v", err)
 	}
 }

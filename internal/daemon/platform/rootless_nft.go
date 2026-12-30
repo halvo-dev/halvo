@@ -49,8 +49,9 @@ type rootlessNFT struct {
 	// Host lists the addresses and networks that exist only on this machine.
 	Host   func() ([]netip.Prefix, error)
 	Bridge string
-	// Own are the subnets of the bridge.
-	Own []netip.Prefix
+	// Own are the subnets of the bridge as of now: halvod can choose others while
+	// it runs.
+	Own func() (ipv4, ipv6 netip.Prefix)
 	// Load and Save keep what was written last for the next start of halvod.
 	// Save reports its own failure.
 	Load func() string
@@ -255,14 +256,16 @@ func (n *rootlessNFT) hostDrops() ([]netip.Prefix, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rootless: the addresses of this machine: %w", err)
 	}
+	ipv4, ipv6 := n.Own()
+	bridge := []netip.Prefix{ipv4, ipv6}
 	var out, wider []netip.Prefix
 	for _, p := range all {
 		if !p.IsValid() || p.Addr().Zone() != "" || p.Addr().Is4In6() {
 			return nil, errors.New("rootless: invalid address of this machine")
 		}
-		if !slices.ContainsFunc(n.Own, p.Overlaps) {
+		if !slices.ContainsFunc(bridge, p.Overlaps) {
 			out = append(out, p.Masked())
-		} else if slices.ContainsFunc(n.Own, func(own netip.Prefix) bool { return p.Bits() < own.Bits() && p.Overlaps(own) }) {
+		} else if slices.ContainsFunc(bridge, func(own netip.Prefix) bool { return p.Bits() < own.Bits() && p.Overlaps(own) }) {
 			wider = append(wider, p.Masked())
 		}
 	}

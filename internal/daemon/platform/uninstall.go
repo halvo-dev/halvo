@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/halvo/halvo/internal/daemon/advisory"
 	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/network/hostnet"
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
@@ -58,15 +60,21 @@ const holderImageLabel = "halvo.netns_holder.sha256"
 // directory itself is never deleted while it holds anything else: by
 // default it is halvod's own /var/lib/halvod (SPEC-0012 D53), but an
 // operator may point it at a shared directory (review H1).
+// TestPurgeKnowsEveryNameInTheStateDirectory compares the list with the code.
 var daemonStateEntries = []string{
-	"node.json", "node.key", "node.key.pending", "daemon.db", "daemon.db-wal", "daemon.db-shm", store.EnrollmentFile, HostKeyName,
+	"node.json", "node.key", "node.key.pending", "daemon.db", "daemon.db-wal", "daemon.db-shm", store.EnrollmentFile, HostKeyName, HostKeyName + ".tmp",
 	macvlan.StateFile, hostnet.StateFile, "container-access.status", bridgeStatus, "firewall.state", rootlessFirewallState, "panel-addrs", mountNamespaceFile,
 	"migration", "install-scripts", "config-staging",
 	// D9 accounts, the status files and the D52 ACME cache.
-	"etc", "machine-id", orphansStatus, remoteSettingsStatus, limitsState, doctor.ScratchStateFile, "acme",
+	"etc", "machine-id", orphansStatus, remoteStateFile, remoteSettingsStatus, limitsState, doctor.ScratchStateFile, "acme",
+	// The list of vulnerable runtimes; the last two are of its first format.
+	advisory.CacheFile, advisory.StatusFile, "runtime-advisories.initialized", advisory.ListFile, advisory.SigsFile,
 	// The enrolment's pinned panel certificate and node.sh's Docker markers.
 	"panel.pem", ".docker-installed-by-halvo", dockerConfiguredMarker, dockerRootlessMarker,
 }
+
+// temporaryName is a file of atomicfile that a crash left before the rename.
+var temporaryName = regexp.MustCompile(`^\.(.+)\.[0-9a-f]{16}\.tmp$`)
 
 // updateDirEntries are the self-update entries (SPEC-0012 D16, D38(8)),
 // deleted one by one when --update-dir is the state directory (the D53
@@ -376,6 +384,13 @@ func purgeTargets(c config.Config, envFile, tlsDir, installLog string) ([]string
 	for _, name := range entries {
 		if p := filepath.Join(state, name); exists(p) {
 			out = append(out, p)
+		}
+	}
+	if left, err := os.ReadDir(state); err == nil { // else there is nothing to delete
+		for _, e := range left {
+			if m := temporaryName.FindStringSubmatch(e.Name()); m != nil && slices.Contains(entries, m[1]) {
+				out = append(out, filepath.Join(state, e.Name()))
+			}
 		}
 	}
 	if exists(envFile) {

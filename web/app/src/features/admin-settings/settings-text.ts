@@ -127,14 +127,6 @@ export function useSettingText() {
       label: t`Live console for these tools`,
       hint: t`When off, these tools can still send commands but cannot follow the console.`,
     },
-    "daemon.connect_timeout": {
-      label: t`Daemon connect timeout (seconds)`,
-      hint: t`How long the panel waits for a connection to a node.`,
-    },
-    "daemon.request_timeout": {
-      label: t`Daemon request timeout (seconds)`,
-      hint: t`How long the panel waits for a node to answer a request.`,
-    },
     "files.editor_max_bytes": {
       label: t`Maximum file editor size (bytes)`,
       hint: t`Larger files cannot be opened or saved in the editor. Download them instead. Nodes with an older version of Halvo keep 4,194,304 bytes.`,

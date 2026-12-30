@@ -215,6 +215,26 @@ Docker cannot change the MTU of a network that exists, so `halvod` removes its n
 - A host route over the subnets of the network, for example of a VPN that sends all traffic through its tunnel (OpenVPN `redirect-gateway def1`), keeps `halvod` from creating the network again, so it leaves the present one alone and servers go on with it. `halvod doctor` names the route. Take the VPN down at a quiet time with all servers of the node stopped; within 10 minutes `halvod` recreates the network, and the VPN can start again.
 - `halvod` changes only a network that it created itself, and only for its MTU. For any other difference it refuses to start servers and leaves the network alone.
 
+### Subnets of the server network
+
+The network has the subnets `172.29.0.0/16` and `fd48:616c:766f::/64`. If another Docker network or a route of the host, for example of a VPN, is in one of them when `halvod` creates the network for the first time, it takes the next free range of its list instead:
+
+- IPv4: `172.16.208.0/20`, `10.71.208.0/20`, `10.77.208.0/20`, `10.83.208.0/20`
+- IPv6: `fd48:616c:766f:1::/64`, `fd48:616c:766f:2::/64`
+
+The log and `sudo halvod doctor` (check `bridge_subnet`) then say which one it is. The node keeps it: a restart, another MTU and a network that somebody removed do not change it, also when the default is free again. `halvod` never moves a network that exists. If the network has another range of the list and you set none, the node keeps that one from then on.
+
+To use a range of your own, set `HALVOD_BRIDGE_IPV4_SUBNET` or `HALVOD_BRIDGE_IPV6_SUBNET` and restart `halvod`. A node from the packages has its settings in `/etc/halvo/halvod.env`, one in a container in the environment of the container. A range that you set is used or refused, never replaced. If the network exists already, change it at a quiet time, because no server runs until you are done:
+
+1. Stop all servers of the node.
+2. Set the range and restart `halvod`. It refuses the present network, which has the former range.
+3. Run `sudo docker network rm halvo`. `halvod` creates the network with your range within 10 seconds.
+4. Start the servers again.
+
+If no range is free, no server on the node starts, and the check `bridge_network` names what is in the way and the setting. The same holds if Docker refuses to create the network. `halvod` tries again every 10 seconds, so the node also goes on by itself when a VPN no longer routes every address. If Docker says that a range overlaps another network, `halvod` tries the next one.
+
+An earlier version of `halvod` knows only the default. On a node with another range from the list it refuses the network and starts no server. Before you go back to such a version, note the range that `sudo halvod doctor` names in the check `bridge_subnet` and set it as a range of your own. Its message says to fix or remove the network; do not remove it, because the servers of the node use it. You can delete the setting after the next update: the node keeps its range.
+
 ## Upload limit
 
 The same section has **Upload limit per file** (**Upload-Limit je Datei**): the largest file, in MiB, that a user can upload in the file manager. The default 0 sets no limit; the disk limit of the server and the reserve of the node always count. The node refuses a larger file before it reads or reserves anything, also for administrators and API clients, and also when someone saves a file in the editor. The browser refuses it before it sends anything. A change applies to the next upload.
@@ -327,6 +347,8 @@ The editor in the browser opens and saves files up to 4 MiB. Change the limit un
 ## Moving or removing a node
 
 Servers move between nodes with a transfer: **Move to another node** (**Auf anderen Knoten verschieben**) in the **Transfer** section of the server's admin page (**Servers & games → All servers**, then the server), or several at once under **Servers & games → Transfers** (**Server & Spiele → Übertragungen**). The target needs the same free memory, disk and CPU cores as for a new server of that size. While a node has not yet answered a change of the server's limits, either the old or the new limits can end up applying, so the target needs room for both; what is not needed is free again after the answer. To retire a node, transfer or delete its servers, then [uninstall](uninstall.md#node) `halvod` and delete the node in the panel.
+
+After the last byte the target node still has work to do: it checks the copy, puts a backup repository of the source node in place and tests it. With a large repository on a slow disk this takes minutes, and the transfer waits for it. An attempt that gets no answer at all ends at the latest 30 minutes after the start of the copy; with more data this limit grows, up to 24 hours. The panel makes up to four attempts. **Cancel transfer** (**Übertragung abbrechen**) in the same section ends the wait at once.
 
 Deleting a node (**Delete node…** (**Knoten löschen …**) in the node page's **Decommission node** section, or `DELETE /api/application/nodes/{node_id}`) needs a root admin in sudo mode. The panel refuses it while the node is online and not decommissioned, while any server (including a force-deleted one still waiting for the node) is on it, while one of its transfers is not finished, while a backup repository is still bound to it, or while a database host is restricted to this node alone (change the host's nodes first). Deleting removes the node's ports, its bindings to mounts (a mount restricted to this node alone is deleted with it, because an empty node list would make it apply to every node) and its backup-target binding.
 

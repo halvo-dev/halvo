@@ -705,7 +705,7 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 			t.Errorf("frozen key %s changed beyond root_only: %s", e.Key, b)
 		}
 	}
-	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount+task0614SettingCount {
+	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount+task0614SettingCount-len(removedSettings) {
 		t.Errorf("%d settings, want %d + %d", len(current), len(frozen), spec0009SettingCount)
 	}
 	for key, want := range map[settings.Key]struct {

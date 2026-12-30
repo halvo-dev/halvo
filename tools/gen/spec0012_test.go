@@ -490,13 +490,16 @@ func TestSPEC0012Settings(t *testing.T) {
 		now[e.Key] = e
 	}
 	for _, e := range frozen {
+		if slices.Contains(removedSettings, e.Key) {
+			continue // TASK-0734
+		}
 		a, _ := json.Marshal(e)
 		b, _ := json.Marshal(withoutTask0514Value(now[e.Key]))
 		if string(a) != string(b) {
 			t.Errorf("frozen SPEC-0011 key %s changed", e.Key)
 		}
 	}
-	if len(current) != len(frozen)+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount+task0614SettingCount {
+	if len(current) != len(frozen)+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount+task0614SettingCount-len(removedSettings) {
 		t.Errorf("%d settings, want %d + %d + %d + %d", len(current), len(frozen), spec0012SettingCount, spec0014SettingCount, spec0012D56SettingCount)
 	}
 	// The settings update body carries the three keys (SPEC-0008 D14).

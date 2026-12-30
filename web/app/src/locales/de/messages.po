@@ -7588,14 +7588,6 @@ msgstr "Daemon {0}"
 msgid "Daemon {version} · protocol {contract}"
 msgstr "Daemon {version} · Protokoll {contract}"
 
-#: src/features/admin-settings/settings-text.ts
-msgid "Daemon connect timeout (seconds)"
-msgstr "Verbindungs-Timeout zum Daemon (Sekunden)"
-
-#: src/features/admin-settings/settings-pages.tsx
-msgid "Daemon connection"
-msgstr "Verbindung zu den Daemons"
-
 #: src/features/nodes/node-overview.tsx
 msgid "Daemon report"
 msgstr "Bericht des Daemons"
@@ -7603,10 +7595,6 @@ msgstr "Bericht des Daemons"
 #: src/features/nodes/node-overview.tsx
 msgid "Daemon report, host, reachability from this browser, runtime report"
 msgstr "Bericht des Daemons, Host, Erreichbarkeit aus diesem Browser, Laufzeitbericht"
-
-#: src/features/admin-settings/settings-text.ts
-msgid "Daemon request timeout (seconds)"
-msgstr "Anfrage-Timeout zum Daemon (Sekunden)"
 
 #: src/features/nodes/node-usage-panel.tsx
 msgid "Daemon version unknown"
@@ -11304,14 +11292,6 @@ msgstr "Wie möchten Sie bestätigen?"
 #: src/features/admin-settings/settings-text.ts
 msgid "How Halvo hands over its mails. The fields of a service count only while it is chosen here."
 msgstr "Wie Halvo seine Mails übergibt. Die Felder eines Dienstes zählen nur, solange er hier gewählt ist."
-
-#: src/features/admin-settings/settings-text.ts
-msgid "How long the panel waits for a connection to a node."
-msgstr "Wie lange das Panel auf eine Verbindung zu einem Knoten wartet."
-
-#: src/features/admin-settings/settings-text.ts
-msgid "How long the panel waits for a node to answer a request."
-msgstr "Wie lange das Panel auf die Antwort eines Knotens wartet."
 
 #: src/features/servers/create-server-page.tsx
 msgid "How many allocations the owner and subusers may have in total, the primary included (0 to 100). Empty: they cannot add any themselves."

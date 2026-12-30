@@ -7588,14 +7588,6 @@ msgstr "Daemon {0}"
 msgid "Daemon {version} · protocol {contract}"
 msgstr "Daemon {version} · protocol {contract}"
 
-#: src/features/admin-settings/settings-text.ts
-msgid "Daemon connect timeout (seconds)"
-msgstr "Daemon connect timeout (seconds)"
-
-#: src/features/admin-settings/settings-pages.tsx
-msgid "Daemon connection"
-msgstr "Daemon connection"
-
 #: src/features/nodes/node-overview.tsx
 msgid "Daemon report"
 msgstr "Daemon report"
@@ -7603,10 +7595,6 @@ msgstr "Daemon report"
 #: src/features/nodes/node-overview.tsx
 msgid "Daemon report, host, reachability from this browser, runtime report"
 msgstr "Daemon report, host, reachability from this browser, runtime report"
-
-#: src/features/admin-settings/settings-text.ts
-msgid "Daemon request timeout (seconds)"
-msgstr "Daemon request timeout (seconds)"
 
 #: src/features/nodes/node-usage-panel.tsx
 msgid "Daemon version unknown"
@@ -11304,14 +11292,6 @@ msgstr "How do you want to confirm?"
 #: src/features/admin-settings/settings-text.ts
 msgid "How Halvo hands over its mails. The fields of a service count only while it is chosen here."
 msgstr "How Halvo hands over its mails. The fields of a service count only while it is chosen here."
-
-#: src/features/admin-settings/settings-text.ts
-msgid "How long the panel waits for a connection to a node."
-msgstr "How long the panel waits for a connection to a node."
-
-#: src/features/admin-settings/settings-text.ts
-msgid "How long the panel waits for a node to answer a request."
-msgstr "How long the panel waits for a node to answer a request."
 
 #: src/features/servers/create-server-page.tsx
 msgid "How many allocations the owner and subusers may have in total, the primary included (0 to 100). Empty: they cannot add any themselves."

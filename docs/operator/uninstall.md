@@ -95,6 +95,12 @@ The mounts it unmounts are the ones Halvo makes: each server's quota bind mount 
 
 After a purge, `node.sh` treats any Docker still installed on the host as operator-managed. To apply Halvo's Docker defaults on a fresh install, let `node.sh` install Docker CE after you remove it. A purge done with an older `halvod` left the markers `/var/lib/halvod/.docker-installed-by-halvo` and `/var/lib/halvod/.docker-configured-by-halvo` behind; while they exist, `node.sh` treats Docker as Halvo-managed and merges Halvo's settings into `/etc/docker/daemon.json`. If you manage Docker yourself after such a purge, delete both files first.
 
+A purge done with an older `halvod` can also leave `daemon-settings.json` and files named `runtime-advisories.*` in `/var/lib/halvod`, and the directory with them. They do no harm. To delete them, if you do not install `halvod` again:
+
+```sh
+sudo sh -c 'cd /var/lib/halvod && rm -f daemon-settings.json runtime-advisories.* && cd / && rmdir /var/lib/halvod'
+```
+
 **What stays after `halvod uninstall --purge`:**
 
 | What | Why | Remove it with |

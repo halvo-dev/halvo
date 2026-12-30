@@ -27,24 +27,91 @@ setup() {
 }
 
 @test "healthy active daemon with its own API listener succeeds" {
-	run strict wait_daemon
+	run strict check_daemon
 	[ "$status" -eq 0 ]
 	[[ "$output" == *'halvod is running'* ]]
 }
 
 @test "inactive daemon, missing PID and a foreign listener never report success" {
 	ACTIVE=3
-	run strict wait_daemon
+	run strict check_daemon
 	[ "$status" -eq 1 ]
 	[[ "$output" != *'halvod is running'* ]]
 	ACTIVE=0 MAIN_PID=0
-	run strict wait_daemon
+	run strict check_daemon
 	[ "$status" -eq 1 ]
 	MAIN_PID=1234 SOCKET_PID=4321
-	run strict wait_daemon
+	run strict check_daemon
 	[ "$status" -eq 1 ]
 	[[ "$output" == *'journalctl -u halvod.service'* ]]
 	[[ "$output" != *'halvod is running'* ]]
+}
+
+# doctor_says makes a doctor that knows more once the daemon listens, as the
+# state of the server network, and else prints and returns what it is given.
+doctor_says() {
+	cat >"$HALVOD_BIN" <<-SH
+		#!/bin/sh
+		[ -f "$BATS_TEST_TMPDIR/listening" ] || { echo "memory ok"; exit 1; }
+		echo "$2"
+		exit $1
+	SH
+	ss() {
+		: >"$BATS_TEST_TMPDIR/listening"
+		printf 'users:(("halvod",pid=%s,fd=5))\n' "$SOCKET_PID"
+	}
+}
+
+# TASK-0729 AC-01
+@test "a failure that only the running daemon knows ends the installation" {
+	doctor_says 2 'bridge_network failed: set HALVOD_BRIDGE_IPV4_SUBNET'
+	run strict check_daemon
+	[ "$status" -eq 1 ]
+	[[ "$output" == *'bridge_network failed: set HALVOD_BRIDGE_IPV4_SUBNET'*'Error: halvod doctor failed'* ]]
+	[[ "$output" != *'halvod is running'* ]]
+	[[ "$output" != *'memory ok'* ]]
+}
+
+# TASK-0729 AC-02
+@test "a daemon that does not become ready still gets its doctor" {
+	MAIN_PID=0
+	for doctor in 0 1; do
+		printf '#!/bin/sh\necho "what the doctor knows"\nexit %s\n' "$doctor" >"$HALVOD_BIN"
+		run strict check_daemon
+		[ "$status" -eq 1 ]
+		[[ "$output" == *'what the doctor knows'*'Error: halvod did not become ready on port 9443'*'journalctl -u halvod.service'* ]]
+		[[ "$output" != *'halvod is running'* ]]
+	done
+	printf '#!/bin/sh\necho "quota directories: wrong mode"\nexit 2\n' >"$HALVOD_BIN"
+	run strict check_daemon
+	[ "$status" -eq 1 ]
+	[[ "$output" == *'quota directories: wrong mode'*'Error: halvod doctor failed'* ]]
+	# A listen address that is no address keeps its own message.
+	printf '#!/bin/sh\necho "what the doctor knows"\n' >"$HALVOD_BIN"
+	printf 'HALVOD_LISTEN=:none\n' >"$ETC_DIR/halvod.env"
+	run strict check_daemon
+	[ "$status" -eq 1 ]
+	[[ "$output" == *'what the doctor knows'*'Error: invalid halvod API listen port: none'* ]]
+}
+
+# TASK-0729 AC-03, AC-04
+@test "a good node ends with success, its warnings and its range" {
+	doctor_says 1 'bridge_subnet ok (the servers of this node are in 172.16.208.0/20)'
+	for run in first second; do
+		run strict check_daemon
+		[ "$status" -eq 0 ]
+		[[ "$output" == *'172.16.208.0/20'*'halvod doctor reported warnings'*'halvod is running'* ]]
+	done
+	doctor_says 0 'all ok'
+	run strict check_daemon
+	[ "$status" -eq 0 ]
+	[[ "$output" != *'warnings'* ]]
+}
+
+# TASK-0729
+@test "the installation ends with the check of the daemon it started" {
+	run bash -c "sed -n '/^main() {/,/^}/p' \"\$1\" | grep -oE '(start_daemon|check_node_firewall|check_daemon|wait_daemon|run_doctor|print_uninstall_hint)' | tr '\n' ' '" _ "$BATS_TEST_DIRNAME/../node.sh"
+	[ "$output" = 'start_daemon check_node_firewall check_daemon print_uninstall_hint ' ]
 }
 
 @test "daemon can become ready on a later attempt and must still be active" {

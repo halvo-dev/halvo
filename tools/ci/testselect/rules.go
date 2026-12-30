@@ -221,7 +221,7 @@ var outsideReads = []outsideRead{
 	{Package: "internal/panel/i18n", Reads: globs{"web/app/src/locales/**"}, Why: "compares the languages of the panel with those of the SPA"},
 	{Package: "internal/panel/webui/apidocs/gen", Reads: globs{"contracts/openapi/panel.yaml", "contracts/access.yaml", "internal/panel/**/*.go", "!**/*_test.go", "internal/panel/webui/apidocs/openapi.json"}, Why: "builds the API page's document from the contract and the panel's handlers"},
 	{Package: "internal/panel/activity", Reads: globs{"internal/**/*.go", "cmd/**/*.go"}, Why: "TestCatalogCoverage scans the tests of both programs"},
-	{Package: "internal/daemon/platform", Reads: globs{"internal/daemon/**/*.go", "internal/shared/**/*.go", "cmd/halvod/**"}, Why: "scans the daemon's sources and the shared packages it logs from"},
+	{Package: "internal/daemon/platform", Reads: globs{"internal/daemon/**/*.go", "internal/shared/**/*.go", "cmd/halvod/**", "test/install/vps-purge.py"}, Why: "scans the daemon's sources and the shared packages it logs from, and compares its purge with the check of a real node"},
 	{Package: "test/compat/record", Reads: globs{"test/compat/testdata/**"}, Why: "checks the recorded answers against the inventory", NoFuzz: true},
 	{Package: "test/compat/redact", Reads: globs{"test/compat/testdata/**"}, Why: "searches the recorded answers for private values", NoFuzz: true},
 	{Package: "internal/panel/compat/core", Reads: globs{"test/compat/testdata/**"}, Why: "compares the answers of the compatible API with the recorded ones", NoFuzz: true},

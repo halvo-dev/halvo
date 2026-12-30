@@ -627,9 +627,9 @@ flags:
   -backups-dir string
         node-local backup repository directory (default "/var/lib/halvod/backups")
   -bridge-ipv4-subnet string
-        IPv4 subnet of the halvo bridge (default "172.29.0.0/16")
+        IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "172.29.0.0/16")
   -bridge-ipv6-subnet string
-        IPv6 subnet of the halvo bridge (default "fd48:616c:766f::/64")
+        IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "fd48:616c:766f::/64")
   -container-gid uint
         container group ID (default 988)
   -container-uid uint
@@ -741,8 +741,8 @@ flags:
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
-| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge |
-| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge |
+| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
+| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |
@@ -813,9 +813,9 @@ flags:
   -backups-dir string
         node-local backup repository directory (default "/var/lib/halvod/backups")
   -bridge-ipv4-subnet string
-        IPv4 subnet of the halvo bridge (default "172.29.0.0/16")
+        IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "172.29.0.0/16")
   -bridge-ipv6-subnet string
-        IPv6 subnet of the halvo bridge (default "fd48:616c:766f::/64")
+        IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "fd48:616c:766f::/64")
   -container-gid uint
         container group ID (default 988)
   -container-uid uint
@@ -933,8 +933,8 @@ flags:
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
-| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge |
-| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge |
+| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
+| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |
@@ -1009,9 +1009,9 @@ flags:
   -backups-dir string
         node-local backup repository directory (default "/var/lib/halvod/backups")
   -bridge-ipv4-subnet string
-        IPv4 subnet of the halvo bridge (default "172.29.0.0/16")
+        IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "172.29.0.0/16")
   -bridge-ipv6-subnet string
-        IPv6 subnet of the halvo bridge (default "fd48:616c:766f::/64")
+        IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "fd48:616c:766f::/64")
   -container-gid uint
         container group ID (default 988)
   -container-uid uint
@@ -1125,8 +1125,8 @@ flags:
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
-| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge |
-| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge |
+| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
+| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |
@@ -1199,9 +1199,9 @@ flags:
   -backups-dir string
         node-local backup repository directory (default "/var/lib/halvod/backups")
   -bridge-ipv4-subnet string
-        IPv4 subnet of the halvo bridge (default "172.29.0.0/16")
+        IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "172.29.0.0/16")
   -bridge-ipv6-subnet string
-        IPv6 subnet of the halvo bridge (default "fd48:616c:766f::/64")
+        IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "fd48:616c:766f::/64")
   -container-gid uint
         container group ID (default 988)
   -container-uid uint
@@ -1313,8 +1313,8 @@ flags:
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
-| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge |
-| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge |
+| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
+| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |
@@ -1424,9 +1424,9 @@ flags:
   -backups-dir string
         node-local backup repository directory (default "/var/lib/halvod/backups")
   -bridge-ipv4-subnet string
-        IPv4 subnet of the halvo bridge (default "172.29.0.0/16")
+        IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "172.29.0.0/16")
   -bridge-ipv6-subnet string
-        IPv6 subnet of the halvo bridge (default "fd48:616c:766f::/64")
+        IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use (default "fd48:616c:766f::/64")
   -container-gid uint
         container group ID (default 988)
   -container-uid uint
@@ -1540,8 +1540,8 @@ flags:
 | `--allowed-image` | value | – | locally allowed image; repeatable |
 | `--allowed-image-prefix` | value | – | pullable image prefix ending with ':' or '/'; repeatable; replaces the defaults |
 | `--backups-dir` | string | `/var/lib/halvod/backups` | node-local backup repository directory |
-| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge |
-| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge |
+| `--bridge-ipv4-subnet` | string | `172.29.0.0/16` | IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
+| `--bridge-ipv6-subnet` | string | `fd48:616c:766f::/64` | IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
 | `--container-gid` | uint | `988` | container group ID |
 | `--container-uid` | uint | `988` | container user ID |
 | `--cpu-burst` | bool | `true` | write cpu.max.burst = the CPU quota |

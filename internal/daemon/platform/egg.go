@@ -158,7 +158,7 @@ func eggRoots(layouts *layout.Manager, dirs *datadir.Manager, owner idmap.IDs, l
 
 // guardConfig is the network configuration from daemon flags only.
 func guardConfig(ipv4, ipv6 netip.Prefix, port uint16) network.Config {
-	return network.Config{Bridge: network.BridgeName, IPv4: ipv4, IPv6: ipv6, PanelPort: port}
+	return network.Config{Bridge: network.BridgeName, IPv4: ipv4, IPv6: ipv6, SettingIPv4: settingIPv4, SettingIPv6: settingIPv6, PanelPort: port}
 }
 
 // panelState persists the last known-good panel addresses, so a failing

@@ -46,10 +46,27 @@ func SecretKeys() []string {
 	return keys
 }
 
+// retiredKeys are the variables of settings that no longer exist. A panel that
+// has one of them in its env file must still start after an update, so they stay
+// allowed there; they have no effect (TASK-0734).
+var retiredKeys = []string{"HALVO_DAEMON_CONNECT_TIMEOUT", "HALVO_DAEMON_REQUEST_TIMEOUT"}
+
+// RetiredEnvironment returns the retired variables that env sets, for a warning
+// at startup.
+func RetiredEnvironment(env Env) []string {
+	var set []string
+	for _, k := range retiredKeys {
+		if env != nil && env(k) != "" {
+			set = append(set, k)
+		}
+	}
+	return set
+}
+
 // EnvFileKeys are the HALVO_* keys an env file may hold: the environment
 // forms of the bootstrap settings in this package, every non-secret
-// setting's environment lock, the K_FILE forms of SecretKeys, and extra
-// (the variables other packages read: automatic TLS, self-update).
+// setting's environment lock, the K_FILE forms of SecretKeys, retiredKeys and
+// extra (the variables other packages read: automatic TLS, self-update).
 func EnvFileKeys(extra ...string) map[string]bool {
 	keys := map[string]bool{}
 	for _, k := range []string{EnvMasterKeyFile, EnvPublicURL, EnvInitialPublicURL, EnvListen, EnvTLSCertFile, EnvTLSKeyFile, EnvLogDir, EnvLogLevel,
@@ -64,7 +81,7 @@ func EnvFileKeys(extra ...string) map[string]bool {
 	for _, k := range SecretKeys() {
 		keys[k+FileSuffix] = true
 	}
-	for _, k := range extra {
+	for _, k := range slices.Concat(retiredKeys, extra) {
 		keys[k] = true
 	}
 	return keys

@@ -554,7 +554,10 @@ func TestPinnedPeerBoundsAndZeroValue(t *testing.T) {
 		t.Fatalf("response bound: %v", err)
 	}
 	tr := p.transport
-	if tr.Proxy != nil || tr.TLSHandshakeTimeout != TLSHandshakeTimeout || tr.ResponseHeaderTimeout != ResponseHeaderTimeout ||
+	// The wait for the answer has no limit of its own (SPEC-0011 D35): the
+	// target works on the stream after the last byte, and the deadline of the
+	// request bounds that (TestPinnedPeerWaitEndsWithTheRequest).
+	if tr.Proxy != nil || tr.TLSHandshakeTimeout != TLSHandshakeTimeout || tr.ResponseHeaderTimeout != 0 ||
 		tr.MaxResponseHeaderBytes != MaxResponseHeaderBytes || tr.IdleConnTimeout != IdleConnTimeout || tr.TLSClientConfig.MinVersion != tls.VersionTLS12 {
 		t.Fatal("transport limits differ from the safehttp limits")
 	}

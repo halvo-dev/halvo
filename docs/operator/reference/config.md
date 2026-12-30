@@ -70,8 +70,6 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_COMPAT_CORS_ORIGINS` | `compat.cors_origins` | string | – | at most 4096 characters; format `origin_list` (at most 16 items) |
 | `HALVO_COMPAT_ENABLED` | `compat.enabled` | bool | `true` | root-only in the UI |
 | `HALVO_COMPAT_WEBSOCKET_ENABLED` | `compat.websocket.enabled` | bool | `true` | has no effect yet: the compatibility API has no WebSocket |
-| `HALVO_DAEMON_CONNECT_TIMEOUT` | `daemon.connect_timeout` | int | `5` | range 1–60 |
-| `HALVO_DAEMON_REQUEST_TIMEOUT` | `daemon.request_timeout` | int | `30` | range 1–600 |
 | `HALVO_DATABASES_CLIENT_CREATION_ENABLED` | `databases.client_creation_enabled` | bool | `true` |  |
 | `HALVO_DATABASES_PREFER_LOCAL_HOSTS` | `databases.prefer_local_hosts` | bool | `false` |  |
 | `HALVO_FILES_EDITOR_MAX_BYTES` | `files.editor_max_bytes` | int | `4194304` | range 1–16777216 |
@@ -147,8 +145,8 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_ALLOW_DATA_MOUNT_TARGETS` | `--allow-data-mount-targets` | `false` | run, doctor, uninstall | accept admin mounts at a path below /home/container, among the server's own files (SPEC-0017 D6) |
 | `HALVOD_ALLOW_HOST_NETWORK` | `--allow-host-network` | `false` | run, doctor, uninstall | offer the host network mode (SPEC-0017 D3): such a server shares the network of this node, and only firewall rules keep it from the node's own services |
 | `HALVOD_BACKUPS_DIR` | `--backups-dir` | `/var/lib/halvod/backups` | run, doctor, uninstall | node-local backup repository directory |
-| `HALVOD_BRIDGE_IPV4_SUBNET` | `--bridge-ipv4-subnet` | `172.29.0.0/16` | run, doctor, uninstall | IPv4 subnet of the halvo bridge |
-| `HALVOD_BRIDGE_IPV6_SUBNET` | `--bridge-ipv6-subnet` | `fd48:616c:766f::/64` | run, doctor, uninstall | IPv6 subnet of the halvo bridge |
+| `HALVOD_BRIDGE_IPV4_SUBNET` | `--bridge-ipv4-subnet` | `172.29.0.0/16` | run, doctor, uninstall | IPv4 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
+| `HALVOD_BRIDGE_IPV6_SUBNET` | `--bridge-ipv6-subnet` | `fd48:616c:766f::/64` | run, doctor, uninstall | IPv6 subnet of the halvo bridge; without this setting a new node takes another range if the default is in use |
 | `HALVOD_CONTAINER_GID` | `--container-gid` | `988` | run, doctor, uninstall | container group ID |
 | `HALVOD_CONTAINER_UID` | `--container-uid` | `988` | run, doctor, uninstall | container user ID |
 | `HALVOD_CPU_BURST` | `--cpu-burst` | `true` | run, doctor, uninstall | write cpu.max.burst = the CPU quota |
@@ -226,4 +224,6 @@ Names that appear in the code but are not read as Halvo configuration (for examp
 
 | Name | Where |
 |---|---|
+| `HALVO_DAEMON_CONNECT_TIMEOUT` | `internal/panel/platform/config/envfile.go` |
+| `HALVO_DAEMON_REQUEST_TIMEOUT` | `internal/panel/platform/config/envfile.go` |
 | `HALVO_TEST_GREETING` | `internal/panel/eggs/format/testserver.go` |

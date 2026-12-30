@@ -161,8 +161,6 @@ function useSectionTitle() {
         return t`API rate limits`;
       case "compat":
         return t`API compatibility`;
-      case "daemon":
-        return t`Daemon connection`;
       case "avatars":
         return t`Profile pictures`;
       case "paste":

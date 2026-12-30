@@ -6,11 +6,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"hash/crc32"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -160,25 +157,11 @@ func FuzzExtractTar(f *testing.F) {
 	})
 }
 
-// repairXZ recomputes the checksums of the stream header and of the first
-// block header, so that mutations of them reach the decoder.
-func repairXZ(data []byte) []byte {
-	if len(data) < 13 || !bytes.HasPrefix(data, xzMagic) {
-		return data
-	}
-	out := bytes.Clone(data)
-	binary.LittleEndian.PutUint32(out[8:], crc32.ChecksumIEEE(out[6:8]))
-	if size := (int(out[12]) + 1) * 4; size >= 8 && 12+size <= len(out) {
-		header := out[12 : 12+size]
-		binary.LittleEndian.PutUint32(header[size-4:], crc32.ChecksumIEEE(header[:size-4]))
-	}
-	return out
-}
-
-// FuzzExtractXz (SPEC-0003 AC-54, S-07, S-12): tar.xz and single xz files.
-// Whatever the decoder reads to the end, the block counter has followed: it
-// neither refuses a valid archive nor loses count.
+// FuzzExtractXz (SPEC-0003 AC-54, S-07, S-12): tar.xz and single xz files. Our
+// reader of the container and that of the xz package accept the same files
+// with the same content (compareXZ).
 // AC: SPEC-0003 AC-54
+// Task: TASK-0765 AC-04
 func FuzzExtractXz(f *testing.F) {
 	// A small tree: the recorded one has a dictionary of 64 MiB, which leaves a
 	// few runs per second (TestXzAndZstdTreesExtract reads it).
@@ -187,23 +170,27 @@ func FuzzExtractXz(f *testing.F) {
 	f.Add(small)
 	f.Add(append(append(bytes.Clone(small), make([]byte, 8)...), small...))
 	f.Add(xzed(f, makeTar(f, tarEntry{hdr: tar.Header{Name: "../evil"}, data: "x"})))
-	f.Add(xzBlocksOf(f, []byte(strings.Repeat("block ", 99)), 100, xz.CRC32))
+	blocks := xzBlocksOf(f, []byte(strings.Repeat("block ", 99)), 100, xz.CRC32)
+	f.Add(blocks)
+	// CI found that a chunk longer than its content broke the count of the
+	// blocks; 28 is the low byte of the size of the first chunk.
+	longer := bytes.Clone(blocks)
+	longer[28] = 0x11
+	f.Add(longer)
 	f.Add(emptyXZStream(3))
 	f.Add(withXZDictionary(f, small, xzDictionary64+1))
+	for _, name := range []string{"options.xz", "sha256.xz", "streams.xz", "threads.xz"} {
+		data, err := os.ReadFile(filepath.Join("testdata", "xz", name)) //nolint:gosec // fixed testdata names
+		must(f, err)
+		f.Add(data)
+	}
 	e := fuzzEnv(f)
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if len(data) > 1<<20 {
 			return
 		}
-		data = repairXZ(data)
-		if r, err := (xz.ReaderConfig{DictCap: maxXZDictionary}).NewReader(bytes.NewReader(data)); err == nil {
-			if n, err := io.CopyN(io.Discard, r, 4<<20); errors.Is(err, io.EOF) {
-				blocks := newXZBlocks(bytes.NewReader(data), len(data))
-				if got, err := io.Copy(io.Discard, blocks); err != nil || got != int64(len(data)) {
-					t.Fatalf("the decoder reads %d bytes, the block counter stops after %d of %d: %v", n, got, len(data), err)
-				}
-			}
-		}
+		data = sealXZ(data, xzIndexOf(data))
+		compareXZ(t, data)
 		fuzzExtract(t, e, data)
 	})
 }
@@ -229,11 +216,11 @@ func FuzzExtractZstd(f *testing.F) {
 
 // FuzzDecompressFile (SPEC-0003 AC-54, S-12): the archive's own name decides
 // where a single file goes; no name leads out of the destination, and the
-// content survives.
+// content survives. Only a name that no entry may have is refused.
 // AC: SPEC-0003 AC-54
 func FuzzDecompressFile(f *testing.F) {
 	format := uint8(0)
-	for _, name := range []string{"dump.sql.gz", "x.BZ2", ".xz", "...zst", "a.out", "\xc3\xa4.gz", "-rf.gz"} {
+	for _, name := range []string{"dump.sql.gz", "x.BZ2", ".xz", "...zst", "a.out", "\xc3\xa4.gz", "-rf.gz", "A:", "c:x.gz"} {
 		f.Add(name, format, []byte("content"))
 		format++ // the target takes it modulo the number of formats
 	}
@@ -260,6 +247,9 @@ func FuzzDecompressFile(f *testing.F) {
 			e.cleanup(t, staging)
 			if errors.Is(err, ErrLimit) {
 				return // too long a name or too good a ratio
+			}
+			if _, bad := entryName(singleName(name), false, false); bad != nil && errors.Is(err, ErrUnsafeEntry) {
+				return // a name that is refused inside an archive too: "A:"
 			}
 			t.Fatalf("%q: %v", name, err)
 		}

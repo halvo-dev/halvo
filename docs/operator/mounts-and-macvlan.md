@@ -6,7 +6,7 @@ S-15 is the rule that containers reach neither the host ports of the daemon or p
 
 ## The default: the Halvo bridge
 
-Every server starts on the Docker bridge network `halvo` (`halvo0`, IPv4 `172.29.0.0/16` and IPv6 `fd48:616c:766f::/64` by default; `--bridge-ipv4-subnet`, `--bridge-ipv6-subnet`). The daemon enforces S-15 in its own nftables table `inet halvo`: traffic from `halvo0` to the host is dropped (every host port, the daemon and panel included), and forwarding to link-local, metadata and the panel's non-public addresses is dropped. It verifies the table after every change and every 10 seconds; a deviation quarantines the containers.
+Every server starts on the Docker bridge network `halvo` (`halvo0`, IPv4 `172.29.0.0/16` and IPv6 `fd48:616c:766f::/64` by default, or [another range](nodes.md#subnets-of-the-server-network) if one of these was in use on a new node; `--bridge-ipv4-subnet`, `--bridge-ipv6-subnet`). The daemon enforces S-15 in its own nftables table `inet halvo`: traffic from `halvo0` to the host is dropped (every host port, the daemon and panel included), and forwarding to link-local, metadata and the panel's non-public addresses is dropped. It verifies the table after every change and every 10 seconds; a deviation quarantines the containers.
 
 - Do not flush the nftables ruleset or let another firewall manager delete the `inet halvo` table; the affected servers stop until the daemon has restored and verified it.
 - Containers on the bridge reach each other (for example Velocity and its backend servers) and the internet. There is no host port publishing beyond the servers' ports.

@@ -18448,7 +18448,7 @@ components:
         values:
           type: "object"
           additionalProperties: false
-          maxProperties: 74
+          maxProperties: 72
           properties:
             databases.client_creation_enabled:
               oneOf:
@@ -18730,22 +18730,6 @@ components:
               oneOf:
                 - {"type": "boolean", "description": "SPEC-0016 D28, D37: the console bridge of the compatibility API."}
                 - type: "null"
-            daemon.connect_timeout:
-              oneOf:
-                -
-                  type: "integer"
-                  minimum: 1
-                  maximum: 60
-                -
-                  type: "null"
-            daemon.request_timeout:
-              oneOf:
-                -
-                  type: "integer"
-                  minimum: 1
-                  maximum: 600
-                -
-                  type: "null"
             files.pull_enabled:
               oneOf:
                 -
@@ -19589,7 +19573,7 @@ components:
         key:
           type: "string"
           maxLength: 96
-          enum: ["activity.retention_days", "activity.show_admin_on_servers", "api.rate_limit.application", "api.rate_limit.client", "api.rate_limit.session", "app.avatars.provider", "app.avatars.upload", "app.debug", "app.default_console_font", "app.default_locale", "app.default_navigation", "app.name", "app.public_url", "app.units", "auth.captcha", "auth.captcha.pow_difficulty", "auth.mfa_required", "auth.password_login", "auth.recaptcha.site_key", "auth.turnstile.site_key", "backups.throttle_limit", "backups.throttle_period", "compat.cors_origins", "compat.enabled", "compat.websocket.enabled", "daemon.connect_timeout", "daemon.request_timeout", "files.pull_enabled", "logs.retention_days", "mail.allow_private_network", "mail.encryption", "mail.from_address", "mail.from_name", "mail.host", "mail.notify.backup_finished", "mail.notify.install_finished", "mail.notify.password_changed", "mail.notify.reinstall_finished", "mail.notify.restore_finished", "mail.notify.subuser_added", "mail.notify.subuser_removed", "mail.notify.transfer_finished", "mail.port", "mail.username", "security.edge", "security.trusted_proxies", "servers.description_editable", "transfers.concurrency", "update.base_url", "update.channel", "webhooks.allow_private_network", "webhooks.retention_days", "databases.client_creation_enabled", "databases.prefer_local_hosts", "files.editor_max_bytes", "schedules.task_limit", "mail.transport", "mail.mailgun_domain", "mail.mailgun_region", "integrations.paste.allow_private_network", "integrations.paste.enabled", "integrations.paste.preset", "integrations.paste.url", "integrations.telemetry.allow_private_network", "integrations.telemetry.enabled", "integrations.telemetry.preset", "integrations.telemetry.url"]
+          enum: ["activity.retention_days", "activity.show_admin_on_servers", "api.rate_limit.application", "api.rate_limit.client", "api.rate_limit.session", "app.avatars.provider", "app.avatars.upload", "app.debug", "app.default_console_font", "app.default_locale", "app.default_navigation", "app.name", "app.public_url", "app.units", "auth.captcha", "auth.captcha.pow_difficulty", "auth.mfa_required", "auth.password_login", "auth.recaptcha.site_key", "auth.turnstile.site_key", "backups.throttle_limit", "backups.throttle_period", "compat.cors_origins", "compat.enabled", "compat.websocket.enabled", "files.pull_enabled", "logs.retention_days", "mail.allow_private_network", "mail.encryption", "mail.from_address", "mail.from_name", "mail.host", "mail.notify.backup_finished", "mail.notify.install_finished", "mail.notify.password_changed", "mail.notify.reinstall_finished", "mail.notify.restore_finished", "mail.notify.subuser_added", "mail.notify.subuser_removed", "mail.notify.transfer_finished", "mail.port", "mail.username", "security.edge", "security.trusted_proxies", "servers.description_editable", "transfers.concurrency", "update.base_url", "update.channel", "webhooks.allow_private_network", "webhooks.retention_days", "databases.client_creation_enabled", "databases.prefer_local_hosts", "files.editor_max_bytes", "schedules.task_limit", "mail.transport", "mail.mailgun_domain", "mail.mailgun_region", "integrations.paste.allow_private_network", "integrations.paste.enabled", "integrations.paste.preset", "integrations.paste.url", "integrations.telemetry.allow_private_network", "integrations.telemetry.enabled", "integrations.telemetry.preset", "integrations.telemetry.url"]
         value:
           oneOf:
             -

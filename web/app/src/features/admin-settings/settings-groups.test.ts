@@ -25,8 +25,6 @@ const NOT_SHOWN_YET: readonly SettingKey[] = [
   "compat.cors_origins",
   "compat.enabled",
   "compat.websocket.enabled",
-  "daemon.connect_timeout",
-  "daemon.request_timeout",
 ];
 
 /** An enum with a single value is no question. */
@@ -99,9 +97,9 @@ describe("settings sections", () => {
 
     // Task: TASK-0614 AC-06
     it("show the compatible API next to the rate limits, with its switch first", () => {
-      HIDDEN_PREFIXES.splice(0, HIDDEN_PREFIXES.length, "daemon.", "compat.");
+      HIDDEN_PREFIXES.splice(0, HIDDEN_PREFIXES.length, "compat.");
       expect(compatShown()).toBe(false);
-      HIDDEN_PREFIXES.splice(0, HIDDEN_PREFIXES.length, "daemon.");
+      HIDDEN_PREFIXES.length = 0;
       expect(compatShown()).toBe(true);
       expect(shownAreas().find((area) => area.id === "network")?.sections).toEqual([
         "proxies",
@@ -185,7 +183,6 @@ describe("settings sections", () => {
     expect(sectionOf("security.trusted_proxies")).toBe("proxies");
     expect(sectionOf("app.units")).toBe("appearance");
     expect(sectionOf("app.name")).toBe("general");
-    expect(sectionOf("daemon.request_timeout")).toBe("daemon");
     expect(sectionOf("something.new")).toBe("general");
   });
 
