@@ -25,6 +25,7 @@ type fakeTransfers struct {
 	calls    []string
 	claimErr error
 	claiming func()     // runs while the claim is not journaled yet
+	canceled func()     // runs once a cancel is answered, before its cleanup
 	stream   chan error // AwaitStream returns its value
 	outState daemonv1.ServerState
 }
@@ -105,6 +106,9 @@ func (f *fakeTransfers) CancelState(ctx context.Context, id, transferID string) 
 	return daemonv1.CancelTransferState_CANCEL_TRANSFER_STATE_STAGING, j, nil
 }
 func (f *fakeTransfers) Tombstone(ctx context.Context, transferID, serverID string) error {
+	if f.canceled != nil {
+		f.canceled()
+	}
 	return f.s.AddTransferTombstone(ctx, transferID, serverID, time.Now())
 }
 func (f *fakeTransfers) Canceled(ctx context.Context, transferID string) bool {
@@ -352,6 +356,42 @@ func TestTransferSourceCancel(t *testing.T) {
 		}
 		want(t, d.do(t, "start", 1), "done", "")
 		_ = f
+	})
+}
+
+// D37: a cancel that waits behind a claim which fails late still runs its
+// cleanup and reports it. The failed claim leaves a server this node does not
+// know, and such a server's actor may end once nobody waits for it: not while
+// it works on the cancel.
+func TestTransferCancelAfterALateClaimFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d, f := transferHarness(t)
+		defer d.close()
+		spec, trf, ctx := testSpec(), ids.New(ids.Transfer), context.Background()
+		release, answered := make(chan struct{}), make(chan struct{})
+		f.claimErr = context.DeadlineExceeded
+		f.claiming = func() {
+			must(t, d.s.SaveTransfer(ctx, &store.TransferJournal{TransferID: trf, ServerID: spec.GetServerId(), Side: store.TransferTarget, Attempt: 1, Phase: store.TransferFailed}, nil))
+			<-release
+		}
+		f.canceled = func() { <-answered }
+		if _, err := d.m.Submit(ctx, transferCommand(prepareFor(spec, trf))); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("the claim answered in time", err)
+		}
+		cancel := transferCommand(&daemonv1.CancelTransfer{TransferId: trf, ServerId: spec.GetServerId()})
+		go func() {
+			defer close(answered)
+			if reply, err := d.m.Submit(ctx, cancel); err != nil || reply.GetCommandAccepted() == nil {
+				t.Errorf("cancel reply %v %v", reply, err)
+			}
+		}()
+		synctest.Wait() // the cancel waits in the mailbox
+		close(release)
+		synctest.Sleep(time.Minute)
+		want(t, d.result(t, cancel), "done", "")
+		if got := f.list(); !slices.Contains(got, "delete-server") {
+			t.Fatal("no cleanup", got)
+		}
 	})
 }
 

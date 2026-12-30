@@ -662,6 +662,12 @@ func (a *actor) wait(tick <-chan time.Time) (retired bool, err error) {
 }
 
 func (a *actor) accept(req request) error {
+	// The actor of a server this node does not know may end once nobody waits
+	// for it. That was decided before this command: its caller leaves with the
+	// answer, and the work can begin only then.
+	a.manager.mu.Lock()
+	a.reapable = false
+	a.manager.mu.Unlock()
 	if a.record.ObservationFailed && !a.restoreBlocked {
 		return reject(req, runtime.Failure("runtime_failed"))
 	}
