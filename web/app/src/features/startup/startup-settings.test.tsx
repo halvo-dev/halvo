@@ -3,7 +3,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Schemas } from "@/lib/api";
-import { makeServer, makeServerStartup, OWNER_PERMISSIONS } from "@/mocks/fixtures";
+import { longValueList } from "@/mocks/egg-catalog";
+import {
+  makeServer,
+  makeServerStartup,
+  makeStartupVariable,
+  OWNER_PERMISSIONS,
+} from "@/mocks/fixtures";
 import { json, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server as network } from "@/test/msw";
@@ -58,6 +64,33 @@ describe("/servers/$serverId/startup (D27, P-UI-11)", () => {
     expect(screen.getByLabelText("Server jar file")).toHaveAttribute("readonly");
     expect(screen.getByLabelText("Server jar file")).toHaveAccessibleDescription(
       /Read only: set by an admin\./,
+    );
+  });
+
+  // Task: TASK-0703 AC-03: the list has every value, its hint stays short.
+  it("offers every value of a long list and names only some in its hint", async () => {
+    signIn();
+    const startup = makeServerStartup();
+    const buildType = makeStartupVariable({
+      env_name: "BUILD_TYPE",
+      name: "Build type",
+      description: "",
+      value: "stable",
+    });
+    buildType.rules = {
+      ...buildType.rules,
+      type: "enum",
+      required: true,
+      minimum: null,
+      maximum: null,
+      values: longValueList(),
+    };
+    serve(OWNER_PERMISSIONS, { ...startup, variables: [...startup.variables, buildType] });
+    renderApp(`/servers/${SERVER_ID}/startup`);
+    const select = await screen.findByLabelText("Build type");
+    expect(within(select).getAllByRole("option")).toHaveLength(256);
+    expect(select).toHaveAccessibleDescription(
+      "BUILD_TYPE · One of 256 values: stable, experimental, map_001, map_002, map_003, …, required",
     );
   });
 

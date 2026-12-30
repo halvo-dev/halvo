@@ -222,7 +222,7 @@ var outsideReads = []outsideRead{
 	{Package: "internal/panel/backups", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports the egg corpus"},
 	{Package: "internal/panel/eggs", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports two eggs of the corpus"},
 	{Package: "internal/panel/eggs/export", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "exports the egg corpus"},
-	{Package: "internal/panel/eggs/importer", Reads: globs{"internal/panel/eggs/format/testdata/**"}, Why: "shares the format's fixtures"},
+	{Package: "internal/panel/eggs/importer", Reads: globs{"internal/panel/eggs/format/testdata/**", "web/app/src/features/eggs/egg-model.ts"}, Why: "shares the format's fixtures, and compares its limit with the one of the egg editor"},
 	{Package: "internal/daemon/egg/configfile", Reads: globs{"internal/panel/eggs/format/testdata/**"}, Why: "shares the format's fixtures"},
 	{Package: "internal/daemon/runtime/docker", Reads: globs{"test/images/**"}, Why: "builds the test images"},
 	{Package: "internal/shared/recovery", Reads: globs{"docs/licenses.md"}, Why: "the word list's license entry"},

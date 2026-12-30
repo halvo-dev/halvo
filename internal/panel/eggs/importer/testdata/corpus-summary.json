@@ -2602,19 +2602,27 @@
   },
   {
     "file": "pelican-eggs-games-steamcmd/sourcecoop--egg-pterodactyl-source-coop.json",
-    "format": "",
-    "encoding": "",
-    "outcome": "rejected",
-    "reason": "An in: rule has more than 64 values.",
-    "codes": []
+    "format": "PTDL_v2",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
   },
   {
     "file": "pelican-eggs-games-steamcmd/sourcecoop--egg-source-coop.json",
-    "format": "",
-    "encoding": "",
-    "outcome": "rejected",
-    "reason": "An in: rule has more than 64 values.",
-    "codes": []
+    "format": "PLCN_v1",
+    "encoding": "json",
+    "outcome": "clean",
+    "codes": [
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "info:script_normalized",
+      "warning:rule_conflict"
+    ]
   },
   {
     "file": "pelican-eggs-games-steamcmd/space_engineers--default--egg-pterodactyl-space-engineers.json",

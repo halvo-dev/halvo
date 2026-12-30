@@ -148,6 +148,8 @@ export const FEATURES: readonly EggFeature[] = [
   "steam_disk_space",
   "hytale_oauth",
 ];
+/** maxItems of EggVariableRules.values in the contract; a Go test compares the two. */
+export const MAX_ENUM_VALUES = 256;
 export const STOP_SIGNALS: readonly EggStopSignal[] = ["SIGTERM", "SIGINT"];
 
 const numberText = (value: number | null | undefined): string =>

@@ -16049,6 +16049,11 @@ msgstr "One line, up to 1,024 bytes, as typed in the console."
 msgid "One of"
 msgstr "One of"
 
+#. placeholder {0}: n(values.length)
+#: src/features/eggs/egg-preview.tsx
+msgid "One of {0} values: {first}, …"
+msgstr "One of {0} values: {first}, …"
+
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "One of the chosen allocations cannot be used for this server."
 msgstr "One of the chosen allocations cannot be used for this server."
@@ -16085,7 +16090,7 @@ msgstr "One of the servers already has a transfer that has not finished."
 msgid "One of these forms:"
 msgstr "One of these forms:"
 
-#. placeholder {0}: rules.values.map((v) => (v === "" ? '""' : v)).join(", ")
+#. placeholder {0}: values.join(", ")
 #: src/features/eggs/egg-preview.tsx
 msgid "One of: {0}"
 msgstr "One of: {0}"

@@ -125,6 +125,37 @@ func TestPelicanLimits(t *testing.T) {
 	}
 }
 
+// A list of 256 values comes back from both upstream formats while its rule is
+// at most as long as the importer takes. One byte more, and the report says that
+// the list is left out.
+//
+// Task: TASK-0703
+func TestLongListRoundTrip(t *testing.T) {
+	for over, representable := range []bool{true, false} {
+		list := make([]string, format.MaxEnumValues)
+		for i := range list {
+			list[i] = fmt.Sprintf("m%03d", i)
+		}
+		for i := 0; len("in:"+strings.Join(list, ",")) < importer.MaxRuleBytes+over; i++ {
+			list[i%len(list)] += "x"
+		}
+		def := base()
+		def.Variables = append(def.Variables, format.Variable{EnvName: "MAP", Name: "Map", Default: list[2], UserAccess: "write",
+			Rules: format.Rules{Type: "enum", Required: true, Patterns: []string{}, Values: list}})
+		valid(t, def)
+		pointer := fmt.Sprintf("/variables/%d/rules/values", len(def.Variables)-1)
+		for _, v := range variants() {
+			report := export.ReportOf(input(def), v.opt)
+			if v.opt.Format != export.FormatHalvo && reported(def, v.opt.Format, pointer) == representable {
+				t.Errorf("%s, %d bytes over: report %v", v, over, report.Lossy)
+			}
+			if errs := roundTrip(t, def, v, report); len(errs) != 0 {
+				t.Errorf("%s, %d bytes over: %s", v, over, strings.Join(errs, "; "))
+			}
+		}
+	}
+}
+
 // Laravel reads the list of in: as CSV: a value that starts with
 // a quote loses it or swallows the values after it.
 //

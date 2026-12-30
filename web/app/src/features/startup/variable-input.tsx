@@ -42,7 +42,7 @@ export function VariableInput({
   note?: ReactNode;
 }) {
   const { t } = useLingui();
-  const rulesSummary = useRulesSummary();
+  const rulesSummary = useRulesSummary({ hint: true });
   const rules = variable.rules;
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;

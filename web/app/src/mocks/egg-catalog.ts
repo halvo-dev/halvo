@@ -6,6 +6,12 @@
 import type { EggIndexSource, EggRecord } from "@/lib/api";
 import { makeEggRecord, makePaperDefinition, makeVariable } from "@/mocks/fixtures";
 
+/** 256 values, the bound of a list rule: two known ones, then maps with a long last name. */
+export function longValueList(): string[] {
+  const maps = Array.from({ length: 253 }, (_, i) => `map_${String(i + 1).padStart(3, "0")}`);
+  return ["stable", "experimental", ...maps, `zz_${"unbreakable".repeat(20)}`];
+}
+
 function egg(
   index: number,
   name: string,

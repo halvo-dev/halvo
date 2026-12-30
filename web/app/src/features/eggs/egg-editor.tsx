@@ -34,6 +34,7 @@ import {
   fromDraft,
   keepsArguments,
   losesRuntime,
+  MAX_ENUM_VALUES,
   STOP_SIGNALS,
   toDraft,
 } from "@/features/eggs/egg-model";
@@ -1514,7 +1515,8 @@ function VariableEditor({
         value={variable.description}
         onChange={(description) => onChange({ ...variable, description })}
         rows={2}
-        className="sm:col-span-2 xl:row-span-2"
+        // It fills the height of the rules beside it, but not that of a list of values.
+        className={cn("sm:col-span-2 xl:row-span-2", rules.type === "enum" && "self-start")}
       />
       <SelectField
         pointer={`${r}/type`}
@@ -1626,7 +1628,7 @@ function VariableEditor({
             create={() => ""}
             itemName={(n) => t`allowed value ${n}`}
             addLabel={t`Add allowed value`}
-            max={64}
+            max={MAX_ENUM_VALUES}
             renderItem={(item, index, update) => (
               <TextField
                 pointer={`${r}/values/${index}`}

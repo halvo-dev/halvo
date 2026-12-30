@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/shared/strictjson"
 
 	"go.yaml.in/yaml/v4"
@@ -21,12 +22,12 @@ import (
 const (
 	MaxSourceBytes   = 2 << 20 // the exportEgg bound, so every export imports back (ADR-0048 §1.5)
 	MaxDepth         = 32
-	MaxNodes         = 20000
+	MaxNodes         = 25000 // the export of the largest valid egg has about 22 000 (ADR-0048 §1.5)
 	MaxEmbeddedBytes = 256 << 10
 	MaxSafeInteger   = 1<<53 - 1
 	MaxRules         = 64
-	MaxRuleBytes     = 1024
-	MaxInValues      = 64
+	MaxRuleBytes     = 2 << 10              // a pattern in a rule has its own bound, MaxPatternBytes
+	MaxInValues      = format.MaxEnumValues // an in: rule becomes the values of an enum
 	MaxIssues        = 500
 	Deadline         = 2 * time.Second
 )
@@ -133,7 +134,7 @@ func (b *budget) node(depth int) error {
 	}
 	b.nodes++
 	if b.nodes > MaxNodes {
-		return invalid("The source has more than 20000 nodes.")
+		return invalid("The source has more than 25000 nodes.")
 	}
 	return b.tick()
 }

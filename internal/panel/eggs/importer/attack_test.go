@@ -174,8 +174,9 @@ func TestAttackLimits(t *testing.T) {
 	nodes := func(n int) []byte {
 		return []byte(`{"meta":{"version":"PTDL_v2"},"x":[` + strings.TrimSuffix(strings.Repeat("0,", n), ",") + "]}")
 	}
-	accept(t, nodes(20000-4))
-	rejectWith(t, nodes(20000-3), "more than 20000 nodes")
+	accept(t, nodes(19999-4)) // below the limit of 20 000 before lists of 256 values
+	accept(t, nodes(25000-4))
+	rejectWith(t, nodes(25000-3), "more than 25000 nodes")
 	// Embedded JSON strings: ≤ 256 KiB, depth cumulative (the string sits at
 	// depth 3: root, config, files).
 	embedded := func(s string) []byte {
@@ -198,16 +199,16 @@ func TestAttackLimits(t *testing.T) {
 	rejectWith(t, ints("-9007199254740992"), "outside ±(2^53 − 1)")
 	rejectWith(t, ints("1e300"), "outside ±(2^53 − 1)")
 	rejectWith(t, []byte("meta: {version: PTDL_v2}\nx: 9007199254740992\n"), "outside ±(2^53 − 1)")
-	// Laravel rules: ≤ 64 per variable, each ≤ 1 KiB; in: ≤ 64 values.
+	// Laravel rules: ≤ 64 per variable, each ≤ 2 KiB; in: ≤ 256 values.
 	rules := func(r any) []byte { return source(t, func(m map[string]any) { variable(m, 0)["rules"] = r }) }
 	accept(t, rules(strings.TrimSuffix(strings.Repeat("string|", 64), "|")))
 	rejectWith(t, rules(strings.TrimSuffix(strings.Repeat("string|", 65), "|")), "more than 64 rules")
 	long := func(n int) string { return "regex:/" + strings.Repeat("a", n-8) + "/" }
-	if len(long(1024)) != 1024 {
+	if len(long(2048)) != 2048 {
 		t.Fatal("long")
 	}
-	accept(t, rules([]any{"required", long(1024)}))
-	rejectWith(t, rules([]any{"required", long(1025)}), "longer than 1 KiB")
+	accept(t, rules([]any{"required", long(2048)}))
+	rejectWith(t, rules([]any{"required", long(2049)}), "longer than 2 KiB")
 	in := func(n int) string {
 		v := make([]string, n)
 		for i := range v {
@@ -215,8 +216,8 @@ func TestAttackLimits(t *testing.T) {
 		}
 		return "in:" + strings.Join(v, ",")
 	}
-	accept(t, rules(in(64)))
-	rejectWith(t, rules(in(65)), "more than 64 values")
+	accept(t, rules(in(256)))
+	rejectWith(t, rules(in(257)), "more than 256 values")
 	// Issues: ≤ 500, then issues_truncated; the counts are complete.
 	many := source(t, func(m map[string]any) {
 		var f []any
