@@ -8583,7 +8583,7 @@ type ApiKey struct {
 	Description string     `json:"description"`
 	ExpiresAt   *time.Time `json:"expires_at"`
 
-	// Format SPEC-0016 D5. halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented, no route accepts such a key.
+	// Format SPEC-0016 D5. halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. A resource of that API that is not built yet refuses every request.
 	Format *ApiKeyFormat `json:"format,omitempty"`
 
 	// Id An API key's ID (D85); the 8-character prefix is a separate field.
@@ -8636,7 +8636,7 @@ type ApiKeyCreated struct {
 	Description string            `json:"description"`
 	ExpiresAt   *time.Time        `json:"expires_at"`
 
-	// Format SPEC-0016 D5. halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented, no route accepts such a key.
+	// Format SPEC-0016 D5. halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. A resource of that API that is not built yet refuses every request.
 	Format *ApiKeyFormat `json:"format,omitempty"`
 
 	// Id An API key's ID (D85); the 8-character prefix is a separate field.
@@ -8657,7 +8657,7 @@ type ApiKeyCreated struct {
 // ApiKeyCreatedKind defines model for ApiKeyCreated.Kind.
 type ApiKeyCreatedKind string
 
-// ApiKeyFormat SPEC-0016 D5. halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. Until that API is implemented, no route accepts such a key.
+// ApiKeyFormat SPEC-0016 D5. halvo is the native format. A key in the format pterodactyl or pelican works only on the compatibility API of that panel and never on the native API, and a native key never works there. A resource of that API that is not built yet refuses every request.
 type ApiKeyFormat string
 
 // ApiKeyID An API key's ID (D85); the 8-character prefix is a separate field.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/auth"
+	authhttp "github.com/halvo/halvo/internal/panel/auth/http"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
@@ -185,14 +187,31 @@ func TestAttackCompatKeyCreation(t *testing.T) {
 	}
 }
 
-// A key in another format is refused on the native API like a key that never
-// existed: same status, code and text, and nothing of it is echoed or logged.
+// A key in another format is refused by the native authentication like a key
+// that never existed: same status, code and text, and nothing of it is echoed
+// or logged. The dispatcher of the compatible API answers such a key before
+// (TASK-0527), so the test calls the handlers themselves; the way through the
+// whole panel is TestAttackCompatKeyOpensNoNativeOperation of that task.
 //
 // Task: TASK-0614 negative cases 1 and 3 (T-A06)
 func TestAttackCompatKeyOnNativeAPI(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("compatnative", true)
 	m := &keyMaker{p, sudoLogin(t, p, root)}
+	mux := http.NewServeMux()
+	native := authhttp.New(p.App.Auth, p.Logger).WithAuthorizer(p.App.Authz).RequireSession(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("%s was reached", r.URL.Path)
+	}))
+	for _, pattern := range []string{"/api/client/servers", "/api/client/servers/{server_id}", "/api/application/nodes", "/api/application/users", accountKeysPath} {
+		mux.Handle("GET "+pattern, native)
+	}
+	do := func(path, key string) paneltest.Response {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		r.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return paneltest.Response{Status: w.Code, Header: w.Header(), Body: w.Body.Bytes()}
+	}
 	answer := func(res paneltest.Response) string {
 		var body map[string]any
 		res.JSON(t, &body)
@@ -207,13 +226,13 @@ func TestAttackCompatKeyOnNativeAPI(t *testing.T) {
 	paths := []string{"/api/client/servers", "/api/client/servers/srv_00000000000000000000000000", "/api/application/nodes", "/api/application/users"}
 	unknown := map[string]string{}
 	for _, path := range paths {
-		unknown[path] = answer(p.Do(paneltest.Request{Method: http.MethodGet, Path: path, Headers: bearerHeader("halvo_k_" + strings.Repeat("a", 40))}))
+		unknown[path] = answer(do(path, "halvo_k_"+strings.Repeat("a", 40)))
 	}
 	for _, c := range compatKeyRoutes {
 		var k openapi.ApiKeyCreated
 		m.create(c.path, compatKeyBody(c.path, c.format)).JSON(t, &k)
 		for _, path := range paths {
-			res := p.Do(paneltest.Request{Method: http.MethodGet, Path: path, Headers: bearerHeader(*k.Key)})
+			res := do(path, *k.Key)
 			if res.Status != http.StatusUnauthorized || res.Code() != string(apierrors.TokenInvalid) || answer(res) != unknown[path] {
 				t.Errorf("%s on %s: %d %s, want the answer to an unknown key %s", c.prefix, path, res.Status, res.Body, unknown[path])
 			}
@@ -222,7 +241,7 @@ func TestAttackCompatKeyOnNativeAPI(t *testing.T) {
 			}
 		}
 		// A class that no key reaches refuses it before reading it.
-		if res := p.Do(paneltest.Request{Method: http.MethodGet, Path: accountKeysPath, Headers: bearerHeader(*k.Key)}); res.Status != http.StatusForbidden || res.Code() != "api_key_not_allowed" {
+		if res := do(accountKeysPath, *k.Key); res.Status != http.StatusForbidden || res.Code() != "api_key_not_allowed" {
 			t.Errorf("%s on the key list: %d %s", c.prefix, res.Status, res.Body)
 		}
 		if strings.Contains(p.Logs.String(), (*k.Key)[16:]) {

@@ -33,6 +33,10 @@ import (
 	authzjobs "github.com/halvo/halvo/internal/panel/authz/jobs"
 	"github.com/halvo/halvo/internal/panel/backups"
 	backupshttp "github.com/halvo/halvo/internal/panel/backups/http"
+	"github.com/halvo/halvo/internal/panel/compat"
+	"github.com/halvo/halvo/internal/panel/compat/core"
+	"github.com/halvo/halvo/internal/panel/compat/datapath"
+	"github.com/halvo/halvo/internal/panel/compat/identity"
 	"github.com/halvo/halvo/internal/panel/databases"
 	databaseshttp "github.com/halvo/halvo/internal/panel/databases/http"
 	"github.com/halvo/halvo/internal/panel/eggindex"
@@ -736,6 +740,10 @@ func New(o Options) (*App, error) {
 	if err := a.wireIntegrations(o); err != nil { // SPEC-0010 D56 (TASK-0543)
 		return nil, err
 	}
+	compatIDs, err := identity.New(o.Pool, o.Clock, core.PanelSettings{Service: a.Settings}.Enabled) // SPEC-0016 D13 (TASK-0527)
+	if err != nil {
+		return nil, err
+	}
 	cfg := &river.Config{Logger: o.Logger}
 	if o.Workers > 0 {
 		workers := river.NewWorkers()
@@ -751,6 +759,7 @@ func New(o Options) (*App, error) {
 		activity.Register(workers, a.ActivityMaintenance)
 		mail.Register(workers, a.MailDelivery)
 		webhooks.Register(workers, a.WebhookDeliverer)
+		identity.Register(workers, compatIDs)
 		cfg.Workers = workers
 		cfg.Queues = riverQueues(o.Workers)
 		cfg.PeriodicJobs = append(append(append(jobs.Periodic(), eggsjobs.Periodic()...), authzjobs.Periodic()...), river.NewPeriodicJob(river.PeriodicInterval(5*time.Minute),
@@ -764,6 +773,7 @@ func New(o Options) (*App, error) {
 		cfg.PeriodicJobs = append(cfg.PeriodicJobs, activity.Periodic()...)
 		cfg.PeriodicJobs = append(cfg.PeriodicJobs, mail.Periodic()...)
 		cfg.PeriodicJobs = append(cfg.PeriodicJobs, webhooks.Periodic()...)
+		cfg.PeriodicJobs = append(cfg.PeriodicJobs, identity.Periodic()...)
 		a.registerAdminJobs(cfg.Workers, &cfg.PeriodicJobs) // SPEC-0010 (TASK-0093)
 		// SPEC-0012 (TASK-0114)
 		a.registerUpdateJobs(o, cfg.Workers, &cfg.PeriodicJobs)
@@ -774,6 +784,9 @@ func New(o Options) (*App, error) {
 		return nil, fmt.Errorf("app: river: %w", err)
 	}
 	inserter.client = a.River
+	if o.Workers > 0 {
+		a.syncCompatIDsOnEnable(o.Logger)
+	}
 	a.Jobs = &Jobs{river: a.River, direct: authz.NewDirectDelivery(a.Revoker)}
 
 	// SPEC-0010 (TASK-0092): admin user management over the auth owner's
@@ -819,6 +832,12 @@ func New(o Options) (*App, error) {
 	}
 	nodesHTTP := infrahttp.New(a.Infra, a.Authz, o.Logger)
 	nodesHTTP.SetResources(a.Servers)
+	compatAPI, err := compat.New(compat.Config{ // SPEC-0016 (TASK-0527)
+		Services: a.compatServices(o, initialURL, activityReader, compatIDs), Pool: o.Pool, Maintenance: maintenanceGate{a}.Active,
+	})
+	if err != nil {
+		return nil, err
+	}
 	a.Handler, err = httpapi.New(httpapi.Config{
 		Logger: o.Logger, PublicURL: o.PublicURL, Version: version.Version,
 		Auth:      authhttp.New(a.Auth, o.Logger).WithAuthorizer(a.Authz).WithExportSources(a.exportSources(o.Pool, activityReader)).WithAvatars(a.Avatars),
@@ -852,7 +871,7 @@ func New(o Options) (*App, error) {
 		Uploads:   logupload.NewHandlers(a.Uploads, a.Authz, o.Logger),
 		Telemetry: telemetry.NewHandlers(a.Telemetry, a.Authz, o.Logger),
 		// SPEC-0012 (TASK-0114): the update operations and maintenance.
-		Platform: platformOps, Maintenance: maintenanceGate{a},
+		Platform: platformOps, Maintenance: maintenanceGate{a}, Compat: compatAPI,
 		// SPEC-0010 D28, D39 (TASK-0092): the settings-backed proxy
 		// configuration of the one client-IP resolver.
 		ClientIP: admin.NewProxyConfig(a.Settings, o.Clock, o.Logger),
@@ -864,6 +883,33 @@ func New(o Options) (*App, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+// compatServices are the native services behind the compatible API.
+func (a *App) compatServices(o Options, initialURL *url.URL, reader *activity.Reader, identities *identity.Service) *core.Services {
+	return &core.Services{
+		Logger: o.Logger, Clock: o.Clock,
+		PublicURL: func(ctx context.Context) (*url.URL, error) { return a.Settings.PublicURL(ctx, nil, initialURL, o.Dev) },
+		Auth:      a.Auth, Authz: a.Authz, Settings: a.Settings, AdminUsers: a.AdminUsers, Roles: a.Roles, Subusers: a.Subusers,
+		Infra: a.Infra, Servers: a.Servers, Eggs: a.Eggs, Databases: a.Databases, Backups: a.Backups, Schedules: a.Schedules,
+		Webhooks: a.Webhooks, Activity: reader, Identity: identities, Files: datapath.New(o.Logger, o.Clock, a.Servers, a.Infra),
+	}
+}
+
+// syncCompatIDsOnEnable numbers what exists as soon as the compatible API is
+// switched on (SPEC-0016 D14); otherwise the periodic job would do it up to
+// five minutes later.
+func (a *App) syncCompatIDsOnEnable(logger *slog.Logger) {
+	a.Settings.AddCommitListener(func(keys []string) {
+		if !slices.Contains(keys, string(gensettings.CompatEnabled)) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := a.River.Insert(ctx, identity.SyncArgs{}, nil); err != nil {
+			logger.WarnContext(ctx, "compat: the numbers follow with the periodic job", "error", err)
+		}
+	})
 }
 
 // sessionLimit counts session requests per user in fixed one-minute

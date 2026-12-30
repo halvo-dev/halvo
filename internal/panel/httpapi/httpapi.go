@@ -69,6 +69,15 @@ type Origins interface {
 	EnrolledOrigins(ctx context.Context) ([]string, error)
 }
 
+// Compat is the compatible API: Wrap puts its dispatcher in front of the
+// native API, which gets every request without a compatible key unchanged
+// (SPEC-0016 D1); Mount adds its paths outside of /api/, in front of the web
+// interface.
+type Compat interface {
+	Wrap(native http.Handler) http.Handler
+	Mount(mux *http.ServeMux, web http.Handler)
+}
+
 // Mounter installs extra routes (NodeLink) on the root mux.
 type Mounter interface {
 	Mount(mux *http.ServeMux)
@@ -122,6 +131,9 @@ type Config struct {
 	// Maintenance is the SPEC-0012 D13 gate (TASK-0114); nil is never in
 	// maintenance.
 	Maintenance MaintenanceGate
+	// Compat is the API that is compatible with Pterodactyl and Pelican
+	// (SPEC-0016, TASK-0527); nil: the native API only.
+	Compat Compat
 }
 
 // MaintenanceGate is the self-update maintenance mode (SPEC-0012 D13,
@@ -286,13 +298,19 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.NodeLink != nil {
 		cfg.NodeLink.Mount(root)
 	}
-	root.Handle("/api/", cop.Handler(api))
+	native, web := cop.Handler(api), cop.Handler(webui.LocalizedHandler(cfg.UI, cfg.Locale))
+	if cfg.Compat != nil {
+		cfg.Compat.Mount(root, web)
+		root.Handle("/api/", cfg.Compat.Wrap(native))
+	} else {
+		root.Handle("/api/", native)
+	}
 	// SPEC-0010 D11, D17: the generated table's public routes outside /api/
 	// (health probes, branding images) are exact paths through the same chain.
 	for _, path := range rootPaths() {
-		root.Handle(path, cop.Handler(api))
+		root.Handle(path, native)
 	}
-	root.Handle("/", cop.Handler(webui.LocalizedHandler(cfg.UI, cfg.Locale)))
+	root.Handle("/", web)
 	// SPEC-0010 D28, D39 (TASK-0092): every consumer below reads the
 	// resolved origin from the request context (authhttp.ClientIP); a
 	// request whose forwarding headers the resolver refuses is 400.
