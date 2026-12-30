@@ -407,8 +407,11 @@ func TestSetLimit(t *testing.T) {
 }
 
 // D7 with a real ledger: the physical check sees the other reservations on
-// (dev, 0) and the provider inside the ledger's mutex.
+// (dev, 0) and the provider inside the ledger's mutex. The amounts follow from
+// the size of the filesystem, because the tests of other packages write and
+// delete on it: what is free changes meanwhile, but is never more than that.
 func TestAdmissionWithLedger(t *testing.T) {
+	const reserve, limit = 1 << 20, 2 << 20
 	ctx := context.Background()
 	dir := t.TempDir()
 	ledger := fs.NewLedger()
@@ -418,23 +421,35 @@ func TestAdmissionWithLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := New(Config{Quota: q, Ledger: ledger, ServersDir: dir, Reserve: gib, Store: st})
+	m := New(Config{Quota: q, Ledger: ledger, ServersDir: dir, Reserve: reserve, Store: st})
 	ledger.SetCommitments(dir, m.Provider)
-	room := free - gib
-	if room <= 2<<20 || capacity < free {
-		t.Fatal("the test filesystem needs more than 1 GiB free")
+	a, b := ids.New(ids.Server), ids.New(ids.Server)
+	admit := func(what string, want error) {
+		t.Helper()
+		if err := m.Admit(ctx, b, limit); !errors.Is(err, want) {
+			t.Fatalf("%s: %v, want %v", what, err, want)
+		}
 	}
-	a := ids.New(ids.Server)
-	if err = m.Create(ctx, a, room/2, ready); err != nil {
+	admit("nothing reserved", nil)
+	r := ledger.Restore(dir, capacity)
+	admit("another reservation of the whole disk", ErrReserveExceeded)
+	r.Release()
+	admit("the reservation released", nil)
+	// A limit counts once, while it is set and after that: two thirds and one
+	// sixth of the free space fit, two thirds twice do not.
+	if err = m.Create(ctx, a, free/3*2, ready); err != nil {
 		t.Fatal(err)
 	}
-	// Another reservation of the remaining room leaves nothing for a quota.
-	r, err := ledger.Reserve(ctx, dir, gib, room-room/2-(1<<20))
-	if err != nil {
+	if r, err = ledger.Reserve(ctx, dir, reserve, free/6); err != nil {
 		t.Fatal(err)
 	}
+	r.Release()
+	// The unused limit of another server is reserved too. It is as large as the
+	// allocation allows, so only the physical check can refuse here.
+	r = ledger.Restore(dir, 1)
 	defer r.Release()
-	if err = m.Admit(ctx, ids.New(ids.Server), 2<<20); !errors.Is(err, ErrReserveExceeded) {
-		t.Fatal("other reservations ignored", err)
-	}
+	m.Track(a, capacity-reserve-limit)
+	admit("the limit of another server", ErrReserveExceeded)
+	m.Forget(a)
+	admit("the other server is gone", nil)
 }
