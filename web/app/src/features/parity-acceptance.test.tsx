@@ -110,13 +110,11 @@ describe("parity remainder acceptance in the web job", () => {
   // AC: SPEC-0014 AC-10
   it("validates IO weight, preserves focus and saves the crash policy", async () => {
     const { user } = renderApp(`/admin/servers/${SERVER}?tab=startup`);
-    const restart = await screen.findByRole("checkbox", {
-      name: /Restart the server after a crash/,
-    });
-    expect(restart).toBeChecked();
-    await user.click(restart);
-    await user.click(screen.getByRole("button", { name: "Save crash policy" }));
-    expect(await screen.findByText("Crash policy saved.")).toBeInTheDocument();
+    const restart = await screen.findByLabelText("Restart after a crash");
+    expect(restart).toHaveValue("node");
+    await user.selectOptions(restart, "off");
+    await user.click(screen.getByRole("button", { name: "Save runtime settings" }));
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     expect(screen.getByText("IO weight not supported on this node")).toBeInTheDocument();
     const weight = screen.getByLabelText("IO weight (10–1000, default 500)");
     await user.clear(weight);

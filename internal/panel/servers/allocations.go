@@ -445,6 +445,17 @@ func (s *Service) updateAllocationsTx(ctx context.Context, tx pgx.Tx, subj authz
 		if err := checkForcedEgress(srv.NetworkMode); err != nil {
 			return AllocationsResult{}, err
 		}
+		// A server that has it from before the node's Docker ran rootless
+		// keeps it until it is switched off, so its other settings can change.
+		if !srv.ForceOutgoingIP {
+			node, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
+			if err != nil {
+				return AllocationsResult{}, err
+			}
+			if !hasForcedEgress(node) {
+				return AllocationsResult{}, errForceRootless("The Docker of the server's node runs without root rights, so the node has no outgoing IP per server.")
+			}
+		}
 	}
 	if (srv.NetworkMode == NetworkMacvlan || ownAddress(current)) &&
 		(len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0 || (in.PrimarySet && !eqPtr(in.PrimaryID, srv.PrimaryAllocationID))) {

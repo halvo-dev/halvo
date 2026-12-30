@@ -15,6 +15,8 @@ import {
   AdminServerSaveRow,
   useSectionDirty,
 } from "@/features/admin-servers/admin-server-sections";
+import { forcedIpRefusal } from "@/features/admin-servers/lifecycle-model";
+import { useServerNode } from "@/features/admin-servers/server-node";
 import { PreviewSection } from "@/features/eggs/egg-preview";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { formatAddress, MacvlanBadge } from "@/features/servers/server-ui";
@@ -52,8 +54,12 @@ export function AllocationsEditor({
       : String(admin.allocation_limit),
   );
   const [force, setForce] = useState(admin.force_outgoing_ip === true);
-  // Every mode but bridge refuses a forced outgoing IP; one still set can be cleared.
-  const forceRefused = (admin.network_mode ?? "bridge") !== "bridge";
+  const node = useServerNode(server);
+  const forceRefused = forcedIpRefusal(admin.network_mode ?? "bridge", node);
+  const forceStored = admin.force_outgoing_ip === true;
+  // One still set can be cleared. On a rootless node it can also stay as it is.
+  const forceLocked =
+    forceRefused !== undefined && !force && !(forceRefused === "rootless" && forceStored);
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState("");
@@ -96,7 +102,7 @@ export function AllocationsEditor({
     if (pointer === "/allocation_limit")
       return t`Enter a whole number from 0 to 100, or leave it empty.`;
     if (pointer === "/force_outgoing_ip") {
-      return t`Forcing the outgoing IP needs a primary allocation on a concrete address that is not loopback.`;
+      return t`Forcing the outgoing IP needs a primary allocation on a concrete address that is not loopback, and a node whose Docker runs as root.`;
     }
     // The whole set would exceed the server maximum (100, D9).
     if (pointer === "/add_ids") return t`A server can have at most 100 allocations.`;
@@ -394,7 +400,7 @@ export function AllocationsEditor({
                 type="checkbox"
                 className={checkboxClass}
                 checked={force}
-                disabled={forceRefused && !force}
+                disabled={forceLocked}
                 onChange={(event) => setForce(event.currentTarget.checked)}
                 aria-invalid={errors.has("/force_outgoing_ip")}
                 aria-describedby={`${forceId}-hint${errors.has("/force_outgoing_ip") ? ` ${forceId}-error` : ""}`}
@@ -402,7 +408,18 @@ export function AllocationsEditor({
               {t`Force the outgoing IP`}
             </Label>
             <p id={`${forceId}-hint`} className="ps-6 text-sm text-muted-foreground">
-              {forceRefused ? (
+              {forceRefused === "rootless" ? (
+                forceStored ? (
+                  <Trans>
+                    Not available on this node, because its Docker runs without root rights. The
+                    server does not start until this is off.
+                  </Trans>
+                ) : (
+                  <Trans>
+                    Not available on this node, because its Docker runs without root rights.
+                  </Trans>
+                )
+              ) : forceRefused === "mode" ? (
                 <Trans>
                   Not available with the network mode of this server. The mode is on the Startup
                   tab.

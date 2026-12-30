@@ -21,20 +21,39 @@ Node self-update is enabled by default. Add `--self-update disabled` to the `nod
 
 ## The node page
 
-Select a node's name on its card to open its page. At the top, **Live usage** (**Aktuelle Auslastung**) shows CPU, memory and data disk charts. Below, from 1280 px wide, the state of the node fills the left column and its configuration the right one; on narrower screens the right column follows the left one.
+Select a node's name on its card to open its page. Warnings, for example about soft disk limits, are at the top. The page has four tabs:
 
-| Left column (state) | Right column (configuration) |
+| Tab | Contents |
 |---|---|
-| **Daemon report** (**Bericht des Daemons**) | **Runtime report** (**Laufzeitbericht**) |
-| **Allocation** (**Zuteilung**) | **Tags** |
-| **CPU cores** (**CPU-Kerne**) | **Maintenance mode** (**Wartungsmodus**) |
-| **Checks** (**Prüfungen**) | **Settings** (**Einstellungen**): overallocation, reserved cores, memory reserve |
-| **Reachability from this browser** (**Erreichbarkeit aus diesem Browser**) | **Change the panel address or certificate pin** (**Panel-Adresse oder Zertifikatbindung ändern**) |
-| **Host** (quota mode, userland proxy, transparent huge pages, user namespaces) | **Macvlan network** (**Macvlan-Netzwerk**) |
-| **Storage migrations** (**Speichermigrationen**) | **Decommission node** (**Knoten stilllegen**), with **Delete node…** |
-| **Servers on this node** (**Server auf diesem Knoten**) | |
-| **Ports and allocations** (**Adressen und Ports**), a link to the node's ports page | |
-| **Backups** | |
+| **Overview** (**Übersicht**) | Live usage, the checks, what the servers have been given of the node, the CPU cores, technical details of the daemon and the host, [Docker storage](#docker-storage) and the [diagnostics bundle](#diagnostics-bundle) |
+| **Ports** | The addresses and ports that servers can use, see [Ports](#ports), and the [macvlan pool](mounts-and-macvlan.md#turning-macvlan-on) |
+| **Servers** (**Server**) | The servers on the node and [power for all of them](servers.md#power-for-many-servers) |
+| **Settings** (**Einstellungen**) | Everything you can change, in the sections below |
+
+| Section of the settings | Described under |
+|---|---|
+| **General** (**Allgemein**) | [General](#general) and [Changing the name or the address](#changing-the-name-or-the-address) |
+| **Capacity** (**Kapazität**) | [Capacity](#capacity) |
+| **Container defaults** (**Container-Standardwerte**) | [Container defaults](#container-defaults) and [MTU of the server network](#mtu-of-the-server-network) |
+| **Server defaults** (**Server-Standardwerte**) | [Server defaults](#server-defaults) |
+| **SFTP and uploads** (**SFTP und Uploads**) | [SFTP limits and key-only login](#sftp-limits-and-key-only-login) and [Upload limit](#upload-limit) |
+| **Downloads from a URL** (**Downloads von einer URL**) | [Pulling files from a URL](#pulling-files-from-a-url) |
+| **Daemon** | [Daemon settings](#daemon-settings) and [Behind a reverse proxy](#behind-a-reverse-proxy) |
+| **Backups** | [Backup settings of a node](backups.md#backup-settings-of-a-node) |
+| **Backup downloads** (**Backup-Downloads**) | [SHA-256 of a backup archive](backups.md#sha-256-of-a-backup-archive) |
+| **Panel address** (**Adresse des Panels**) | [Panel and nodes on different host names](tls-and-domains.md#panel-and-nodes-on-different-host-names) |
+| **Maintenance mode** (**Wartungsmodus**) | [Node maintenance mode](#node-maintenance-mode) |
+| **Decommission node** (**Knoten stilllegen**), root admins only | [Moving or removing a node](#moving-or-removing-a-node) |
+
+You need `admin.nodes.read` to see the page and `admin.nodes.manage` to change it.
+
+### General
+
+- **Description** (**Beschreibung**): up to 500 characters that only admins see, for example the location.
+- **Public** (**Öffentlich**): automatic placement may put new servers on the node. When off, the node only gets the servers that an admin places on it. Existing servers stay.
+- **SFTP alias** (**SFTP-Alias**): a host name that users see for SFTP instead of the node's address. Port and host key stay the same.
+- **Tags**: up to 16, for example `eu-central` or `nvme`. They filter the list of nodes, and a new server can be placed on any node that carries the tags you choose.
+- **Further addresses** (**Weitere Adressen**): addresses the node does not know itself, for example the public one behind NAT. The panel offers them when you create ports.
 
 ### Changing the name or the address
 
@@ -61,43 +80,136 @@ The panel refuses the address of another node, unless that node is decommissione
 
 The same from a shell is `sudo halvo node update --name NAME --public-url URL NODE_ID` (see [Configuration](configuration.md#running-halvo-commands-from-a-shell)). It refuses a name or an address of another node too, but does not check who answers at the address.
 
+### Capacity
+
+These values decide how many servers fit on a node. A change affects only new servers and increases; existing servers keep their limits.
+
+| Setting | Meaning |
+|---|---|
+| **Disk overallocation (%)** (**Speicher-Überbuchung (%)**) | How far the disk limits of all servers together may exceed the disk. |
+| **Memory overallocation (%)** (**Arbeitsspeicher-Überbuchung (%)**) | The same for memory. |
+| **Memory reserve for the host** (**Arbeitsspeicher-Reserve für den Host**) | Memory that no server gets. |
+| **CPU capacity (%)** (**CPU-Kapazität (%)**) | 100 is one logical core. Automatic placement stops at this capacity; 0 sets no limit. |
+| **CPU overallocation (%)** (**CPU-Überbuchung (%)**) | How far the CPU limits of servers with shared cores may exceed the capacity. |
+| **Reserved shared cores** (**Reservierte geteilte Kerne**) | Physical cores that servers with cores of their own can never take. |
+
+### Container defaults
+
+They count for every server without a value of its own ([Limits](servers.md#limits)) and apply at its next start.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Process limit per server** (**Prozesslimit pro Server**) | 512 | Processes and threads of one server. |
+| **Size of /tmp** (**Größe von /tmp**) | 100 MiB | Temporary files, kept in memory. |
+| **Run programs from /tmp** (**Programme aus /tmp ausführen**) | off | Some plugins need it for their native libraries. |
+| **DNS servers** (**DNS-Server**) | empty | Up to 3. Empty uses those of Docker. |
+| **Repair file ownership at every start** (**Dateibesitz bei jedem Start reparieren**) | off | Gives all files of a server back to its user before it starts. Large servers then start more slowly. |
+
+**Console limits** (**Konsolenlimits**) apply at once. **Console lines per second** (**Konsolenzeilen pro Sekunde**, default 2000) drops output beyond this rate; short bursts may be twice as fast. **Console lines kept** (**Aufbewahrte Konsolenzeilen**, default 500) is how many earlier lines a user sees when the console opens.
+
+These settings need a daemon with protocol version 1.11 or newer.
+
+### Server defaults
+
+What a server does after a crash and which network a new server gets. The crash settings count for every server without a value of its own ([Crashes, restarts and time zone](servers.md#crashes-restarts-and-time-zone)).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Restart after a crash** (**Neustart nach einem Absturz**) | on | When off, a server stays offline after a crash. |
+| **Exit code 0 counts as a crash** (**Exit-Code 0 gilt als Absturz**) | on | A stop through Halvo is never a crash. |
+| **Seconds between two crashes** (**Sekunden zwischen zwei Abstürzen**) | 60 | A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts it, after a pause of up to 60 seconds. |
+| **Console lines after a crash** (**Konsolenzeilen nach einem Absturz**) | 2 | How many of the last lines Halvo repeats in the console, 0 to 50. |
+| **Network mode** (**Netzwerkmodus**) | Docker network of the node | The mode of new servers. Existing servers keep theirs. |
+
+The seconds and the lines need a daemon with protocol version 1.13. For an older one the fields show the values in force and say that the node needs an update; the other settings can be changed.
+
+### MTU of the server network
+
+The servers of a node share the Docker network `halvo`. It has Docker's default MTU, 1500 bytes unless Docker is configured otherwise. A node whose own connection carries less, for example through a VPN or a tunnel, needs a smaller one. Set it in **Container defaults** (**Container-Standardwerte**) under **MTU of the server network** (**MTU des Servernetzwerks**): 1280 to 65535. Leave the field empty for Docker's default.
+
+A value needs a daemon with protocol version 1.13. For an older one the panel refuses it with 503 `feature_unavailable` and accepts only Docker's default. If you go back to an older daemon later, the panel keeps the value, no longer sends it and shows it as not applied. The network then keeps the MTU it has, and servers start as usual.
+
+Docker cannot change the MTU of a network that exists, so `halvod` removes its network and creates it again with the new value:
+
+- It does this by itself as soon as no server on the node uses the network, and otherwise leaves the network as it is. Running servers are not interrupted, and servers start as usual, with the former MTU until then.
+- Check with `sudo halvod doctor`: the check `bridge_mtu` appears while the network has another MTU than the settings, and says what to do.
+- To have the new value sooner, stop all servers of the node at a quiet time. `halvod` recreates the network within 10 seconds; then start the servers again.
+- A server start or an install at that very moment waits. This takes less than a second; if Docker hangs, it ends with `network_unavailable` after 30 seconds, and you start it again.
+- If Docker refuses the new value, `halvod` creates the network with the former one, or with Docker's default, and tries again every 10 minutes. `halvod doctor` names the reason.
+- A host route over the subnets of the network, for example of a VPN that sends all traffic through its tunnel (OpenVPN `redirect-gateway def1`), keeps `halvod` from creating the network again, so it leaves the present one alone and servers go on with it. `halvod doctor` names the route. Take the VPN down at a quiet time with all servers of the node stopped; within 10 minutes `halvod` recreates the network, and the VPN can start again.
+- `halvod` changes only a network that it created itself, and only for its MTU. For any other difference it refuses to start servers and leaves the network alone.
+
+### Subnets of the server network
+
+The network has the subnets `172.29.0.0/16` and `fd48:616c:766f::/64`. If another Docker network or a route of the host, for example of a VPN, is in one of them when `halvod` creates the network for the first time, it takes the next free range of its list instead:
+
+- IPv4: `172.16.208.0/20`, `10.71.208.0/20`, `10.77.208.0/20`, `10.83.208.0/20`
+- IPv6: `fd48:616c:766f:1::/64`, `fd48:616c:766f:2::/64`
+
+The log and `sudo halvod doctor` (check `bridge_subnet`) then say which one it is. The node keeps it: a restart, another MTU and a network that somebody removed do not change it, also when the default is free again. `halvod` never moves a network that exists. If the network has another range of the list and you set none, the node keeps that one from then on.
+
+To use a range of your own, set `HALVOD_BRIDGE_IPV4_SUBNET` or `HALVOD_BRIDGE_IPV6_SUBNET` and restart `halvod`. A node from the packages has its settings in `/etc/halvo/halvod.env`, one in a container in the environment of the container. A range that you set is used or refused, never replaced. If the network exists already, change it at a quiet time, because no server runs until you are done:
+
+1. Stop all servers of the node.
+2. Set the range and restart `halvod`. It refuses the present network, which has the former range.
+3. Run `sudo docker network rm halvo`. `halvod` creates the network with your range within 10 seconds.
+4. Start the servers again.
+
+If no range is free, no server on the node starts, and the check `bridge_network` names what is in the way and the setting. The same holds if Docker refuses to create the network. `halvod` tries again every 10 seconds, so the node also goes on by itself when a VPN no longer routes every address. If Docker says that a range overlaps another network, `halvod` tries the next one.
+
+An earlier version of `halvod` knows only the default. On a node with another range from the list it refuses the network and starts no server. Before you go back to such a version, note the range that `sudo halvod doctor` names in the check `bridge_subnet` and set it as a range of your own. Its message says to fix or remove the network; do not remove it, because the servers of the node use it. You can delete the setting after the next update: the node keeps its range.
+
+### Daemon settings
+
+Only a root admin can change the section **Daemon**. The node checks a change against its host and applies all of it or nothing; servers keep running. If it cannot reach the panel for five minutes afterwards, it goes back to the previous values. The section needs a daemon with protocol version 1.13.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Address for console and files** (**Adresse für Konsole und Dateien**) | `:8443` | Open the new port in the firewall before you change it. The old one stays open for 10 minutes. If the port changes, [change the address of the node](#changing-the-name-or-the-address) too. |
+| **Address for SFTP** (**Adresse für SFTP**) | `:2022` | The same applies. |
+| **Time zone of the servers** (**Zeitzone der Server**) | the host's | See [Time zone of servers](configuration.md#time-zone-of-servers). |
+| **CPU burst** (**CPU-Burst**) | on | A server may use more than its limit for a moment, for example while it starts. |
+| **Memory for installations** (**Arbeitsspeicher für Installationen**) | 1024 MiB | An installation gets at least this much, also if its server has less. |
+| **Size of a console log file**, **Console log files per server** (**Größe eines Konsolenprotokolls**, **Konsolenprotokolle pro Server**) | 10 MiB, 3 files | How much console output Docker keeps for a server. |
+| **Log level of the daemon** (**Protokollstufe des Daemons**) | `info` | `debug` writes much more. |
+| **Largest download from a URL** (**Größter Download von einer URL**) | 10 GiB | The free disk limit of the server counts as well. |
+| **Time limit of a download** (**Zeitlimit für einen Download**) | 3600 seconds | A download that takes longer is canceled. |
+| **Directories the file search skips** (**Verzeichnisse, die die Dateisuche überspringt**) | `node_modules`, `.git`, `cache`, `logs` | Up to 32 names. |
+| **Disk measurement every** (**Speichermessung alle**) | 60 seconds | Without hard quotas, a shorter time finds a full server sooner and reads the disk more ([Quota modes](#quota-modes)). |
+
+The section also has [Proxies and browser access](#behind-a-reverse-proxy) and a list of all values in force. A value with a lock is set on the node, in `halvod.env` or as a flag. Change it there and restart the daemon ([Daemon flags](configuration.md#daemon-flags)).
+
+### Docker storage
+
+**Docker storage** (**Docker-Speicher**) on the overview shows how much space images, containers and the build cache use. **Remove unused images** (**Ungenutzte Images entfernen**) first shows which images it would remove: those from the allowed prefixes that no server and no container uses. Images of other software stay. If a server needs a removed image later, the node downloads it again. On the node, `sudo halvod maintenance image-prune --dry-run` shows the same, and without `--dry-run` it removes them; the command leaves images without a name alone.
+
+### Diagnostics bundle
+
+**Collect a diagnostics bundle** (**Diagnosepaket zusammenstellen**) puts the versions, the checks, the settings in force, the list of containers and, if you want, the end of the daemon log into one text file for a support request. Passwords, tokens, keys and paths are always blacked out; the panel URL and the addresses of the node are too, unless you include them. The panel sends the file nowhere and keeps it for one hour. Names of images stay readable, so read the text before you share it.
+
+## Ports
+
+Servers can only use ports that you have created on their node. Open the tab **Ports** and select **Create ports** (**Ports anlegen**):
+
+- **Address, CIDR or hostname** (**Adresse, CIDR oder Hostname**), for example `203.0.113.5`, `203.0.113.0/28` or `play.example.com`. Networks can be as large as `/25` for IPv4 and `/121` for IPv6. `0.0.0.0` listens on every address; for one port you can use either that or single addresses, not both.
+- **Ports**: single ones and ranges from 1024 to 65535, for example `25565, 25570-25580`. A range has at most 1000 ports, and you can enter 64 of them.
+- An optional **Alias** that users see next to the address.
+
+The menu of a port changes its alias and your notes. **Show the port in the address** (**Port in der Adresse anzeigen**) can be turned off if players join by name only, for example with an SRV record. A **Locked** (**Gesperrt**) port can only be removed from its server by an admin. Only free ports can be deleted.
+
+**Change address** (**Adresse ändern**) moves all free ports of an address to another one, after a preview. It moves all of them or none.
+
+**Automatic range for owners** (**Automatischer Bereich für Besitzer**): with a range of up to 10,000 ports, owners can add ports to their servers themselves, up to the [limit of the server](servers.md#limits). Halvo creates the port if it does not exist yet.
+
 ## Server usage history
 
-The panel stores the last 24 hours of each server's CPU, memory, disk usage
-and network receive/transmit rates in PostgreSQL, even when nobody has the
-server page open. Each observed UTC minute produces one row. CPU and network
-rates keep the highest sample in that minute; memory keeps the last sample,
-and disk keeps the last known sample. Disk usage is null when no sample in
-that minute has a known value.
+The panel stores the CPU, memory, disk and network usage of each server for the last 24 hours, one row per minute, also when nobody has the page of the server open. CPU and network keep the highest value of the minute, memory and disk the last one. A minute without a report stays empty, for example while the server is stopped or the node is offline.
 
-The memory of a server is what it uses without the file cache the kernel
-frees first (`memory.current` minus `inactive_file`); the limit still covers
-both.
+The memory of a server is what it uses without the file cache the kernel frees first (`memory.current` minus `inactive_file`); the limit still covers both.
 
-Network rates come from changes in the container's cumulative byte counters
-and the elapsed sample time. The first sample, a counter reset after restart,
-or a gap longer than 90 seconds produces a zero rate until a new baseline is
-available. A minute without a report stays absent: stopped servers, offline
-nodes and interrupted links leave gaps. No history is reconstructed for time
-before this feature was installed.
+A server that runs all day needs about 0.3 to 0.5 MiB for this in PostgreSQL. For 1000 servers, plan with 300 to 500 MiB. Older rows are removed by the regular maintenance of the panel. There is nothing to configure.
 
-`GET /api/client/servers/{server_id}/resources/history?range=1h` accepts `1h`,
-`6h` or `24h`. It requires access to the server and console-read permission;
-the application API offers the same path under `/api/application` with
-`admin.servers.read`, including application API keys. The response includes
-current desired limits, null for unlimited CPU or disk. Its UTC window
-includes the current partial minute and has at most 1,440 points. Historical
-reads still work while the node is offline or in node maintenance.
-
-A continuously reporting server adds 1,440 rows per day, roughly 0.3–0.5 MiB
-including the table and both indexes, before PostgreSQL free space, dead
-tuples, WAL and backups. For 1,000 servers, budget roughly 300–500 MiB for
-the retained history. The existing five-minute panel maintenance removes
-rows older than 24 hours in transactions of at most 10,000 rows, so physical
-retention can exceed 24 hours until the next successful maintenance run.
-PostgreSQL autovacuum reuses the deleted space; deleting rows does not
-immediately shrink the database files. Deleting a server also removes its
-history. There is no new operator setting or service to configure.
+The API has the same data: `GET /api/client/servers/{server_id}/resources/history?range=1h` (or `6h`, `24h`) for users who may read the console, and the same path under `/api/application` with `admin.servers.read`.
 
 ## Data directory
 
@@ -157,7 +269,7 @@ The remap user is `--userns-remap-user` (default `dockremap`, from `/etc/subuid`
 
 ## Node maintenance mode
 
-Maintenance mode takes a node out of normal use while you work on it (SPEC-0014 D70, D73). Turn it on on the node's page in the section **Maintenance mode** (**Wartungsmodus**) with **Turn on maintenance mode** (**Wartungsmodus einschalten**), or with:
+Maintenance mode takes a node out of normal use while you work on it (SPEC-0014 D70, D73). Turn it on in the node's settings under **Maintenance mode** (**Wartungsmodus**) with **Turn on maintenance mode** (**Wartungsmodus einschalten**), or with:
 
 ```sh
 sudo halvo node update --maintenance on NODE_ID
@@ -181,11 +293,11 @@ The panel accepts nodes on its own NodeLink version and the minor ones before it
 
 ## Remote settings
 
-The panel pushes node settings (overallocation, reserved cores, memory reserve, backup limits, the macvlan pool). `--no-remote-settings` (`HALVOD_NO_REMOTE_SETTINGS=true`) keeps these operator-tunable fields at the node's local values; the panel then answers changes to them with 409 `remote_settings_disabled`, and `halvod doctor` lists the locked fields (`remote_settings`). Security-relevant settings (database host protection, protected addresses, SFTP read-only, the SFTP limits and key-only login below) are always applied, also with this switch.
+The panel sends the settings of a node to its daemon. `--no-remote-settings` (`HALVOD_NO_REMOTE_SETTINGS=true`) keeps the operator-tunable ones (capacity, backup limits, macvlan pool, container defaults, daemon settings) at the node's local values; the panel then answers changes to them with 409 `remote_settings_disabled`, and `halvod doctor` lists the locked fields (`remote_settings`). Security-relevant settings (database host protection, protected addresses, SFTP read-only, the SFTP limits and key-only login) are always applied, also with this switch.
 
 ## SFTP limits and key-only login
 
-On the node's page, **Settings** (**Einstellungen**) has the section **SFTP and uploads** (**SFTP und Uploads**). A node applies a change at once, without a restart, and keeps it across restarts.
+These limits are in the section **SFTP and uploads** (**SFTP und Uploads**) of the node's settings. A node applies a change at once, without a restart, and keeps it across restarts.
 
 - **SFTP sessions per user and server** (**SFTP-Sitzungen je Benutzer und Server**): 1 to 128, default 4. How many SFTP connections one user can keep open to one server. Transfer programs open one per parallel transfer; raise the value if users see refused connections. One user can reach the limit from a single address; without a higher value here an address holds at most 32 sessions on the node. A node holds at most 512 sessions, so at the highest value one user can take a quarter of them with a single server.
 - **SFTP logins in progress per IP address** (**Laufende SFTP-Anmeldungen je IP-Adresse**): 1 to 256, default 8. Connections that have not logged in yet, per IPv4 address or IPv6 /64. Raise it if many users share one address, for example behind the NAT of an office. A node holds at most 256 such connections; when it is full, a new one closes the oldest of the address that holds the most.
@@ -199,45 +311,9 @@ SFTP clients can set permissions, modification times (`sftp put -p`, "preserve t
 
 Clients can create and read symbolic links (`ln -s` in `sftp`). The target must be an existing file or folder of the same server that is reached without another link; the link is stored with a relative path. Halvo itself does not follow links: a link can be listed, read and deleted, but not opened, renamed or replaced through SFTP or the file manager.
 
-### MTU of the server network
-
-The servers of a node share the Docker network `halvo`. It has Docker's default MTU, 1500 bytes unless Docker is configured otherwise. A node whose own connection carries less, for example through a VPN or a tunnel, needs a smaller one. Set it on the page of the node in **Settings**, **Container defaults**, **MTU of the server network** (**Einstellungen**, **Container-Standardwerte**, **MTU des Servernetzwerks**): 1280 to 65535. Leave the field empty for Docker's default.
-
-A value needs a daemon with NodeLink v1.13. For an older one the panel refuses it with 503 `feature_unavailable` and accepts only Docker's default. If you go back to an older daemon later, the panel keeps the value, no longer sends it and shows it as not applied. The network then keeps the MTU it has, and servers start as usual.
-
-Docker cannot change the MTU of a network that exists, so `halvod` removes its network and creates it again with the new value:
-
-- It does this by itself as soon as no server on the node uses the network, and otherwise leaves the network as it is. Running servers are not interrupted, and servers start as usual, with the former MTU until then.
-- Check with `sudo halvod doctor`: the check `bridge_mtu` appears while the network has another MTU than the settings, and says what to do.
-- To have the new value sooner, stop all servers of the node at a quiet time. `halvod` recreates the network within 10 seconds; then start the servers again.
-- A server start or an install at that very moment waits. This takes less than a second; if Docker hangs, it ends with `network_unavailable` after 30 seconds, and you start it again.
-- If Docker refuses the new value, `halvod` creates the network with the former one, or with Docker's default, and tries again every 10 minutes. `halvod doctor` names the reason.
-- A host route over the subnets of the network, for example of a VPN that sends all traffic through its tunnel (OpenVPN `redirect-gateway def1`), keeps `halvod` from creating the network again, so it leaves the present one alone and servers go on with it. `halvod doctor` names the route. Take the VPN down at a quiet time with all servers of the node stopped; within 10 minutes `halvod` recreates the network, and the VPN can start again.
-- `halvod` changes only a network that it created itself, and only for its MTU. For any other difference it refuses to start servers and leaves the network alone.
-
-### Subnets of the server network
-
-The network has the subnets `172.29.0.0/16` and `fd48:616c:766f::/64`. If another Docker network or a route of the host, for example of a VPN, is in one of them when `halvod` creates the network for the first time, it takes the next free range of its list instead:
-
-- IPv4: `172.16.208.0/20`, `10.71.208.0/20`, `10.77.208.0/20`, `10.83.208.0/20`
-- IPv6: `fd48:616c:766f:1::/64`, `fd48:616c:766f:2::/64`
-
-The log and `sudo halvod doctor` (check `bridge_subnet`) then say which one it is. The node keeps it: a restart, another MTU and a network that somebody removed do not change it, also when the default is free again. `halvod` never moves a network that exists. If the network has another range of the list and you set none, the node keeps that one from then on.
-
-To use a range of your own, set `HALVOD_BRIDGE_IPV4_SUBNET` or `HALVOD_BRIDGE_IPV6_SUBNET` and restart `halvod`. A node from the packages has its settings in `/etc/halvo/halvod.env`, one in a container in the environment of the container. A range that you set is used or refused, never replaced. If the network exists already, change it at a quiet time, because no server runs until you are done:
-
-1. Stop all servers of the node.
-2. Set the range and restart `halvod`. It refuses the present network, which has the former range.
-3. Run `sudo docker network rm halvo`. `halvod` creates the network with your range within 10 seconds.
-4. Start the servers again.
-
-If no range is free, no server on the node starts, and the check `bridge_network` names what is in the way and the setting. The same holds if Docker refuses to create the network. `halvod` tries again every 10 seconds, so the node also goes on by itself when a VPN no longer routes every address. If Docker says that a range overlaps another network, `halvod` tries the next one.
-
-An earlier version of `halvod` knows only the default. On a node with another range from the list it refuses the network and starts no server. Before you go back to such a version, note the range that `sudo halvod doctor` names in the check `bridge_subnet` and set it as a range of your own. Its message says to fix or remove the network; do not remove it, because the servers of the node use it. You can delete the setting after the next update: the node keeps its range.
-
 ## Upload limit
 
-The same section has **Upload limit per file** (**Upload-Limit je Datei**): the largest file, in MiB, that a user can upload in the file manager. The default 0 sets no limit; the disk limit of the server and the reserve of the node always count. The node refuses a larger file before it reads or reserves anything, also for administrators and API clients, and also when someone saves a file in the editor. The browser refuses it before it sends anything. A change applies to the next upload.
+The section **SFTP and uploads** (**SFTP und Uploads**) also has **Upload limit per file** (**Upload-Limit je Datei**): the largest file, in MiB, that a user can upload in the file manager. The default 0 sets no limit; the disk limit of the server and the reserve of the node always count. The node refuses a larger file before it reads or reserves anything, also for administrators and API clients, and also when someone saves a file in the editor. The browser refuses it before it sends anything. A change applies to the next upload.
 
 The limit does not count for SFTP and scp, for files that are pulled from a URL (`--pull-max-bytes` limits those) and for unpacking an archive. Users can bring in a large world by SFTP.
 
@@ -338,7 +414,7 @@ A flag wins over the panel: the page then shows the field as locked, and a chang
 
 ## The size limit of the file editor
 
-The editor in the browser opens and saves files up to 4 MiB. Change the limit under **System → Settings → Servers**, **Maximum file editor size (bytes)** (setting `files.editor_max_bytes`, 1 byte to 16 MiB). Uploads, downloads and SFTP have their own limits and do not follow it.
+The editor in the browser opens and saves files up to 4 MiB. Change the limit under **Settings → Game servers** (**Einstellungen → Gameserver**), **Maximum file editor size (bytes)** (`files.editor_max_bytes`, 1 byte to 16 MiB). Uploads, downloads and SFTP have their own limits and do not follow it.
 
 - A connected node gets a new value at once, any other node when it connects again. Reload an open file page to use it there.
 - A node whose version does not know the setting keeps 4 MiB, and so does the editor for its servers.
@@ -346,11 +422,11 @@ The editor in the browser opens and saves files up to 4 MiB. Change the limit un
 
 ## Moving or removing a node
 
-Servers move between nodes with a transfer: **Move to another node** (**Auf anderen Knoten verschieben**) in the **Transfer** section of the server's admin page (**Servers & games → All servers**, then the server), or several at once under **Servers & games → Transfers** (**Server & Spiele → Übertragungen**). The target needs the same free memory, disk and CPU cores as for a new server of that size. While a node has not yet answered a change of the server's limits, either the old or the new limits can end up applying, so the target needs room for both; what is not needed is free again after the answer. To retire a node, transfer or delete its servers, then [uninstall](uninstall.md#node) `halvod` and delete the node in the panel.
+Servers move between nodes with a transfer: one server on its own page, or several at once under **Management → Transfers** (**Verwaltung → Übertragungen**), see [Transfers](servers.md#transfers). The target needs the same free memory, disk and CPU cores as for a new server of that size. While a node has not yet answered a change of the server's limits, either the old or the new limits can end up applying, so the target needs room for both; what is not needed is free again after the answer. To retire a node, transfer or delete its servers, then [uninstall](uninstall.md#node) `halvod` and delete the node in the panel.
 
 After the last byte the target node still has work to do: it checks the copy, puts a backup repository of the source node in place and tests it. With a large repository on a slow disk this takes minutes, and the transfer waits for it. An attempt that gets no answer at all ends at the latest 30 minutes after the start of the copy; with more data this limit grows, up to 24 hours. The panel makes up to four attempts. **Cancel transfer** (**Übertragung abbrechen**) in the same section ends the wait at once.
 
-Deleting a node (**Delete node…** (**Knoten löschen …**) in the node page's **Decommission node** section, or `DELETE /api/application/nodes/{node_id}`) needs a root admin in sudo mode. The panel refuses it while the node is online and not decommissioned, while any server (including a force-deleted one still waiting for the node) is on it, while one of its transfers is not finished, while a backup repository is still bound to it, or while a database host is restricted to this node alone (change the host's nodes first). Deleting removes the node's ports, its bindings to mounts (a mount restricted to this node alone is deleted with it, because an empty node list would make it apply to every node) and its backup-target binding.
+Deleting a node (**Delete node…** (**Knoten löschen …**) in the section **Decommission node** of the node's settings, or `DELETE /api/application/nodes/{node_id}`) needs a root admin in sudo mode. The panel refuses it while the node is online and not decommissioned, while any server (including a force-deleted one still waiting for the node) is on it, while one of its transfers is not finished, while a backup repository is still bound to it, or while a database host is restricted to this node alone (change the host's nodes first). Deleting removes the node's ports, its bindings to mounts (a mount restricted to this node alone is deleted with it, because an empty node list would make it apply to every node) and its backup-target binding.
 
 ### A node that is gone for good
 
@@ -370,9 +446,9 @@ A server that had already moved to another node stays. If the lost node never co
 Backups on the node itself (node-local target) are lost with the host. Backups on a backup gateway (disk or S3) are not: they live on the gateway, and the panel only binds each repository to the node that may use it. To restore them on another node, move the repository there first:
 
 1. Make sure the repository's node is lost: it is decommissioned, or it has not been seen for at least **24 hours**. A node that was seen more recently still holds the repository; restore its backups there instead.
-2. The repository must belong to a deleted server (an orphaned repository). A decommission makes all of them orphans; for a node you do not want to decommission, delete its servers with **Keep the backups** (**Backups behalten**, in the **Lifecycle** section of the server's admin page) first. A repository that still belongs to a server moves only with the server's transfer.
-3. Move it, as a root admin in sudo mode: on the page of the decommissioned node under **Gateway backups of this node** (**Gateway-Backups dieses Knotens**), or in **Servers & games → Backups → All backups**, where the row of such a backup says **The node of this backup is lost.**, choose **Move to another node…** (**Auf anderen Knoten verschieben …**) and pick a node that is not decommissioned (API: `POST /api/application/backup-repositories/{repository_id}/move` with `{"node_id": "…"}`, session only).
-4. In the same step the repository gets a new gateway password for the new node; once the gateway has reloaded, the old node's password no longer works, so a daemon that comes back cannot write to it. Nothing is copied. The audit log (**System → Audit log**) records `admin:backup-repository.move`.
+2. The repository must belong to a deleted server (an orphaned repository). A decommission makes all of them orphans; for a node you do not want to decommission, delete its servers with **Keep the backups** (**Backups behalten**, in the section **Status and deletion** (**Status und Löschen**) of the server) first. A repository that still belongs to a server moves only with the server's transfer.
+3. Move it, as a root admin in sudo mode: on the page of the decommissioned node under **Gateway backups of this node** (**Gateway-Backups dieses Knotens**), or in **Backups → All backups**, where the row of such a backup says **The node of this backup is lost.**, choose **Move to another node…** (**Auf anderen Knoten verschieben …**) and pick a node that is not decommissioned (API: `POST /api/application/backup-repositories/{repository_id}/move` with `{"node_id": "…"}`, session only).
+4. In the same step the repository gets a new gateway password for the new node; once the gateway has reloaded, the old node's password no longer works, so a daemon that comes back cannot write to it. Nothing is copied. The audit log (**Audit log**, **Auditprotokoll**) records `admin:backup-repository.move`.
 5. Choose **Create a server from it** (**Server daraus erstellen**) in the actions menu of one of its backups with the new node, or restore a backup into a server on that node. Until the gateway has confirmed the new password, the restore waits.
 
 The panel refuses the move with a conflict for a node-local repository, a repository that belongs to a server, a node seen within the last 24 hours, the repository's own node or a decommissioned destination, and with "busy" while an operation on the repository has not provably ended. If you cannot reach the panel at all, the offline recovery with the recovery words still works (see [Backups and recovery](backups.md#drill-2-offline-recovery-without-the-panel)).

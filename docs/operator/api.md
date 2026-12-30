@@ -14,7 +14,7 @@ Billing systems, provisioning scripts and bots use the same HTTP API as the web 
 - An application key has a fixed list of admin permissions. The creator must still hold a permission, and `admin.api_keys.manage`, when the key is used: if the creator loses a permission or is suspended, the key can no longer use it. Give the key only the permissions the other system needs.
 - A key can be limited to IP addresses. A request from elsewhere answers 403 `api_key_ip_denied`.
 - A key cannot create keys, and it cannot do actions that need a fresh password confirmation.
-- The request limits per minute are the settings [`api.rate_limit.application` and `api.rate_limit.client`](reference/config.md). Beyond them the panel answers 429 `rate_limited`.
+- The request limits per minute are the settings [`api.rate_limit.application` and `api.rate_limit.client`](settings.md#api-rate-limits). Beyond them the panel answers 429 `rate_limited`.
 
 The examples below read the key from a file that only the calling user can read, so that it does not appear in the process list:
 
@@ -23,6 +23,16 @@ The examples below read the key from a file that only the calling user can read,
 #   header = "Authorization: Bearer YOUR_KEY"
 curl --config api.conf https://panel.example.com/api/application/users
 ```
+
+## What a key can ask about itself and the panel
+
+| Request | Answer |
+|---|---|
+| `GET /api/client/permissions` | Every permission that a subuser can have, grouped as in the user interface |
+| `GET /api/application/webhooks/events` | The events a [webhook of the instance](operations.md#webhooks) can send, with their placeholders |
+| `GET /api/client/servers/{server_id}/webhooks/events` | The same for the webhooks of one server |
+
+The activity lists take the filters `event` and `ip`; filtering by address in the audit log needs `admin.activity.ips`.
 
 ## External IDs
 

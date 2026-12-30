@@ -1,4 +1,4 @@
-# Importing eggs
+# Eggs
 
 Halvo accepts community eggs in PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 format as JSON or YAML. Native `halvo.egg/v1` definitions use JSON. Review the translated definition and its issues in the import preview before confirming it.
 
@@ -37,6 +37,18 @@ The copy is made once. **A later change to the parent does not reach the egg.** 
 To take over a change of the parent, update the egg from its source and choose the parent, even if the source is unchanged.
 
 An egg with settings of its own can lack only the config files and the denied files of its parent. Halvo then shows a warning and the same choice. You can save the egg without a parent, but then the files that the parent denies are not protected.
+
+## Edits of configuration files
+
+An egg can change configuration files of the server before each start, for example to write the port into `server.properties`. Besides fixed values, an edit can use the following:
+
+- **A regular expression** in JSON and YAML files. Write `regex:` and the pattern as the condition; the new value can use the groups with `$1` or `${name}`. The pattern is in RE2 syntax and has at most 1 KiB, the value it runs on at most 64 KiB.
+- **Entries of a list** in JSON and YAML files: `name[0]` is the first entry, `name[]` every entry.
+- **Missing elements** in XML files. Halvo creates them.
+
+Values that come from a variable are written as they are; a `$1` in them has no meaning. A file can have up to 8 MiB.
+
+If a JSON or YAML file cannot be changed or an edit exceeds a limit, the server does not start, and the error names the reason. For INI, XML and TOML files, and for a file whose name comes from a variable, the start log has the warning `config_patch_failed` and the server starts anyway.
 
 ## What Halvo takes from an image
 

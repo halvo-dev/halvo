@@ -63,11 +63,24 @@ import { failureText, idempotencyKey, pointerErrors } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
-/** Texts for the problem codes the start and batch routes answer beyond the catalog text. */
+/**
+ * Texts for the problems the start and batch routes answer beyond the catalog
+ * text. `servers` are the ones of a batch, whose refusal names one of them.
+ */
 export function useTransferFailureText() {
   const { t, i18n } = useLingui();
-  return (error: unknown, fallback: string): string => {
+  return (
+    error: unknown,
+    fallback: string,
+    servers: readonly { id: string; name: string }[] = [],
+  ): string => {
     if (error instanceof ApiError) {
+      // A setting of the server, not a field of the form (TASK-0731).
+      if (error.fieldErrors.some((field) => field.pointer === "/force_outgoing_ip")) {
+        const text = t`The target node cannot force the outgoing IP of this server, because its Docker runs without root rights. Turn it off in the allocations of the server, or choose another node.`;
+        const name = servers.find((server) => error.detail?.includes(server.id))?.name;
+        return name === undefined ? text : t`${name}: ${text}`;
+      }
       switch (error.code) {
         case "server_busy":
           return t`A backup, restore, prune or backup download of the server is running. Try again when it has finished.`;

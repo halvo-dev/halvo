@@ -27,12 +27,16 @@ import {
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
-/**
- * The kinds the form offers. The panel refuses "facebook", "x" and "bitbucket"
- * until TASK-0547, which adds them here (and to the test); the form is ready for
- * them. Only tests and the mock panel change the list at run time.
- */
-export const IDP_KINDS: IdentityProviderKind[] = ["oidc", "discord", "github", "steam"];
+/** The kinds of the panel, all of which the form offers. */
+export const IDP_KINDS: readonly IdentityProviderKind[] = [
+  "oidc",
+  "discord",
+  "github",
+  "steam",
+  "facebook",
+  "x",
+  "bitbucket",
+];
 
 /** The kinds that never tell the panel a confirmed email address (SPEC-0009 D14, D104). */
 const WITHOUT_EMAIL: ReadonlySet<IdentityProviderKind> = new Set(["steam", "facebook", "x"]);
@@ -299,6 +303,8 @@ export function IdentityProviderForm({
   useUnsavedChangesGuard(dirty && !pending);
   const editing = provider !== undefined;
   const issuerLocked = editing && provider.identity_count > 0;
+  // Facebook gives every app its own IDs of the same people (SPEC-0009 D100).
+  const clientLocked = issuerLocked && provider.kind === "facebook";
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setStatus("");
@@ -487,10 +493,13 @@ export function IdentityProviderForm({
               {editing ? (
                 <Trans>The kind cannot change. Create a new provider instead.</Trans>
               ) : (
-                <Trans>
-                  OpenID Connect covers most providers. The services listed by name have a kind of
-                  their own.
-                </Trans>
+                <>
+                  <Trans>
+                    OpenID Connect covers most providers. The services listed by name have a kind of
+                    their own.
+                  </Trans>{" "}
+                  <Trans>Facebook, X and Steam tell the panel no confirmed email address.</Trans>
+                </>
               )}
             </p>
           </div>
@@ -506,7 +515,15 @@ export function IdentityProviderForm({
                 "client_id",
                 t`Client ID`,
                 draft.client_id,
-                <ClientSource kind={draft.kind} />,
+                clientLocked ? (
+                  <Trans>
+                    Accounts are linked to this provider, and Facebook gives every app its own IDs
+                    of its users. So the app cannot change; create a new provider instead.
+                  </Trans>
+                ) : (
+                  <ClientSource kind={draft.kind} />
+                ),
+                { disabled: clientLocked },
               )}
               {textField(
                 "client_secret",

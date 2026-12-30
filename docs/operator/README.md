@@ -16,21 +16,27 @@ The daemon connects outbound to the panel (ADR-0019); browsers talk to the node 
 | Install the panel, a node, or the panel with Docker Compose | [Installation](install.md) |
 | The setup wizard in the browser | [Setup wizard](setup-wizard.md) |
 | Panel certificates, domains and the node's data-path certificate | [TLS and domains](tls-and-domains.md) |
-| Nodes, data directory, quota modes, userns-remap, node maintenance | [Nodes and quota modes](nodes.md) |
+| Every setting of the panel: name, mail, sign-in, limits, banners | [Instance settings](settings.md) |
+| Users, roles, sign-in providers, captcha | [Users, roles and sign-in](accounts.md) |
+| Creating servers, limits, transfers, database hosts | [Managing servers](servers.md) |
+| Health checks, monitoring, logs, audit log, webhooks, maintenance commands | [Running the panel](operations.md) |
+| Nodes and their settings, ports, quota modes, userns-remap, node maintenance | [Nodes and quota modes](nodes.md) |
 | Run `halvod` in a Docker container instead of as a service: recipe, updates, removal | [The node daemon in a container](docker-daemon.md) |
 | Docker as an unprivileged user: installation, conditions, differences, removal | [Rootless Docker](rootless.md) |
 | Admin mounts and the network modes macvlan, host and custom, with the S-15 notes | [Mounts and macvlan](mounts-and-macvlan.md) |
+| Importing and updating eggs, image names, start and stop times | [Eggs](eggs.md) |
 | A Velocity proxy with Paper backends from the default eggs | [Velocity networks](velocity-network.md) |
 | Backup targets, recovery words, the master key and restore drills | [Backups and recovery](backups.md) |
 | Rebuild a lost panel host from the database dump, the master key and the configuration | [Panel disaster recovery](disaster-recovery.md) |
 | API keys, externally managed accounts and console commands for billing systems and scripts | [API automation](api.md) |
 | Panel and node updates, maintenance mode and rollback | [Updates and rollback](updates.md) |
+| Game servers after a restart of the host | [Cold boot](cold-boot.md) |
 | `halvo doctor` and `halvod doctor` output | [Doctor output reference](doctor.md) |
 | Removing Halvo | [Uninstall](uninstall.md) |
 | What an error code means and what to do | [Troubleshooting by error code](troubleshooting.md) |
 | The shared-host disk check, firewall ports, admin 2FA, trusted proxies and other hardening | [Security hardening](security.md) |
 | Uploads of logs and diagnostics to a paste service, and telemetry: both opt-in | [Uploads and telemetry](integrations.md) |
-| Env files, credentials, modes and precedence | [Configuration](configuration.md) |
+| Env files, credentials, modes, precedence, daemon flags and logs | [Configuration](configuration.md) |
 
 ## Generated references
 

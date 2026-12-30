@@ -2121,6 +2121,7 @@ msgstr "{name}: {deleted, plural, one {# entry was deleted} other {# entries wer
 msgid "{name}: {reason}"
 msgstr "{name}: {reason}"
 
+#: src/features/transfers/transfer-dialog.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "{name}: {text}"
 msgstr "{name}: {text}"
@@ -3478,6 +3479,10 @@ msgstr "Accounts"
 #: src/features/webhooks/event-picker.tsx
 msgid "Accounts and sign-ins"
 msgstr "Accounts and sign-ins"
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Accounts are linked to this provider, and Facebook gives every app its own IDs of its users. So the app cannot change; create a new provider instead."
+msgstr "Accounts are linked to this provider, and Facebook gives every app its own IDs of its users. So the app cannot change; create a new provider instead."
 
 #: src/lib/problem-messages.ts
 msgid "Accounts are linked to this provider, so its issuer and discovery URL cannot change. Create a new provider instead."
@@ -5139,6 +5144,10 @@ msgstr "Backing up the current state…"
 msgid "Backup"
 msgstr "Backup"
 
+#: src/features/nodes/node-settings.tsx
+msgid "Backup downloads"
+msgstr "Backup downloads"
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Backup finished"
 msgstr "Backup finished"
@@ -5368,10 +5377,6 @@ msgstr "Being deleted"
 #: src/features/schedules/schedule-ui.tsx
 msgid "Being deleted…"
 msgstr "Being deleted…"
-
-#: src/features/mounts/mount-editor.tsx
-msgid "Below /mnt/, for example /mnt/maps."
-msgstr "Below /mnt/, for example /mnt/maps."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Below are the eggs as they were loaded before."
@@ -7072,10 +7077,6 @@ msgstr "Core map"
 msgid "Correct the marked places in the file and choose it again."
 msgstr "Correct the marked places in the file and choose it again."
 
-#: src/features/admin-servers/runtime-policy.tsx
-msgid "Count an exit with code 0 as a crash too. Stops requested through Halvo are never crashes."
-msgstr "Count an exit with code 0 as a crash too. Stops requested through Halvo are never crashes."
-
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Counted from the ports loaded on this page."
 msgstr "Counted from the ports loaded on this page."
@@ -7173,10 +7174,6 @@ msgstr "CPUs"
 msgid "Crash handling"
 msgstr "Crash handling"
 
-#: src/features/admin-servers/runtime-policy.tsx
-msgid "Crash handling and IO weight"
-msgstr "Crash handling and IO weight"
-
 #: src/features/resources/server-resources.tsx
 msgid "Crash history"
 msgstr "Crash history"
@@ -7188,14 +7185,6 @@ msgstr "crash lock on"
 #: src/features/servers/runtime-notices.tsx
 msgid "Crash loop: the server stays offline"
 msgstr "Crash loop: the server stays offline"
-
-#: src/features/admin-servers/runtime-policy.tsx
-msgid "Crash policy"
-msgstr "Crash policy"
-
-#: src/features/admin-servers/runtime-policy.tsx
-msgid "Crash policy saved."
-msgstr "Crash policy saved."
 
 #: src/features/nodes/node-server-defaults-form.tsx
 msgid "Crash settings apply to every server of this node without its own value. The network mode applies to servers created from now on."
@@ -7835,6 +7824,7 @@ msgstr "default"
 #: src/features/account/preferences-page.tsx
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/eggs/egg-preview.tsx
+#: src/features/nodes/node-backup-downloads-form.tsx
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-text.ts
 msgid "Default"
@@ -8250,10 +8240,6 @@ msgstr "Description"
 #: src/features/webhooks/webhook-form.tsx
 msgid "Description (optional)"
 msgstr "Description (optional)"
-
-#: src/features/servers/create-server-page.tsx
-msgid "Description, external ID, first start and outgoing IP"
-msgstr "Description, external ID, first start and outgoing IP"
 
 #: src/features/servers/create-server-page.tsx
 msgid "Description, external ID, first start, crash handling, time zone and network mode"
@@ -9328,7 +9314,9 @@ msgid "Enter a whole number from {lowest} to {highest}."
 msgstr "Enter a whole number from {lowest} to {highest}."
 
 #. placeholder {0}: n(KIB_MAX)
+#. placeholder {0}: n(MAX_GIB)
 #: src/features/backups/node-backups.tsx
+#: src/features/nodes/node-backup-downloads-form.tsx
 msgid "Enter a whole number from 0 to {0}."
 msgstr "Enter a whole number from 0 to {0}."
 
@@ -9988,7 +9976,6 @@ msgid "Exit code {code}"
 msgstr "Exit code {code}"
 
 #: src/features/admin-servers/crash-fields.tsx
-#: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-servers/runtime-settings.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
 msgid "Exit code 0 counts as a crash"
@@ -10088,6 +10075,10 @@ msgstr "Extracting into {folder} started. The files appear there when it is done
 #: src/features/files/file-browser.tsx
 msgid "Extracting started. The folder appears when it is done."
 msgstr "Extracting started. The folder appears when it is done."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Facebook, X and Steam tell the panel no confirmed email address."
+msgstr "Facebook, X and Steam tell the panel no confirmed email address."
 
 #: src/features/servers/power-command-text.ts
 #: src/features/updates/update-run.tsx
@@ -10679,12 +10670,12 @@ msgid "Force-deleted, node cleanup pending"
 msgstr "Force-deleted, node cleanup pending"
 
 #: src/features/servers/create-server-page.tsx
-msgid "Forcing the outgoing IP needs a host port on a concrete address that is not loopback."
-msgstr "Forcing the outgoing IP needs a host port on a concrete address that is not loopback."
+msgid "Forcing the outgoing IP needs a host port on a concrete address that is not loopback, and a node whose Docker runs as root."
+msgstr "Forcing the outgoing IP needs a host port on a concrete address that is not loopback, and a node whose Docker runs as root."
 
 #: src/features/admin-servers/allocations-editor.tsx
-msgid "Forcing the outgoing IP needs a primary allocation on a concrete address that is not loopback."
-msgstr "Forcing the outgoing IP needs a primary allocation on a concrete address that is not loopback."
+msgid "Forcing the outgoing IP needs a primary allocation on a concrete address that is not loopback, and a node whose Docker runs as root."
+msgstr "Forcing the outgoing IP needs a primary allocation on a concrete address that is not loopback, and a node whose Docker runs as root."
 
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "Forget"
@@ -10830,6 +10821,7 @@ msgid "From the next installation on, the install script of all servers of this 
 msgstr "From the next installation on, the install script of all servers of this egg may write to its whole container."
 
 #: src/features/admin-servers/container-settings.tsx
+#: src/features/admin-servers/runtime-fields.tsx
 #: src/features/admin-servers/runtime-settings.tsx
 msgid "From the node"
 msgstr "From the node"
@@ -11017,6 +11009,10 @@ msgstr "Halvo adds no JVM flags; only the extra flags below are used. SERVER_MEM
 #: src/features/updates/updates-page.tsx
 msgid "Halvo backs up the database, switches to maintenance mode, installs the new version and checks that it starts, then watches it for about 30 seconds. If anything fails, the previous version is restored. Users cannot use the panel for a short time, usually a few seconds; running game servers keep running."
 msgstr "Halvo backs up the database, switches to maintenance mode, installs the new version and checks that it starts, then watches it for about 30 seconds. If anything fails, the previous version is restored. Users cannot use the panel for a short time, usually a few seconds; running game servers keep running."
+
+#: src/features/nodes/node-backup-downloads-form.tsx
+msgid "Halvo cannot go back to the default by itself. Enter a number; the default is 100 {gib} or 20 % of the file system, whichever is smaller."
+msgstr "Halvo cannot go back to the default by itself. Enter a number; the default is 100 {gib} or 20 % of the file system, whichever is smaller."
 
 #: src/features/eggs/egg-export.tsx
 msgid "Halvo could not check what this format leaves out. Try again."
@@ -14495,7 +14491,6 @@ msgid "Next run"
 msgstr "Next run"
 
 #: src/features/activity/activity-model.ts
-#: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-servers/runtime-settings.tsx
 #: src/features/nodes/node-overview.tsx
 #: src/features/schedules/schedule-import-sheet.tsx
@@ -14505,6 +14500,10 @@ msgstr "No"
 #: src/features/auth/login-page.tsx
 msgid "No account here is linked to it, or the sign-in was cancelled or expired. Sign in another way, or ask an admin to set up your account."
 msgstr "No account here is linked to it, or the sign-in was cancelled or expired. Sign in another way, or ask an admin to set up your account."
+
+#: src/features/nodes/node-overview.tsx
+msgid "No active ufw or firewalld blocks the daemon's ports. An active one also filters the game ports of a rootless Docker: allow the ports of your servers in it."
+msgstr "No active ufw or firewalld blocks the daemon's ports. An active one also filters the game ports of a rootless Docker: allow the ports of your servers in it."
 
 #: src/features/nodes/node-overview.tsx
 msgid "No active ufw or firewalld blocks the daemon's ports. Game ports published by Docker bypass ufw."
@@ -15525,6 +15524,7 @@ msgstr "Not affected"
 msgid "Not allowed"
 msgstr "Not allowed"
 
+#: src/features/nodes/node-backup-downloads-form.tsx
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
@@ -15544,6 +15544,15 @@ msgstr "Not attempted yet"
 #: src/features/servers/create-server-page.tsx
 msgid "Not available"
 msgstr "Not available"
+
+#: src/features/admin-servers/allocations-editor.tsx
+#: src/features/admin-servers/create-settings.tsx
+msgid "Not available on this node, because its Docker runs without root rights."
+msgstr "Not available on this node, because its Docker runs without root rights."
+
+#: src/features/admin-servers/allocations-editor.tsx
+msgid "Not available on this node, because its Docker runs without root rights. The server does not start until this is off."
+msgstr "Not available on this node, because its Docker runs without root rights. The server does not start until this is off."
 
 #: src/features/webhooks/webhook-list.tsx
 msgid "Not available right now"
@@ -15833,6 +15842,7 @@ msgstr "Nothing to save: no field was changed."
 #: src/features/identity-providers/idp-form.tsx
 #: src/features/mounts/mount-pages.tsx
 #: src/features/nodes/node-addresses-form.tsx
+#: src/features/nodes/node-backup-downloads-form.tsx
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-form.tsx
 #: src/features/nodes/node-general-form.tsx
@@ -15944,7 +15954,6 @@ msgstr "off"
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/admin-servers/container-settings.tsx
 #: src/features/admin-servers/crash-fields.tsx
-#: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-servers/runtime-settings.tsx
 #: src/features/admin-settings/settings-text.ts
 #: src/features/allocations/auto-allocation-form.tsx
@@ -16074,7 +16083,6 @@ msgstr "on"
 #: src/components/layout/settings-layout.tsx
 #: src/features/account/factors-section.tsx
 #: src/features/admin-servers/crash-fields.tsx
-#: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-servers/runtime-settings.tsx
 #: src/features/admin-settings/settings-text.ts
 #: src/features/admin-settings/telemetry-section.tsx
@@ -16262,6 +16270,14 @@ msgstr "Only 1 while the core topology is unknown. Cores that dedicated servers 
 #: src/lib/problem-messages.ts
 msgid "Only a finished backup can be restored or downloaded."
 msgstr "Only a finished backup can be restored or downloaded."
+
+#: src/features/nodes/node-backup-downloads-form.tsx
+msgid "Only a prepared archive can be resumed and has a SHA-256. 0: none, every download is streamed."
+msgstr "Only a prepared archive can be resumed and has a SHA-256. 0: none, every download is streamed."
+
+#: src/features/nodes/node-backup-downloads-form.tsx
+msgid "Only a prepared archive can be resumed and has a SHA-256. Empty: 100 {gib} or 20 % of the file system with the backups, whichever is smaller. 0: none, every download is streamed."
+msgstr "Only a prepared archive can be resumed and has a SHA-256. Empty: 100 {gib} or 20 % of the file system with the backups, whichever is smaller. 0: none, every download is streamed."
 
 #: src/features/nodes/node-identity.tsx
 msgid "Only a root admin can change the address, because browsers send it the access of the users to their servers."
@@ -17299,10 +17315,6 @@ msgid "Port hidden"
 msgstr "Port hidden"
 
 #: src/features/servers/deploy-fields.tsx
-msgid "Port range (optional)"
-msgstr "Port range (optional)"
-
-#: src/features/servers/deploy-fields.tsx
 msgid "Port ranges (optional)"
 msgstr "Port ranges (optional)"
 
@@ -17406,6 +17418,10 @@ msgstr "Prepare again"
 #: src/features/nodes/repoint-node.tsx
 msgid "Prepare re-point and re-pin command"
 msgstr "Prepare re-point and re-pin command"
+
+#: src/features/nodes/node-backup-downloads-form.tsx
+msgid "Prepare the archive and its SHA-256"
+msgstr "Prepare the archive and its SHA-256"
 
 #: src/features/updates/update-model.ts
 msgid "Prepare the installation"
@@ -18553,7 +18569,6 @@ msgid "Restart {name}"
 msgstr "Restart {name}"
 
 #: src/features/admin-servers/crash-fields.tsx
-#: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-servers/runtime-settings.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
 msgid "Restart after a crash"
@@ -18581,10 +18596,6 @@ msgstr "Restart required"
 #: src/features/servers/server-ui.tsx
 msgid "Restart required: {fields}"
 msgstr "Restart required: {fields}"
-
-#: src/features/admin-servers/runtime-policy.tsx
-msgid "Restart the server after a crash. A second crash within 60 seconds stops the restarts (crash loop) until someone starts the server by hand."
-msgstr "Restart the server after a crash. A second crash within 60 seconds stops the restarts (crash loop) until someone starts the server by hand."
 
 #: src/features/nodes/node-bulk-power.tsx
 msgid "Restart the servers on {name}?"
@@ -18754,6 +18765,14 @@ msgstr "Review update: {name}"
 #: src/features/backups/suspicious-page.tsx
 msgid "Reviewed"
 msgstr "Reviewed"
+
+#: src/features/nodes/node-backup-downloads-form.tsx
+msgid "Right after every backup"
+msgstr "Right after every backup"
+
+#: src/features/nodes/node-backup-downloads-form.tsx
+msgid "Right after every backup, the SHA-256 is known before anybody downloads. The node reads the whole backup once more for it."
+msgstr "Right after every backup, the SHA-256 is known before anybody downloads. The node reads the whole backup once more for it."
 
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-roles/role-pages.tsx
@@ -19072,10 +19091,6 @@ msgstr "Save container defaults"
 msgid "Save containers and logs"
 msgstr "Save containers and logs"
 
-#: src/features/admin-servers/runtime-policy.tsx
-msgid "Save crash policy"
-msgstr "Save crash policy"
-
 #: src/features/admin-servers/details-form.tsx
 #: src/features/nodes/node-general-form.tsx
 msgid "Save details"
@@ -19196,6 +19211,10 @@ msgstr "Save the backup settings"
 #: src/features/databases/admin-server-databases.tsx
 msgid "Save the database limit"
 msgstr "Save the database limit"
+
+#: src/features/nodes/node-backup-downloads-form.tsx
+msgid "Save the download settings"
+msgstr "Save the download settings"
 
 #: src/features/backups/server-backups-page.tsx
 msgid "Save the file"
@@ -21110,6 +21129,10 @@ msgstr "Sources"
 msgid "Space for backups on the node ({gib})"
 msgstr "Space for backups on the node ({gib})"
 
+#: src/features/nodes/node-backup-downloads-form.tsx
+msgid "Space for prepared archives ({gib})"
+msgstr "Space for prepared archives ({gib})"
+
 #: src/features/files/file-browser.tsx
 msgid "Special file"
 msgstr "Special file"
@@ -21873,10 +21896,6 @@ msgstr "Switched"
 #: src/features/resources/resource-ui.tsx
 msgid "Switching directories"
 msgstr "Switching directories"
-
-#: src/features/startup/startup-page.tsx
-msgid "Switching takes an address from the node's macvlan pool or gives it back, and replaces the server's allocations."
-msgstr "Switching takes an address from the node's macvlan pool or gives it back, and replaces the server's allocations."
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "switching to TLS (STARTTLS)"
@@ -22733,10 +22752,6 @@ msgstr "The console shows your uploaded font. If it cannot be loaded, the font f
 msgid "The container of the install script has a read-only file system again from the next installation on; only the server directory stays writable."
 msgstr "The container of the install script has a read-only file system again from the next installation on; only the server directory stays writable."
 
-#: src/features/mounts/mount-editor.tsx
-msgid "The container path must be below /mnt/, for example /mnt/maps."
-msgstr "The container path must be below /mnt/, for example /mnt/maps."
-
 #: src/lib/notification-messages.ts
 msgid "The container runtime on {node_name} has a known vulnerability ({advisories}). Update Docker, runc or the kernel on the node."
 msgstr "The container runtime on {node_name} has a known vulnerability ({advisories}). Update Docker, runc or the kernel on the node."
@@ -22752,10 +22767,6 @@ msgstr "The copy starts as version 1 with the picture of this egg. No server use
 #: src/features/allocations/ports-table.tsx
 msgid "The counts per address cover the ports loaded so far."
 msgstr "The counts per address cover the ports loaded so far."
-
-#: src/features/admin-servers/runtime-policy.tsx
-msgid "The crash policy could not be saved. Try again."
-msgstr "The crash policy could not be saved. Try again."
 
 #: src/features/backups/admin-backups-table.tsx
 msgid "The credential could not be rotated. Try again."
@@ -22828,6 +22839,10 @@ msgstr "The daemon of this node is too old for some of the settings under \"More
 #: src/features/servers/create-server-page.tsx
 msgid "The daemon of this node is too old for the container limits. Update the node, select another one, or clear the container limits."
 msgstr "The daemon of this node is too old for the container limits. Update the node, select another one, or clear the container limits."
+
+#: src/features/nodes/locked-fields.tsx
+msgid "The daemon of this node is too old for this setting. Update the node to use it."
+msgstr "The daemon of this node is too old for this setting. Update the node to use it."
 
 #: src/features/updates/updates-page.tsx
 msgid "The daemon restarts on each node; running game servers keep running. At most three nodes update at the same time, the others wait."
@@ -24686,6 +24701,7 @@ msgstr "The node, its ports and its bindings to mounts are removed. A mount that
 msgid "The node's capacity could not be loaded."
 msgstr "The node's capacity could not be loaded."
 
+#: src/features/nodes/node-backup-downloads-form.tsx
 #: src/features/nodes/node-pull-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
 msgid "The node's daemon cannot apply these settings yet. Update the node and try again; nothing was saved."
@@ -25362,10 +25378,6 @@ msgstr "The primary port cannot be removed. Make another port primary first."
 #: src/features/servers/deploy-fields.tsx
 msgid "The primary port is taken from one of these ranges, at most {MAX_PORT_RANGES}. Leave them empty for any free port."
 msgstr "The primary port is taken from one of these ranges, at most {MAX_PORT_RANGES}. Leave them empty for any free port."
-
-#: src/features/servers/deploy-fields.tsx
-msgid "The primary port is taken from this range. Leave both empty for any free port."
-msgstr "The primary port is taken from this range. Leave both empty for any free port."
 
 #: src/features/activity/activity-sentences.ts
 msgid "the process exited"
@@ -26244,6 +26256,7 @@ msgstr "The settings could not be saved. Check your connection and try again."
 #: src/features/admin-servers/runtime-settings.tsx
 #: src/features/admin-settings/settings-form.tsx
 #: src/features/backups/node-backups.tsx
+#: src/features/nodes/node-backup-downloads-form.tsx
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-form.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
@@ -26260,6 +26273,7 @@ msgstr "The settings for downloads could not be saved. Try again."
 msgid "The settings for downloads were saved."
 msgstr "The settings for downloads were saved."
 
+#: src/features/nodes/node-backup-downloads-form.tsx
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-server-defaults-form.tsx
 #: src/features/nodes/node-settings-form.tsx
@@ -26519,6 +26533,10 @@ msgstr "The target is removed. Nodes bound to it use the default target again."
 #: src/lib/problem-messages.ts
 msgid "The target node already has data for this server or its backup repository."
 msgstr "The target node already has data for this server or its backup repository."
+
+#: src/features/transfers/transfer-dialog.tsx
+msgid "The target node cannot force the outgoing IP of this server, because its Docker runs without root rights. Turn it off in the allocations of the server, or choose another node."
+msgstr "The target node cannot force the outgoing IP of this server, because its Docker runs without root rights. Turn it off in the allocations of the server, or choose another node."
 
 #: src/features/transfers/transfer-model.ts
 msgid "The target node confirmed the data."
@@ -26946,6 +26964,10 @@ msgstr "The userland proxy is off."
 msgid "The userland proxy is on, which slows down game traffic. Set \"userland-proxy\": false in /etc/docker/daemon.json."
 msgstr "The userland proxy is on, which slows down game traffic. Set \"userland-proxy\": false in /etc/docker/daemon.json."
 
+#: src/features/nodes/node-overview.tsx
+msgid "The userland proxy is on, which slows down game traffic. Set \"userland-proxy\": false in the daemon.json of the rootless Docker. Run halvod doctor on the node to see where it is."
+msgstr "The userland proxy is on, which slows down game traffic. Set \"userland-proxy\": false in the daemon.json of the rootless Docker. Run halvod doctor on the node to see where it is."
+
 #: src/features/account/profile-section.tsx
 msgid "The username could not be changed. Check your connection and try again."
 msgstr "The username could not be changed. Check your connection and try again."
@@ -27167,6 +27189,10 @@ msgid "These nodes carry all of the tags but cannot take the server:"
 msgstr "These nodes carry all of the tags but cannot take the server:"
 
 #: src/features/mounts/mount-editor.tsx
+msgid "These nodes start their servers without the mount until you update them, because their daemon is too old for a path outside /mnt: {outdatedNames}"
+msgstr "These nodes start their servers without the mount until you update them, because their daemon is too old for a path outside /mnt: {outdatedNames}"
+
+#: src/features/mounts/mount-editor.tsx
 msgid "These nodes start their servers without the mount, because they do not allow this path: {skippingNames}"
 msgstr "These nodes start their servers without the mount, because they do not allow this path: {skippingNames}"
 
@@ -27281,6 +27307,10 @@ msgstr "This browser reaches the node."
 #: src/features/updates/updates-page.tsx
 msgid "This build has no release keys"
 msgstr "This build has no release keys"
+
+#: src/features/nodes/locked-fields.tsx
+msgid "This can be set once the node has connected to the panel."
+msgstr "This can be set once the node has connected to the panel."
 
 #: src/features/nodes/node-decommission.tsx
 msgid "This cannot be undone. Decommissioning:"
@@ -27526,6 +27556,10 @@ msgstr "This name is not supported. Delete the folder that contains it to remove
 #: src/features/files/file-dialogs.tsx
 msgid "This name is reserved for the node."
 msgstr "This name is reserved for the node."
+
+#: src/features/servers/create-server-page.tsx
+msgid "This node cannot apply this value yet. Use the default, or select another node."
+msgstr "This node cannot apply this value yet. Use the default, or select another node."
 
 #: src/features/backups/safety-rope.tsx
 msgid "This node cannot compare backups yet. The restore works all the same; after a node update the changes show here."
@@ -29886,6 +29920,10 @@ msgstr "With the chosen network mode the server gets an address of its own and n
 msgid "With the field <0>{field}</0> also: <1/>"
 msgstr "With the field <0>{field}</0> also: <1/>"
 
+#: src/features/nodes/node-backup-downloads-form.tsx
+msgid "With the first download"
+msgstr "With the first download"
+
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Without a backup target, no server can be backed up."
 msgstr "Without a backup target, no server can be backed up."
@@ -30015,7 +30053,6 @@ msgid "wrong credentials"
 msgstr "wrong credentials"
 
 #: src/features/activity/activity-model.ts
-#: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-servers/runtime-settings.tsx
 #: src/features/nodes/node-overview.tsx
 #: src/features/schedules/schedule-import-sheet.tsx

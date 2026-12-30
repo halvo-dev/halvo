@@ -1,6 +1,6 @@
 // SPEC-0011 D15–D17, D32, D47(5) (TASK-0109, TASK-0103 forward note): the
 // mount path rules as the editor checks them — UTF-8 bytes per segment and in
-// total, the segment rules and the target below /mnt/ — and the update diff.
+// total, the segment rules and the reserved targets — and the update diff.
 import { setupI18n } from "@lingui/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,14 +10,53 @@ import {
   mountDraft,
   mountUpdate,
   narrowsAssignments,
+  nodesSkippingTarget,
   pathBytes,
   pathProblem,
 } from "@/features/mounts/mount-model";
 import { problemMessage } from "@/lib/problem-messages";
 import { messages as de } from "@/locales/de/messages.po";
 import { messages as en } from "@/locales/en/messages.po";
+import { makeResourceNode } from "@/mocks/fixtures";
 
 const segment = (bytes: number) => "a".repeat(bytes);
+
+// Task: TASK-0708 AC-02
+describe("nodesSkippingTarget", () => {
+  const at = "2026-12-28T08:00:00Z";
+  const old = makeResourceNode({ name: "old", last_seen_at: at, data_mount_targets_allowed: null });
+  const strict = makeResourceNode({
+    name: "strict",
+    last_seen_at: at,
+    data_mount_targets_allowed: false,
+  });
+  const open = makeResourceNode({
+    name: "open",
+    last_seen_at: at,
+    data_mount_targets_allowed: true,
+  });
+  const fresh = makeResourceNode({
+    name: "fresh",
+    last_seen_at: null,
+    data_mount_targets_allowed: null,
+  });
+  const nodes = [old, strict, open, fresh];
+
+  it("names the old nodes for a target outside /mnt, and not one that never connected", () => {
+    expect(nodesSkippingTarget("/opt/maps", nodes)).toEqual({ outdated: [old], refusing: [] });
+  });
+
+  it("names the nodes that do not allow a target among the server's files", () => {
+    expect(nodesSkippingTarget("/home/container/maps", nodes)).toEqual({
+      outdated: [old],
+      refusing: [strict],
+    });
+  });
+
+  it("names none for a target below /mnt", () => {
+    expect(nodesSkippingTarget("/mnt/maps", nodes)).toEqual({ outdated: [], refusing: [] });
+  });
+});
 
 describe("pathProblem (D47(5))", () => {
   it.each([
@@ -63,12 +102,15 @@ describe("pathProblem (D47(5))", () => {
     expect(pathProblem(longer, "source")).toBe("too_long");
   });
 
-  it("puts container paths below /mnt/ only (D32)", () => {
+  // Task: TASK-0708 AC-01
+  it("takes container paths outside /mnt/, but none of the system (SPEC-0017 D6)", () => {
     expect(pathProblem("/mnt/maps", "target")).toBeUndefined();
     expect(pathProblem("/mnt/Größe/Karten", "target")).toBeUndefined();
-    expect(pathProblem("/mnt", "target")).toBe("not_below_mnt");
-    expect(pathProblem("/home/container/maps", "target")).toBe("not_below_mnt");
-    expect(pathProblem("/mnt2/maps", "target")).toBe("not_below_mnt");
+    expect(pathProblem("/mnt", "target")).toBeUndefined();
+    expect(pathProblem("/home/container/maps", "target")).toBeUndefined();
+    expect(pathProblem("/opt/maps", "target")).toBeUndefined();
+    expect(pathProblem("/home/container", "target")).toBe("reserved");
+    expect(pathProblem("/etc/hosts/x", "target")).toBe("reserved");
     expect(pathProblem("/mnt/", "target")).toBe("trailing_slash");
   });
 

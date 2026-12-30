@@ -1,7 +1,6 @@
 // SPEC-0009 AC-15 (TASK-0088): admin identity providers.
 import { screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { IDP_KINDS } from "@/features/identity-providers/idp-form";
+import { describe, expect, it } from "vitest";
 import type { IdentityProvider, Schemas } from "@/lib/api";
 import { json, onDelete, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
@@ -109,8 +108,10 @@ describe("identity providers (D13, D43, D49, D89)", () => {
     const values = within(kind)
       .getAllByRole<HTMLOptionElement>("option")
       .map((option) => option.value);
-    // TASK-0547 adds facebook, x and bitbucket here and to IDP_KINDS.
-    expect(values).toEqual(["oidc", "discord", "github", "steam"]);
+    expect(values).toEqual(["oidc", "discord", "github", "steam", "facebook", "x", "bitbucket"]);
+    expect(kind).toHaveAccessibleDescription(
+      /Facebook, X and Steam tell the panel no confirmed email address\./,
+    );
     for (const [value, text] of [
       ["oidc", /opens the provider's page/],
       ["discord", /opens discord\.com, and the panel asks discord\.com/],
@@ -159,12 +160,7 @@ describe("identity providers (D13, D43, D49, D89)", () => {
   });
 
   describe("the kinds of TASK-0547", () => {
-    const offered = [...IDP_KINDS];
-    afterEach(() => {
-      IDP_KINDS.splice(0, IDP_KINDS.length, ...offered);
-    });
-
-    // Task: TASK-0598 AC-01, AC-03
+    // Task: TASK-0708 AC-03, TASK-0598 AC-01, AC-03
     it.each([
       [
         "facebook",
@@ -180,7 +176,6 @@ describe("identity providers (D13, D43, D49, D89)", () => {
     ] as const)(
       "%s: a client, its addresses and only the boxes it can have",
       async (kind, notice, email) => {
-        IDP_KINDS.push(kind);
         signIn();
         serveSudo();
         const bodies: Schemas["IdentityProviderCreate"][] = [];
@@ -196,6 +191,9 @@ describe("identity providers (D13, D43, D49, D89)", () => {
         expect(screen.queryByLabelText("Issuer")).not.toBeInTheDocument();
         expect(screen.queryAllByLabelText("Create an account for new users")).toHaveLength(
           email ? 1 : 0,
+        );
+        expect(screen.queryAllByText(/tells the panel no confirmed email address/)).toHaveLength(
+          email ? 0 : 1,
         );
         await user.type(screen.getByLabelText("Name on the sign-in page"), "Login");
         await user.type(screen.getByLabelText("Client ID"), "client-1");
@@ -215,6 +213,26 @@ describe("identity providers (D13, D43, D49, D89)", () => {
         });
       },
     );
+  });
+
+  // Task: TASK-0708 AC-03
+  it("keeps the app of a Facebook provider that accounts are linked to", async () => {
+    signIn();
+    let linked = 1;
+    server.use(
+      onGet("/api/application/identity-providers/{idp_id}", () =>
+        json(idp({ kind: "facebook", identity_count: linked })),
+      ),
+    );
+    const { unmount } = renderApp(`/admin/identity-providers/${ID}`);
+    const client = await screen.findByLabelText("Client ID");
+    expect(client).toBeDisabled();
+    expect(client).toHaveAccessibleDescription(/Facebook gives every app its own IDs/);
+    expect(screen.getByLabelText("Client secret")).toBeEnabled();
+    unmount();
+    linked = 0;
+    renderApp(`/admin/identity-providers/${ID}`);
+    expect(await screen.findByLabelText("Client ID")).toBeEnabled();
   });
 
   // AC: SPEC-0009 AC-15

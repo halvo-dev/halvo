@@ -2,7 +2,6 @@
 // a server on its startup tab, and that a panel without them shows none.
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockLifecycleSupport } from "@/features/admin-servers/lifecycle-support";
 import type { AdminServer, Node, NodeSettings } from "@/lib/api";
 import * as permissions from "@/lib/permissions";
 import {
@@ -112,31 +111,75 @@ const settingsForm = async () => {
 
 beforeEach(() => {
   signIn();
-  mockLifecycleSupport(true);
 });
 afterEach(() => {
-  mockLifecycleSupport(false);
   vi.restoreAllMocks();
 });
 
-describe("a panel that does not have the settings yet", () => {
-  // Task: TASK-0597 AC-01, AC-02
-  it("shows none of them on the startup tab", async () => {
-    mockLifecycleSupport(false);
-    serve(admin(), { shell: true });
+/** A node before NodeLink v1.13: it reported nothing about what its operator allows. */
+const OLD_NODE = makeResourceNode({ settings: SETTINGS });
+const TOO_OLD = /daemon of this node is too old for this setting\. Update the node to use it\./;
+
+describe("a node that is too old for some settings", () => {
+  // Task: TASK-0708 AC-01, AC-02
+  it("says at every such field why it cannot be used, and saves the others", async () => {
+    const { details } = serve(admin(), { node: OLD_NODE });
+    const { user } = renderApp(STARTUP);
+    const form = await settingsForm();
+    const zone = form.getByLabelText("Time zone");
+    await waitFor(() => expect(zone).toHaveAccessibleDescription(TOO_OLD));
+    expect(zone).toHaveAttribute("readonly");
+    expect(zone).toHaveValue("From the node");
+    for (const label of ["Seconds between two crashes", "Console lines after a crash"]) {
+      expect(form.getByLabelText(label)).toHaveAttribute("readonly");
+      expect(form.getByLabelText(label)).toHaveAccessibleDescription(TOO_OLD);
+    }
+    const again = form.getByLabelText("Start again after the node restarts");
+    expect(again).toHaveAccessibleDescription(TOO_OLD);
+    await user.click(again);
+    expect(again).toBeChecked();
+    expect(screen.getByText(/^Host: the node has not reported/)).toBeInTheDocument();
+
+    // These two work with every node; nothing else is sent.
+    const restart = form.getByLabelText("Restart after a crash");
+    expect(restart).not.toHaveAccessibleDescription(TOO_OLD);
+    await user.selectOptions(restart, "off");
+    await user.click(form.getByRole("button", { name: "Save runtime settings" }));
+    await waitFor(() => expect(details).toEqual([{ crash_overrides: { enabled: false } }]));
+  });
+
+  // Task: TASK-0708 AC-02
+  it("keeps values from before and lets them go", async () => {
+    const { details } = serve(admin({ timezone: "Europe/Berlin", autostart: false }), {
+      node: OLD_NODE,
+    });
+    const { user } = renderApp(STARTUP);
+    const form = await settingsForm();
+    // Another field takes the place of the list once the node is known.
+    await waitFor(() => expect(form.getByLabelText("Time zone")).toHaveAttribute("readonly"));
+    expect(form.getByLabelText("Time zone")).toHaveValue("Europe/Berlin");
+    expect(form.getByLabelText("Seconds between two crashes")).toHaveValue("120");
+    await user.click(form.getByRole("button", { name: "Use the node's time zone" }));
+    await user.click(form.getByRole("button", { name: "Use the node's crash settings" }));
+    await user.click(form.getByLabelText("Start again after the node restarts"));
+    await user.click(form.getByRole("button", { name: "Save runtime settings" }));
+    await waitFor(() =>
+      expect(details).toEqual([
+        { crash_overrides: { lock_seconds: null }, autostart: true, timezone: null },
+      ]),
+    );
+  });
+
+  // Task: TASK-0708 AC-02
+  it("asks for the first connection of a node that never had one", async () => {
+    serve(admin(), { node: makeResourceNode({ settings: SETTINGS, last_seen_at: null }) });
     renderApp(STARTUP);
-    expect(await screen.findByRole("button", { name: "Save crash policy" })).toBeInTheDocument();
-    expect(
-      await screen.findByRole("radio", { name: "Bridge: ports on the node's address (default)" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("A command for this server only")).toBeNull();
-    expect(screen.queryByText("Skip install scripts on this server")).toBeNull();
-    expect(screen.queryByRole("radio", { name: /^Host|^Custom/ })).toBeNull();
-    expect(screen.queryByLabelText("Time zone")).toBeNull();
-    expect(screen.queryByLabelText("OOM killer")).toBeNull();
-    expect(screen.queryByLabelText("Seconds between two crashes")).toBeNull();
-    // The line of a shell-mode egg reads as it is, not as one quoted argument.
-    expect(document.querySelector("[data-command-line]")?.textContent).toBe(LINE);
+    const form = await settingsForm();
+    await waitFor(() =>
+      expect(form.getByLabelText("Time zone")).toHaveAccessibleDescription(
+        /once the node has connected to the panel/,
+      ),
+    );
   });
 });
 

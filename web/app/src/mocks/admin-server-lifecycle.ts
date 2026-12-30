@@ -1,11 +1,15 @@
-// MOCK BUILDS ONLY. TASK-0597: the server settings of TASK-0513 as the panel
-// treats them once TASK-0535 is in, and the switch that shows their fields in
-// a mock build. Registered before the handlers it completes: the server and
-// node operations run the remaining handlers and complete their answer. The
-// values last for the visit that `mock` in the address starts.
+// MOCK BUILDS ONLY. TASK-0597, TASK-0708: the lifecycle and network settings of
+// a server and the export settings of a node as the panel treats them: a node
+// before NodeLink v1.13 (its name contains "legacy") reports nothing about what
+// its operator allows, and the panel refuses for it what it cannot apply.
+// Registered before the handlers it completes: the server and node operations
+// run the remaining handlers and complete their answer. The values last for the
+// visit that `mock` in the address starts.
 //
-// Only with `?mock=<scenario>&mock-lifecycle=on`, which also adds an egg in
-// shell mode and lets node-1 allow the host network and two custom networks.
+// `?mock=<scenario>&mock-lifecycle=on` adds an egg in shell mode and lets the
+// first node allow the host network, two custom networks and mounts below
+// /home/container; no other node allows any of it. `mock-lifecycle=old` makes
+// every node one before v1.13.
 import { getResponse, HttpHandler, type HttpResponse, type WebSocketHandler } from "msw";
 import {
   BUILT_IN_CRASH,
@@ -14,13 +18,9 @@ import {
   type NodeCrashDefaults,
   networkModes,
 } from "@/features/admin-servers/lifecycle-model";
-import {
-  lifecycleSupported,
-  mockLifecycleSupport,
-} from "@/features/admin-servers/lifecycle-support";
 import { isShellMode } from "@/features/eggs/shell-mode";
 import { lineProblem } from "@/features/startup/shell-line";
-import type { AdminServer, EggRecord, Node, Schemas, Server } from "@/lib/api";
+import type { AdminServer, EggRecord, Node, NodeSettings, Schemas, Server } from "@/lib/api";
 import { SHELL_LINE } from "@/mocks/admin-eggs-parity";
 import type { CoreOpsContext } from "@/mocks/core-ops";
 import { json, onGet, onPatch, onPost, problem, type SuccessBody } from "@/mocks/http";
@@ -40,6 +40,7 @@ interface Own {
 interface NodeOwn {
   crash?: NodeCrashDefaults;
   network?: Schemas["NodeDefaultNetwork"];
+  exports?: Pick<NodeSettings, "backup_export_max_bytes" | "backup_archive_digest">;
 }
 
 const FLAG = "halvo-mock-lifecycle";
@@ -53,13 +54,13 @@ export const SHELL_EGG_ID = "egg_01jd0000000000000000000597";
 const CRASH_FIELDS = Object.keys(BUILT_IN_CRASH) as (keyof NodeCrashDefaults)[];
 
 /** The flag counts for the visit that `mock` starts, like the scenario itself. */
-function seeded(): boolean {
+function seeded(): string | null {
   const params = new URLSearchParams(window.location.search);
-  if (!params.has("mock")) return window.sessionStorage.getItem(FLAG) === "on";
-  const on = params.get("mock-lifecycle") === "on";
-  if (on) window.sessionStorage.setItem(FLAG, "on");
+  if (!params.has("mock")) return window.sessionStorage.getItem(FLAG);
+  const flag = params.get("mock-lifecycle");
+  if (flag === "on" || flag === "old") window.sessionStorage.setItem(FLAG, flag);
   else window.sessionStorage.removeItem(FLAG);
-  return on;
+  return flag;
 }
 
 /** The values of this visit; `mock` in the address starts a new one. */
@@ -79,10 +80,12 @@ export function createServerLifecycleHandlers(
   ctx: CoreOpsContext,
   all: () => readonly (HttpHandler | WebSocketHandler)[],
 ): HttpHandler[] {
-  const open = seeded();
-  mockLifecycleSupport(open);
-  // The scenarios without the switch stay as a panel without these settings.
-  if (!lifecycleSupported()) return [];
+  const flag = seeded();
+  const open = flag === "on";
+  const beforeV113 = (node: Node) =>
+    flag === "old" ||
+    node.settings?.node_outdated === true ||
+    node.name.toLowerCase().includes("legacy");
   const { servers, nodes } = storedValues();
   const save = () => window.sessionStorage.setItem(VALUES, JSON.stringify({ servers, nodes }));
   const root = () => ctx.signedIn() && ctx.user().root_admin;
@@ -138,14 +141,15 @@ export function createServerLifecycleHandlers(
 
   function completeNode(node: Node): Node {
     const first = node.id === ctx.nodes()[0]?.id;
-    const legacy = node.name.toLowerCase().includes("legacy");
+    // Neither has a node that never connected reported anything.
+    const silent = beforeV113(node) || node.last_seen_at === null;
     const saved = nodes[node.id];
     return {
       ...node,
-      docker_mode: legacy ? null : "root",
-      host_network_allowed: legacy ? null : open && first,
-      data_mount_targets_allowed: legacy ? null : open && first,
-      custom_networks: legacy
+      docker_mode: node.docker_mode ?? (silent ? null : "root"),
+      host_network_allowed: silent ? null : open && first,
+      data_mount_targets_allowed: silent ? null : open && first,
+      custom_networks: silent
         ? null
         : open && first
           ? [
@@ -175,6 +179,8 @@ export function createServerLifecycleHandlers(
               ...node.settings,
               crash_defaults: saved?.crash ?? BUILT_IN_CRASH,
               default_network: saved?.network ?? { mode: "bridge" },
+              backup_archive_digest: "on_download",
+              ...saved?.exports,
             },
           }),
     };
@@ -232,15 +238,17 @@ export function createServerLifecycleHandlers(
   ): boolean {
     return (
       node?.host_network_allowed === null &&
-      (body.crash_overrides?.lock_seconds != null ||
-        body.crash_overrides?.excerpt_lines != null ||
+      ((body.crash_overrides?.lock_seconds ?? BUILT_IN_CRASH.lock_seconds) !==
+        BUILT_IN_CRASH.lock_seconds ||
+        (body.crash_overrides?.excerpt_lines ?? BUILT_IN_CRASH.excerpt_lines) !==
+          BUILT_IN_CRASH.excerpt_lines ||
         body.autostart === false ||
         body.timezone != null)
     );
   }
 
   function modeRefusal(node: Node | undefined, mode: NetworkMode, name: string | undefined) {
-    const { offered } = networkModes({ node, lifecycle: true, mayAllocate: true });
+    const { offered } = networkModes({ node, mayAllocate: true });
     if (mode === "macvlan") return undefined; // the later handler answers
     if (!offered.includes(mode)) {
       return problem("network_mode_unavailable", {
@@ -290,9 +298,11 @@ export function createServerLifecycleHandlers(
       const {
         crash_defaults: crash,
         default_network: network,
+        backup_export_max_bytes: space,
+        backup_archive_digest: digest,
         ...rest
       } = await request.clone().json();
-      if (crash === undefined && network === undefined) {
+      if ([crash, network, space, digest].every((value) => value == null)) {
         const response = await answer(request);
         return response.ok ? json(completeNode((await response.json()) as Node)) : response;
       }
@@ -311,10 +321,19 @@ export function createServerLifecycleHandlers(
       ) {
         return problem("feature_unavailable", { detail: "node_outdated" });
       }
+      if (space != null && space < 0) return refused("/backup_export_max_bytes");
+      if (node.host_network_allowed === null && (space != null || digest === "after_backup")) {
+        return problem("feature_unavailable", { detail: "node_outdated" });
+      }
       nodes[node.id] = {
         ...nodes[node.id],
         ...(crash != null ? { crash } : {}),
         ...(network != null ? { network } : {}),
+        exports: {
+          ...nodes[node.id]?.exports,
+          ...(space != null ? { backup_export_max_bytes: space } : {}),
+          ...(digest != null ? { backup_archive_digest: digest } : {}),
+        },
       };
       save();
       if (Object.keys(rest).length === 0) return json(completeNode(node));

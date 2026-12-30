@@ -39,7 +39,7 @@ import {
   NEW_SETTINGS,
   readCreateSettings,
 } from "@/features/admin-servers/create-settings-model";
-import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
+import { forcedIpRefusal, nodeGap } from "@/features/admin-servers/lifecycle-model";
 import {
   OwnerPicker,
   ownerTypedButNotPicked,
@@ -354,7 +354,6 @@ function CreateServerForm({
   const crashText = useCrashErrorText();
   const lineText = useLineProblemText();
   // TASK-0597: the optional settings of the closed group below the limits.
-  const lifecycle = lifecycleSupported();
   const [settings, setSettings] = useState<CreateSettings>(NEW_SETTINGS);
   /** The egg's fields as typed, for the preview of a startup line of the server's own. */
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
@@ -411,12 +410,11 @@ function CreateServerForm({
     ? undefined
     : (node.data ?? nodes.nodes.find((candidate) => candidate.id === nodeId));
   const network = effectiveMode(settings, chosenNode);
-  const ownAddress = lifecycle && network.ownAddress;
-  const forcible = !lifecycle || network.mode === undefined || network.mode === "bridge";
+  const { ownAddress } = network;
+  const forcible = forcedIpRefusal(network.mode, chosenNode) === undefined;
   const takesPort = !deploying && !ownAddress && allocation !== "none";
   // AC-01: a line of the server's own only for an egg in shell mode.
   const canOwnLine =
-    lifecycle &&
     definition !== undefined &&
     isShellMode(definition) &&
     canPerform(user, "admin.servers.startup", onNode);
@@ -469,7 +467,7 @@ function CreateServerForm({
       case "external_id":
         return t`Use 1 to 64 letters, digits, dots, underscores, colons or hyphens. The ID must not be used by another server.`;
       case "force_outgoing_ip":
-        return t`Forcing the outgoing IP needs a host port on a concrete address that is not loopback.`;
+        return t`Forcing the outgoing IP needs a host port on a concrete address that is not loopback, and a node whose Docker runs as root.`;
       case "startup_command":
         return t`The panel refused this command. Check its placeholders.`;
       case "timezone":
@@ -608,13 +606,19 @@ function CreateServerForm({
       next.allocation_limit = fieldText("allocation_limit");
     }
     const more = readCreateSettings(settings, {
-      lifecycle,
+      outdated: nodeGap(chosenNode) !== undefined,
       ownLine: canOwnLine,
       definition,
       takesPort,
       forcible,
     });
     for (const problem of more.problems) next[problem] = fieldText(problem);
+    for (const field of more.beyondNode) {
+      if (next[field] === undefined) {
+        next[field] =
+          t`This node cannot apply this value yet. Use the default, or select another node.`;
+      }
+    }
     if (more.lineProblem !== undefined) next.startup_command = lineText(more.lineProblem);
     const portRaw = String(data.get("container_port") ?? "").trim();
     const port = Number(portRaw);
@@ -1483,11 +1487,7 @@ function CreateServerForm({
           id={`${id}-more`}
           name="more"
           title={t`More settings`}
-          summary={
-            lifecycle
-              ? t`Description, external ID, first start, crash handling, time zone and network mode`
-              : t`Description, external ID, first start and outgoing IP`
-          }
+          summary={t`Description, external ID, first start, crash handling, time zone and network mode`}
         >
           <CreateSettingsFields
             formId={id}
@@ -1498,11 +1498,9 @@ function CreateServerForm({
               guard.onChange();
             }}
             errors={errors}
-            lifecycle={lifecycle}
             node={chosenNode}
             mayAllocate={canPerform(user, "admin.servers.allocations", onNode)}
             takesPort={takesPort}
-            forcible={forcible}
             command={canOwnLine ? { eggLine, known: knownValue } : undefined}
           />
         </OptionalSection>

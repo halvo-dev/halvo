@@ -200,8 +200,8 @@ Do all of these before you tell users the panel is back:
    ```
 
    Each prints `SERVER_ID  queued  cmd_…`; the flags come before the server IDs.
-6. Open **Servers & games → Backups** and restore one recent backup into a test server ([Drill 1](backups.md#drill-1-restore-in-the-panel)). The node can open the repository only with the password the panel decrypted with the master key, so a working restore proves the key and the dump belong together.
-7. **System → Settings → Mail**: send a **Test mail** (the SMTP password is one of the encrypted secrets).
+6. Open **Backups** and restore one recent backup into a test server ([Drill 1](backups.md#drill-1-restore-in-the-panel)). The node can open the repository only with the password the panel decrypted with the master key, so a working restore proves the key and the dump belong together.
+7. **Settings → Mail**: send a **Test mail** (the SMTP password is one of the encrypted secrets).
 
 ## What a restore does not bring back
 

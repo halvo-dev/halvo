@@ -3,10 +3,8 @@
 // here first so the form can point at the problem. Paths are UTF-8: every
 // segment at most 255 bytes, the whole path at most 4096 bytes, counted in
 // bytes (not characters); no empty, "." or ".." segment, no trailing slash, no
-// control character (C0, DEL, C1). The container path lies below /mnt/, or
-// outside the denylist of SPEC-0017 D6 where the panel has it (TASK-0597). The
-// panel and every daemon validate again (T-P04); this only helps the user.
-import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
+// control character (C0, DEL, C1). The container path lies outside the denylist
+// of SPEC-0017 D6. The panel and every daemon validate again (T-P04); this only helps the user.
 import type { Node, Schemas } from "@/lib/api";
 
 export type Mount = Schemas["Mount"];
@@ -31,24 +29,23 @@ export type PathProblem =
   | "control"
   | "segment_too_long"
   | "too_long"
-  | "not_below_mnt"
   | "reserved";
 
 /** SPEC-0017 D6: refused with everything below them. */
-const RESERVED_TREES = ["/proc", "/sys", "/dev", "/tmp"];
-/** SPEC-0017 D6: refused as they are; a path below them can be a target. */
-const RESERVED_PATHS = [
-  "/",
-  "/etc",
+const RESERVED_TREES = [
+  "/proc",
+  "/sys",
+  "/dev",
+  "/tmp",
   "/etc/passwd",
   "/etc/group",
   "/etc/machine-id",
   "/etc/hosts",
   "/etc/hostname",
   "/etc/resolv.conf",
-  "/home",
-  "/home/container",
 ];
+/** SPEC-0017 D6: refused as they are; a path below them can be a target. */
+const RESERVED_PATHS = ["/", "/etc", "/home", "/home/container"];
 
 /** A container path that belongs to the system or to Halvo. */
 export function isReservedTarget(path: string): boolean {
@@ -59,16 +56,23 @@ export function isReservedTarget(path: string): boolean {
 }
 
 /**
- * The nodes that skip a mount at this container path: below /home/container
- * the node's operator has to allow it, and a node older than NodeLink v1.13
- * takes only paths below /mnt/.
+ * The nodes that skip a mount at this container path: a node older than
+ * NodeLink v1.13 takes only paths below /mnt/, and below /home/container the
+ * node's operator has to allow it. A node that never connected has said nothing
+ * yet and is not listed.
  */
-export function nodesSkippingTarget(path: string, nodes: readonly Node[]): Node[] {
-  if (path.startsWith("/mnt/")) return [];
+export function nodesSkippingTarget(
+  path: string,
+  nodes: readonly Node[],
+): { outdated: Node[]; refusing: Node[] } {
+  if (path.startsWith("/mnt/")) return { outdated: [], refusing: [] };
   const data = path.startsWith("/home/container/");
-  return nodes.filter((node) =>
-    data ? node.data_mount_targets_allowed !== true : node.data_mount_targets_allowed == null,
-  );
+  return {
+    outdated: nodes.filter(
+      (node) => node.last_seen_at != null && node.data_mount_targets_allowed == null,
+    ),
+    refusing: data ? nodes.filter((node) => node.data_mount_targets_allowed === false) : [],
+  };
 }
 
 const encoder = new TextEncoder();
@@ -111,11 +115,7 @@ export function pathProblem(path: string, kind: "source" | "target"): PathProble
     return "segment_too_long";
   }
   if (utf8Length(path) > MOUNT_LIMITS.pathBytes) return "too_long";
-  if (kind !== "target") return undefined;
-  if (lifecycleSupported()) return isReservedTarget(path) ? "reserved" : undefined;
-  // D32: below /mnt/, never /mnt itself.
-  if (segments[0] !== "mnt" || segments.length < 2) return "not_below_mnt";
-  return undefined;
+  return kind === "target" && isReservedTarget(path) ? "reserved" : undefined;
 }
 
 export interface MountDraft {

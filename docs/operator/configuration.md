@@ -17,6 +17,36 @@ The installers create the env files only if they are missing and never overwrite
 
 Env files are never group- or world-writable and are owned by root (the service user is accepted too, SPEC-0014 D72); otherwise the start fails and names the file.
 
+### The update helper
+
+`halvo update` runs as root and reads only `/etc/halvo/update.env`, so nothing the panel can write changes how an update is installed. The installer sets the address; the rest has defaults that fit its installation.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `HALVO_UPDATE_BASE_URL` | set by the installer | Where releases come from. |
+| `HALVO_UPDATE_HEALTH_URL` | `https://127.0.0.1:8443` | The address on which the helper checks the panel after an update. The installer writes the port that you chose. |
+| `HALVO_UPDATE_HEALTH_TOKEN` | none | With the [monitoring token](operations.md#monitoring-from-outside), the helper also waits until every health check passes. Set it only if they all pass today; a node that is offline would otherwise undo the update. |
+| `HALVO_UPDATE_HEALTH_CERTS` | `/var/lib/halvo/tls,/var/lib/halvo/acme` | See [Health certificate pin](updates.md#health-certificate-pin). |
+| `HALVO_UPDATE_HEALTH_TIMEOUT` | 120 | Seconds until the panel has to answer after an update, 1 to 600. |
+| `HALVO_UPDATE_DATABASE` | `halvo` | The name of the database, for the dump before an update. |
+| `HALVO_UPDATE_POSTGRES_USER` | `postgres` | The system user that runs `pg_dump`. |
+| `HALVO_UPDATE_USER` | `halvo` | The system user that runs the migrations. |
+| `HALVO_UPDATE_SERVICE` | `halvo.service` | The unit to stop and start. |
+| `HALVO_UPDATE_CREDENTIALS_DIR` | `/etc/halvo/credentials` | Where the database logins are. |
+| `HALVO_UPDATE_RUNTIME_DIR` | `/run` | Where the helper puts short-lived files. |
+
+### Paths of the panel
+
+An installation from the packages or with Compose needs none of these.
+
+| Variable | Meaning |
+|---|---|
+| `HALVO_DATA_DIR` | The directory whose free space `halvo doctor` checks, `/var/lib/halvo` by default. It does not move any data. |
+| `HALVO_MASTER_KEY_FILE` | The file with the master key, if it is not the credential `master.key`. |
+| `HALVO_ACME_DIRECTORY` | The directory URL of another certificate authority that speaks ACME. Default: Let's Encrypt. |
+| `HALVO_RESTIC_PATH` | Another restic program than the one that comes with Halvo. |
+| `HALVO_BACKUP_GATEWAY_DIRECTORY`, `HALVO_BACKUP_GATEWAY_STATE_DIRECTORY` | Where the panel keeps the files and counters of the [backup gateways](backups.md#backup-targets). |
+
 ## Rules of an env file
 
 - One `KEY=VALUE` per line; `#` starts a comment line. At most 16 KiB and 64 keys. No variable expansion, at most one pair of quotes around a value.
@@ -30,6 +60,8 @@ Env files are never group- or world-writable and are owned by root (the service 
 Flag > process environment > env file > built-in default. Under systemd, the process environment and the env file hold the same values.
 
 Commands run from a shell read the default env file if it exists. `--env-file PATH` names another file; `--env-file=` (empty) reads none. `halvo version`, `halvo update …`, `halvo recover` and the backup gateway commands read no env file.
+
+`halvo serve`, `halvo backup-gateway-upstream` and the other gateway commands are started by the units of the package. You do not run them yourself.
 
 ## Secret files
 
@@ -59,15 +91,26 @@ In the Compose deployment the container already has `CREDENTIALS_DIRECTORY=/run/
 
 ## Instance settings from the environment
 
-The panel's public origin is `app.public_url`, stored in PostgreSQL and editable as **Public panel URL** under **System → Settings**, section **General**. The installer writes `HALVO_INITIAL_PUBLIC_URL` only as a one-time seed; existing DB values take precedence. `HALVO_PUBLIC_URL` instead overrides and locks the field. URL consumers reload committed changes without a restart. See [TLS and domains](tls-and-domains.md#setting-the-domain) for certificates and existing passkeys.
+The panel's public origin is `app.public_url`, stored in PostgreSQL and editable as **Public panel URL** under **Settings → General**. The installer writes `HALVO_INITIAL_PUBLIC_URL` only as a one-time seed; existing DB values take precedence. `HALVO_PUBLIC_URL` instead overrides and locks the field. URL consumers reload committed changes without a restart. See [TLS and domains](tls-and-domains.md#setting-the-domain) for certificates and existing passkeys.
 
-Every instance setting (`app.name`, `mail.host`, `auth.mfa_required`, `security.trusted_proxies`, …) has a variable, for example `HALVO_AUTH_MFA_REQUIRED=admins`. A value in `halvo.env` or the environment **locks** the setting: **System → Settings** shows it read-only with the badge **Set by the environment** (**Aus der Umgebung**) until the line is removed. Use this for settings you manage centrally; otherwise change them there. The list with types, defaults and ranges is in the [reference](reference/config.md#instance-settings-set-from-the-environment).
-
-The two timeouts for the connection to a daemon no longer exist. They never had an effect, because each daemon opens the connection to the panel itself. If `HALVO_DAEMON_CONNECT_TIMEOUT` or `HALVO_DAEMON_REQUEST_TIMEOUT` is still in `halvo.env`, the panel starts as before and its log names the variable. You can delete the line.
+Every instance setting (`app.name`, `mail.host`, `auth.mfa_required`, `security.trusted_proxies`, …) has a variable, for example `HALVO_AUTH_MFA_REQUIRED=admins`. A value in `halvo.env` or the environment **locks** the setting: **Settings** shows it read-only with the badge **Set by the environment** (**Aus der Umgebung**) until the line is removed. Use this for settings you manage centrally; otherwise change them there. [Instance settings](settings.md) explains every setting. The list with types, defaults and ranges is in the [reference](reference/config.md#instance-settings-set-from-the-environment).
 
 ## Daemon flags
 
 Every flag of `halvod enroll|run|doctor|uninstall` has a `HALVOD_*` form: `--servers-dir` is `HALVOD_SERVERS_DIR`, `--mount-root` (repeatable) is `HALVOD_MOUNT_ROOT=/srv/a,/srv/b`. The installer writes `HALVOD_RELEASE_URL`, the TLS lines and, for a custom data directory, `HALVOD_SERVERS_DIR`. Per-invocation flags (`--json`, `--probe`, `--quick`, `--purge`, `--force`, `--token`, `--env-file`) have no environment form. All of them are in the [daemon table](reference/config.md#daemon-etchalvohalvodenv).
+
+Most flags are explained where they matter. These have no page of their own:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--allowed-image-prefix`, `--allowed-image` | see `halvod run -h` | From where the node may take images. A prefix ends with `:` or `/`. Naming one replaces all default prefixes, so repeat those you want to keep. `--allowed-image` allows a single image that is already on the node. |
+| `--image-max-compressed` | 4 GiB | The largest image the node downloads. |
+| `--container-uid`, `--container-gid` | 988 | The user and group that game servers run as. Do not change them on a node that has servers. |
+| `--search-skip` | `node_modules`, `.git`, `cache`, `logs` | Directories the file search skips. Naming one replaces the list. |
+| `--cpu-burst`, `--installer-memory`, `--log-max-size`, `--log-max-file` | on, 1024 MiB, 10 MiB, 3 | See [Daemon settings](nodes.md#daemon-settings). A flag wins over the value in the panel. |
+| `--restic-path` | `/usr/lib/halvo/restic` | The restic program that comes with the package. |
+
+`--volume-dir` names the old loop volumes and is only read to migrate them. `--docker-root-dir` is for development.
 
 ### Directories behind a symlink
 
@@ -135,7 +178,7 @@ If you miss something, an update from the panel is undone by itself: the new dae
 
 A server container gets its time zone in the variable `TZ`. The first of these that is set counts:
 
-1. the server's own time zone (`timezone` in the API);
+1. the server's own time zone (**Time zone** (**Zeitzone**) on its tab **Startup**, or when you create it);
 2. `--timezone` of `halvod`;
 3. **Time zone of the servers** (**Zeitzone der Server**) in the section **Daemon** of the node's page in the panel, which cannot be changed there while `--timezone` or `--no-remote-settings` is set;
 4. the time zone of the host.
@@ -165,5 +208,6 @@ or set `HALVOD_REGISTRY_AUTH_FILE` to its path. The longest matching prefix wins
 - Both services log to journald: `journalctl -u halvo.service`, `journalctl -u halvod.service`. Size journald's storage with `SystemMaxUse=` in `/etc/systemd/journald.conf`.
 - The panel also writes its own log files to `/var/log/halvo` (`HALVO_LOG_DIR`), shown under **System → Panel logs** (**Panel-Protokolle**).
 - `--log-level`/`HALVO_LOG_LEVEL` and `HALVOD_LOG_LEVEL` take `debug`, `info`, `warn` or `error`. The instance setting `app.debug` raises the panel to `debug`.
+- The console output of game servers stays with Docker, 3 files of 10 MiB per server. Change this in the [daemon settings of the node](nodes.md#daemon-settings) or with `--log-max-size` and `--log-max-file`.
 - A host without journald can let the daemon write rotated JSON lines itself: `HALVOD_LOG_FILE=/var/log/halvod.json` (50 MiB × 5 files).
 - Logs never contain secrets, tokens or request bodies (S-13).

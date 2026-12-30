@@ -26,17 +26,9 @@ export function splitPlaceholders(line: string): { text: string; placeholder: bo
  * `shell`: the one argument is a line for a shell (SPEC-0002 D63) and reads as
  * it is, without the quotes that keep the arguments of a list apart.
  */
-export function CommandLine({
-  argv,
-  shell,
-  className,
-}: {
-  argv: readonly string[];
-  shell?: boolean;
-  className?: string;
-}) {
+export function CommandLine({ argv, className }: { argv: readonly string[]; className?: string }) {
   const { t } = useLingui();
-  const line = shell === true ? argv.join(" ") : argvToLine(argv);
+  const line = argvToLine(argv);
   let content: ReactNode;
   if (line === "") {
     content = <span className="font-sans text-muted-foreground">{t`(empty)`}</span>;

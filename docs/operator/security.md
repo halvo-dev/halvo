@@ -113,7 +113,7 @@ Halvo supports TOTP, email codes and passkeys as second factors (passkeys need a
 | `admins` | root admins and every user with an admin role must enroll a factor at their next sign-in; their API keys are refused (`mfa_required`) until they have one |
 | `all` | every user |
 
-Set it to `admins` (or `all`) as a root admin under **System → Settings**, section **Sign-in** (**Anmeldung**): **Require a second factor** (**Zweiten Faktor verlangen**) offers **Nobody**, **Admins (root admins and role holders)** and **Every user** (**Niemand**, **Admins (Root-Admins und Inhaber von Rollen)**, **Alle Benutzer**). Or lock it in `halvo.env` with `HALVO_AUTH_MFA_REQUIRED=admins`. A change applies to existing sessions at their next request.
+Set it to `admins` (or `all`) as a root admin under **Settings → Sign-in** (**Einstellungen → Anmeldung**): **Require a second factor** (**Zweiten Faktor verlangen**) offers **Nobody**, **Admins (root admins and role holders)** and **Every user** (**Niemand**, **Admins (Root-Admins und Inhaber von Rollen)**, **Alle Benutzer**). Or lock it in `halvo.env` with `HALVO_AUTH_MFA_REQUIRED=admins`. A change applies to existing sessions at their next request.
 
 If an admin loses every factor, recover on the panel host:
 
@@ -131,7 +131,7 @@ Behind a reverse proxy or a CDN, the panel sees the proxy's address as the clien
 - `security.trusted_proxies`: the proxies that connect to the panel, up to 64 CIDRs (root-only setting; `HALVO_SECURITY_TRUSTED_PROXIES=198.51.100.10/32,2001:db8::10/128`). Only when the direct peer is in this list does the panel read `X-Forwarded-For`, from right to left, skipping trusted hops; the first untrusted hop is the client. Without a trusted peer the socket address is used and the headers are ignored.
 - `security.edge`: for a proxy of your own that has Cloudflare in front of it. `cloudflare` makes the panel also accept `CF-Connecting-IP` when the hop in front of your trusted proxies is a Cloudflare address. The Cloudflare ranges for this check come from a file shipped with the release (nothing is fetched at runtime).
 
-Both are in **System → Settings**, section **Proxies and client addresses** (**Proxys und Client-Adressen**): **Trusted proxies** (**Vertrauenswürdige Proxys**) and **Edge proxy** (**Edge-Proxy**, values **None or another proxy** and **Cloudflare**).
+Both are in **Settings → Proxies and client addresses** (**Einstellungen → Proxys und Client-Adressen**): **Trusted proxies** (**Vertrauenswürdige Proxys**) and **Edge proxy** (**Edge-Proxy**, values **None or another proxy** and **Cloudflare**).
 
 With Cloudflare, `security.trusted_proxies` depends on who connects to the panel:
 
@@ -148,9 +148,9 @@ The instance setting `activity.retention_days` controls activity and client-data
 
 Deleting an account removes its login sessions and API keys, but keeps its activity events, including their recorded IP addresses and actor ID, until normal activity retention removes the partition. Account deletion does not immediately erase that audit history.
 
-Users can download their own account data with `GET /api/client/account/export` after sudo re-authentication. The export includes retained account activity and live-session client metadata, subject to the export's size limits.
+Users can download their own account data in their account with **Export data** (**Daten exportieren**, `GET /api/client/account/export`) after they confirm their identity. The export includes retained account activity and live-session client metadata, subject to the export's size limits.
 
-Administrators can use `GET /api/application/users/{user_id}/export` with fresh sudo and `admin.users.export`. The acting admin must cover the target's effective admin permissions and hold `admin.servers.read` and `admin.servers.delete` on each node where the target owns a server or is a subuser. Only a root admin can export another root admin's account. The audit log records both accounts. Without `admin.activity.ips`, the download redacts session and activity IPs, API-key last-use IPs and API-key IP allowlists.
+Administrators find the same button on the page of a user (`GET /api/application/users/{user_id}/export`). It needs a fresh confirmation of their identity and `admin.users.export`. The acting admin must cover the target's effective admin permissions and hold `admin.servers.read` and `admin.servers.delete` on each node where the target owns a server or is a subuser. Only a root admin can export another root admin's account. The audit log records both accounts. Without `admin.activity.ips`, the download redacts session and activity IPs, API-key last-use IPs and API-key IP allowlists.
 
 ## More hardening
 

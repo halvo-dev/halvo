@@ -2,7 +2,6 @@
 // them and on one that does not.
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockLifecycleSupport } from "@/features/admin-servers/lifecycle-support";
 import type { Node, NodeSettings, Schemas } from "@/lib/api";
 import { makeEggRecord, makePaperDefinition, makeResourceNode, makeServer } from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
@@ -66,27 +65,24 @@ const create = (user: User) => user.click(screen.getByRole("button", { name: "Cr
 
 beforeEach(() => {
   signIn();
-  mockLifecycleSupport(true);
 });
 afterEach(() => {
-  mockLifecycleSupport(false);
   vi.restoreAllMocks();
 });
 
 describe("more settings of a new server", () => {
-  // Task: TASK-0597 AC-02
-  it("offers what the panel accepts today and hides the rest until it does", async () => {
-    mockLifecycleSupport(false);
+  // Task: TASK-0708 AC-01
+  it("shows every setting of the panel, and sends the plain ones", async () => {
     const bodies = serve({ shell: true });
     const { user } = renderApp("/admin/servers/new");
     await fillBasics(user);
     const group = more();
     expect(screen.getByText("More settings").closest("details")).not.toHaveAttribute("open");
-    for (const label of ["Time zone", "Seconds between two crashes", "Command line"]) {
-      expect(group.queryByLabelText(label)).toBeNull();
+    for (const label of ["Time zone", "Seconds between two crashes"]) {
+      expect(group.getByLabelText(label)).toBeInTheDocument();
     }
-    expect(group.queryByRole("group", { name: "Network mode", hidden: true })).toBeNull();
-    expect(group.queryByText("A command for this server only")).toBeNull();
+    expect(group.getByRole("group", { name: "Network mode", hidden: true })).toBeInTheDocument();
+    expect(group.getByLabelText("A command for this server only")).toBeInTheDocument();
 
     await user.click(screen.getByText("More settings"));
     await user.type(group.getByLabelText("Description"), "For events");
@@ -171,6 +167,47 @@ describe("more settings of a new server", () => {
     expect(bodies[0]).not.toHaveProperty("allocations");
   });
 
+  // Task: TASK-0731 AC-01, AC-02
+  it("names the rootless Docker of the node, and sends no forced outgoing IP to it", async () => {
+    const rootless = makeResourceNode({
+      id: "node_01jd0000000000000000000002",
+      name: "node-2",
+      settings: SETTINGS,
+      docker_mode: "rootless",
+      host_network_allowed: false,
+      custom_networks: [],
+    });
+    const bodies = serve();
+    const nodes = [NODE, rootless];
+    network.use(
+      onGet("/api/application/nodes", () => json({ data: nodes, next_cursor: null })),
+      onGet("/api/application/nodes/{node_id}", ({ params }) =>
+        json(nodes.find((node) => node.id === params.node_id) ?? NODE),
+      ),
+    );
+    const { user } = renderApp("/admin/servers/new");
+    await fillBasics(user);
+    const group = more();
+    await user.click(screen.getByText("More settings"));
+    const force = group.getByLabelText("Force the outgoing IP");
+    await user.click(force);
+    expect(force).toBeChecked();
+    // Chosen for the first node, not possible on the second.
+    await user.selectOptions(screen.getByLabelText("Node"), "node-2");
+    await waitFor(() => expect(force).toBeDisabled());
+    expect(force).not.toBeChecked();
+    expect(force).toHaveAccessibleDescription(
+      "Not available on this node, because its Docker runs without root rights.",
+    );
+    expect(
+      group.getByText("Custom network: Docker runs without root rights on this node."),
+    ).toBeInTheDocument();
+    await create(user);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ node_id: rootless.id });
+    expect(bodies[0]).not.toHaveProperty("force_outgoing_ip");
+  });
+
   // Task: TASK-0597 AC-01
   it("offers a command of its own only for an egg in shell mode, with the preview", async () => {
     const bodies = serve({ shell: true });
@@ -197,9 +234,9 @@ describe("more settings of a new server", () => {
   });
 
   // Task: TASK-0597 AC-02
-  it("takes several port ranges for an automatic placement, one only today", async () => {
+  it("takes several port ranges for an automatic placement", async () => {
     const bodies = serve();
-    const { user, unmount } = renderApp("/admin/servers/new");
+    const { user } = renderApp("/admin/servers/new");
     await fillBasics(user);
     await user.click(screen.getByLabelText("Automatically on a node with matching tags"));
     await user.type(screen.getByLabelText("Node tags (separated by commas)"), "eu");
@@ -226,12 +263,58 @@ describe("more settings of a new server", () => {
     await create(user);
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1]?.deploy).toEqual({ tags: ["eu"], port_range: { start: 25_000, end: 25_100 } });
-    unmount();
+  });
 
-    mockLifecycleSupport(false);
-    renderApp("/admin/servers/new");
-    await user.click(await screen.findByLabelText("Automatically on a node with matching tags"));
-    expect(screen.getByLabelText("From port")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add port range" })).toBeNull();
+  // Task: TASK-0708 AC-02
+  it("says before the save what an older node cannot apply, and creates without it", async () => {
+    const old = makeResourceNode({ name: "old", settings: SETTINGS });
+    const newer = makeResourceNode({
+      id: "node_01jd0000000000000000000002",
+      name: "newer",
+      settings: SETTINGS,
+      host_network_allowed: false,
+      custom_networks: [],
+    });
+    const bodies = serve();
+    network.use(
+      onGet("/api/application/nodes", () => json({ data: [old, newer], next_cursor: null })),
+      onGet("/api/application/nodes/{node_id}", ({ params }) =>
+        json(params.node_id === old.id ? old : newer),
+      ),
+    );
+    const { user } = renderApp("/admin/servers/new");
+    await user.type(await screen.findByLabelText("Name"), "Lobby");
+    const nodes = screen.getByLabelText("Node");
+    await user.selectOptions(nodes, "newer");
+    await user.click(await screen.findByRole("switch", { name: "Accept EULA" }));
+    await user.click(screen.getByText("More settings"));
+    const lock = more().getByLabelText("Seconds between two crashes");
+    await waitFor(() => expect(lock).not.toHaveAttribute("readonly"));
+    await user.type(lock, "120");
+    await user.click(more().getByLabelText("Start again after the node restarts"));
+
+    await user.selectOptions(nodes, "old");
+    await waitFor(() => expect(lock).toHaveAttribute("readonly"));
+    const reason = /daemon of this node is too old for this setting\. Update the node to use it\./;
+    expect(lock).toHaveAccessibleDescription(reason);
+    expect(more().getByLabelText("Time zone")).toHaveAccessibleDescription(reason);
+    await create(user);
+    await waitFor(() => expect(lock).toHaveFocus());
+    expect(lock).toHaveAccessibleDescription(/Use the default, or select another node\./);
+    const again = more().getByLabelText("Start again after the node restarts");
+    expect(again).toHaveAttribute("aria-invalid", "true");
+    expect(bodies).toEqual([]);
+
+    // The way back is open: the defaults of the node, and the start after its restart.
+    await user.click(more().getByRole("button", { name: "Use the node's crash settings" }));
+    await user.click(again);
+    expect(again).toBeChecked();
+    expect(again).toHaveAttribute("aria-disabled", "true");
+    await user.click(again);
+    expect(again).toBeChecked();
+    await create(user);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty("crash_overrides");
+    expect(bodies[0]).not.toHaveProperty("autostart");
   });
 });

@@ -192,6 +192,9 @@ func (s *Service) networkForCreate(ctx context.Context, tx pgx.Tx, subj authz.Su
 	if err != nil {
 		return networkChoice{}, err
 	}
+	if in.ForceOutgoingIP && !hasForcedEgress(node) {
+		return networkChoice{}, errForceRootless("The Docker of this node runs without root rights, so the node has no outgoing IP per server.")
+	}
 	return s.resolveNetwork(ctx, tx, node, d.Mode, d.Name)
 }
 
@@ -239,6 +242,21 @@ func checkForcedEgress(mode string) error {
 		return problem.Validation(problem.Field("/force_outgoing_ip", apierrors.ValidationFailed))
 	}
 	return nil
+}
+
+// hasForcedEgress reports whether servers on node can have forced egress. A
+// rootless Docker has none, and its daemon starts no server that wants it
+// (SPEC-0017 D15). A node that has not reported its mode counts as one whose
+// Docker runs as root.
+func hasForcedEgress(node infra.Node) bool {
+	return deref(node.DockerMode) != infra.DockerModeRootless
+}
+
+// errForceRootless refuses forced egress on a node that has none.
+func errForceRootless(detail string) error {
+	p := problem.Validation(problem.Field("/force_outgoing_ip", apierrors.ValidationFailed))
+	p.Detail = detail
+	return p
 }
 
 // ownAddress reports whether allocs is the own address of a server.

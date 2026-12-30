@@ -8,11 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  AdminServerSaveRow,
-  useSectionDirty,
-} from "@/features/admin-servers/admin-server-sections";
-import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
+import { useSectionDirty } from "@/features/admin-servers/admin-server-sections";
 import { RuntimeSettingsForm } from "@/features/admin-servers/runtime-settings";
 import { Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
 import { CrashFacts } from "@/features/servers/runtime-notices";
@@ -38,12 +34,8 @@ export function RuntimePolicySection({
   const server = admin.server;
   const canDetails = !deleting && canPerform(user, "admin.servers.details", server);
   const canResources = !deleting && canPerform(user, "admin.servers.resources", server);
-  const lifecycle = lifecycleSupported();
   return (
-    <PreviewSection
-      title={lifecycle ? t`Runtime` : t`Crash handling and IO weight`}
-      className="overflow-visible"
-    >
+    <PreviewSection title={t`Runtime`} className="overflow-visible">
       {server.node_outdated === true && (
         <Alert>
           <TriangleAlertIcon aria-hidden="true" />
@@ -60,129 +52,10 @@ export function RuntimePolicySection({
       )}
       {/* The two independent forms side by side from 1280 px (density rule 3). */}
       <div className="grid min-w-0 gap-6 xl:grid-cols-2 xl:gap-x-8">
-        {lifecycle ? (
-          <RuntimeSettingsForm admin={admin} editable={canDetails} onChanged={onChanged} />
-        ) : (
-          <CrashPolicyForm admin={admin} editable={canDetails} onChanged={onChanged} />
-        )}
+        <RuntimeSettingsForm admin={admin} editable={canDetails} onChanged={onChanged} />
         <IoWeightForm admin={admin} editable={canResources} onChanged={onChanged} />
       </div>
     </PreviewSection>
-  );
-}
-
-function CrashPolicyForm({
-  admin,
-  editable,
-  onChanged,
-}: {
-  admin: AdminServer;
-  editable: boolean;
-  onChanged: () => Promise<void>;
-}) {
-  const { t, i18n } = useLingui();
-  const policy = admin.crash_policy ?? { enabled: true, clean_exit_is_crash: true };
-  const [enabled, setEnabled] = useState(policy.enabled);
-  const [cleanExit, setCleanExit] = useState(policy.clean_exit_is_crash);
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState<string | undefined>(undefined);
-  const [pending, setPending] = useState(false);
-  const dirty = enabled !== policy.enabled || cleanExit !== policy.clean_exit_is_crash;
-  useSectionDirty(editable && dirty);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (pending) return;
-    setStatus("");
-    setError(undefined);
-    if (!dirty) {
-      setStatus(t`Nothing to save: nothing was changed.`);
-      return;
-    }
-    setPending(true);
-    try {
-      await unwrap(
-        api.PATCH("/api/application/servers/{server_id}/details", {
-          params: { path: { server_id: admin.server.id } },
-          body: { crash_policy: { enabled, clean_exit_is_crash: cleanExit } },
-        }),
-      );
-      setStatus(t`Crash policy saved.`);
-      await onChanged();
-    } catch (failure) {
-      setError(failureText(i18n, failure, t`The crash policy could not be saved. Try again.`));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  if (!editable) {
-    return (
-      <Facts>
-        <Fact label={t`Restart after a crash`}>{policy.enabled ? t`On` : t`Off`}</Fact>
-        <Fact label={t`Exit code 0 counts as a crash`}>
-          {policy.clean_exit_is_crash ? t`Yes` : t`No`}
-        </Fact>
-      </Facts>
-    );
-  }
-  return (
-    <form
-      className="flex max-w-2xl flex-col gap-3"
-      onSubmit={(event) => void submit(event)}
-      noValidate
-      data-crash-policy=""
-    >
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm leading-none font-medium">{t`Crash policy`}</legend>
-        <label className="flex min-h-10 items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 shrink-0 accent-primary"
-            checked={enabled}
-            onChange={(event) => setEnabled(event.currentTarget.checked)}
-          />
-          <span>
-            <Trans>
-              Restart the server after a crash. A second crash within 60 seconds stops the restarts
-              (crash loop) until someone starts the server by hand.
-            </Trans>
-          </span>
-        </label>
-        <label className="flex min-h-10 items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 shrink-0 accent-primary"
-            checked={cleanExit}
-            onChange={(event) => setCleanExit(event.currentTarget.checked)}
-          />
-          <span>
-            <Trans>
-              Count an exit with code 0 as a crash too. Stops requested through Halvo are never
-              crashes.
-            </Trans>
-          </span>
-        </label>
-      </fieldset>
-      {error !== undefined && (
-        <p role="alert" className="text-sm break-words text-destructive">
-          {error}
-        </p>
-      )}
-      <AdminServerSaveRow dirty={dirty}>
-        <Button
-          type="submit"
-          variant={dirty ? "default" : "outline"}
-          aria-busy={pending}
-          aria-disabled={pending}
-        >
-          {pending ? <Trans>Saving…</Trans> : <Trans>Save crash policy</Trans>}
-        </Button>
-        <p role="status" className="text-sm empty:sr-only">
-          {status}
-        </p>
-      </AdminServerSaveRow>
-    </form>
   );
 }
 

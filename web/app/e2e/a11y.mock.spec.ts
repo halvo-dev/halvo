@@ -86,7 +86,7 @@ const states: PageState[] = [
     open: async (page) => {
       await page.goto("/admin/servers/new?mock=servers");
       await page.getByLabel("Name", { exact: true }).fill("invalid");
-      await page.getByLabel("Node").selectOption({ label: "node-1" });
+      await page.getByLabel("Node", { exact: true }).selectOption({ label: "node-1" });
       await page.getByRole("button", { name: "Create server" }).click();
       await expect(page.getByLabel("RAM (container, MiB)")).toHaveAttribute("aria-invalid", "true");
     },
@@ -201,7 +201,7 @@ const states: PageState[] = [
     name: "/admin/servers/new with dedicated cores",
     open: async (page) => {
       await page.goto("/admin/servers/new?mock=servers");
-      await page.getByLabel("Node").selectOption({ label: "node-1" });
+      await page.getByLabel("Node", { exact: true }).selectOption({ label: "node-1" });
       await expect(page.getByLabel("CPU mode")).toHaveAccessibleDescription(/can become dedicated/);
       await page.getByLabel("CPU mode").selectOption("dedicated");
       await expect(page.getByRole("spinbutton", { name: "Dedicated cores" })).toBeVisible();

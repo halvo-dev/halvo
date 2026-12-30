@@ -14,7 +14,7 @@ To rebuild a lost panel host from these, see [Panel disaster recovery](disaster-
 
 ## Backup targets
 
-Admins choose where backups go under **Servers & games → Backups → Targets** (**Ziele**) with **Add a target** (**Ziel hinzufügen**); the wizard's **Backup target** step links there. Each server's repository lives in one target.
+Admins choose where backups go under **Backups → Targets** (**Ziele**) with **Add a target** (**Ziel hinzufügen**); the wizard's **Backup target** step links there. Each server's repository lives in one target.
 
 | Kind | Where | Protection against a compromised node |
 |---|---|---|
@@ -68,6 +68,18 @@ A snapshot file of less than 16 bytes makes restic crash. Halvo lists, names and
 
 Halvo removes the damaged file only when somebody deletes that backup or entry (a rotation counts too). Two reads have to show that its content does not match its name, or that it does match while restic still cannot use it, or crashes on it, although it opens the repository with its key. If a read fails, or the storage refuses the removal, for example because of an object lock, the deletion fails and is tried again. The backup then stays in the list and is marked as **Deletion failed, retrying**. If a rotation chose it, it no longer counts towards the backup limit, and the next scheduled backup rotates the next one.
 
+## Backup settings of a node
+
+The section **Backups** in the settings of a node decides for its servers:
+
+- **Backup target of this node** (**Backup-Ziel dieses Knotens**): the target for new repositories, or the default of the instance. Existing backups stay where they are and can still be restored.
+- **Space for backups on the node** (**Platz für Backups auf dem Knoten**): counts for a `node_local` target. 0 means half of the file system with the backups.
+- **Upload limit** and **Download limit** (**Upload-Limit**, **Download-Limit**): the bandwidth for backups and for restores and downloads. 0 means no limit.
+
+The section **Backup downloads** (**Backup-Downloads**) below it is about the archives that a node prepares for downloads, see [SHA-256 of a backup archive](#sha-256-of-a-backup-archive).
+
+How often a server may create a backup is an [instance setting](settings.md#backups), and how many it may keep is a [limit of the server](servers.md#limits). A server can start at most two restores within ten minutes.
+
 ## What a backup leaves out
 
 A backup contains all files of the server but the ones that an ignore file in the server's root excludes. Halvo looks for these names, in this order:
@@ -84,13 +96,14 @@ The first name that exists must be a regular file. If it is a directory, a symbo
 
 ## SHA-256 of a backup archive
 
-A download of a backup gets the SHA-256 of its archive once a node has built the archive as a file. With `backup_archive_digest` set to `after_backup`, a node setting in the API, the node builds it right after every successful backup, so the SHA-256 is known before anybody downloads. This reads the whole backup once more.
+A download of a backup gets the SHA-256 of its archive once a node has built the archive as a file. By default the first download starts that. If you set **Prepare the archive and its SHA-256** (**Archiv und SHA-256 vorbereiten**) to **Right after every backup** (**Direkt nach jedem Backup**) in the section **Backup downloads** (**Backup-Downloads**) of the node's settings, the node builds it right after every successful backup, so the SHA-256 is known before anybody downloads. This reads the whole backup once more.
 
 - A node builds one such archive at a time, and only while nobody downloads from it and no deletion, restore, check or prune waits for the repository.
 - Everything that needs the repository for itself goes first and stops a running build: a deletion, also the one that makes room for the next scheduled backup, a restore from a node-local target, a transfer of the server, a new repository credential or recovery key. A restore waits a few seconds for the end of the build; deleting all backups, starting a transfer or changing the credential answers that the repository or the server is busy once, and works on the next try. Checks and prunes wait for the build instead.
 - The panel tries a backup up to three times; after that the SHA-256 comes with the first download.
 - A download that a user starts while the node builds an archive for the same server is streamed: it works, but it cannot be resumed after an interruption, and it has no SHA-256.
-- With `backup_export_max_bytes` set to 0 the node builds no archives at all.
+- **Space for prepared archives** (**Platz für vorbereitete Archive**) in the same section limits what they take on the disk. Empty means 100 GiB or 20 % of the file system with the backups, whichever is smaller. With 0 the node builds no archives at all, and every download is streamed. Once you have saved a number you can change it, but not empty the field again.
+- Both settings need a daemon with protocol version 1.13. For an older one the section shows them read-only and says that the node needs an update.
 
 ## Recovery words
 
@@ -118,7 +131,7 @@ From v1 on, the panel also writes an encrypted **panel profile** to every backup
 - **Failures** never block a change. The panel retries with a growing delay (up to one hour), and the **Health** check **Backup gateway** warns while a target's last attempt failed.
 - **Older nodes:** a node whose daemon is older than the panel's profile commands gets no profile until you update it. The **Backup gateway** check warns about it; nothing fails or retries meanwhile.
 
-v1 has no import or restore for the profile. You can read one offline, on any machine with `halvo`:
+The panel cannot import a profile. You can read one offline, on any machine with `halvo`:
 
 ```sh
 halvo recover --profile /srv/restore/.halvo-profile/<instance_id>.<time>.json > profile.json
