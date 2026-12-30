@@ -53,6 +53,9 @@ type hostNetNode struct {
 func newHostNetNode(t *testing.T) *hostNetNode {
 	t.Helper()
 	h := &hostNetNode{portNode: newPortNode(t), q: &quarantines{}, volume: probeVolume(t), state: hostDir(t)}
+	// Docker cannot open ping sockets for a container without its own network
+	// namespace, and hosts differ. With them open, only the rules stop a ping.
+	hostSysctl(t, "net/ipv4/ping_group_range", "0 2147483647")
 	h.owner = hostIDs(t, h.r)
 	h.services = newHostProbe(t)
 	serveDNS(t)
@@ -66,6 +69,28 @@ func newHostNetNode(t *testing.T) *hostNetNode {
 	})
 	h.m = h.manager(true)
 	return h
+}
+
+// hostSysctl sets a network setting of the node until the end of the test.
+func hostSysctl(t *testing.T, name, value string) {
+	t.Helper()
+	f, err := os.OpenFile(filepath.Join("/proc/sys", name), os.O_RDWR, 0) //nolint:gosec // a fixed name
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	saved, err := io.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.WriteAt([]byte(value), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := f.WriteAt(saved, 0); err != nil {
+			t.Errorf("restore %s: %v", name, err)
+		}
+	})
 }
 
 // dropHostNetworks removes the tables and slices of a failed test.
@@ -446,19 +471,7 @@ func TestRootHostNetwork(t *testing.T) {
 		}
 		h.m = h.manager(true) // the one without the flag has removed the table of the node
 		// The daemon can use a port below 1024, the server cannot.
-		lowest, err := os.OpenFile("/proc/sys/net/ipv4/ip_unprivileged_port_start", os.O_RDWR, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = lowest.Close() }()
-		saved, err := io.ReadAll(lowest)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = lowest.WriteAt([]byte("1024"), 0); err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _, _ = lowest.WriteAt(saved, 0) }()
+		hostSysctl(t, "net/ipv4/ip_unprivileged_port_start", "1024")
 		low := runtime.PortBinding{HostIP: hostV4, HostPort: 1023, ContainerPort: 1023, Primary: true}
 		if _, err := h.m.Prepare(ctx, id, []runtime.PortBinding{low}); runtime.Code(err) != "allocation_unavailable" {
 			t.Errorf("a port below 1024: %v", err)
