@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -3576,7 +3576,7 @@ msgstr "Aktywuj"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Active"
-msgstr "Aktywni"
+msgstr "Aktywny"
 
 #: src/features/webhooks/webhook-form.tsx
 msgid "Active (send deliveries)"
@@ -18723,7 +18723,7 @@ msgstr "Ponów usuwanie"
 #. placeholder {0}: item.label
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Retry the upload of {0}"
-msgstr "Ponów przesyłanie: {0}"
+msgstr "Spróbuj ponownie: {0}"
 
 #: src/components/load-error.tsx
 msgid "Retrying the connection…"
@@ -20747,7 +20747,7 @@ msgstr "Wylogować wszystkie pozostałe sesje?"
 #. placeholder {0}: session.device_label
 #: src/features/account/sessions-section.tsx
 msgid "Sign out session {0}"
-msgstr "Wyloguj sesję {0}"
+msgstr "Wyloguj się: {0}"
 
 #. placeholder {0}: revoke.session.device_label
 #: src/features/account/sessions-section.tsx

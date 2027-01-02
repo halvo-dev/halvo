@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -7832,7 +7832,7 @@ msgstr "기본값"
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-text.ts
 msgid "Default"
-msgstr "기본값"
+msgstr "기본"
 
 #. placeholder {0}: SEARCH_SKIP_DEFAULT.join(", ")
 #: src/features/nodes/node-daemon-form.tsx
@@ -8024,7 +8024,7 @@ msgstr "제공자 삭제"
 #. placeholder {0}: provider.name
 #: src/features/identity-providers/idp-pages.tsx
 msgid "Delete provider {0}"
-msgstr "제공자 {0} 삭제"
+msgstr "제공자 삭제: {0}"
 
 #: src/features/admin-roles/role-pages.tsx
 msgid "Delete role"

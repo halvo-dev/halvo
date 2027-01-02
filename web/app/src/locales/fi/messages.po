@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -10404,7 +10404,7 @@ msgstr "Viimeistele käyttöönotto"
 #: src/features/transfers/transfer-ui.tsx
 #: src/features/updates/update-run.tsx
 msgid "Finished"
-msgstr "Valmistunut"
+msgstr "Päättynyt"
 
 #. placeholder {0}: formatDateTime(run.finished_at, i18n.locale)
 #: src/features/schedules/schedules-page.tsx
@@ -18322,7 +18322,7 @@ msgstr "Nimeä avainkoodi uudelleen"
 #. placeholder {0}: passkey.name
 #: src/features/account/passkeys-section.tsx
 msgid "Rename passkey {0}"
-msgstr "Nimeä avainkoodi {0} uudelleen"
+msgstr "Nimeä uudelleen: {0}"
 
 #: src/features/files/file-browser.tsx
 msgid "Renamed."
@@ -18723,7 +18723,7 @@ msgstr "Yritä poistoa uudelleen"
 #. placeholder {0}: item.label
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Retry the upload of {0}"
-msgstr "Yritä kohteen {0} lähetystä uudelleen"
+msgstr "Yritä uudelleen: {0}"
 
 #: src/components/load-error.tsx
 msgid "Retrying the connection…"
@@ -19234,7 +19234,7 @@ msgstr "Tallenna tiedosto"
 
 #: src/features/backups/server-backups-page.tsx
 msgid "Save the file of {name}"
-msgstr "Tallenna varmuuskopion {name} tiedosto"
+msgstr "Tallenna tiedosto: {name}"
 
 #: src/features/backups/admin-server-backups.tsx
 msgid "Save the limit"
@@ -20747,7 +20747,7 @@ msgstr "Kirjataanko kaikki muut istunnot ulos?"
 #. placeholder {0}: session.device_label
 #: src/features/account/sessions-section.tsx
 msgid "Sign out session {0}"
-msgstr "Kirjaa ulos istunto {0}"
+msgstr "Kirjaudu ulos: {0}"
 
 #. placeholder {0}: revoke.session.device_label
 #: src/features/account/sessions-section.tsx
@@ -21357,7 +21357,7 @@ msgstr "TLS-yhteyttä aloitettaessa"
 #: src/features/transfers/transfer-pages.tsx
 #: src/features/updates/updates-page.tsx
 msgid "Starting…"
-msgstr "Aloitetaan…"
+msgstr "Käynnistetään…"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "STARTTLS"
@@ -28334,7 +28334,7 @@ msgstr "Poista käytöstä"
 
 #: src/features/account/factors-section.tsx
 msgid "Turn off codes by email"
-msgstr "Poista sähköpostikoodit käytöstä"
+msgstr "Poista käytöstä: sähköpostikoodit"
 
 #: src/features/account/factors-section.tsx
 msgid "Turn off codes by email?"
@@ -28354,7 +28354,7 @@ msgstr "Ota jokin lähde käyttöön tai odota, että se on noudettu."
 
 #: src/features/account/factors-section.tsx
 msgid "Turn on codes by email"
-msgstr "Ota sähköpostikoodit käyttöön"
+msgstr "Ota käyttöön: sähköpostikoodit"
 
 #: src/components/node-trust-hint.tsx
 msgid "Turn on full trust for it under Settings › General › About › Certificate Trust Settings."

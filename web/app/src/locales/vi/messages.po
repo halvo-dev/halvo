@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -8193,7 +8193,7 @@ msgstr "Xóa không thành công, đang thử lại"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Delivered"
-msgstr "Đã gửi đến"
+msgstr "Đã gửi thành công"
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Deliveries"
@@ -10108,7 +10108,7 @@ msgstr "thất bại"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Failed"
-msgstr "Không đạt"
+msgstr "Thất bại"
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Failed deliveries are retried only after a rate limit or a connection error. The deliveries on the webhook's page show each attempt."
@@ -18723,7 +18723,7 @@ msgstr "Thử xóa lại"
 #. placeholder {0}: item.label
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Retry the upload of {0}"
-msgstr "Thử tải lên lại {0}"
+msgstr "Thử lại: {0}"
 
 #: src/components/load-error.tsx
 msgid "Retrying the connection…"
@@ -21357,7 +21357,7 @@ msgstr "khi bắt đầu TLS"
 #: src/features/transfers/transfer-pages.tsx
 #: src/features/updates/updates-page.tsx
 msgid "Starting…"
-msgstr "Đang bắt đầu…"
+msgstr "Đang khởi chạy…"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "STARTTLS"

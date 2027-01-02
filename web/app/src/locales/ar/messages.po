@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -5180,7 +5180,7 @@ msgstr "رسائل النسخ الاحتياطي"
 
 #: src/features/backups/backup-notifications.tsx
 msgid "Backup notifications"
-msgstr "إشعارات النسخ الاحتياطي"
+msgstr "الإشعارات: النسخ الاحتياطية"
 
 #: src/features/admin-health/health-model.ts
 msgid "Backup recovery key"
@@ -14359,7 +14359,7 @@ msgstr "رمز مميز جديد للربط"
 
 #: src/features/nodes/node-card.tsx
 msgid "New enrollment token for {nodeName}"
-msgstr "رمز مميز جديد لربط {nodeName}"
+msgstr "رمز مميز جديد للربط: {nodeName}"
 
 #: src/features/files/file-browser.tsx
 msgid "New file"
@@ -18322,7 +18322,7 @@ msgstr "إعادة تسمية مفتاح المرور"
 #. placeholder {0}: passkey.name
 #: src/features/account/passkeys-section.tsx
 msgid "Rename passkey {0}"
-msgstr "إعادة تسمية مفتاح المرور {0}"
+msgstr "إعادة التسمية: {0}"
 
 #: src/features/files/file-browser.tsx
 msgid "Renamed."
@@ -18723,7 +18723,7 @@ msgstr "إعادة محاولة الحذف"
 #. placeholder {0}: item.label
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Retry the upload of {0}"
-msgstr "إعادة محاولة رفع {0}"
+msgstr "إعادة المحاولة: {0}"
 
 #: src/components/load-error.tsx
 msgid "Retrying the connection…"
@@ -19234,7 +19234,7 @@ msgstr "حفظ الملف"
 
 #: src/features/backups/server-backups-page.tsx
 msgid "Save the file of {name}"
-msgstr "حفظ ملف {name}"
+msgstr "حفظ الملف: {name}"
 
 #: src/features/backups/admin-server-backups.tsx
 msgid "Save the limit"
@@ -20669,7 +20669,7 @@ msgstr "الشريط الجانبي"
 
 #: src/features/account/preferences-page.tsx
 msgid "Sidebar on the left"
-msgstr "شريط جانبي على اليسار"
+msgstr "شريط جانبي على الجانب"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Sidebar or top bar, until a user picks their own layout."
@@ -21337,7 +21337,7 @@ msgstr "جارٍ التشغيل"
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/servers/server-summary-strip.tsx
 msgid "Starting or stopping"
-msgstr "قيد التشغيل أو الإيقاف"
+msgstr "قيد البدء أو الإيقاف"
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "starting TLS"
@@ -28632,7 +28632,7 @@ msgstr "إلغاء الربط"
 #: src/features/account/identities-section.tsx
 #: src/features/admin-users/linked-accounts.tsx
 msgid "Unlink {0}"
-msgstr "إلغاء ربط {0}"
+msgstr "إلغاء الربط: {0}"
 
 #. placeholder {0}: unlinking?.idp_name ?? ""
 #: src/features/account/identities-section.tsx

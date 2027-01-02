@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -13308,7 +13308,7 @@ msgstr "Zamknout zálohu"
 #: src/features/backups/backup-ui.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "Locked"
-msgstr "Uzamčený"
+msgstr "Uzamčeno"
 
 #: src/features/nodes/locked-fields.tsx
 msgid "Locked by the node's configuration."
@@ -15475,7 +15475,7 @@ msgstr "Žádné"
 #: src/features/account/api-key-compat-fields.tsx
 msgctxt "access to a resource"
 msgid "None"
-msgstr "Žádný"
+msgstr "Žádné"
 
 #: src/features/nodes/node-daemon-form.tsx
 msgid "None (default)"
@@ -18963,7 +18963,7 @@ msgstr "spuštěný"
 #: src/features/transfers/transfer-pages.tsx
 #: src/features/updates/update-model.ts
 msgid "Running"
-msgstr "Spuštěný"
+msgstr "Běží"
 
 #: src/features/admin-health/health-page.tsx
 msgid "Running checks…"
@@ -20747,7 +20747,7 @@ msgstr "Odhlásit všechny ostatní relace?"
 #. placeholder {0}: session.device_label
 #: src/features/account/sessions-section.tsx
 msgid "Sign out session {0}"
-msgstr "Odhlásit relaci {0}"
+msgstr "Odhlásit se: {0}"
 
 #. placeholder {0}: revoke.session.device_label
 #: src/features/account/sessions-section.tsx
@@ -21827,7 +21827,7 @@ msgstr "Pozastavit uživatele"
 #: src/features/nodes/node-servers.tsx
 #: src/features/servers/server-ui.tsx
 msgid "Suspended"
-msgstr "Pozastavené"
+msgstr "Pozastaveno"
 
 #: src/features/admin-users/user-page.tsx
 msgid "Suspended since"
@@ -30039,7 +30039,7 @@ msgstr "Funguje jen z jiných serverů na stejném uzlu, například jako backen
 #: src/features/mounts/mount-pages.tsx
 #: src/features/mounts/server-mounts.tsx
 msgid "Writable"
-msgstr "Zapisovatelný"
+msgstr "Pro zápis"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Writable lets the script install packages in its own container. Only the files in /mnt/server are kept."

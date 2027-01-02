@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:01+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -3780,7 +3780,7 @@ msgstr "Добавяне на променлива"
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/subusers/subusers-page.tsx
 msgid "Added"
-msgstr "Добавен"
+msgstr "Добавено"
 
 #. placeholder {0}: formatAddress(created.ip, created.port)
 #: src/features/network/network-page.tsx
@@ -4102,7 +4102,7 @@ msgstr "Всички текущи файлове се заменят: след �
 #: src/features/eggs/import-page.tsx
 #: src/features/eggs/new-egg-page.tsx
 msgid "All eggs"
-msgstr "Всички egg"
+msgstr "Всички egg-ове"
 
 #: src/features/egg-index/egg-index-suggestions.tsx
 msgid "All eggs in the index"
@@ -7380,7 +7380,7 @@ msgstr "Създаване на webhook"
 #: src/features/webhooks/delivery-log.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Created"
-msgstr "Създаден"
+msgstr "Създадено"
 
 #: src/features/admin-users/user-keys.tsx
 msgid "Created <0/>"
@@ -8460,7 +8460,7 @@ msgstr "Дисковите квоти са зададени, но не са тв
 
 #: src/features/files/file-browser.tsx
 msgid "Disk usage"
-msgstr "Използване на дисковото пространство"
+msgstr "Заето място на диска"
 
 #: src/features/nodes/node-overview.tsx
 msgid "Disk usage is measured; the kernel does not enforce the limits. A server over its limit is stopped at the next measurement."
@@ -10088,7 +10088,7 @@ msgstr "Facebook, X и Steam не предоставят на панела по�
 #: src/features/updates/update-run.tsx
 #: src/features/updates/updates-page.tsx
 msgid "failed"
-msgstr "неуспешна"
+msgstr "с грешка"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/admin-health/health-page.tsx
@@ -10108,7 +10108,7 @@ msgstr "неуспешна"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Failed"
-msgstr "Неуспешна"
+msgstr "Неуспешно"
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Failed deliveries are retried only after a rate limit or a connection error. The deliveries on the webhook's page show each attempt."
@@ -13308,7 +13308,7 @@ msgstr "Заключване на резервното копие"
 #: src/features/backups/backup-ui.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "Locked"
-msgstr "Заключен"
+msgstr "Заключено"
 
 #: src/features/nodes/locked-fields.tsx
 msgid "Locked by the node's configuration."
@@ -16527,7 +16527,7 @@ msgstr "Отваряне на възела"
 
 #: src/features/servers/server-frame.tsx
 msgid "Open node {name}"
-msgstr "Отваряне на възел {name}"
+msgstr "Отваряне на възела: {name}"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 msgid "Open node: {name}"

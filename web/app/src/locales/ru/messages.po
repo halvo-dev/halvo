@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -3576,7 +3576,7 @@ msgstr "Активировать"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Active"
-msgstr "Активные"
+msgstr "Активно"
 
 #: src/features/webhooks/webhook-form.tsx
 msgid "Active (send deliveries)"
@@ -3780,7 +3780,7 @@ msgstr "Добавить переменную"
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/subusers/subusers-page.tsx
 msgid "Added"
-msgstr "Добавлен"
+msgstr "Добавлено"
 
 #. placeholder {0}: formatAddress(created.ip, created.port)
 #: src/features/network/network-page.tsx
@@ -7380,7 +7380,7 @@ msgstr "Создать вебхук"
 #: src/features/webhooks/delivery-log.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Created"
-msgstr "Создан"
+msgstr "Создано"
 
 #: src/features/admin-users/user-keys.tsx
 msgid "Created <0/>"
@@ -8272,7 +8272,7 @@ msgstr "Узел назначения"
 #: src/features/updates/update-run.tsx
 #: src/features/webhooks/webhook-form.tsx
 msgid "Details"
-msgstr "Подробнее"
+msgstr "Сведения"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Details from the panel:"
@@ -10088,7 +10088,7 @@ msgstr "Facebook, X и Steam не сообщают панели подтверж
 #: src/features/updates/update-run.tsx
 #: src/features/updates/updates-page.tsx
 msgid "failed"
-msgstr "не выполнена"
+msgstr "с ошибкой"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/admin-health/health-page.tsx
@@ -10108,7 +10108,7 @@ msgstr "не выполнена"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Failed"
-msgstr "Не пройдена"
+msgstr "Сбой"
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Failed deliveries are retried only after a rate limit or a connection error. The deliveries on the webhook's page show each attempt."
@@ -10404,7 +10404,7 @@ msgstr "Завершите настройку"
 #: src/features/transfers/transfer-ui.tsx
 #: src/features/updates/update-run.tsx
 msgid "Finished"
-msgstr "Завершена"
+msgstr "Завершено"
 
 #. placeholder {0}: formatDateTime(run.finished_at, i18n.locale)
 #: src/features/schedules/schedules-page.tsx
@@ -11245,7 +11245,7 @@ msgstr "Пользователи с ролью могут изменять то�
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/nodes/node-overview.tsx
 msgid "Host"
-msgstr "Host"
+msgstr "Хост"
 
 #: src/features/databases/database-ui.tsx
 msgid "Host default"
@@ -13308,7 +13308,7 @@ msgstr "Заблокировать резервную копию"
 #: src/features/backups/backup-ui.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "Locked"
-msgstr "Закреплён"
+msgstr "Заблокировано"
 
 #: src/features/nodes/locked-fields.tsx
 msgid "Locked by the node's configuration."
@@ -21982,7 +21982,7 @@ msgstr "Теги сохранены."
 #: src/features/eggs/egg-preview.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "Target"
-msgstr "Хранилище"
+msgstr "Назначение"
 
 #: src/features/files/file-browser.tsx
 #: src/features/files/file-dialogs.tsx

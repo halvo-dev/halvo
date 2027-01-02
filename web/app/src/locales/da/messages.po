@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -5180,7 +5180,7 @@ msgstr "Backupmails"
 
 #: src/features/backups/backup-notifications.tsx
 msgid "Backup notifications"
-msgstr "Backupnotifikationer"
+msgstr "Notifikationer: Backups"
 
 #: src/features/admin-health/health-model.ts
 msgid "Backup recovery key"
@@ -8024,7 +8024,7 @@ msgstr "Slet udbyder"
 #. placeholder {0}: provider.name
 #: src/features/identity-providers/idp-pages.tsx
 msgid "Delete provider {0}"
-msgstr "Slet udbyderen {0}"
+msgstr "Slet udbyder: {0}"
 
 #: src/features/admin-roles/role-pages.tsx
 msgid "Delete role"
@@ -12810,7 +12810,7 @@ msgstr "Indlæs flere databaser"
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/servers/create-server-page.tsx
 msgid "Load more eggs"
-msgstr "Indlæs flere egg"
+msgstr "Indlæs flere eggs"
 
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "Load more free allocations"
@@ -16527,7 +16527,7 @@ msgstr "Åbn node"
 
 #: src/features/servers/server-frame.tsx
 msgid "Open node {name}"
-msgstr "Åbn noden {name}"
+msgstr "Åbn node: {name}"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 msgid "Open node: {name}"
@@ -18723,7 +18723,7 @@ msgstr "Prøv sletningen igen"
 #. placeholder {0}: item.label
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Retry the upload of {0}"
-msgstr "Prøv at uploade {0} igen"
+msgstr "Prøv igen: {0}"
 
 #: src/components/load-error.tsx
 msgid "Retrying the connection…"
@@ -20747,7 +20747,7 @@ msgstr "Log alle andre sessioner ud?"
 #. placeholder {0}: session.device_label
 #: src/features/account/sessions-section.tsx
 msgid "Sign out session {0}"
-msgstr "Log sessionen {0} ud"
+msgstr "Log ud: {0}"
 
 #. placeholder {0}: revoke.session.device_label
 #: src/features/account/sessions-section.tsx
@@ -20900,7 +20900,7 @@ msgstr "Spring over"
 #. placeholder {0}: item.label
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Skip {0}"
-msgstr "Spring {0} over"
+msgstr "Spring over: {0}"
 
 #: src/features/setup/setup-steps.tsx
 msgid "Skip for now"
@@ -28334,7 +28334,7 @@ msgstr "Slå fra"
 
 #: src/features/account/factors-section.tsx
 msgid "Turn off codes by email"
-msgstr "Slå koder via e-mail fra"
+msgstr "Slå fra: koder via e-mail"
 
 #: src/features/account/factors-section.tsx
 msgid "Turn off codes by email?"
@@ -28354,7 +28354,7 @@ msgstr "Aktivér en kilde, eller vent, til den er blevet hentet."
 
 #: src/features/account/factors-section.tsx
 msgid "Turn on codes by email"
-msgstr "Slå koder via e-mail til"
+msgstr "Slå til: koder via e-mail"
 
 #: src/components/node-trust-hint.tsx
 msgid "Turn on full trust for it under Settings › General › About › Certificate Trust Settings."
@@ -28632,7 +28632,7 @@ msgstr "Fjern tilknytning"
 #: src/features/account/identities-section.tsx
 #: src/features/admin-users/linked-accounts.tsx
 msgid "Unlink {0}"
-msgstr "Fjern tilknytningen til {0}"
+msgstr "Fjern tilknytning: {0}"
 
 #. placeholder {0}: unlinking?.idp_name ?? ""
 #: src/features/account/identities-section.tsx

@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -10108,7 +10108,7 @@ msgstr "失敗"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Failed"
-msgstr "未通過"
+msgstr "失敗"
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Failed deliveries are retried only after a rate limit or a connection error. The deliveries on the webhook's page show each attempt."
@@ -11245,7 +11245,7 @@ msgstr "角色持有者只能變更沒有任何超出持有者本身權利的使
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/nodes/node-overview.tsx
 msgid "Host"
-msgstr "Host"
+msgstr "主機"
 
 #: src/features/databases/database-ui.tsx
 msgid "Host default"
@@ -14359,7 +14359,7 @@ msgstr "新的註冊權杖"
 
 #: src/features/nodes/node-card.tsx
 msgid "New enrollment token for {nodeName}"
-msgstr "{nodeName} 的新註冊權杖"
+msgstr "新的註冊權杖：{nodeName}"
 
 #: src/features/files/file-browser.tsx
 msgid "New file"
@@ -19234,7 +19234,7 @@ msgstr "儲存檔案"
 
 #: src/features/backups/server-backups-page.tsx
 msgid "Save the file of {name}"
-msgstr "儲存 {name} 的檔案"
+msgstr "儲存檔案：{name}"
 
 #: src/features/backups/admin-server-backups.tsx
 msgid "Save the limit"

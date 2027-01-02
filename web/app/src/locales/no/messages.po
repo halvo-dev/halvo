@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -8024,7 +8024,7 @@ msgstr "Slett leverandør"
 #. placeholder {0}: provider.name
 #: src/features/identity-providers/idp-pages.tsx
 msgid "Delete provider {0}"
-msgstr "Slett leverandøren {0}"
+msgstr "Slett leverandør: {0}"
 
 #: src/features/admin-roles/role-pages.tsx
 msgid "Delete role"
@@ -16527,7 +16527,7 @@ msgstr "Åpne node"
 
 #: src/features/servers/server-frame.tsx
 msgid "Open node {name}"
-msgstr "Åpne noden {name}"
+msgstr "Åpne node: {name}"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 msgid "Open node: {name}"
@@ -18322,7 +18322,7 @@ msgstr "Gi passnøkkelen nytt navn"
 #. placeholder {0}: passkey.name
 #: src/features/account/passkeys-section.tsx
 msgid "Rename passkey {0}"
-msgstr "Gi passnøkkelen {0} nytt navn"
+msgstr "Gi nytt navn: {0}"
 
 #: src/features/files/file-browser.tsx
 msgid "Renamed."
@@ -18723,7 +18723,7 @@ msgstr "Prøv å slette på nytt"
 #. placeholder {0}: item.label
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Retry the upload of {0}"
-msgstr "Prøv å laste opp {0} på nytt"
+msgstr "Prøv på nytt: {0}"
 
 #: src/components/load-error.tsx
 msgid "Retrying the connection…"

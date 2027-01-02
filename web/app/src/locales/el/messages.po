@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -13308,7 +13308,7 @@ msgstr "Κλείδωμα του αντιγράφου ασφαλείας"
 #: src/features/backups/backup-ui.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "Locked"
-msgstr "Κλειδωμένη"
+msgstr "Κλειδωμένο"
 
 #: src/features/nodes/locked-fields.tsx
 msgid "Locked by the node's configuration."
@@ -15475,7 +15475,7 @@ msgstr "Κανένα"
 #: src/features/account/api-key-compat-fields.tsx
 msgctxt "access to a resource"
 msgid "None"
-msgstr "Καμία"
+msgstr "Κανένα"
 
 #: src/features/nodes/node-daemon-form.tsx
 msgid "None (default)"

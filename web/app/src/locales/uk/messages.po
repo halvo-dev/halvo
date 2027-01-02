@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -7832,7 +7832,7 @@ msgstr "типове значення"
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-text.ts
 msgid "Default"
-msgstr "Типове значення"
+msgstr "Типово"
 
 #. placeholder {0}: SEARCH_SKIP_DEFAULT.join(", ")
 #: src/features/nodes/node-daemon-form.tsx
@@ -8272,7 +8272,7 @@ msgstr "Вузол призначення"
 #: src/features/updates/update-run.tsx
 #: src/features/webhooks/webhook-form.tsx
 msgid "Details"
-msgstr "Докладніше"
+msgstr "Подробиці"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Details from the panel:"
@@ -10108,7 +10108,7 @@ msgstr "не вдалося"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Failed"
-msgstr "Не пройдено"
+msgstr "Помилка"
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Failed deliveries are retried only after a rate limit or a connection error. The deliveries on the webhook's page show each attempt."
@@ -11245,7 +11245,7 @@ msgstr "Користувачі з цією роллю можуть змінюв�
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/nodes/node-overview.tsx
 msgid "Host"
-msgstr "Host"
+msgstr "Хост"
 
 #: src/features/databases/database-ui.tsx
 msgid "Host default"
@@ -13308,7 +13308,7 @@ msgstr "Заблокувати резервну копію"
 #: src/features/backups/backup-ui.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "Locked"
-msgstr "Заблокований"
+msgstr "Заблоковано"
 
 #: src/features/nodes/locked-fields.tsx
 msgid "Locked by the node's configuration."
@@ -20747,7 +20747,7 @@ msgstr "Завершити всі інші сеанси?"
 #. placeholder {0}: session.device_label
 #: src/features/account/sessions-section.tsx
 msgid "Sign out session {0}"
-msgstr "Завершити сеанс {0}"
+msgstr "Вийти: {0}"
 
 #. placeholder {0}: revoke.session.device_label
 #: src/features/account/sessions-section.tsx
@@ -21982,7 +21982,7 @@ msgstr "Теги збережено."
 #: src/features/eggs/egg-preview.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "Target"
-msgstr "Сховище"
+msgstr "Призначення"
 
 #: src/features/files/file-browser.tsx
 #: src/features/files/file-dialogs.tsx

@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -3576,7 +3576,7 @@ msgstr "Aktivera"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Active"
-msgstr "Aktiva"
+msgstr "Aktiv"
 
 #: src/features/webhooks/webhook-form.tsx
 msgid "Active (send deliveries)"
@@ -5036,7 +5036,7 @@ msgstr "Författare"
 #: src/features/eggs/egg-editor.tsx
 #: src/features/resources/resource-fields.tsx
 msgid "Automatic"
-msgstr "Automatiskt"
+msgstr "Automatisk"
 
 #: src/features/files/editor-page.tsx
 msgid "Automatic ({detected})"
@@ -8024,7 +8024,7 @@ msgstr "Ta bort leverantör"
 #. placeholder {0}: provider.name
 #: src/features/identity-providers/idp-pages.tsx
 msgid "Delete provider {0}"
-msgstr "Ta bort leverantören {0}"
+msgstr "Ta bort leverantör: {0}"
 
 #: src/features/admin-roles/role-pages.tsx
 msgid "Delete role"
@@ -18723,7 +18723,7 @@ msgstr "Försök ta bort igen"
 #. placeholder {0}: item.label
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Retry the upload of {0}"
-msgstr "Försök ladda upp {0} igen"
+msgstr "Försök igen: {0}"
 
 #: src/components/load-error.tsx
 msgid "Retrying the connection…"

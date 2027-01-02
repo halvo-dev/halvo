@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -3576,7 +3576,7 @@ msgstr "Актываваць"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Active"
-msgstr "Актыўныя"
+msgstr "Актыўна"
 
 #: src/features/webhooks/webhook-form.tsx
 msgid "Active (send deliveries)"
@@ -7380,7 +7380,7 @@ msgstr "Стварыць вэб-хук"
 #: src/features/webhooks/delivery-log.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Created"
-msgstr "Створаны"
+msgstr "Створана"
 
 #: src/features/admin-users/user-keys.tsx
 msgid "Created <0/>"
@@ -10108,7 +10108,7 @@ msgstr "не выканана"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Failed"
-msgstr "Не пройдзена"
+msgstr "Няўдала"
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Failed deliveries are retried only after a rate limit or a connection error. The deliveries on the webhook's page show each attempt."
@@ -11245,7 +11245,7 @@ msgstr "Уладальнікі ролі могуць змяняць толькі
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/nodes/node-overview.tsx
 msgid "Host"
-msgstr "Host"
+msgstr "Хост"
 
 #: src/features/databases/database-ui.tsx
 msgid "Host default"
@@ -13308,7 +13308,7 @@ msgstr "Заблакіраваць рэзервовую копію"
 #: src/features/backups/backup-ui.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "Locked"
-msgstr "Заблакіраваны"
+msgstr "Заблакіравана"
 
 #: src/features/nodes/locked-fields.tsx
 msgid "Locked by the node's configuration."
@@ -16674,7 +16674,7 @@ msgstr "Адкрываецца"
 #: src/features/api-docs/schema-fields.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "optional"
-msgstr "неабавязковы"
+msgstr "неабавязкова"
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Options"
@@ -18476,7 +18476,7 @@ msgstr "Патрабаваць, каб упаўнаважанай асобай (
 #: src/features/api-docs/schema-fields.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "required"
-msgstr "абавязковы"
+msgstr "абавязкова"
 
 #: src/features/admin-users/user-page.tsx
 msgid "Resend the setup mail"
@@ -20747,7 +20747,7 @@ msgstr "Завяршыць усе іншыя сеансы?"
 #. placeholder {0}: session.device_label
 #: src/features/account/sessions-section.tsx
 msgid "Sign out session {0}"
-msgstr "Завяршыць сеанс {0}"
+msgstr "Выйсці: {0}"
 
 #. placeholder {0}: revoke.session.device_label
 #: src/features/account/sessions-section.tsx
@@ -21982,7 +21982,7 @@ msgstr "Тэгі захаваны."
 #: src/features/eggs/egg-preview.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "Target"
-msgstr "Сховішча"
+msgstr "Прызначэнне"
 
 #: src/features/files/file-browser.tsx
 #: src/features/files/file-dialogs.tsx

@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -4102,7 +4102,7 @@ msgstr "Visi dabartiniai failai pakeičiami atsarginės kopijos failais: po to s
 #: src/features/eggs/import-page.tsx
 #: src/features/eggs/new-egg-page.tsx
 msgid "All eggs"
-msgstr "Visi egg"
+msgstr "Visi egg’ai"
 
 #: src/features/egg-index/egg-index-suggestions.tsx
 msgid "All eggs in the index"
@@ -5700,7 +5700,7 @@ msgstr "Keisti adresą"
 
 #: src/features/allocations/change-address-dialog.tsx
 msgid "Change address: {ip}"
-msgstr "Adreso keitimas: {ip}"
+msgstr "Keisti adresą: {ip}"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Change how this egg starts?"
@@ -7832,7 +7832,7 @@ msgstr "numatytoji reikšmė"
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-text.ts
 msgid "Default"
-msgstr "Numatytoji reikšmė"
+msgstr "Numatyta"
 
 #. placeholder {0}: SEARCH_SKIP_DEFAULT.join(", ")
 #: src/features/nodes/node-daemon-form.tsx
@@ -8272,7 +8272,7 @@ msgstr "Paskirties mazgas"
 #: src/features/updates/update-run.tsx
 #: src/features/webhooks/webhook-form.tsx
 msgid "Details"
-msgstr "Išsamiau"
+msgstr "Informacija"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Details from the panel:"
@@ -8895,7 +8895,7 @@ msgstr "Egg URL"
 #: src/features/mounts/mount-editor.tsx
 #: src/features/setup/setup-model.ts
 msgid "Eggs"
-msgstr "Egg"
+msgstr "Egg’ai"
 
 #: src/features/setup/setup-steps.tsx
 msgid "Eggs are the templates servers are created from. Import at least the eggs for the servers you want to run first; you can import more at any time in the admin area."
@@ -12810,7 +12810,7 @@ msgstr "Įkelti daugiau duomenų bazių"
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/servers/create-server-page.tsx
 msgid "Load more eggs"
-msgstr "Įkelti daugiau egg"
+msgstr "Įkelti daugiau egg’ų"
 
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "Load more free allocations"
@@ -13308,7 +13308,7 @@ msgstr "Užrakinti atsarginę kopiją"
 #: src/features/backups/backup-ui.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "Locked"
-msgstr "Užrakintas"
+msgstr "Užrakinta"
 
 #: src/features/nodes/locked-fields.tsx
 msgid "Locked by the node's configuration."
@@ -14359,7 +14359,7 @@ msgstr "Naujas prijungimo atpažinimo raktas"
 
 #: src/features/nodes/node-card.tsx
 msgid "New enrollment token for {nodeName}"
-msgstr "Naujas mazgo {nodeName} prijungimo atpažinimo raktas"
+msgstr "Naujas prijungimo atpažinimo raktas: {nodeName}"
 
 #: src/features/files/file-browser.tsx
 msgid "New file"
@@ -18723,7 +18723,7 @@ msgstr "Bandyti ištrinti dar kartą"
 #. placeholder {0}: item.label
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Retry the upload of {0}"
-msgstr "Bandyti įkelti dar kartą: {0}"
+msgstr "Bandyti dar kartą: {0}"
 
 #: src/components/load-error.tsx
 msgid "Retrying the connection…"
@@ -19234,7 +19234,7 @@ msgstr "Išsaugoti failą"
 
 #: src/features/backups/server-backups-page.tsx
 msgid "Save the file of {name}"
-msgstr "Išsaugoti {name} failą"
+msgstr "Išsaugoti failą: {name}"
 
 #: src/features/backups/admin-server-backups.tsx
 msgid "Save the limit"
@@ -20747,7 +20747,7 @@ msgstr "Atjungti visus kitus seansus?"
 #. placeholder {0}: session.device_label
 #: src/features/account/sessions-section.tsx
 msgid "Sign out session {0}"
-msgstr "Atjungti seansą {0}"
+msgstr "Atsijungti: {0}"
 
 #. placeholder {0}: revoke.session.device_label
 #: src/features/account/sessions-section.tsx
@@ -21357,7 +21357,7 @@ msgstr "užmezgant TLS ryšį"
 #: src/features/transfers/transfer-pages.tsx
 #: src/features/updates/updates-page.tsx
 msgid "Starting…"
-msgstr "Pradedama…"
+msgstr "Paleidžiama…"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "STARTTLS"
@@ -29658,7 +29658,7 @@ msgstr "Webhook’o ID"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Webhooks"
-msgstr "Webhook"
+msgstr "Webhook’ai"
 
 #. placeholder {0}: server.name
 #: src/features/webhooks/webhook-pages.tsx

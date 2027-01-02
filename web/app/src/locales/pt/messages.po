@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -3780,7 +3780,7 @@ msgstr "Adicionar variável"
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/subusers/subusers-page.tsx
 msgid "Added"
-msgstr "Adicionada"
+msgstr "Adicionado"
 
 #. placeholder {0}: formatAddress(created.ip, created.port)
 #: src/features/network/network-page.tsx
@@ -4060,7 +4060,7 @@ msgstr "Alias (opcional)"
 #: src/features/servers/server-list-toolbar.tsx
 #: src/features/webhooks/delivery-log.tsx
 msgid "All"
-msgstr "Tudo"
+msgstr "Todos"
 
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
@@ -5380,7 +5380,7 @@ msgstr "A ser criada"
 #: src/features/nodes/node-servers.tsx
 #: src/features/servers/server-ui.tsx
 msgid "Being deleted"
-msgstr "A ser eliminada"
+msgstr "A eliminar"
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Being deleted…"
@@ -7380,7 +7380,7 @@ msgstr "Criar webhook"
 #: src/features/webhooks/delivery-log.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Created"
-msgstr "Criada"
+msgstr "Criado"
 
 #: src/features/admin-users/user-keys.tsx
 msgid "Created <0/>"
@@ -10404,7 +10404,7 @@ msgstr "Concluir a configuração"
 #: src/features/transfers/transfer-ui.tsx
 #: src/features/updates/update-run.tsx
 msgid "Finished"
-msgstr "Concluída"
+msgstr "Concluído"
 
 #. placeholder {0}: formatDateTime(run.finished_at, i18n.locale)
 #: src/features/schedules/schedules-page.tsx
@@ -16527,7 +16527,7 @@ msgstr "Abrir nó"
 
 #: src/features/servers/server-frame.tsx
 msgid "Open node {name}"
-msgstr "Abrir o nó {name}"
+msgstr "Abrir nó: {name}"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 msgid "Open node: {name}"
@@ -20747,7 +20747,7 @@ msgstr "Terminar todas as outras sessões?"
 #. placeholder {0}: session.device_label
 #: src/features/account/sessions-section.tsx
 msgid "Sign out session {0}"
-msgstr "Terminar a sessão {0}"
+msgstr "Terminar sessão: {0}"
 
 #. placeholder {0}: revoke.session.device_label
 #: src/features/account/sessions-section.tsx

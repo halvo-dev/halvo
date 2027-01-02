@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:43+0100\n"
+"POT-Creation-Date: 2027-01-02 04:00+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -3780,7 +3780,7 @@ msgstr "Adăugați o variabilă"
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/subusers/subusers-page.tsx
 msgid "Added"
-msgstr "Adăugată"
+msgstr "Data adăugării"
 
 #. placeholder {0}: formatAddress(created.ip, created.port)
 #: src/features/network/network-page.tsx
@@ -5700,7 +5700,7 @@ msgstr "Schimbați adresa"
 
 #: src/features/allocations/change-address-dialog.tsx
 msgid "Change address: {ip}"
-msgstr "Schimbare adresă: {ip}"
+msgstr "Schimbați adresa: {ip}"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Change how this egg starts?"
@@ -7380,7 +7380,7 @@ msgstr "Creați webhookul"
 #: src/features/webhooks/delivery-log.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Created"
-msgstr "Creată"
+msgstr "Data creării"
 
 #: src/features/admin-users/user-keys.tsx
 msgid "Created <0/>"
@@ -10108,7 +10108,7 @@ msgstr "eșuată"
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Failed"
-msgstr "Eșuată"
+msgstr "Eșec"
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Failed deliveries are retried only after a rate limit or a connection error. The deliveries on the webhook's page show each attempt."
@@ -20747,7 +20747,7 @@ msgstr "Deconectați toate celelalte sesiuni?"
 #. placeholder {0}: session.device_label
 #: src/features/account/sessions-section.tsx
 msgid "Sign out session {0}"
-msgstr "Deconectați sesiunea {0}"
+msgstr "Deconectați-vă: {0}"
 
 #. placeholder {0}: revoke.session.device_label
 #: src/features/account/sessions-section.tsx
@@ -21827,7 +21827,7 @@ msgstr "Suspendați utilizatorul"
 #: src/features/nodes/node-servers.tsx
 #: src/features/servers/server-ui.tsx
 msgid "Suspended"
-msgstr "Suspendate"
+msgstr "Suspendat"
 
 #: src/features/admin-users/user-page.tsx
 msgid "Suspended since"
