@@ -47,12 +47,23 @@ type Config struct {
 	// (resolved from node.json, re-resolved hourly); PanelPort is its port.
 	PanelAddrs []netip.Addr
 	PanelPort  uint16
+	// PanelHere: a non-public address of the panel is one of this node. The
+	// Guard finds it out itself.
+	PanelHere bool
+	// Networks are the subnets of the other Docker networks of this node, and
+	// Bridges the bridges besides Bridge that have servers on them. The Guard
+	// finds them out itself.
+	Networks []netip.Prefix
+	Bridges  []string
 }
 
 // Validate checks the configuration before it reaches nft.
 func (c Config) Validate() error {
-	if c.Bridge == "" || len(c.Bridge) > 15 || strings.ContainsAny(c.Bridge, " \t\n\"\\;{}#") {
+	if !validBridge(c.Bridge) || slices.ContainsFunc(c.Bridges, func(name string) bool { return !validBridge(name) }) {
 		return errors.New("network: invalid bridge name")
+	}
+	if slices.ContainsFunc(c.Networks, func(p netip.Prefix) bool { return !validNetwork(p) }) {
+		return errors.New("network: invalid subnet of a Docker network")
 	}
 	if !c.IPv4.IsValid() || !c.IPv4.Addr().Is4() || c.IPv4.Bits() > 30 || c.IPv4 != c.IPv4.Masked() {
 		return errors.New("network: invalid IPv4 subnet")
@@ -66,6 +77,14 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+func validBridge(name string) bool {
+	return name != "" && len(name) <= 15 && !strings.ContainsAny(name, " \t\n\"\\;{}#*")
+}
+
+func validNetwork(p netip.Prefix) bool {
+	return p.IsValid() && p.Bits() > 0 && !p.Addr().Is4In6() && p == p.Masked()
 }
 
 // NonPublic reports whether a panel address must be blocked from containers:
@@ -87,8 +106,11 @@ func NonPublic(a netip.Addr) bool {
 // the bridge is dropped (every host port, the gateway included; IPv6
 // neighbor discovery to the gateway is allowed so that containers can route
 // at all, and replies on connections the host opened are accepted), and forwarding from the bridge to link-local, metadata and the
-// panel's non-public addresses on its port is dropped. Everything else stays
-// open.
+// panel's non-public addresses on its port is dropped (panelDrops). A packet from the bridge needs a source that a container there
+// can have (sourceRules), and one that is forwarded to a server needs a source
+// that fits the way it came (arrivalDrops). A network of the operator with servers
+// has the same rule for what goes to them, and keeps its broadcasts to itself
+// (broadcastDrops). Everything else stays open.
 func Ruleset(c Config) (string, error) { return EgressRuleset(c, nil) }
 
 // EgressRuleset is Ruleset with the egress chain of SPEC-0005 D10/D48: a
@@ -123,6 +145,11 @@ func accessRuleset(c Config, egress []Egress, access []netip.AddrPort) (string, 
 	q := fmt.Sprintf("%q", c.Bridge)
 	fmt.Fprintf(&b, "table %s %s {}\ndelete table %s %s\n", TableFamily, TableName, TableFamily, TableName)
 	fmt.Fprintf(&b, "table %s %s {\n", TableFamily, TableName)
+	b.WriteString("\tchain sources {\n\t\ttype filter hook prerouting priority raw; policy accept;\n")
+	for _, rule := range sourceRules(c) {
+		fmt.Fprintf(&b, "\t\tiifname %s %s\n", q, rule)
+	}
+	b.WriteString("\t}\n")
 	b.WriteString("\tchain input {\n\t\ttype filter hook input priority filter - 10; policy accept;\n")
 	fmt.Fprintf(&b, "\t\tiifname %s icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept\n", q)
 	// SPEC-0005 D11, AC-17: replies on connections the host opened to a
@@ -136,6 +163,9 @@ func accessRuleset(c Config, egress []Egress, access []netip.AddrPort) (string, 
 		fmt.Fprintf(&b, "\t\tiifname %s jump database_access\n", q)
 	}
 	fmt.Fprintf(&b, "\t\tiifname %s drop\n", q)
+	for _, rule := range broadcastDrops(c) {
+		fmt.Fprintf(&b, "\t\t%s\n", rule)
+	}
 	b.WriteString("\t}\n")
 	if len(access) > 0 {
 		b.WriteString("\tchain database_access {\n")
@@ -152,23 +182,14 @@ func accessRuleset(c Config, egress []Egress, access []netip.AddrPort) (string, 
 		b.WriteString("\t}\n")
 	}
 	b.WriteString("\tchain forward {\n\t\ttype filter hook forward priority filter - 10; policy accept;\n")
+	for _, rule := range arrivalDrops(c) {
+		fmt.Fprintf(&b, "\t\t%s\n", rule)
+	}
 	for _, rule := range ServiceDestinationDrops(true) {
 		fmt.Fprintf(&b, "\t\tiifname %s %s\n", q, rule)
 	}
-	addrs := slices.Clone(c.PanelAddrs)
-	slices.SortFunc(addrs, func(x, y netip.Addr) int { return x.Compare(y) })
-	addrs = slices.Compact(addrs)
-	for _, a := range addrs {
-		a = a.Unmap()
-		if !NonPublic(a) {
-			continue
-		}
-		family := "ip"
-		if a.Is6() {
-			family = "ip6"
-		}
-		fmt.Fprintf(&b, "\t\tiifname %s %s daddr %s tcp dport %d drop\n", q, family, a, c.PanelPort)
-		fmt.Fprintf(&b, "\t\tiifname %s %s daddr %s udp dport %d drop\n", q, family, a, c.PanelPort)
+	for _, rule := range panelDrops(c, q) {
+		fmt.Fprintf(&b, "\t\tiifname %s %s\n", q, rule)
 	}
 	b.WriteString("\t}\n")
 	b.WriteString("\tchain egress {\n\t\ttype nat hook postrouting priority srcnat - 10; policy accept;\n")
@@ -181,6 +202,121 @@ func accessRuleset(c Config, egress []Egress, access []netip.AddrPort) (string, 
 	}
 	b.WriteString("\t}\n}\n")
 	return b.String(), nil
+}
+
+// NodeSource matches a packet with a source that no other machine can have: an
+// address of the node, or the anycast or broadcast address of one of its networks.
+const NodeSource = "fib saddr type { local, anycast, broadcast }"
+
+// sourceRules are the rules, without their match on the bridge, for the source of
+// every packet that comes from it: an address of the subnets that is none of the
+// node's own (NodeSource).
+//
+// Link-local addresses and the unspecified one are for neighbor discovery:
+// solicitations and advertisements, the check for a duplicate address, and the
+// reports of multicast groups, without which a bridge that looks at them does not
+// deliver the solicitations. IPv4 needs nothing like it: the address of a
+// container is there before its first process.
+func sourceRules(c Config) []string {
+	return []string{
+		NodeSource + " drop",
+		fmt.Sprintf("ip saddr != %s drop", c.IPv4),
+		"ip6 saddr fe80::/10 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, mld2-listener-report } accept",
+		"ip6 saddr :: icmpv6 type { nd-neighbor-solicit, mld2-listener-report } accept",
+		fmt.Sprintf("ip6 saddr != %s drop", c.IPv6),
+	}
+}
+
+// arrivalDrops are the forward rules for the source of a packet on its way to a
+// server, on the Halvo bridge and on a network of the operator. No address of the
+// node is one (NodeSource): what the node sends itself is not forwarded. An
+// address of a Docker network is one only on the interface that leads to this
+// network, so a container of the operator reaches a published port, and nobody
+// elsewhere has its address. All other sources are open, also those of a LAN or a
+// VPN whose packets come another way than the answers go.
+func arrivalDrops(c Config) []string {
+	to := "oifname " + serverBridges(c)
+	out := []string{to + " " + NodeSource + " drop"}
+	networks := append([]netip.Prefix{c.IPv4, c.IPv6}, c.Networks...)
+	slices.SortFunc(networks, netip.Prefix.Compare)
+	for _, p := range slices.Compact(networks) {
+		family := "ip"
+		if p.Addr().Is6() {
+			family = "ip6"
+		}
+		out = append(out, fmt.Sprintf("%s ct direction original %s saddr %s fib saddr . iif oif missing drop", to, family, p))
+	}
+	return out
+}
+
+// broadcastDrops are the input rules for a node whose servers can join networks of
+// the operator. A packet from such a network to a broadcast address is for that
+// network: the broadcast addresses of the node's other networks are closed. Without
+// such a network there is no rule, all input from the Halvo bridge is closed.
+func broadcastDrops(c Config) []string {
+	if len(c.Bridges) == 0 {
+		return nil
+	}
+	return []string{"iifname " + serverBridges(c) + " fib daddr type broadcast fib daddr . iif type != broadcast drop"}
+}
+
+// serverBridges is the nft expression for the bridges that have servers: the
+// Halvo bridge, and those of the operator in sorted order.
+func serverBridges(c Config) string {
+	others := slices.DeleteFunc(slices.Clone(c.Bridges), func(name string) bool { return name == c.Bridge })
+	if len(others) == 0 {
+		return fmt.Sprintf("%q", c.Bridge)
+	}
+	slices.Sort(others)
+	return fmt.Sprintf(`{ "%s" }`, strings.Join(append([]string{c.Bridge}, slices.Compact(others)...), `", "`))
+}
+
+// panelDrops are the forward rules, without their match on the bridge, that keep
+// containers from the panel on its non-public addresses (S-15).
+//
+// The rules look at the destination of the packet and at the one that the
+// container asked for (ct original).
+//
+// With PanelHere the port is closed on every address of the node but the panel's
+// public ones: only the DNAT of a published port makes the kernel forward what was
+// sent to the node. The ports of other containers on the bridge stay open.
+func panelDrops(c Config, bridge string) []string {
+	addrs := slices.Clone(c.PanelAddrs)
+	slices.SortFunc(addrs, func(x, y netip.Addr) int { return x.Compare(y) })
+	addrs = slices.Compact(addrs)
+	var current, original, public []string
+	asked := fmt.Sprintf("meta l4proto { tcp, udp } ct original proto-dst %d", c.PanelPort)
+	for _, a := range addrs {
+		a = a.Unmap()
+		family := "ip"
+		if a.Is6() {
+			family = "ip6"
+		}
+		if !NonPublic(a) {
+			public = append(public, fmt.Sprintf("ct original %s daddr %s %s return", family, a, asked))
+			continue
+		}
+		current = append(current, fmt.Sprintf("%s daddr %s tcp dport %d drop", family, a, c.PanelPort), fmt.Sprintf("%s daddr %s udp dport %d drop", family, a, c.PanelPort))
+		original = append(original, fmt.Sprintf("ct direction original ct original %s daddr %s %s drop", family, a, asked))
+	}
+	out := append(current, original...)
+	if c.PanelHere {
+		out = append(out, public...)
+		out = append(out, fmt.Sprintf("oifname != %s ct direction original ct status dnat %s drop", bridge, asked))
+	}
+	return out
+}
+
+// panelHere reports whether a non-public address of the panel is one of this
+// node. If the node cannot tell its addresses, it counts as one.
+func panelHere(addrs []netip.Addr) bool {
+	return slices.ContainsFunc(addrs, func(a netip.Addr) bool {
+		if !NonPublic(a) {
+			return false
+		}
+		here, err := HostHasAddress(a)
+		return here || err != nil
+	})
 }
 
 // Egress is one forced outgoing address (SPEC-0005 D10): the container's

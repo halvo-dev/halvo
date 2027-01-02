@@ -215,6 +215,12 @@ func TestAttackCustomRuleset(t *testing.T) {
 				t.Errorf("%s: rule %q", name, rule)
 			}
 		}
+		// The same order as on the Halvo bridge.
+		if i := slices.Index(rules, reply); i >= 0 && slices.ContainsFunc(rules[i:], func(rule string) bool {
+			return strings.Contains(rule, "169.254") || strings.Contains(rule, "10.0.0.5")
+		}) {
+			t.Errorf("%s: another order than on the Halvo bridge: %q", name, rules[i:])
+		}
 		if slices.Contains(rules, reply) != (name == "bridge") {
 			t.Errorf("%s: answers accepted: %v", name, name != "bridge")
 		}

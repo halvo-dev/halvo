@@ -94,7 +94,7 @@ table inet halvo_host_srv_01mawk6jyvedpvng3mgbq2922z {
 		ct direction reply ` + mine + ` accept
 		ct direction reply meta l4proto { tcp, udp } drop
 		ct state related meta l4proto { icmp, ipv6-icmp } accept
-		iifname != "lo" fib saddr type local drop
+		iifname != "lo" fib saddr type { local, anycast, broadcast } drop
 `)
 	drops("saddr", "		ip saddr 10.0.0.5 ")
 	next(`		ip saddr 10.0.0.5 meta l4proto { tcp, udp } th sport 8443 drop

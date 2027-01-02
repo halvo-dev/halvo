@@ -240,6 +240,7 @@ func Run(ctx context.Context, c config.Config) error {
 	guard := rootless.guard(rt, bridge, c.StateDir, logger)
 	guard.Resolve = resolvePanel(panelHost)
 	guard.RequireSettings = true
+	guard.CustomNetworks = c.CustomNetworks
 	guard.OnApplied = func(state string) error { return persistFirewallState(c.StateDir, state) }
 	guard.OnAccessStatus = func(err error) {
 		code := ""

@@ -276,9 +276,24 @@ func TestHarnessUnitTestsRunInOneJob(t *testing.T) {
 			t.Errorf("%s names HALVO_CI_HARNESS_JOB in %d lines, want %d", filepath.Base(file), named, want)
 		}
 	}
-	eggs := readLimitedWorkflow(t, "e2e-eggs.yml").Env["HALVO_CI_HARNESS_JOB"]
-	if eggs != "${{ github.event_name == 'pull_request' && 'none' || '' }}" {
+	online := readLimitedWorkflow(t, "e2e-eggs.yml")
+	if eggs := online.Env["HALVO_CI_HARNESS_JOB"]; eggs != "${{ github.event_name == 'pull_request' && 'none' || '' }}" {
 		t.Errorf("e2e-eggs.yml may leave the harness unit tests to ci.yml on pull requests only, has %q", eggs)
+	}
+	// Outside of pull requests they run there in every job, and need the browser.
+	suites := 0
+	for name, job := range online.Jobs {
+		suite := slices.IndexFunc(job.Steps, func(s limitedStep) bool { return strings.HasPrefix(s.Run, "task e2e:") })
+		if suite < 0 {
+			continue
+		}
+		suites++
+		if !slices.ContainsFunc(job.Steps[:suite], func(s limitedStep) bool { return s.Run == "bash tools/ci/install-chromium.sh" }) {
+			t.Errorf("e2e-eggs.yml: job %s runs the harness unit tests without the browser", name)
+		}
+	}
+	if suites != 2 {
+		t.Errorf("found %d suites in e2e-eggs.yml, want 2; the matcher is stale", suites)
 	}
 }
 

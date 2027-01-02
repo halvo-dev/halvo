@@ -28,6 +28,14 @@ func TestRulesetGolden(t *testing.T) {
 	want := `table inet halvo {}
 delete table inet halvo
 table inet halvo {
+	chain sources {
+		type filter hook prerouting priority raw; policy accept;
+		iifname "halvo0" fib saddr type { local, anycast, broadcast } drop
+		iifname "halvo0" ip saddr != 172.29.0.0/16 drop
+		iifname "halvo0" ip6 saddr fe80::/10 icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, mld2-listener-report } accept
+		iifname "halvo0" ip6 saddr :: icmpv6 type { nd-neighbor-solicit, mld2-listener-report } accept
+		iifname "halvo0" ip6 saddr != fd48:616c:766f::/64 drop
+	}
 	chain input {
 		type filter hook input priority filter - 10; policy accept;
 		iifname "halvo0" icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept
@@ -36,6 +44,9 @@ table inet halvo {
 	}
 	chain forward {
 		type filter hook forward priority filter - 10; policy accept;
+		oifname "halvo0" fib saddr type { local, anycast, broadcast } drop
+		oifname "halvo0" ct direction original ip saddr 172.29.0.0/16 fib saddr . iif oif missing drop
+		oifname "halvo0" ct direction original ip6 saddr fd48:616c:766f::/64 fib saddr . iif oif missing drop
 		iifname "halvo0" ip daddr 169.254.0.0/16 ip daddr != { 169.254.169.254 } drop
 		iifname "halvo0" ip6 daddr fe80::/10 drop
 		iifname "halvo0" ip daddr 169.254.169.254/32 meta l4proto != { tcp, udp } drop
@@ -58,6 +69,9 @@ table inet halvo {
 		iifname "halvo0" ip daddr 203.0.113.9 udp dport 443 drop
 		iifname "halvo0" ip6 daddr fd12::5 tcp dport 443 drop
 		iifname "halvo0" ip6 daddr fd12::5 udp dport 443 drop
+		iifname "halvo0" ct direction original ct original ip daddr 10.0.0.5 meta l4proto { tcp, udp } ct original proto-dst 443 drop
+		iifname "halvo0" ct direction original ct original ip daddr 203.0.113.9 meta l4proto { tcp, udp } ct original proto-dst 443 drop
+		iifname "halvo0" ct direction original ct original ip6 daddr fd12::5 meta l4proto { tcp, udp } ct original proto-dst 443 drop
 	}
 	chain egress {
 		type nat hook postrouting priority srcnat - 10; policy accept;
@@ -73,6 +87,10 @@ table inet halvo {
 		{Bridge: "halvo0", IPv4: config().IPv6, IPv6: config().IPv6},
 		{Bridge: "halvo0", IPv4: config().IPv4, IPv6: netip.MustParsePrefix("::ffff:1.2.3.0/120")},
 		{Bridge: "averyveryverylongbridge", IPv4: config().IPv4, IPv6: config().IPv6},
+		{Bridge: "halvo0", IPv4: config().IPv4, IPv6: config().IPv6, Bridges: []string{`br-1", "eth0`}},
+		{Bridge: "halvo0", IPv4: config().IPv4, IPv6: config().IPv6, Bridges: []string{"br-*"}},
+		{Bridge: "halvo0", IPv4: config().IPv4, IPv6: config().IPv6, Networks: []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}},
+		{Bridge: "halvo0", IPv4: config().IPv4, IPv6: config().IPv6, Networks: []netip.Prefix{netip.MustParsePrefix("172.18.0.1/16")}},
 	} {
 		if _, err := Ruleset(bad); err == nil {
 			t.Errorf("accepted %+v", bad)
@@ -97,6 +115,8 @@ type fakeNFT struct {
 	// failApplies makes that many applies fail while the installed table
 	// stays as it is (a transient nft failure).
 	failApplies int
+	// refused, when set, is the error of every apply.
+	refused error
 	// beforeApply, when set, runs at the start of the next apply without
 	// the lock held (it can pause the apply); it is cleared when taken.
 	beforeApply func()
@@ -114,6 +134,9 @@ func (f *fakeNFT) Apply(_ context.Context, script string) error {
 	defer f.mu.Unlock()
 	if f.missing {
 		return ErrUnavailable
+	}
+	if f.refused != nil {
+		return f.refused
 	}
 	if f.failApplies > 0 {
 		f.failApplies--
@@ -177,6 +200,8 @@ type fakeDocker struct {
 	mu           sync.Mutex
 	network      *NetworkInfo
 	others       []netip.Prefix
+	locals       []LocalNetwork
+	unlisted     error // of LocalNetworks
 	disconnected int
 	creates      int
 	// For the recreation of the network (bridge_test.go).
@@ -230,6 +255,9 @@ func (d *fakeDocker) CreateNetwork(ctx context.Context, _ string, c Config) erro
 	return nil
 }
 func (d *fakeDocker) Subnets(context.Context, string) ([]netip.Prefix, error) { return d.others, nil }
+func (d *fakeDocker) LocalNetworks(context.Context) ([]LocalNetwork, error) {
+	return d.locals, d.unlisted
+}
 func (d *fakeDocker) Disconnect(context.Context, string) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
