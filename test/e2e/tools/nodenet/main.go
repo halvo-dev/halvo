@@ -14,6 +14,9 @@
 //	    a TLS endpoint with its own throw-away certificate that counts the
 //	    connections and HTTP requests that reach it (D28: a source with the
 //	    target's pin must never send a request to it).
+//	nodenet tls -listen ADDR -connect ADDR -cert FILE -key FILE
+//	    ends TLS with the certificate and passes the plain bytes on, so an
+//	    HTTP server behind it is also an https one (SPEC-0014 D78).
 //	nodenet ctl -control SOCK COMMAND [ARG]
 //	    sends one control command and prints the answer.
 //
@@ -78,7 +81,7 @@ func main() {
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: nodenet cert|relay|decoy|ctl …")
+		_, _ = fmt.Fprintln(stderr, "usage: nodenet cert|relay|decoy|tls|ctl …")
 		return exitUsage
 	}
 	var err error
@@ -89,6 +92,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = relayCommand(ctx, args[1:], stderr)
 	case "decoy":
 		err = decoyCommand(ctx, args[1:], stderr)
+	case "tls":
+		err = tlsCommand(ctx, args[1:], stderr)
 	case "ctl":
 		err = ctlCommand(ctx, args[1:], stdout, stderr)
 	default:
@@ -554,6 +559,54 @@ func (r *relay) command(line string) string {
 		return "error unknown command"
 	}
 	return "ok"
+}
+
+func tlsCommand(ctx context.Context, args []string, stderr io.Writer) error {
+	f := flag.NewFlagSet("tls", flag.ContinueOnError)
+	f.SetOutput(stderr)
+	listen := f.String("listen", "", "ip:port to accept on")
+	connect := f.String("connect", "", "ip:port of the plain server")
+	cert := f.String("cert", "", "PEM file of the certificate")
+	key := f.String("key", "", "PEM file of the key")
+	if err := f.Parse(args); err != nil || f.NArg() != 0 || !validAddr(*listen) || !validAddr(*connect) || *cert == "" || *key == "" {
+		return usageError("nodenet tls -listen IP:PORT -connect IP:PORT -cert FILE -key FILE")
+	}
+	pair, err := tls.LoadX509KeyPair(*cert, *key)
+	if err != nil {
+		return err
+	}
+	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", *listen)
+	if err != nil {
+		return err
+	}
+	l = tls.NewListener(l, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}})
+	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
+	defer stop()
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		go endTLS(ctx, c, *connect)
+	}
+}
+
+// endTLS joins one TLS connection with a new one to the plain server. It is
+// over when the server has answered and closed, or when ctx ends.
+func endTLS(ctx context.Context, c net.Conn, connect string) {
+	defer func() { _ = c.Close() }()
+	up, err := (&net.Dialer{}).DialContext(ctx, "tcp", connect)
+	if err != nil {
+		return
+	}
+	defer func() { _ = up.Close() }()
+	stop := context.AfterFunc(ctx, func() { _ = up.Close() })
+	defer stop()
+	go func() { _, _ = io.Copy(up, c) }()
+	_, _ = io.Copy(c, up)
 }
 
 // decoy is a TLS endpoint with a certificate nobody pins.
