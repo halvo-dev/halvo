@@ -156,6 +156,25 @@ describe("the form (TASK-0692 AC-02)", () => {
     expect(bodies[1]).toMatchObject({ pull_plain_http: "private", pull_max_redirects: 0 });
   });
 
+  // Task: TASK-0771 AC-02
+  // AC: SPEC-0014 AC-15
+  it("warns beside each of the three settings, in German with the formal Sie", async () => {
+    signIn();
+    serve({ pull_private_allowlist: [RANGE] });
+    renderApp(PAGE, { locale: "de" });
+    const plain = await screen.findByLabelText("Downloads über http://");
+    expect(plain).toHaveAccessibleDescription(
+      expect.stringContaining("können andere auf dem Übertragungsweg eine Datei lesen"),
+    );
+    expect(screen.getByLabelText("Weiterleitungen pro Download")).toHaveAccessibleDescription(
+      expect.stringContaining("Das Ziel jeder Weiterleitung wird wie die erste Adresse geprüft."),
+    );
+    const form = plain.closest("form") as HTMLFormElement;
+    expect(form).toHaveTextContent("Damit öffnen Sie das eigene Netz des Knotens");
+    expect(form).toHaveTextContent("Tragen Sie deshalb einzelne Adressen statt ganzer Bereiche");
+    expect(form.textContent).not.toMatch(/\b(du|dein|deine|deinen|dich|dir)\b/i);
+  });
+
   // Task: TASK-0692 AC-02
   it("removes entries with the keyboard, down to an empty list", async () => {
     signIn();

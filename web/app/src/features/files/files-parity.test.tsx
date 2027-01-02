@@ -327,6 +327,7 @@ describe("archive options (TASK-0588 AC-04)", () => {
   });
 
   // Task: TASK-0588 AC-04
+  // AC: SPEC-0003 AC-56
   it("sends a newer format, and says so when this node refuses it", async () => {
     const { user } = await openFiles({ current: true });
     const bodies: unknown[] = [];
@@ -369,6 +370,7 @@ describe("archive options (TASK-0588 AC-04)", () => {
   });
 
   // Task: TASK-0588 AC-04
+  // AC: SPEC-0003 AC-56
   it("merges into an existing folder after checking its path", async () => {
     const { user } = await openFiles({ current: true });
     const bodies: unknown[] = [];
@@ -409,6 +411,63 @@ describe("archive options (TASK-0588 AC-04)", () => {
     expect(panel).not.toHaveTextContent("special files skipped");
     expect(panel).toHaveTextContent("Some files were already written and stay in the folder.");
   });
+
+  // Task: TASK-0771 AC-04
+  // AC: SPEC-0003 AC-56
+  it("counts what the egg protects beside what is in the way", async () => {
+    const { user } = await openFiles({ current: true });
+    const done = makeOperation({
+      state: "succeeded",
+      mode: "merge",
+      partial: true,
+      skipped_entries: 7,
+      skipped_by_reason: { links: 0, specials: 0, conflicts: 3, denied: 4 },
+    });
+    server.use(
+      onDaemonPost("/api/servers/{server_id}/fs/extractions", () => json(done, 202)),
+      onDaemonGet("/api/servers/{server_id}/fs/operations/{operation_id}", () => json(done)),
+    );
+    await action(user, "backup.zip", "Extract");
+    await user.click(await screen.findByRole("radio", { name: "An existing folder" }));
+    await user.click(screen.getByRole("button", { name: "Extract" }));
+    const panel = await screen.findByRole("region", { name: "File operations" });
+    expect(panel).toHaveTextContent("skipped because a folder or link is in the way: 3");
+    expect(panel).toHaveTextContent("skipped because the egg protects them: 4");
+    expect(panel).not.toHaveTextContent("links skipped");
+  });
+
+  // Task: TASK-0771 AC-04
+  // AC: SPEC-0003 AC-56
+  it.each(["latest.log.gz", "latest.log.bz2", "latest.log.xz", "latest.log.zst"])(
+    "unpacks the single file %s into a folder or beside the others",
+    async (name) => {
+      const { user } = await openFiles({
+        current: true,
+        listings: { ".": makeEntryList({ entries: [makeEntry({ name })] }) },
+      });
+      const bodies: unknown[] = [];
+      const done = makeOperation({ state: "succeeded" });
+      server.use(
+        onDaemonPost("/api/servers/{server_id}/fs/extractions", async ({ request }) => {
+          bodies.push(await request.json());
+          return json(done, 202);
+        }),
+        onDaemonGet("/api/servers/{server_id}/fs/operations/{operation_id}", () => json(done)),
+      );
+      await action(user, name, "Extract");
+      expect(await screen.findByLabelText("New folder name")).toHaveValue("latest.log");
+      await user.click(screen.getByRole("button", { name: "Extract" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await action(user, name, "Extract");
+      await user.click(await screen.findByRole("radio", { name: "An existing folder" }));
+      await user.click(screen.getByRole("button", { name: "Extract" }));
+      await waitFor(() => expect(bodies).toHaveLength(2));
+      expect(bodies).toEqual([
+        expect.objectContaining({ path: name, destination: "latest.log" }),
+        { path: name, destination: ".", mode: "merge" },
+      ]);
+    },
+  );
 
   // Task: TASK-0588 AC-04
   it("says when this node cannot merge", async () => {

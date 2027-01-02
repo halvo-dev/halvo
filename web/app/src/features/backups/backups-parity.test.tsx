@@ -225,6 +225,7 @@ describe("the checksums of a backup", () => {
     return screen.findByRole("region", { name: "Checksums" });
   }
 
+  // AC: SPEC-0006 AC-73
   it("tells the checksum of the file from the one of the content", async () => {
     const region = await details(
       makeBackup({
@@ -267,6 +268,7 @@ describe("preparing a download", () => {
     );
   }
 
+  // AC: SPEC-0006 AC-73
   it("shows the progress and cancels it on the node", async () => {
     signIn();
     serve(three);
@@ -320,6 +322,7 @@ describe("preparing a download", () => {
     expect(cancel).toBeInTheDocument();
   });
 
+  // AC: SPEC-0006 AC-73
   it.each([
     [
       { resumable: true, size_bytes: 2 * 1024 ** 3, sha256: SHA },

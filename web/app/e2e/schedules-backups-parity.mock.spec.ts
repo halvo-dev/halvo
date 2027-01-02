@@ -246,6 +246,7 @@ test("delete all backups: named blockers first, then the deletion is confirmed",
   await expect(page.getByRole("heading", { name: "Backups", level: 2 })).toBeFocused();
 });
 
+// AC: SPEC-0006 AC-73
 test("checksums say what to compare them with", async ({ page }) => {
   await openBackups(page, "today");
   await pressButton(page, "Details of Before the 1.21 update");
@@ -265,6 +266,7 @@ test("a download today: waiting can be ended, the node goes on", async ({ page }
   await expect(page.getByText(/This panel cannot stop the node yet/)).toBeVisible();
 });
 
+// AC: SPEC-0006 AC-73
 test("an export: progress, cancel, then size, resume and checksum of the file", async ({
   page,
 }) => {
@@ -296,6 +298,7 @@ async function openTransferDialog(page: Page, node: Lifecycle) {
   return dialog;
 }
 
+// AC: SPEC-0011 AC-12
 test("a selection of backups is refused by the panel of today, nothing starts", async ({
   page,
 }) => {
@@ -353,6 +356,8 @@ test("the transfer log follows, stops when scrolled up and returns by button", a
 test.describe("320 CSS px with long German text", () => {
   test.use({ viewport: { width: 320, height: 640 }, locale: "de-DE" });
 
+  // AC: SPEC-0006 AC-73
+  // AC: SPEC-0011 AC-12
   test("the new views fit and address the reader as Sie", async ({ page }) => {
     const seen: string[] = [];
     const look = async (view: Locator) => {
@@ -380,6 +385,13 @@ test.describe("320 CSS px with long German text", () => {
     const confirm = page.getByRole("alertdialog");
     await expect(confirm.locator("[data-delete-blockers]")).toBeVisible();
     await look(confirm);
+
+    await page.goto(`${LOBBY}/backups?mock=servers&mock-lifecycle=next`);
+    await menuAction(page, "Weitere Aktionen für Before the 1.21 update", "Herunterladen");
+    await expect(page.locator("[data-download-progress]")).toBeVisible();
+    await look(page.locator("main"));
+    await expect(page.locator("[data-download-resumable=true]")).toBeVisible({ timeout: 30_000 });
+    await look(page.locator("main"));
 
     await page.goto(`${ADMIN_LOBBY}?tab=lifecycle&mock=transfers&mock-lifecycle=today`);
     await pressButton(page, "Auf anderen Knoten verschieben");

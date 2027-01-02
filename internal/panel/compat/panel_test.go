@@ -135,6 +135,7 @@ var pathParam = regexp.MustCompile(`\{([a-z_]+)\}`)
 // for a session cookie next to the key.
 //
 // Task: TASK-0527 AC-01, negative case 1 (T-A06)
+// AC: SPEC-0016 AC-17
 func TestAttackCompatKeyOpensNoNativeOperation(t *testing.T) {
 	p := newPanel(t, paneltest.Options{})
 	d := p.EnrollNode("native")
@@ -227,6 +228,7 @@ func TestAttackCompatKeyOpensNoNativeOperation(t *testing.T) {
 // API, also where a route of the inventory has the same method and path.
 //
 // Task: TASK-0527 AC-01
+// AC: SPEC-0016 AC-17
 func TestNativeOperationsAnswerNatively(t *testing.T) {
 	p := newPanel(t, paneltest.Options{})
 	shared := 0

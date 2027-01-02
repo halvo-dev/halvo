@@ -7,8 +7,16 @@
 // the node. The images are the ones the suite has already; nothing is
 // installed on the host. Removing the container removes both ends, a moment
 // later, so a start first deletes a link that is still there.
+//
+// It answers https too, on a port of its own: nodenet (tools/nodenet) ends TLS
+// in front of the web server, with a certificate that it makes in the
+// container. Who wants to reach it there has to trust that certificate.
 
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { capture, run } from "../../harness/proc.ts";
+import { readState, runDir } from "../../harness/run-state.ts";
+import { buildNodenet } from "./node-address.ts";
 
 const IMAGE = "halvo/test-installer:m2";
 const NAME = "halvo-e2e-private-origin";
@@ -22,11 +30,13 @@ export const ORIGIN = {
   node: "10.231.77.1",
   host: "10.231.77.2",
   port: 8080,
+  tlsPort: 8443,
   /** What /server-pack.txt answers. */
   body: "a server pack from the local network\n",
 };
 
 export const originURL = (path: string) => `http://${ORIGIN.host}:${ORIGIN.port}${path}`;
+export const tlsOriginURL = (path: string) => `https://${ORIGIN.host}:${ORIGIN.tlsPort}${path}`;
 /** Redirects `hops` times before it answers with `ORIGIN.body`. */
 export const redirectURL = (hops: number) => originURL(`/cgi-bin/hop?${hops}`);
 
@@ -94,4 +104,33 @@ export async function startPrivateOrigin(): Promise<void> {
     await stopPrivateOrigin();
     throw err;
   }
+}
+
+/**
+ * Lets the running origin answer https; returns the PEM file of its
+ * certificate on the node.
+ */
+export async function serveTLS(): Promise<string> {
+  await run("docker", ["cp", await buildNodenet(), `${NAME}:/tmp/nodenet`], opts);
+  await run(
+    "docker",
+    ["exec", NAME, "/tmp/nodenet", "cert", "-dir", "/tmp", "-name", "origin", "-ip", ORIGIN.host],
+    opts,
+  );
+  await run(
+    "docker",
+    [
+      ...["exec", "--detach", NAME, "/tmp/nodenet", "tls"],
+      ...["-listen", `0.0.0.0:${ORIGIN.tlsPort}`, "-connect", `127.0.0.1:${ORIGIN.port}`],
+      ...["-cert", "/tmp/origin.crt", "-key", "/tmp/origin.key"],
+    ],
+    opts,
+  );
+  // In sudo mode the node reads the run directory.
+  const file = join(runDir(), "private-origin.crt");
+  writeFileSync(file, await capture("docker", ["exec", NAME, "cat", "/tmp/origin.crt"], opts));
+  const { container } = readState().node;
+  if (container === undefined) return file;
+  await run("docker", ["cp", file, `${container}:/etc/halvo-e2e-origin.crt`], opts);
+  return "/etc/halvo-e2e-origin.crt";
 }

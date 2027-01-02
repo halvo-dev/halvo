@@ -173,6 +173,8 @@ test.afterAll(async ({ openSession }) => {
   await bindTarget(admin, null);
 });
 
+// Task: TASK-0771 AC-04
+// AC: SPEC-0006 AC-73
 test("a broken-off download goes on where it stopped and has the shown checksum", async ({
   openSession,
 }) => {
@@ -252,6 +254,7 @@ test("a broken-off download goes on where it stopped and has the shown checksum"
     expect((await head.arrayBuffer()).byteLength).toBe(0);
   });
 
+  let downloaded = "";
   await test.step("the pieces before and after the break make the whole file", async () => {
     const start = await breakOffAfter(await request(session), 1024 * 1024);
     expect(start.byteLength, "the first download broke off").toBeLessThan(size);
@@ -263,7 +266,8 @@ test("a broken-off download goes on where it stopped and has the shown checksum"
     expect(rest.headers.get("content-range")).toBe(`bytes ${start.byteLength}-${size - 1}/${size}`);
     const whole = Buffer.concat([start, Buffer.from(await rest.arrayBuffer())]);
     expect(whole.byteLength).toBe(size);
-    expect(sha256(whole)).toBe(grant.sha256);
+    downloaded = sha256(whole);
+    expect(downloaded).toBe(grant.sha256);
     // The archive is a tar of the server's files: the file is in it as it was.
     expect(gunzipSync(whole).includes(world), "world.bin is in the archive").toBe(true);
   });
@@ -295,6 +299,13 @@ test("a broken-off download goes on where it stopped and has the shown checksum"
         },
       )
       .toBe(grant.sha256);
+    await owner.page.goto(`/servers/${id}/backups`);
+    await owner.page.getByRole("button", { name: "Details of Resume me" }).click();
+    const shown = owner.page.locator("[data-checksum=file]");
+    await expect(shown.getByText(downloaded, { exact: true })).toBeVisible();
+    await expect(
+      shown.getByRole("button", { name: "Copy the checksum of the download file" }),
+    ).toBeVisible();
   });
 });
 

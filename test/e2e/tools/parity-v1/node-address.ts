@@ -46,6 +46,30 @@ const answers = (host: string, port: number) =>
     socket.on("error", () => end(false));
   });
 
+/** Builds nodenet for the machine where the containers run; its path on this one. */
+export async function buildNodenet(): Promise<string> {
+  const built = join(runDir(), NODENET_NAME);
+  const target =
+    readState().node.container === undefined
+      ? {}
+      : {
+          GOOS: "linux",
+          GOARCH: (
+            await capture("docker", ["version", "-f", "{{.Server.Arch}}"], {
+              log: LOG,
+              timeoutMs: 30_000,
+            })
+          ).trim(),
+        };
+  await run("go", ["build", "-trimpath", "-o", built, "./test/e2e/tools/nodenet"], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, ...target, CGO_ENABLED: "0" },
+    log: LOG,
+    timeoutMs: 3 * 60_000,
+  });
+  return built;
+}
+
 /** Builds nodenet for the node, puts it there and makes the certificate. */
 export async function addressTools(): Promise<AddressTools> {
   const { container } = readState().node;
@@ -54,17 +78,7 @@ export async function addressTools(): Promise<AddressTools> {
   const ask = async (command: string, args: string[]) =>
     (await capture(command, args, { log: LOG, timeoutMs: 30_000 })).trim();
 
-  const built = join(runDir(), NODENET_NAME);
-  const target =
-    container === undefined
-      ? {}
-      : { GOOS: "linux", GOARCH: await ask("docker", ["version", "-f", "{{.Server.Arch}}"]) };
-  await run("go", ["build", "-trimpath", "-o", built, "./test/e2e/tools/nodenet"], {
-    cwd: REPO_ROOT,
-    env: { ...process.env, ...target, CGO_ENABLED: "0" },
-    log: LOG,
-    timeoutMs: 3 * 60_000,
-  });
+  const built = await buildNodenet();
   const dir = container === undefined ? runDir() : CONTAINER_DIR;
   if (container !== undefined) {
     await ask(...exec("install", ["-d", "-m", "0700", dir]));
