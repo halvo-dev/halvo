@@ -18,13 +18,14 @@ import (
 	"github.com/halvo/halvo/internal/daemon/idmap"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/runtime/docker/dockertest"
 	"golang.org/x/sys/unix"
 )
 
 const deploymentImage = "halvo/deployment:t0584-test"
 
 // buildDeploymentImage makes an image of nothing but halvod with the switch of
-// the Docker image.
+// the Docker image. Docker does not restart from then on until the test is done.
 func buildDeploymentImage(t *testing.T) {
 	t.Helper()
 	binary := filepath.Join(t.TempDir(), "halvod")
@@ -48,6 +49,7 @@ func buildDeploymentImage(t *testing.T) {
 	if err = w.Close(); err != nil {
 		t.Fatal(err)
 	}
+	dockertest.KeepRunning(t)
 	load := exec.CommandContext(t.Context(), "docker", "import", "-c", "ENV "+config.DeploymentKey+"="+config.DeploymentImage, "-c", `ENTRYPOINT ["/halvod"]`, "-", deploymentImage) //nolint:gosec // test: fixed arguments
 	load.Stdin = &root
 	if out, err := load.CombinedOutput(); err != nil {
