@@ -54,3 +54,13 @@ Changes to `Taskfile.yml`, `tools/`, `scripts/` and the test harness get the clo
 ## Language
 
 Everything in the repository is written in English (AGENTS.md §10). UI translations are the only exception.
+
+## Translations
+
+The panel speaks 32 languages. English and German are reviewed by people. All others are machine translations, and the panel marks them as such wherever a language is chosen. Corrections by people who speak the language are welcome:
+
+- The texts of the web interface are in `web/app/src/locales/<language>/messages.po`. Change only the `msgstr` lines. Names in braces such as `{name}`, tags such as `<0>` and the keywords of plural forms stay as they are. The comment above an entry names the files that show the text; one entry can appear in several places and has to fit all of them.
+- The mails are in `internal/panel/i18n/<language>/mail.txt.tmpl` and `mail.html.tmpl`. Everything in `{{ }}` stays as it is, and both files say the same.
+- Check the result with `pnpm --dir web/app i18n:check` and `go run ./tools/i18ncheck`. Both report a missing text and a broken placeholder or plural form.
+
+Open a pull request with your corrections, or an [issue](https://github.com/halvo-dev/halvo/issues) with the language, the text and your proposal if you do not want to edit files. A new English text needs the German one in the same pull request; the other languages show it in English until it is translated.

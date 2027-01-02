@@ -48,4 +48,4 @@ Halvo hides or locks what you may not use. If a tab or button from this guide is
 - The server is suspended. You can still see it, but only an admin can unsuspend it.
 - The node is offline or in maintenance. The page says so. Try again later.
 
-Words in bold are the labels that you see in the panel when its language is English. The panel is also available in German; [Your account](account.md#language-and-time-zone) says how to switch.
+Words in bold are the labels that you see in the panel when its language is English. The panel is also available in German and 30 machine-translated languages; [Your account](account.md#language-and-time-zone) says how to switch.

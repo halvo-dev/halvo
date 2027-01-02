@@ -51,4 +51,4 @@ These pages are generated from the code by `task docs:ref` (`go run ./tools/docs
 
 - Host names and addresses in examples are placeholders: `panel.example.com`, `node1.example.com`, and addresses from the documentation ranges such as `203.0.113.7`. The one real host the guide names is the Halvo download host `https://get.halvo.dev` (ADR-0041); `--release-url` and `update.base_url` can point elsewhere.
 - No example contains a real token, password or key. Commands that print a secret (setup code, enrollment token, recovery words, master key) print it to the terminal or a file only, never to a log.
-- CLI output, logs and API `detail` texts are English; the web interface is English or German.
+- CLI output, logs and API `detail` texts are English; the web interface comes in 32 languages, of which all but English and German are machine translations.

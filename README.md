@@ -46,7 +46,7 @@ Panels like Pterodactyl and Pelican made game server hosting accessible. Halvo k
 - Backups and restores, with a comparison and a safety backup before you restore
 - Subusers with fine-grained permissions
 - Schedules, databases and an activity log
-- German and English UI, light and dark mode, and a high-contrast theme
+- UI and mails in 32 languages (English and German are reviewed, the others are machine translations and say so), light and dark mode, and a high-contrast theme
 
 </td>
 <td width="50%" valign="top">

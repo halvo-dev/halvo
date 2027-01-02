@@ -75,7 +75,7 @@ If your panel offers sign-in with another service, you can connect it under **Li
 2. Choose **Language** and **Time zone**.
 3. Select **Save**.
 
-The language also applies to the mails of the panel. English and German are available. The time zone changes how times are shown to you. [Schedules](schedules.md) have their own time zone.
+The language also applies to the mails of the panel. The panel comes in 32 languages. All except English and German are machine translations, which the list says next to their names; if a text looks wrong, [propose a correction](../../CONTRIBUTING.md#translations). The time zone changes how times are shown to you. [Schedules](schedules.md) have their own time zone.
 
 ## Preferences
 

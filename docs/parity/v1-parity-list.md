@@ -21,7 +21,6 @@ As of 2026-12-30. These parts belong to v1 and are not finished, so do not rely 
 | Area | Not finished yet | Entries |
 |---|---|---|
 | Eggs | The default egg source, whose address and public key are not set in the panel | P-EGG-06 |
-| Languages | The translations beyond English and German. The panel offers a language once its translation exists. | P-BASE-12 |
 
 D-TRANS-03 stays open on purpose: it is not planned for v1.
 
@@ -53,7 +52,7 @@ D-TRANS-03 stays open on purpose: it is not planned for v1.
 - [x] **P-BASE-09 Scheduler and background jobs:** run schedules, prune activity/webhooks, mark stuck backups as failed (Pelican: 360 min), health checks, transfer batches. — `PO §0.2 Phase 8`, `PI T3 §8–9`, `T01 §5` · **Done:** TASK-0057, TASK-0062, TASK-0068, TASK-0071, TASK-0105
 - [x] **P-BASE-10 CLI commands:** create/delete user, disable a user's 2FA, create/configure/list node, bulk power for servers, info, maintenance (image prune, cleanup). — `PI T3 §9.2`, `T01 §5.4` · **Done:** TASK-0008, TASK-0042, TASK-0048, TASK-0092, TASK-0135, TASK-0155, TASK-0181
 - [x] **P-BASE-11 Docker Compose deployment** for the panel (with PostgreSQL). **Halvo:** second, documented path; the default is a native `.deb` with PostgreSQL from PGDG ([ADR-0021](../decisions/0021-one-command-install-panel-native.md)). — `PI T4 §4.3` · **Done:** TASK-0114
-- [ ] **P-BASE-12 i18n** (the languages Pelican ships, [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md); German and English are reviewed, others can start as machine translations and are marked as such) and consistent binary/decimal prefixes (MiB/MB) everywhere. — `PO §0.2 Phase 8`, `PI T4 §4.4`, `TO §5 step 7` · **Open:** the machine translations of the other languages (TASK-0603 to TASK-0607). English and German are reviewed; the units, the language choice and languages written from right to left are built.
+- [x] **P-BASE-12 i18n** (the languages Pelican ships, [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md); German and English are reviewed, others can start as machine translations and are marked as such) and consistent binary/decimal prefixes (MiB/MB) everywhere. — `PO §0.2 Phase 8`, `PI T4 §4.4`, `TO §5 step 7` · **Built:** the 32 languages Pelican ships, in the panel and in its mails. English and German are reviewed; the other 30 are machine translations, which the language choice says (TASK-0603 to TASK-0607).
 
 ## A2 Authentication and account
 

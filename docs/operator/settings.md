@@ -14,7 +14,7 @@ The names in `code` are the setting keys of the API (`GET` and `PATCH /api/appli
 |---|---|
 | **Panel name** (**Panel-Name**)<br>`app.name` | Shown in the browser title, in mails and on the sign-in page. |
 | **Public panel URL** (**Öffentliche Panel-URL**), root<br>`app.public_url` | The `https` address of the panel. Node commands, mail links and passkeys use it. Set up DNS and TLS first: [TLS and domains](tls-and-domains.md#setting-the-domain). |
-| **Default language** (**Standardsprache**)<br>`app.default_locale` | For visitors and new users until they choose a language. The page offers the languages that have a translation, English and German. |
+| **Default language** (**Standardsprache**)<br>`app.default_locale` | For visitors and new users until they choose a language. The page offers the 32 languages of the panel; all except English and German are marked as machine-translated. |
 | **Debug logging** (**Debug-Protokollierung**)<br>`app.debug` | Writes more detail to the panel log. Answers of the panel do not change. The [health page](operations.md#health) reminds you while it is on. |
 
 **Logo and favicon** (**Logo und Favicon**) are on the same page. The logo is a PNG or WebP file, the favicon a PNG file; the page shows the largest size it accepts. The panel stores every image again as PNG and refuses SVG. Without an own image it shows Halvo's.
@@ -149,7 +149,7 @@ The page **Integrations** (**Integrationen**) has the sections **Paste service**
 
 A banner is a message above every page, for example about a planned maintenance. Add one under **Settings → Banners** (**Einstellungen → Banner**).
 
-- It needs a text in English and one in German; users see the one of their language. The page shows a preview.
+- It needs a text in English and one in German; users see the one of their language, and the English one in every other language. The page shows a preview.
 - **Audience** (**Zielgruppe**): everyone who is signed in, or admins only.
 - **Severity** (**Dringlichkeit**): information, warning or critical. Users can dismiss a banner unless it is critical.
 - **Shown from** and **Shown until** (**Angezeigt ab**, **Angezeigt bis**) are optional and in your time zone.
