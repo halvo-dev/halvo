@@ -998,6 +998,7 @@ async function expectNodeSamples(admin: Session, state: RunState, nodeId: string
 // ===================================================================== 5
 
 // AC: SPEC-0014 AC-11
+// AC: SPEC-0006 AC-73
 test("D34, D61: a cross-site download session resumes with Range; a history replay is refused", async ({
   run: state,
 }) => {

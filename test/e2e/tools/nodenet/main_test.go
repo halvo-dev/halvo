@@ -8,9 +8,11 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,6 +67,7 @@ func TestUsageErrors(t *testing.T) {
 		{"cert", "-dir", t.TempDir(), "-name", "Bad Name", "-ip", "127.0.0.1"},
 		{"cert", "-dir", t.TempDir(), "-name", "ok"},
 		{"relay", "-listen", "127.0.0.1:0", "-connect", "host:1", "-control", "x"},
+		{"tls", "-listen", "127.0.0.1:0", "-connect", "127.0.0.1:1"},
 		{"ctl", "-control", "x"},
 	} {
 		if code := run(context.Background(), args, io.Discard, io.Discard); code != exitUsage {
@@ -297,4 +300,58 @@ func TestDecoyCountsConnectionsAndRequests(t *testing.T) {
 		a, err := sendControl(ctx, control, "stats")
 		return err == nil && a == "ok connections=1 requests=0"
 	})
+}
+
+// An HTTP server behind "nodenet tls" answers https with the certificate of
+// the files, and the end of the command closes its port.
+func TestTLSInFrontOfAPlainServer(t *testing.T) {
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "from the plain server")
+	}))
+	defer plain.Close()
+	dir := t.TempDir()
+	runOK(t, "cert", "-dir", dir, "-name", "origin", "-ip", "127.0.0.1")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, []string{"tls", "-listen", addr, "-connect", plain.Listener.Addr().String(),
+			"-cert", filepath.Join(dir, "origin.crt"), "-key", filepath.Join(dir, "origin.key")}, io.Discard, io.Discard)
+	}()
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(mustRead(t, filepath.Join(dir, "origin.crt"))) {
+		t.Fatal("no certificate in origin.crt")
+	}
+	get := func(pool *x509.CertPool) (string, error) {
+		client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}}}
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+addr+"/file", nil)
+		if err != nil {
+			return "", err
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = res.Body.Close() }()
+		body, err := io.ReadAll(res.Body)
+		return string(body), err
+	}
+	waitFor(t, "the TLS listener", func() bool { _, err := get(roots); return err == nil })
+	if body, err := get(roots); err != nil || body != "from the plain server" {
+		t.Fatalf("%q, %v", body, err)
+	}
+	var unknown x509.UnknownAuthorityError
+	if _, err := get(x509.NewCertPool()); !errors.As(err, &unknown) {
+		t.Fatalf("a client that does not know the certificate: %v", err)
+	}
+	cancel()
+	if code := <-done; code != exitOK {
+		t.Fatalf("exit %d", code)
+	}
 }

@@ -467,6 +467,35 @@ tasks:
       - task: test:image
       - go run ./tools/ci/testselect playwright
 
+  e2e:daemon-image:
+    desc: The daemon image in its Compose recipe, end to end with Paper (SPEC-0017 D14; changes the machine, needs HALVO_E2E_DISPOSABLE_HOST=1)
+    # TASK-0771: test/e2e/specs/daemon-image-online.spec.ts on panel and node from
+    # deploy/compose (harness/daemon-image.ts). Linux with systemd, passwordless
+    # sudo, a Docker of its own and an SSH server; downloads Paper.
+    cmds:
+      - go run ./tools/ci/testselect harness
+      - task: e2e:daemon-image:build
+      - go run ./tools/accheck run -name e2e -format playwright -reporter ./harness/reporter.ts -- pnpm --dir test/e2e test --config playwright.daemon-image.config.ts
+
+  e2e:daemon-image:build:
+    desc: Build halvo-panel:e2e and halvod:e2e from the Dockerfiles of the release, without the SPA
+    vars:
+      ARCH: '{{.ARCH | default ARCH}}'
+      DIR: .task/daemon-image
+    cmds:
+      # The build contexts are those of tools/release (images.go); a file that
+      # is missing here stops the build of the image.
+      - rm -rf {{.DIR}}
+      - mkdir -p {{.DIR}}/panel {{.DIR}}/daemon
+      - CGO_ENABLED=0 GOOS=linux GOARCH={{.ARCH}} go build -trimpath -ldflags "{{.LDFLAGS}}" -o {{.DIR}}/panel/ ./cmd/halvo
+      - CGO_ENABLED=0 GOOS=linux GOARCH={{.ARCH}} go build -trimpath -ldflags "{{.LDFLAGS}}" -o {{.DIR}}/daemon/ ./cmd/halvod
+      - go run ./tools/binaries fetch -platform linux/{{.ARCH}} -dir .cache/binaries/release/linux_{{.ARCH}}
+      - cp .cache/binaries/release/linux_{{.ARCH}}/restic {{.DIR}}/daemon/
+      - cp LICENSE packaging/image/Dockerfile packaging/image/*.txt {{.DIR}}/panel/
+      - cp LICENSE packaging/image-halvod/Dockerfile packaging/image-halvod/*.txt {{.DIR}}/daemon/
+      - docker build --platform linux/{{.ARCH}} --tag halvo-panel:e2e {{.DIR}}/panel
+      - docker build --platform linux/{{.ARCH}} --tag halvod:e2e {{.DIR}}/daemon
+
   attack:
     desc: Attack corpus and a short fuzzing run (required for security_critical tasks)
     # TASK-0149: short and long runs share this manifest and strict runner.

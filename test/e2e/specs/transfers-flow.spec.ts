@@ -18,6 +18,8 @@
 //      gateway backup and a node-local backup moves with equal data, moved
 //      allocations and a size measured after it grew; both backups restore
 //      on the target; the source's copy is gone.
+//      D51: the same with a choice of the node-local backups; the chosen
+//      ones restore on the target, the others are deleted there.
 //   4. T-X02, D31, D32: a read-only mount is visible and not writable in
 //      the server's container on the second node.
 //   5. D9: cancel mid-stream leaves the source intact and startable.
@@ -46,7 +48,7 @@ import { startDaemon, stopDaemon } from "../harness/daemon.ts";
 import { power, waitForInstallDone, waitForRuntime } from "../harness/eggs.ts";
 import { filesToken, fsFetch, q } from "../harness/files.ts";
 import { expect, login, registerBodySecrets, type Session, test } from "../harness/fixtures.ts";
-import { queryRows } from "../harness/activity.ts";
+import { queryRows, serverActivityPath } from "../harness/activity.ts";
 import { serverAllocations, userId } from "../harness/network.ts";
 import {
   captureNode2,
@@ -269,26 +271,37 @@ async function backup(
   });
 }
 
-async function startTransfer(
-  admin: Session,
-  state: RunState,
-  server: string,
-  opts: { repository?: boolean; startOnCompletion?: boolean } = {},
-): Promise<Transfer> {
-  const n = secondNode(readState());
-  const body = {
+interface TransferOptions {
+  repository?: boolean;
+  /** The node-local backups that move along (D51); all of them without it. */
+  take?: string[];
+  startOnCompletion?: boolean;
+}
+
+function transferBody(state: RunState, opts: TransferOptions) {
+  return {
     target_node_id: node2ID(state),
     allocations: {
       auto: {
-        ip: n.net.address,
+        ip: secondNode(readState()).net.address,
         port_start: PORTS.start,
         port_end: PORTS.end,
         dedicated_ip: false,
       },
     },
     take_node_local_repository: opts.repository ?? false,
+    ...(opts.take === undefined ? {} : { take_backup_ids: opts.take }),
     start_on_completion: opts.startOnCompletion ?? false,
   };
+}
+
+async function startTransfer(
+  admin: Session,
+  state: RunState,
+  server: string,
+  opts: TransferOptions = {},
+): Promise<Transfer> {
+  const body = transferBody(state, opts);
   // D26: a backup's follow-up jobs (lease end, prune) still run right after
   // it reported done; only that documented refusal is waited out, bounded.
   let started: Transfer | null = null;
@@ -710,6 +723,84 @@ test("T-X01: a malicious source with the attempt's token changes nothing outside
   });
 });
 
+/** Restores a backup of a moved server on the second node; its files are exactly `expected`. */
+async function restoreOnTarget(
+  owner: Session,
+  state: RunState,
+  n: SecondNode,
+  server: string,
+  b: Backup,
+  kind: string,
+  expected: Record<string, FileFact>,
+): Promise<void> {
+  // D25: the target refuses backups and restores with
+  // server_transferring until its repository probe succeeded, and a
+  // running exclusive repository operation answers
+  // backup_repository_busy (D41(4)); only these documented refusals are
+  // waited out, bounded.
+  await retryBusyOperation(async () => {
+    let admitted = false;
+    await expect
+      .poll(
+        async () => {
+          const r = await api<components["schemas"]["Restore"]>(
+            owner.page,
+            state.panelURL,
+            "POST",
+            `${backupPath(server, b.id)}/restore`,
+            { mode: "replace" },
+          );
+          if (r.status === 202) admitted = true;
+          else if (r.code !== "server_transferring" && r.code !== "backup_repository_busy")
+            throw new Error(`restore ${kind}: ${r.status} ${r.code ?? "no code"}`);
+          return admitted;
+        },
+        { message: `restore ${kind} admitted`, timeout: 180_000, intervals: [1000, 2000] },
+      )
+      .toBe(true);
+    await expect
+      .poll(
+        async () => {
+          const s = await apiOK<components["schemas"]["Server"]>(
+            owner.page,
+            state.panelURL,
+            "GET",
+            `/api/client/servers/${server}`,
+            200,
+          );
+          const result = s.restore_result;
+          if (result?.state === "failed") {
+            // D113: an admission that lost to an exclusive repository job
+            // before execution began ends busy; retryBusyOperation admits
+            // once more. Busy after execution began, or any other code, fails.
+            if (
+              result.error_type === "urn:halvo:problem:backup_repository_busy" &&
+              result.phase_reached == null
+            )
+              throw new BackupOperationFailure("restore", result.error_type);
+            throw new Error(`restore failed: ${result.error_type}`);
+          }
+          return (
+            s.restore_state == null &&
+            s.restore_result?.state === "succeeded" &&
+            s.provisioning === "ready"
+          );
+        },
+        { message: `restore of ${kind} finished`, timeout: 300_000, intervals: [1000, 2000] },
+      )
+      .toBe(true);
+  });
+  // replace: exactly the backup's files with their content.
+  const restored = comparable(await manifestNode2(n, server));
+  const files = (m: Record<string, FileFact>) =>
+    Object.fromEntries(
+      Object.entries(m)
+        .filter(([, f]) => f.type === "file")
+        .map(([name, f]) => [name, f.sha256]),
+    );
+  expect(files(restored), `${kind}: the restored files`).toEqual(files(expected));
+}
+
 /** Shared with the mount test: the server the main flow moved. */
 const moved: { server?: string } = {};
 
@@ -854,78 +945,164 @@ test("AC-08: a running server with files, a gateway and a node-local backup move
       if (b === undefined) throw new Error("backup missing");
       const expected = backedUp[kind];
       if (expected === undefined) throw new Error("backup manifest missing");
-      // D25: the target refuses backups and restores with
-      // server_transferring until its repository probe succeeded, and a
-      // running exclusive repository operation answers
-      // backup_repository_busy (D41(4)); only these documented refusals are
-      // waited out, bounded.
-      await retryBusyOperation(async () => {
-        let admitted = false;
-        await expect
-          .poll(
-            async () => {
-              const r = await api<components["schemas"]["Restore"]>(
-                owner.page,
-                state.panelURL,
-                "POST",
-                `${backupPath(server, b.id)}/restore`,
-                { mode: "replace" },
-              );
-              if (r.status === 202) admitted = true;
-              else if (r.code !== "server_transferring" && r.code !== "backup_repository_busy")
-                throw new Error(`restore ${kind}: ${r.status} ${r.code ?? "no code"}`);
-              return admitted;
-            },
-            { message: `restore ${kind} admitted`, timeout: 180_000, intervals: [1000, 2000] },
-          )
-          .toBe(true);
-        await expect
-          .poll(
-            async () => {
-              const s = await apiOK<components["schemas"]["Server"]>(
-                owner.page,
-                state.panelURL,
-                "GET",
-                `/api/client/servers/${server}`,
-                200,
-              );
-              const result = s.restore_result;
-              if (result?.state === "failed") {
-                // D113: an admission that lost to an exclusive repository job
-                // before execution began ends busy; retryBusyOperation admits
-                // once more. Busy after execution began, or any other code, fails.
-                if (
-                  result.error_type === "urn:halvo:problem:backup_repository_busy" &&
-                  result.phase_reached == null
-                )
-                  throw new BackupOperationFailure("restore", result.error_type);
-                throw new Error(`restore failed: ${result.error_type}`);
-              }
-              return (
-                s.restore_state == null &&
-                s.restore_result?.state === "succeeded" &&
-                s.provisioning === "ready"
-              );
-            },
-            { message: `restore of ${kind} finished`, timeout: 300_000, intervals: [1000, 2000] },
-          )
-          .toBe(true);
-      });
-      // replace: exactly the backup's files with their content.
-      const restored = comparable(await manifestNode2(n, server));
-      const files = (m: Record<string, FileFact>) =>
-        Object.fromEntries(
-          Object.entries(m)
-            .filter(([, f]) => f.type === "file")
-            .map(([name, f]) => [name, f.sha256]),
-        );
-      expect(files(restored), `${kind}: the restored files`).toEqual(files(expected));
+      await restoreOnTarget(owner, state, n, server, b, kind, expected);
     }
     expect(
       backedUp.gateway?.["between.txt"],
       "the gateway backup predates between.txt",
     ).toBeUndefined();
     expect(backedUp.node_local?.["between.txt"]?.type).toBe("file");
+  });
+});
+
+/** The snapshot files of `ids` in the node-local repositories of the second node. */
+async function snapshotsOnNode2(n: SecondNode, ids: readonly string[]): Promise<string[]> {
+  const files = await entriesNode2(n, `${n.dirs.root}/backups`);
+  const names = new Set(
+    files.filter((f) => f.includes("/snapshots/")).map((f) => f.slice(f.lastIndexOf("/") + 1)),
+  );
+  return ids.filter((id) => names.has(id));
+}
+
+// D51: the repository travels whole, and the panel deletes what was not
+// chosen after the commit. The flow above has the transfer without a choice.
+//
+// Task: TASK-0771 AC-01
+// AC: SPEC-0011 AC-12
+test("D51: a server moves with a choice of its node-local backups; the chosen ones restore on the target, the others are deleted there", async ({
+  run: state,
+}) => {
+  test.setTimeout(20 * 60_000);
+  const n = secondNode(readState());
+  const { admin, owner } = await sessions(state, "selection");
+  const server = await newServer(admin, state, "e2e-transfer-selection");
+  const saved = new Map<string, { backup: Backup; files: Record<string, FileFact> }>();
+  const of = (name: string) => {
+    const found = saved.get(name);
+    if (found === undefined) throw new Error(`no backup ${name}`);
+    return found;
+  };
+  const idOf = (name: string) => of(name).backup.id;
+  const snapshotOf = (name: string) => {
+    const id = of(name).backup.snapshot_id;
+    if (id === null) throw new Error(`backup ${name} has no snapshot`);
+    return id;
+  };
+  const list = async () =>
+    (
+      await apiOK<components["schemas"]["BackupList"]>(
+        owner.page,
+        state.panelURL,
+        "GET",
+        backupPath(server),
+        200,
+      )
+    ).data;
+
+  await test.step("a gateway backup and four node-local ones, each with its own content", async () => {
+    await apiOK(admin.page, state.panelURL, "PATCH", "/api/application/settings", 200, {
+      values: { "backups.throttle_limit": 10 },
+    });
+    try {
+      for (const name of ["gateway", "chosen", "left", "locked", "left too"]) {
+        const kind = name === "gateway" ? "gateway_disk" : "node_local";
+        await bindTarget(admin, state, node1ID(), kind);
+        const first = saved.size === 0;
+        const body = Buffer.from(`the world of the backup ${name}\n`);
+        await writeFile(owner, state, server, "world.txt", body, first ? "create" : "replace");
+        const made = await backup(owner, state, server, name);
+        expect(made.target_kind, name).toBe(kind);
+        saved.set(name, { backup: made, files: comparable(await manifestNode1(state, server)) });
+      }
+    } finally {
+      await apiOK(admin.page, state.panelURL, "PATCH", "/api/application/settings", 200, {
+        values: { "backups.throttle_limit": 2 },
+      });
+    }
+    await apiOK(owner.page, state.panelURL, "PATCH", backupPath(server, idOf("locked")), 200, {
+      locked: true,
+    });
+  });
+
+  await test.step("a choice without the locked backup is refused and nothing starts", async () => {
+    await expect
+      .poll(
+        async () => {
+          const r = await api<Transfer>(
+            admin.page,
+            state.panelURL,
+            "POST",
+            transferPath(server),
+            transferBody(state, { repository: true, take: [idOf("chosen")] }),
+          );
+          return `${r.status} ${r.code ?? ""}`;
+        },
+        { message: "the locked backup refuses", timeout: 120_000, intervals: [1000, 2000] },
+      )
+      .toBe("409 backup_locked");
+    expect((await api(admin.page, state.panelURL, "GET", transferPath(server))).status).toBe(404);
+    expect((await list()).map((b) => b.deletion_state)).toEqual([null, null, null, null, null]);
+  });
+
+  await test.step("the server moves with the chosen and the locked backup", async () => {
+    const take = [idOf("chosen"), idOf("locked")];
+    await startTransfer(admin, state, server, { repository: true, take });
+    const done = await waitTransfer(
+      admin.page,
+      state.panelURL,
+      server,
+      "done",
+      (t) => t.state === "done",
+      600_000,
+    );
+    expect(done.take_node_local_repository).toBe(true);
+    expect([...(done.take_backup_ids ?? [])].sort()).toEqual([...take].sort());
+    expect(await serverNode(admin, state, server)).toBe(node2ID(state));
+  });
+
+  const kept = ["gateway", "chosen", "locked"];
+  const left = ["left", "left too"];
+  await test.step("the others are deleted on the target: from the list and from its disk", async () => {
+    await expect
+      .poll(
+        async () => {
+          const now = await list();
+          for (const b of now) {
+            // D51(3): never dropped silently, and nothing else is deleted.
+            if (kept.some((name) => idOf(name) === b.id))
+              expect(b.deletion_state, `${b.name} stays`).toBeNull();
+            else expect(["pending", "failed"], b.name).toContain(b.deletion_state);
+          }
+          return now.map((b) => b.name).sort();
+        },
+        {
+          message: "only the kept backups are left",
+          timeout: 300_000,
+          intervals: [500, 1000, 2000],
+        },
+      )
+      .toEqual([...kept].sort());
+    const local = ["chosen", "locked", ...left].map(snapshotOf);
+    expect(await snapshotsOnNode2(n, local), "the snapshots on the second node").toEqual(
+      ["chosen", "locked"].map(snapshotOf),
+    );
+    const events = (
+      await apiOK<components["schemas"]["ServerActivityList"]>(
+        owner.page,
+        state.panelURL,
+        "GET",
+        serverActivityPath(server, "server:backup.delete"),
+        200,
+      )
+    ).data;
+    expect(events.map((e) => e.properties.reason)).toEqual(["transfer", "transfer"]);
+  });
+
+  // A server gets two restores in ten minutes; the flow above restores a gateway backup.
+  await test.step("the chosen and the locked backup restore on the target", async () => {
+    for (const name of ["chosen", "locked"]) {
+      await restoreOnTarget(owner, state, n, server, of(name).backup, name, of(name).files);
+    }
   });
 });
 

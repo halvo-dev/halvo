@@ -63,6 +63,7 @@ describe("the request for a selection of backups", () => {
     left: new Set(left.map(backupId)),
   });
 
+  // AC: SPEC-0011 AC-12
   it("sends IDs only for a real selection, and never leaves a locked backup behind", () => {
     expect(backupRequest({ take: false, left: new Set() }, three)).toEqual({
       take_node_local_repository: false,
@@ -128,6 +129,7 @@ describe("the backups in the transfer dialog", () => {
     return { user, dialog };
   }
 
+  // AC: SPEC-0011 AC-12
   it("lists all pages, marks what always moves along and says what is deleted", async () => {
     serve((cursor) =>
       cursor === null

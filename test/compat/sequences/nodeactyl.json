@@ -69,7 +69,7 @@
       "request": "GET /api/application/nodes",
       "status": 200,
       "expect": {
-        "meta.pagination.total": 2
+        "meta.pagination.total": "{node_count}"
       }
     },
     {
@@ -81,7 +81,7 @@
         "name": "Library server",
         "user": "{user}",
         "egg": "{egg_echo}",
-        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "docker_image": "{image}",
         "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
         "environment": {
           "GREETING": "hello",
@@ -124,7 +124,7 @@
         "name": "Library server",
         "user": "{user}",
         "egg": "{egg_echo}",
-        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "docker_image": "{image}",
         "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
         "environment": {
           "GREETING": "hello",
@@ -164,7 +164,7 @@
       "request": "GET /api/application/servers?page=1",
       "status": 200,
       "expect": {
-        "data.0.attributes.id": "{server}"
+        "data.id={server}.attributes.name": "Library server"
       }
     },
     {
@@ -174,7 +174,7 @@
       "request": "GET /api/client/account",
       "status": 200,
       "expect": {
-        "attributes.email": "admin@example.com"
+        "attributes.email": "{admin_email}"
       }
     },
     {
@@ -277,7 +277,7 @@
       "key": "client_admin",
       "request": "POST /api/client/servers/{identifier}/users",
       "body": {
-        "email": "owner@example.com",
+        "email": "{owner_email}",
         "permissions": [
           "control.console",
           "control.start"

@@ -142,6 +142,7 @@ for (const colorScheme of ["dark", "light"] as const) {
     test.use({ viewport: { width: 1440, height: 900 }, locale: "de-DE", colorScheme });
     for (const state of STATES) {
       // Task: TASK-0692 AC-02
+      // AC: SPEC-0014 AC-15
       test(state.name, async ({ page }, testInfo) => {
         await page.goto(state.path);
         await expect(form(page)).toBeVisible();
