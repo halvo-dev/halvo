@@ -78,7 +78,7 @@ func (s *Service) Submit(ctx context.Context, command *daemonv1.Command) (*daemo
 	if fresh {
 		command = proto.Clone(command).(*daemonv1.Command)
 		s.wg.Go(func() {
-			result, runErr := s.execute(s.ctx, c, access, Mounts{SkipRepository: command.GetDeleteRepository() != nil, AdmitGrowth: command.GetInitRepository() != nil || command.GetAddRecoveryKey() != nil || command.GetWriteRecoveryFile() != nil}, func(ctx context.Context, r Runner, repo restic.Repo) (*daemonv1.CommandResult, error) {
+			result, runErr := s.execute(s.ctx, c, access, Mounts{SkipRepository: command.GetDeleteRepository() != nil, ReadsRepository: readsRepository(command), AdmitGrowth: command.GetInitRepository() != nil || command.GetAddRecoveryKey() != nil || command.GetWriteRecoveryFile() != nil}, func(ctx context.Context, r Runner, repo restic.Repo) (*daemonv1.CommandResult, error) {
 				return s.management(ctx, r, repo, command)
 			})
 			if errors.Is(runErr, ErrCrash) {
@@ -98,6 +98,13 @@ func (s *Service) Submit(ctx context.Context, command *daemonv1.Command) (*daemo
 		})
 	}
 	return accepted, nil
+}
+
+// readsRepository reports the management commands that share a repository with
+// downloads (TASK-0774): restic takes a shared lock for the statistics and none
+// for the listing. A sample reads only, too, but it may take hours.
+func readsRepository(c *daemonv1.Command) bool {
+	return c.GetRepositoryStats() != nil || c.GetListSnapshots() != nil
 }
 
 // submitExportDrop holds workersMu only to register with Close: the drop may

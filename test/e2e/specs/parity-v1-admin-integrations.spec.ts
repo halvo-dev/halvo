@@ -12,7 +12,7 @@
 // address in front of it, as in parity-v1-admin-node-address.spec.ts.
 
 import { compatScopes } from "../../../web/app/src/features/account/api-key-compat.ts";
-import { patchSettings, queryRows } from "../harness/activity.ts";
+import { patchSettings } from "../harness/activity.ts";
 import { apiOK, sudoPassword } from "../harness/auth.ts";
 import { listAllServers } from "../harness/cleanup.ts";
 import { confirmPreview, importPreview, waitForRuntime } from "../harness/eggs.ts";
@@ -337,40 +337,6 @@ class Ordered {
   }
 }
 
-/**
- * Waits for the jobs that follow a backup. Found with this spec: until the scan
- * and the measurement of the repository are over, the panel answers the download
- * of the finished backup with 409 "Backup repository busy." (SPEC-0006 D28 and
- * D113), where Pterodactyl and Pelican answer 200 at once. The sequence expects
- * 200 and is not changed; this wait is the whole difference, and the report of
- * the test says how long it took.
- */
-async function repositoryIdle(server: string): Promise<void> {
-  const from = Date.now();
-  const repositories = `SELECT id FROM backups.repositories WHERE server_id = '${server.replace(/[^a-z0-9_]/g, "")}'`;
-  await expect
-    .poll(
-      async () =>
-        (
-          await queryRows(
-            readState(),
-            `SELECT 'lease ' || kind FROM backups.repository_leases
-              WHERE repository_id IN (${repositories}) AND ended_at IS NULL
-             UNION ALL
-             SELECT 'job ' || (args->>'operation') FROM river_job
-              WHERE kind = 'backups.infrastructure' AND args->>'repository_id' IN (${repositories})
-                AND state IN ('available', 'running', 'retryable', 'scheduled', 'pending')`,
-          )
-        ).filter((row) => row.trim() !== ""),
-      { message: "the jobs after the backup", timeout: 120_000, intervals: [250] },
-    )
-    .toEqual([]);
-  test.info().annotations.push({
-    type: "backup download refused after the backup (ms, at most)",
-    description: String(Date.now() - from),
-  });
-}
-
 /** What the steps of each sequence leave on the node. */
 const evidence: Record<
   "whmcs" | "nodeactyl",
@@ -433,7 +399,8 @@ const evidence: Record<
             { message: `the backup ${String(vars.backup)}`, timeout: 120_000 },
           )
           .toEqual(["succeeded"]);
-        await repositoryIdle(server.id);
+        // The sequence asks for the download at once. The scan and the
+        // measurement after the backup do not keep it waiting (TASK-0774).
       },
       killServer: () => server.stopped(),
       deleteServer: () => server.gone(),

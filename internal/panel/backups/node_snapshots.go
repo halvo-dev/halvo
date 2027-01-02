@@ -9,6 +9,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 )
 
 func snapshotID(id string) bool { return len(id) == 64 && strings.Trim(id, "0123456789abcdef") == "" }
@@ -38,8 +39,76 @@ func (s *Service) recordMaintenanceTx(ctx context.Context, q db.DBTX, repository
 // as evidence. Every listing stores through it: a snapshot without tags arrives
 // as a nil slice, which would be NULL in the column. An entry without a time,
 // such as one that could not be read, is completed once a listing has the time.
-func (s *Service) storeSuspicious(ctx context.Context, q db.DBTX, repository, snapshot string, at time.Time, tags []string) error {
-	return s.storeEvidence(ctx, q, repository, snapshot, at, tags, nil)
+//
+// The snapshot of an attempt that is still open is neither known nor suspicious
+// yet: a scan runs beside a backup, or just before its receipt arrives
+// (TASK-0774). A job decides once the attempt is settled. Another scan could
+// not: it is a duplicate of the one that runs now, and the cursor may have
+// passed the snapshot.
+func (s *Service) storeSuspicious(ctx context.Context, tx pgx.Tx, repository, snapshot string, at time.Time, tags []string) error {
+	open, err := openAttempt(ctx, tx, repository, tags)
+	if err != nil {
+		return err
+	}
+	if open {
+		return s.enqueue(ctx, tx, JobArgs{Operation: opScanOpenAttempt, RepositoryID: repository, CommandID: snapshot, SnapshotTime: at, SnapshotTags: tags})
+	}
+	return s.storeEvidence(ctx, tx, repository, snapshot, at, tags, nil)
+}
+
+const (
+	// opScanOpenAttempt is the rest of a scan that met the snapshot of an open
+	// attempt.
+	opScanOpenAttempt = "scan_open_attempt"
+	// openAttemptWait is the wait before it looks again whether the attempt is
+	// settled. An uncertain attempt can stay open for long.
+	openAttemptWait = time.Minute
+)
+
+// scanOpenAttempt stores the snapshot of an attempt as suspicious unless the
+// attempt succeeded with it. It waits for the end of the attempt. A repository
+// that is gone by then needs no evidence.
+func (s *Service) scanOpenAttempt(ctx context.Context, args JobArgs) error {
+	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		open, err := openAttempt(ctx, tx, args.RepositoryID, args.SnapshotTags)
+		if err != nil {
+			return err
+		}
+		if open {
+			return river.JobSnooze(openAttemptWait)
+		}
+		var id string
+		err = tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR KEY SHARE`, args.RepositoryID).Scan(&id)
+		if db.IsNoRows(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return s.storeEvidence(ctx, tx, args.RepositoryID, args.CommandID, args.SnapshotTime, args.SnapshotTags, nil)
+	})
+}
+
+// openAttempt reports whether the attempt that tags name may still succeed. An
+// attempt that is settled, or that another one replaced, never opens again.
+func openAttempt(ctx context.Context, q db.DBTX, repository string, tags []string) (open bool, err error) {
+	attempt := attemptTag(tags)
+	if attempt == nil {
+		return false, nil
+	}
+	err = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND attempt_id=$2 AND state IN ('pending','running','uncertain'))`, repository, *attempt).Scan(&open)
+	return open, err
+}
+
+// attemptTag is the attempt that made a snapshot, by its own tag.
+func attemptTag(tags []string) *string {
+	var attempt *string
+	for _, tag := range tags {
+		if value, ok := strings.CutPrefix(tag, "halvo:attempt="); ok {
+			attempt = &value
+		}
+	}
+	return attempt
 }
 
 // storeDamagedSnapshot is storeSuspicious for a snapshot that cannot be read:
@@ -54,13 +123,7 @@ func (s *Service) storeEvidence(ctx context.Context, q db.DBTX, repository, snap
 	if tags == nil {
 		tags = []string{}
 	}
-	var attempt *string
-	for _, tag := range tags {
-		if value, ok := strings.CutPrefix(tag, "halvo:attempt="); ok {
-			attempt = &value
-		}
-	}
-	_, err := q.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2 AND (deleted_at<=$8) IS NOT TRUE) ON CONFLICT(repository_id,snapshot_id) DO UPDATE SET time=excluded.time,tags=excluded.tags,attempt_tag=excluded.attempt_tag WHERE suspicious_snapshots.time=$7 AND excluded.time<>$7`, repository, snapshot, at, tags, attempt, s.Clock.Now(), time.Time{}, deletedBefore)
+	_, err := q.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2 AND (deleted_at<=$8) IS NOT TRUE) ON CONFLICT(repository_id,snapshot_id) DO UPDATE SET time=excluded.time,tags=excluded.tags,attempt_tag=excluded.attempt_tag WHERE suspicious_snapshots.time=$7 AND excluded.time<>$7`, repository, snapshot, at, tags, attemptTag(tags), s.Clock.Now(), time.Time{}, deletedBefore)
 	return err
 }
 

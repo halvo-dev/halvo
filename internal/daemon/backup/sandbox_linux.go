@@ -29,6 +29,7 @@ type Mounts struct {
 	SkipRepository         bool
 	ReadOnlyRepository     bool
 	AdmitGrowth            bool
+	ReadsRepository        bool // a management command that shares the repository with readers
 	GrowthBytes            uint64
 	UID, GID               int
 }

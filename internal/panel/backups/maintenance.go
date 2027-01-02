@@ -116,7 +116,9 @@ func (s *Service) scanSnapshots(ctx context.Context, id, runID string) error {
 		if !storableTags(info.Tags) {
 			info.Tags = nil
 		}
-		if err := s.storeSuspicious(ctx, s.Pool, id, snapshot, info.Time, info.Tags); err != nil {
+		if err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+			return s.storeSuspicious(ctx, tx, id, snapshot, info.Time, info.Tags)
+		}); err != nil {
 			return err
 		}
 	}
