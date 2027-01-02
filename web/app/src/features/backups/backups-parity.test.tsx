@@ -216,6 +216,7 @@ describe("deleting all backups", () => {
   });
 });
 
+// AC: SPEC-0006 AC-73
 describe("the checksums of a backup", () => {
   async function details(backup: Backup) {
     signIn();
@@ -259,6 +260,7 @@ describe("the checksums of a backup", () => {
   });
 });
 
+// AC: SPEC-0006 AC-73
 describe("preparing a download", () => {
   function grants(grant: BackupDownloadGrant) {
     network.use(

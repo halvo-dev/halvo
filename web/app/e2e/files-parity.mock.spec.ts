@@ -177,6 +177,7 @@ test("files above the node's limit are named before anything is sent", async ({ 
 });
 
 // Task: TASK-0588 AC-03
+// AC: SPEC-0014 AC-15
 test("a partial delete lists what the egg kept", async ({ page }) => {
   await openFiles(page, "next");
   await rowAction(page, "modpack", "Delete");
@@ -238,6 +239,7 @@ test("today's node: a refused format or merge says so and nothing starts", async
 });
 
 // Task: TASK-0588 AC-04
+// AC: SPEC-0003 AC-56
 test("a newer node: tar.xz, a merge and plain http work", async ({ page }) => {
   await openFiles(page, "next");
   const operations = page.getByRole("region", { name: "File operations" });
@@ -288,5 +290,51 @@ test.describe("German", () => {
     await openEditor(page, "server.properties", "today");
     await expect(page.getByLabel("Sprache")).toHaveValue("auto");
     await check(page, "editor-de");
+  });
+
+  // Task: TASK-0771 AC-02, AC-04
+  // AC: SPEC-0003 AC-56
+  // AC: SPEC-0014 AC-15
+  test("formats, a merge and a partial delete address the reader as Sie", async ({ page }) => {
+    const seen: string[] = [];
+    const look = async (name: string, view: Locator) => {
+      await check(page, name, view);
+      seen.push((await view.textContent()) ?? "");
+    };
+    const act = async (entry: string, item: string) => {
+      await page.getByRole("button", { name: `Aktionen für ${entry}` }).press("Enter");
+      await clickMenuItem(page, item);
+    };
+    const dialog = page.getByRole("dialog");
+    const operations = page.getByRole("region", { name: "Dateivorgänge" });
+    await openFiles(page, "next");
+
+    await act("plugins", "Komprimieren");
+    await dialog.getByLabel("Format").selectOption("tar.bz2");
+    await look("compress-de", dialog);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await act("maps.7z", "Entpacken");
+    await expect(dialog.getByLabel("Name des neuen Ordners")).toHaveValue("maps");
+    await look("extract-new-de", dialog);
+    await dialog.getByRole("radio", { name: "Einen vorhandenen Ordner" }).check();
+    await dialog.getByLabel("Zielordner").fill("plugins");
+    await look("extract-merge-de", dialog);
+    await dialog.getByRole("button", { name: "Entpacken" }).press("Enter");
+    await expect(operations).toContainText(
+      "übersprungen, weil ein Ordner oder Link im Weg ist: 2",
+      { timeout: 15_000 },
+    );
+    await look("operations-merge-de", operations);
+
+    await act("modpack", "Löschen");
+    await pressButton(page, "Eintrag löschen");
+    const kept = page.getByRole("alert").filter({ hasText: "Nicht alles wurde gelöscht" });
+    await expect(
+      kept.getByRole("region", { name: "Gebliebene Dateien" }).getByRole("listitem"),
+    ).toHaveText(["modpack/license.key", "modpack/config/server.lock"]);
+    await look("partial-delete-de", kept);
+    expect(seen.join(" ")).not.toMatch(/\b(du|dein|deine|deinen|dich|dir)\b/i);
   });
 });

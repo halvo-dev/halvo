@@ -56,6 +56,7 @@ function makeTransfer(overrides: Partial<Transfer> = {}): Transfer {
 const local = (n: number, name: string, overrides: Partial<AdminBackup> = {}) =>
   makeAdminBackup({ id: backupId(n), name, target_kind: "node_local", ...overrides });
 
+// AC: SPEC-0011 AC-12
 describe("the request for a selection of backups", () => {
   const three = [local(1, "A"), local(2, "B"), local(3, "C", { locked: true })];
   const selection = (...left: number[]): BackupSelection => ({
@@ -91,6 +92,7 @@ describe("the request for a selection of backups", () => {
   });
 });
 
+// AC: SPEC-0011 AC-12
 describe("the backups in the transfer dialog", () => {
   function serve(answer: (cursor: string | null) => Response, signedIn: () => void = signIn) {
     signedIn();
