@@ -87,7 +87,7 @@ func bridgeCheck(stateDir string) (check doctor.Check, ok bool) {
 		check.Fix = "stop all servers of the node at a quiet time and run `docker network rm halvo`; halvod creates the network again within 10 seconds"
 	case network.BridgeUnusable:
 		check = doctor.Check{ID: "bridge_network", Status: doctor.Failed,
-			Detail: "no server on this node starts, because the Docker network halvo is missing or not as it must be: " + reason,
+			Detail: "no server on this node starts, because the Docker network halvo or its firewall is missing or not as it must be: " + reason,
 			Fix:    "remove the cause; halvod checks again every 10 seconds and creates a missing network by itself"}
 		if s.Subnets.Fix != "" {
 			check.Fix = terminalSafe(s.Subnets.Fix) + ". " + config.SettingsHint

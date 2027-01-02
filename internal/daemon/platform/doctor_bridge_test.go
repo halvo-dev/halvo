@@ -37,7 +37,7 @@ func TestDoctorReportsTheBridgeMTU(t *testing.T) {
 		{network.BridgeStatus{State: network.BridgeWaiting, MTU: 1400}, []string{"has the MTU 1400", "want Docker's default MTU", running}, []string{"nothing: halvod recreates", "stop all servers"}},
 		{network.BridgeStatus{State: network.BridgeFailed, Want: 9000, Reason: overlap}, []string{"want the MTU 9000", running, "could not change it: the subnets", "128.0.0.0/1"}, []string{"remove the cause", "every 10 minutes"}},
 		{network.BridgeStatus{State: network.BridgeForeign, Want: 1400}, []string{"did not create this network", running}, []string{"stop all servers", "docker network rm halvo"}},
-		{network.BridgeStatus{State: network.BridgeUnusable, Want: 1400, Reason: "Docker\nsays \x1b[2Jno" + strings.Repeat("\x00", 5000)}, []string{"no server on this node starts", "missing or not as it must be: Docker; says ?[2Jno"}, []string{"remove the cause", "every 10 seconds"}},
+		{network.BridgeStatus{State: network.BridgeUnusable, Want: 1400, Reason: "Docker\nsays \x1b[2Jno" + strings.Repeat("\x00", 5000)}, []string{"no server on this node starts", "the Docker network halvo or its firewall is missing or not as it must be: Docker; says ?[2Jno"}, []string{"remove the cause", "every 10 seconds"}},
 	} {
 		if err := persistBridgeStatus(dir, tc.status, network.SubnetState{}); err != nil {
 			t.Fatal(err)

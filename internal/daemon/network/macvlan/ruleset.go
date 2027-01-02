@@ -121,7 +121,10 @@ func GuardRuleset(addr netip.Addr, p Pool, in Inputs) (string, error) {
 	var b strings.Builder
 	guardHead(&b, addr, p.Subnet)
 	fmt.Fprintf(&b, "\t\tip daddr != %s ip daddr %s drop\n", addr, p.Range)
-	guardTail(&b, in.Host, in)
+	guardServices(&b)
+	guardHost(&b, in.Host)
+	guardPanel(&b, in)
+	guardEnd(&b)
 	return b.String(), nil
 }
 
@@ -140,21 +143,28 @@ func guardHead(b *strings.Builder, addr netip.Addr, subnet netip.Prefix) {
 	fmt.Fprintf(b, "\t\tudp sport %s drop\n", lanServicePorts)
 }
 
-// guardTail drops the service destinations, the addresses in host and the
-// panel, and ends the table.
-func guardTail(b *strings.Builder, host []netip.Addr, in Inputs) {
+// guardServices drops the service destinations, guardHost the addresses in host
+// and guardPanel the panel.
+func guardServices(b *strings.Builder) {
 	for _, rule := range network.ServiceDestinationDrops(false) {
 		fmt.Fprintf(b, "\t\t%s\n", rule)
 	}
+}
+
+func guardHost(b *strings.Builder, host []netip.Addr) {
 	for _, a := range host {
 		fmt.Fprintf(b, "\t\tip daddr %s drop\n", a)
 	}
+}
+
+func guardPanel(b *strings.Builder, in Inputs) {
 	for _, a := range in.Panel {
 		fmt.Fprintf(b, "\t\tip daddr %s tcp dport %d drop\n", a, in.PanelPort)
 		fmt.Fprintf(b, "\t\tip daddr %s udp dport %d drop\n", a, in.PanelPort)
 	}
-	b.WriteString("\t}\n}\n")
 }
+
+func guardEnd(b *strings.Builder) { b.WriteString("\t}\n}\n") }
 
 // FenceTable is the D8 quarantine of a sandbox netns while its guard is
 // rewritten: a separate table, so the guard's canonical form is untouched.

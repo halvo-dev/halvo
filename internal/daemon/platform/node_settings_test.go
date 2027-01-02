@@ -58,7 +58,10 @@ func (d settingsDocker) Network(context.Context, string) (*network.NetworkInfo, 
 func (settingsDocker) CreateNetwork(context.Context, string, network.Config) error { return nil }
 func (settingsDocker) RemoveNetwork(context.Context, string) error                 { return nil }
 func (settingsDocker) Subnets(context.Context, string) ([]netip.Prefix, error)     { return nil, nil }
-func (settingsDocker) Disconnect(context.Context, string) (int, error)             { return 0, nil }
+func (settingsDocker) LocalNetworks(context.Context) ([]network.LocalNetwork, error) {
+	return nil, nil
+}
+func (settingsDocker) Disconnect(context.Context, string) (int, error) { return 0, nil }
 
 type settingsNFT struct {
 	mu               sync.Mutex

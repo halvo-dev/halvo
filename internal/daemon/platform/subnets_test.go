@@ -74,7 +74,10 @@ func TestDoctorReportsTheSubnets(t *testing.T) {
 type takenDocker struct{ settingsDocker }
 
 func (takenDocker) Network(context.Context, string) (*network.NetworkInfo, error) { return nil, nil }
-func (takenDocker) Disconnect(context.Context, string) (int, error)               { return 0, nil }
+func (takenDocker) LocalNetworks(context.Context) ([]network.LocalNetwork, error) {
+	return nil, nil
+}
+func (takenDocker) Disconnect(context.Context, string) (int, error) { return 0, nil }
 func (takenDocker) Subnets(context.Context, string) ([]netip.Prefix, error) {
 	return []netip.Prefix{netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("10.64.0.0/11"), netip.MustParsePrefix("fd48:616c:766f::/46")}, nil
 }

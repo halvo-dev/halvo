@@ -23,6 +23,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/halvo/halvo/internal/daemon/idmap"
+	"github.com/halvo/halvo/internal/daemon/network"
 )
 
 // loopbackTimeout bounds the test of --disable-host-loopback. A refused
@@ -268,8 +269,10 @@ func (n *rootlessNS) check(p *rootlessProcess) error {
 func (n *rootlessNS) Write(ctx context.Context, script string) error {
 	cmd := exec.CommandContext(ctx, "nsenter", enterNetns, "nft", "-f", "-")
 	cmd.Stdin = strings.NewReader(script)
-	_, err := n.nft(ctx, cmd)
-	return err
+	if _, err := n.nft(ctx, cmd); err != nil {
+		return network.ScriptError(script, err)
+	}
+	return nil
 }
 
 func (n *rootlessNS) List(ctx context.Context) ([]byte, error) {

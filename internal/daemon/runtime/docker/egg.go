@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -285,20 +286,39 @@ func (r *Runtime) Subnets(ctx context.Context, except string) ([]netip.Prefix, e
 // of the node itself. A server in network mode HOST must not reach them
 // (SPEC-0017 D3).
 func (r *Runtime) BridgeSubnets(ctx context.Context) ([]netip.Prefix, error) {
-	res, err := r.client.NetworkList(ctx, client.NetworkListOptions{})
+	networks, err := r.LocalNetworks(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var out []netip.Prefix
+	for _, n := range networks {
+		out = append(out, n.Subnets...)
+	}
+	return out, nil
+}
+
+// LocalNetworks lists the networks of BridgeSubnets, one by one.
+func (r *Runtime) LocalNetworks(ctx context.Context) ([]network.LocalNetwork, error) {
+	res, err := r.client.NetworkList(ctx, client.NetworkListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var out []network.LocalNetwork
 	for _, n := range res.Items {
 		if n.Driver == "macvlan" || n.Driver == "ipvlan" {
 			continue
 		}
+		local := network.LocalNetwork{Name: n.Name}
+		if n.Driver == "bridge" {
+			// The name that Docker gives a bridge without the option.
+			local.Bridge = cmp.Or(n.Options["com.docker.network.bridge.name"], "br-"+n.ID[:min(len(n.ID), 12)])
+		}
 		for _, c := range n.IPAM.Config {
 			if c.Subnet.IsValid() {
-				out = append(out, c.Subnet.Masked())
+				local.Subnets = append(local.Subnets, c.Subnet.Masked())
 			}
 		}
+		out = append(out, local)
 	}
 	return out, nil
 }

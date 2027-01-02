@@ -197,6 +197,16 @@ func TestRootCustomNetwork(t *testing.T) {
 		}
 	})
 
+	// The rules on the node cover the network that servers can join.
+	n.guard.CustomNetworks = []string{opBridge, opLAN}
+	n.guard.Tick(ctx, false)
+	if err := n.guard.Require(); err != nil || n.q.count() != 0 {
+		t.Fatalf("guard %v, quarantines %d", err, n.q.count())
+	}
+	if rules := sh(t, "nft", "list", "chain", "inet", "halvo", "forward"); !strings.Contains(rules, `oifname { "`) {
+		t.Fatalf("no rules for the network of the operator:\n%s", rules)
+	}
+
 	c.m = c.manager(opBridge, opLAN)
 	gw4, err := n.guard.Gateway()
 	if err != nil {

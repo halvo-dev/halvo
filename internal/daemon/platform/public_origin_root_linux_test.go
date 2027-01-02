@@ -26,7 +26,10 @@ func (d originRootDocker) Network(context.Context, string) (*network.NetworkInfo
 func (originRootDocker) CreateNetwork(context.Context, string, network.Config) error { return nil }
 func (originRootDocker) RemoveNetwork(context.Context, string) error                 { return nil }
 func (originRootDocker) Subnets(context.Context, string) ([]netip.Prefix, error)     { return nil, nil }
-func (originRootDocker) Disconnect(context.Context, string) (int, error)             { return 0, nil }
+func (originRootDocker) LocalNetworks(context.Context) ([]network.LocalNetwork, error) {
+	return nil, nil
+}
+func (originRootDocker) Disconnect(context.Context, string) (int, error) { return 0, nil }
 
 func TestRootPublicOriginSettingsVerifiedAndPersistent(t *testing.T) {
 	if os.Geteuid() != 0 {
