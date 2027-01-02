@@ -365,9 +365,14 @@ func TestRealSagaReviewRegressions(t *testing.T) {
 				if err != nil || wait != time.Minute || time.Since(start) > 25*time.Second {
 					t.Fatalf("metadata lock was not bounded: wait=%s elapsed=%s err=%v", wait, time.Since(start), err)
 				}
-				var free int
-				if err := tx.QueryRowContext(t.Context(), "SELECT IS_FREE_LOCK(?)", "halvo-database/"+d.ID).Scan(&free); err != nil || free != 1 {
-					t.Fatalf("DDL session retained GET_LOCK after timeout: %d %v", free, err)
+				// The server ends the DDL session, and with it GET_LOCK, a moment after
+				// Advance closed the connection. Wait for that on the server, at most 10 s.
+				var got, released int
+				if err := tx.QueryRowContext(t.Context(), "SELECT GET_LOCK(?,10)", "halvo-database/"+d.ID).Scan(&got); err != nil || got != 1 {
+					t.Fatalf("DDL session retained GET_LOCK after timeout: %d %v", got, err)
+				}
+				if err := tx.QueryRowContext(t.Context(), "SELECT RELEASE_LOCK(?)", "halvo-database/"+d.ID).Scan(&released); err != nil || released != 1 {
+					t.Fatalf("release the lock of the test: %d %v", released, err)
 				}
 				if err := tx.Rollback(); err != nil {
 					t.Fatal(err)
