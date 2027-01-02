@@ -1,0 +1,149 @@
+{{/* Built-in Japanese mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Halvoアカウントの設定{{end}}
+{{define "account_setup.text"}}こんにちは。
+
+{{.PanelHost}}にあなたのアカウントが作成され{{if .ServerName}}、サーバー「{{.ServerName}}」に追加され{{end}}ました。
+
+次のリンクからパスワードを設定してください（有効期間：7日間）：
+{{.Link}}
+
+このメールに心当たりがない場合は、無視してください。
+{{end}}
+{{define "password_reset.subject"}}Halvoのパスワードの再設定{{end}}
+{{define "password_reset.text"}}こんにちは。
+
+{{.PanelHost}}のアカウントについて、パスワードの再設定がリクエストされました。
+
+次のリンクから新しいパスワードを設定してください（有効期間：60分間）：
+{{.Link}}
+
+リクエストした覚えがない場合は、このメールを無視してください。パスワードは変更されません。
+{{end}}
+{{define "password_changed.subject"}}Halvoのパスワードが変更されました{{end}}
+{{define "password_changed.text"}}こんにちは。
+
+{{.PanelHost}}のアカウントのパスワードが変更され、すべてのセッションがサインアウトされました。
+
+変更した覚えがない場合は、すぐにパスワードを再設定してください：
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}サーバー「{{.ServerName}}」に追加されました{{end}}
+{{define "subuser_added.text"}}こんにちは。
+
+{{.PanelHost}}のサーバー「{{.ServerName}}」に追加されました（付与された権限：{{.PermissionCount}}件）。
+
+サーバーを開く：
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}サーバー「{{.ServerName}}」から除去されました{{end}}
+{{define "subuser_removed.text"}}こんにちは。
+
+{{.PanelHost}}のサーバー「{{.ServerName}}」へのアクセス権がなくなりました。
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}インストール完了{{else}}インストール失敗{{end}}：{{.ServerName}}{{end}}
+{{define "install_finished.text"}}こんにちは。
+
+サーバー「{{.ServerName}}」のインストールが{{if .Succeeded}}完了しました{{else}}失敗しました{{end}}。
+
+サーバーを開く：
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}再インストール完了{{else}}再インストール失敗{{end}}：{{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}こんにちは。
+
+サーバー「{{.ServerName}}」の再インストールが{{if .Succeeded}}完了しました{{else}}失敗しました{{end}}。
+
+サーバーを開く：
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}バックアップ完了{{else}}バックアップ失敗{{end}}：{{.ServerName}}{{end}}
+{{define "backup_finished.text"}}こんにちは。
+
+サーバー「{{.ServerName}}」のバックアップ{{if .BackupName}}「{{.BackupName}}」{{end}}が{{if .Succeeded}}完了しました{{else}}失敗しました{{end}}。
+
+サーバーを開く：
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}復元完了{{else}}復元失敗{{end}}：{{.ServerName}}{{end}}
+{{define "restore_finished.text"}}こんにちは。
+
+サーバー「{{.ServerName}}」で{{if .BackupName}}のバックアップ「{{.BackupName}}」の{{end}}復元が{{if .Succeeded}}完了しました{{else}}失敗しました{{end}}。
+
+サーバーを開く：
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}移行完了{{else}}移行失敗{{end}}：{{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}こんにちは。
+
+サーバー「{{.ServerName}}」の別のノードへの移行が{{if .Succeeded}}完了しました{{else}}失敗しました{{end}}。
+
+サーバーを開く：
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Halvoテストメール{{end}}
+{{define "test.text"}}こんにちは。
+
+これは{{.PanelHost}}からのテストメールです。メールは正常に配信されています。
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}認証アプリ{{else if eq .FactorKind "email"}}メールコード{{else if eq .FactorKind "passkey"}}パスキー{{else}}その他の認証方法{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Halvoの{{if eq .Purpose "sudo"}}確認{{else}}サインイン{{end}}コード{{end}}
+{{define "email_mfa_code.text"}}こんにちは。
+
+{{.PanelHost}}で{{if eq .Purpose "sudo"}}重要な変更を確認する{{else}}サインインする{{end}}ためのコードは次のとおりです：
+
+{{.Code}}
+
+コードの有効期間は10分間で、使用できるのは1回のみです。絶対に他の人に教えないでください。
+リクエストした覚えがない場合は、パスワードが他の人に知られている可能性があります。パスワードを変更してください。
+{{end}}
+{{define "recovery_code_used.subject"}}Halvoのリカバリーコードが使用されました{{end}}
+{{define "recovery_code_used.text"}}こんにちは。
+
+{{.PanelHost}}のアカウントで、リカバリーコードの1つが使用されました。各コードは1回しか使用できません。
+
+心当たりがない場合は、すぐにパスワードを変更し、新しいリカバリーコードを作成してください：
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Halvoのパスキーがブロックされました{{end}}
+{{define "passkey_suspect.text"}}こんにちは。
+
+{{.PanelHost}}で、あなたのパスキーの1つを使ったサインインが拒否されました。パスキーから送信されたカウンターの値から、パスキーが複製された可能性があります。このパスキーは疑わしいものとしてマークされ、使用できなくなっています。
+
+パスキーを確認し、疑わしいものを除去してください：
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Halvoアカウントに第2要素が追加されました{{end}}
+{{define "factor_added.text"}}こんにちは。
+
+{{template "factor_name" .}}が、{{.PanelHost}}のアカウントに第2要素として追加されました。
+
+心当たりがない場合は、すぐにパスワードを変更し、アカウントのセキュリティを確認してください：
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Halvoアカウントから第2要素が除去されました{{end}}
+{{define "factor_removed.text"}}こんにちは。
+
+{{template "factor_name" .}}が、{{.PanelHost}}のアカウントの第2要素から除去されました。
+
+心当たりがない場合は、すぐにパスワードを変更し、アカウントのセキュリティを確認してください：
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Halvoの新しいメールアドレスの確認{{end}}
+{{define "email_change_confirm.text"}}こんにちは。
+
+このアドレスが、{{.PanelHost}}のアカウントの新しいメールアドレスとして入力されました。
+
+次のリンクから変更を確定してください（有効期間：24時間）：
+{{.Link}}
+
+リクエストした覚えがない場合は、このメールを無視してください。何も変更されません。
+{{end}}
+{{define "email_change_notice.subject"}}Halvoのメールアドレスの変更がリクエストされました{{end}}
+{{define "email_change_notice.text"}}こんにちは。
+
+{{.PanelHost}}のアカウントのメールアドレスを{{if .NewAddress}}{{.NewAddress}}に{{end}}変更するリクエストがありました。変更は、新しいアドレスで確認が完了するまで適用されません。
+
+心当たりがない場合は、すぐにパスワードを再設定してください：
+{{.Link}}
+{{end}}

@@ -1,0 +1,149 @@
+{{/* Built-in Vietnamese mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Thiết lập tài khoản Halvo của bạn{{end}}
+{{define "account_setup.text"}}Xin chào,
+
+Một tài khoản đã được tạo cho bạn trên {{.PanelHost}}{{if .ServerName}} và bạn đã được thêm vào máy chủ "{{.ServerName}}"{{end}}.
+
+Hãy đặt mật khẩu của bạn qua liên kết sau (có hiệu lực trong 7 ngày):
+{{.Link}}
+
+Nếu không chờ đợi thư này, bạn có thể bỏ qua.
+{{end}}
+{{define "password_reset.subject"}}Đặt lại mật khẩu Halvo của bạn{{end}}
+{{define "password_reset.text"}}Xin chào,
+
+Chúng tôi đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn trên {{.PanelHost}}.
+
+Hãy đặt mật khẩu mới qua liên kết sau (có hiệu lực trong 60 phút):
+{{.Link}}
+
+Nếu không yêu cầu việc này, bạn có thể bỏ qua thư này; mật khẩu của bạn vẫn được giữ nguyên.
+{{end}}
+{{define "password_changed.subject"}}Mật khẩu Halvo của bạn đã được thay đổi{{end}}
+{{define "password_changed.text"}}Xin chào,
+
+Mật khẩu tài khoản của bạn trên {{.PanelHost}} đã được thay đổi và tất cả các phiên đã bị đăng xuất.
+
+Nếu bạn không thực hiện việc này, hãy đặt lại mật khẩu ngay:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Bạn đã được thêm vào máy chủ {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Xin chào,
+
+Bạn đã được thêm vào máy chủ "{{.ServerName}}" trên {{.PanelHost}} với {{.PermissionCount}} quyền.
+
+Mở máy chủ:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Bạn đã bị gỡ khỏi máy chủ {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Xin chào,
+
+Bạn không còn quyền truy cập vào máy chủ "{{.ServerName}}" trên {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Cài đặt hoàn tất{{else}}Cài đặt thất bại{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Xin chào,
+
+Quá trình cài đặt máy chủ "{{.ServerName}}" {{if .Succeeded}}đã hoàn tất{{else}}đã thất bại{{end}}.
+
+Mở máy chủ:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Cài đặt lại hoàn tất{{else}}Cài đặt lại thất bại{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Xin chào,
+
+Quá trình cài đặt lại máy chủ "{{.ServerName}}" {{if .Succeeded}}đã hoàn tất{{else}}đã thất bại{{end}}.
+
+Mở máy chủ:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Tạo bản sao lưu hoàn tất{{else}}Tạo bản sao lưu thất bại{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Xin chào,
+
+Quá trình tạo bản sao lưu{{if .BackupName}} "{{.BackupName}}"{{end}} của máy chủ "{{.ServerName}}" {{if .Succeeded}}đã hoàn tất{{else}}đã thất bại{{end}}.
+
+Mở máy chủ:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Khôi phục hoàn tất{{else}}Khôi phục thất bại{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Xin chào,
+
+Quá trình khôi phục{{if .BackupName}} bản sao lưu "{{.BackupName}}"{{end}} trên máy chủ "{{.ServerName}}" {{if .Succeeded}}đã hoàn tất{{else}}đã thất bại{{end}}.
+
+Mở máy chủ:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Chuyển máy chủ hoàn tất{{else}}Chuyển máy chủ thất bại{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Xin chào,
+
+Quá trình chuyển máy chủ "{{.ServerName}}" sang node khác {{if .Succeeded}}đã hoàn tất{{else}}đã thất bại{{end}}.
+
+Mở máy chủ:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Thư thử nghiệm của Halvo{{end}}
+{{define "test.text"}}Xin chào,
+
+Đây là thư thử nghiệm từ {{.PanelHost}}. Tính năng gửi thư đang hoạt động bình thường.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}ứng dụng xác thực{{else if eq .FactorKind "email"}}mã qua email{{else if eq .FactorKind "passkey"}}khóa truy cập{{else}}yếu tố thứ hai{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Mã {{if eq .Purpose "sudo"}}xác nhận{{else}}đăng nhập{{end}} Halvo của bạn{{end}}
+{{define "email_mfa_code.text"}}Xin chào,
+
+Mã để {{if eq .Purpose "sudo"}}xác nhận một thay đổi nhạy cảm{{else}}đăng nhập{{end}} trên {{.PanelHost}} của bạn là:
+
+{{.Code}}
+
+Mã có hiệu lực trong 10 phút và chỉ dùng được một lần. Tuyệt đối không chia sẻ mã này với bất kỳ ai.
+Nếu bạn không yêu cầu mã này, có thể ai đó đã biết mật khẩu của bạn: hãy đổi mật khẩu.
+{{end}}
+{{define "recovery_code_used.subject"}}Một mã khôi phục Halvo đã được sử dụng{{end}}
+{{define "recovery_code_used.text"}}Xin chào,
+
+Một trong các mã khôi phục của bạn vừa được sử dụng cho tài khoản của bạn trên {{.PanelHost}}. Mỗi mã chỉ dùng được một lần.
+
+Nếu đó không phải là bạn, hãy đổi mật khẩu và tạo mã khôi phục mới ngay:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Một khóa truy cập Halvo đã bị chặn{{end}}
+{{define "passkey_suspect.text"}}Xin chào,
+
+Một lần đăng nhập bằng khóa truy cập của bạn trên {{.PanelHost}} đã bị từ chối: khóa truy cập này báo về một giá trị bộ đếm cho thấy nó có thể đã bị sao chép. Khóa truy cập đã bị đánh dấu là đáng ngờ và không thể sử dụng.
+
+Hãy kiểm tra các khóa truy cập của bạn và gỡ khóa đáng ngờ:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Yếu tố thứ hai đã được thêm vào tài khoản Halvo của bạn{{end}}
+{{define "factor_added.text"}}Xin chào,
+
+Phương thức xác thực bổ sung vừa được thêm vào tài khoản của bạn trên {{.PanelHost}}: {{template "factor_name" .}}.
+
+Nếu đó không phải là bạn, hãy đổi mật khẩu và kiểm tra bảo mật tài khoản ngay:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Yếu tố thứ hai đã bị gỡ khỏi tài khoản Halvo của bạn{{end}}
+{{define "factor_removed.text"}}Xin chào,
+
+Phương thức xác thực bổ sung vừa bị gỡ khỏi tài khoản của bạn trên {{.PanelHost}}: {{template "factor_name" .}}.
+
+Nếu đó không phải là bạn, hãy đổi mật khẩu và kiểm tra bảo mật tài khoản ngay:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Xác nhận địa chỉ email Halvo mới của bạn{{end}}
+{{define "email_change_confirm.text"}}Xin chào,
+
+Địa chỉ này đã được nhập làm địa chỉ email mới của một tài khoản trên {{.PanelHost}}.
+
+Hãy xác nhận thay đổi qua liên kết sau (có hiệu lực trong 24 giờ):
+{{.Link}}
+
+Nếu không yêu cầu việc này, bạn có thể bỏ qua thư này; sẽ không có gì thay đổi.
+{{end}}
+{{define "email_change_notice.subject"}}Có yêu cầu thay đổi địa chỉ email Halvo của bạn{{end}}
+{{define "email_change_notice.text"}}Xin chào,
+
+Có yêu cầu thay đổi địa chỉ email của tài khoản của bạn trên {{.PanelHost}}{{if .NewAddress}} thành {{.NewAddress}}{{end}}. Thay đổi chỉ có hiệu lực khi được xác nhận từ địa chỉ mới.
+
+Nếu đó không phải là bạn, hãy đặt lại mật khẩu ngay:
+{{.Link}}
+{{end}}

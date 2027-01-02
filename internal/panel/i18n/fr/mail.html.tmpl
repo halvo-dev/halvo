@@ -1,0 +1,113 @@
+{{/* Built-in French HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Un compte a été créé pour vous sur {{.PanelHost}}{{if .ServerName}} et vous avez été ajouté au serveur « {{.ServerName}} »{{end}}.</p>
+<p>Choisissez votre mot de passe à l’aide de ce lien (valable 7 jours) :</p>
+{{template "button" (button .Link "Configurer le compte")}}
+<p>Si vous ne vous attendiez pas à recevoir cet e-mail, vous pouvez l’ignorer.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Une réinitialisation du mot de passe a été demandée pour votre compte sur {{.PanelHost}}.</p>
+<p>Choisissez un nouveau mot de passe à l’aide de ce lien (valable 60 minutes) :</p>
+{{template "button" (button .Link "Réinitialiser le mot de passe")}}
+<p>Si vous n’êtes pas à l’origine de cette demande, vous pouvez ignorer cet e-mail ; votre mot de passe reste inchangé.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Le mot de passe de votre compte sur {{.PanelHost}} a été modifié et toutes les sessions ont été déconnectées.</p>
+<p>Si vous n’êtes pas à l’origine de cette modification, réinitialisez immédiatement votre mot de passe :</p>
+{{template "button" (button .Link "Réinitialiser le mot de passe")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Vous avez été ajouté au serveur « {{.ServerName}} » sur {{.PanelHost}}. Nombre de permissions accordées : {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Ouvrir le serveur")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Vous n’avez plus accès au serveur « {{.ServerName}} » sur {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>L’installation du serveur « {{.ServerName}} » {{if .Succeeded}}est terminée{{else}}a échoué{{end}}.</p>
+{{template "button" (button .Link "Ouvrir le serveur")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>La réinstallation du serveur « {{.ServerName}} » {{if .Succeeded}}est terminée{{else}}a échoué{{end}}.</p>
+{{template "button" (button .Link "Ouvrir le serveur")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>La sauvegarde{{if .BackupName}} « {{.BackupName}} »{{end}} du serveur « {{.ServerName}} » {{if .Succeeded}}est terminée{{else}}a échoué{{end}}.</p>
+{{template "button" (button .Link "Ouvrir le serveur")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>La restauration{{if .BackupName}} de la sauvegarde « {{.BackupName}} »{{end}} sur le serveur « {{.ServerName}} » {{if .Succeeded}}est terminée{{else}}a échoué{{end}}.</p>
+{{template "button" (button .Link "Ouvrir le serveur")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Le transfert du serveur « {{.ServerName}} » vers un autre nœud {{if .Succeeded}}est terminé{{else}}a échoué{{end}}.</p>
+{{template "button" (button .Link "Ouvrir le serveur")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Ceci est un e-mail de test envoyé par {{.PanelHost}}. L’envoi des e-mails fonctionne.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Une application d’authentification{{else if eq .FactorKind "email"}}Des codes par e-mail{{else if eq .FactorKind "passkey"}}Une clé d’accès{{else}}Un second facteur{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Voici votre code pour {{if eq .Purpose "sudo"}}confirmer une modification sensible{{else}}vous connecter{{end}} sur {{.PanelHost}} :</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Ce code est valable 10 minutes et ne peut être utilisé qu’une seule fois. Ne le communiquez jamais à personne.</p>
+<p>Si vous n’avez pas demandé ce code, il est possible que quelqu’un connaisse votre mot de passe : changez-le.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>L’un de vos codes de récupération vient d’être utilisé pour votre compte sur {{.PanelHost}}. Chaque code ne fonctionne qu’une seule fois.</p>
+<p>Si ce n’était pas vous, changez votre mot de passe et créez immédiatement de nouveaux codes de récupération :</p>
+{{template "button" (button .Link "Vérifier la sécurité du compte")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Une connexion avec l’une de vos clés d’accès sur {{.PanelHost}} a été refusée : la clé d’accès a renvoyé un compteur laissant penser qu’elle a peut-être été copiée. Elle est marquée comme suspecte et ne peut plus être utilisée.</p>
+<p>Vérifiez vos clés d’accès et retirez celle qui est suspecte :</p>
+{{template "button" (button .Link "Vérifier les clés d’accès")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>{{template "factor_name" .}} : ce second facteur a été ajouté à votre compte sur {{.PanelHost}}.</p>
+<p>Si ce n’était pas vous, changez votre mot de passe et vérifiez immédiatement la sécurité de votre compte :</p>
+{{template "button" (button .Link "Vérifier la sécurité du compte")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>{{template "factor_name" .}} : ce second facteur a été retiré de votre compte sur {{.PanelHost}}.</p>
+<p>Si ce n’était pas vous, changez votre mot de passe et vérifiez immédiatement la sécurité de votre compte :</p>
+{{template "button" (button .Link "Vérifier la sécurité du compte")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Cette adresse a été saisie comme nouvelle adresse e-mail d’un compte sur {{.PanelHost}}.</p>
+<p>Confirmez la modification à l’aide de ce lien (valable 24 heures) :</p>
+{{template "button" (button .Link "Confirmer l’adresse e-mail")}}
+<p>Si vous n’êtes pas à l’origine de cette demande, vous pouvez ignorer cet e-mail ; rien ne change.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Bonjour,</p>
+<p>Une modification de l’adresse e-mail de votre compte sur {{.PanelHost}}{{if .NewAddress}} vers {{.NewAddress}}{{end}} a été demandée. Elle ne prendra effet qu’une fois confirmée depuis la nouvelle adresse.</p>
+<p>Si ce n’était pas vous, réinitialisez immédiatement votre mot de passe :</p>
+{{template "button" (button .Link "Réinitialiser le mot de passe")}}
+{{template "foot" .}}{{end}}

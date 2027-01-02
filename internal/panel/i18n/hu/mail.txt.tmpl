@@ -1,0 +1,149 @@
+{{/* Built-in Hungarian mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Halvo-fiók beállítása{{end}}
+{{define "account_setup.text"}}Üdvözöljük!
+
+Új fiókja jött létre a(z) {{.PanelHost}} panelen{{if .ServerName}}, és hozzáférést kapott a(z) „{{.ServerName}}” szerverhez{{end}}.
+
+Ezen a hivatkozáson adhatja meg jelszavát (7 napig érvényes):
+{{.Link}}
+
+Ha nem számított erre a levélre, hagyja figyelmen kívül.
+{{end}}
+{{define "password_reset.subject"}}Új Halvo-jelszó beállítása{{end}}
+{{define "password_reset.text"}}Üdvözöljük!
+
+Új jelszó beállítását kérték a(z) {{.PanelHost}} panelen lévő fiókjához.
+
+Ezen a hivatkozáson adhatja meg az új jelszót (60 percig érvényes):
+{{.Link}}
+
+Ha nem kérte ezt, hagyja figyelmen kívül ezt a levelet; jelszava változatlan marad.
+{{end}}
+{{define "password_changed.subject"}}Megváltozott a Halvo-jelszava{{end}}
+{{define "password_changed.text"}}Üdvözöljük!
+
+Megváltozott a(z) {{.PanelHost}} panelen lévő fiókjának jelszava, és minden munkamenetből kijelentkeztettük.
+
+Ha nem Ön módosította, azonnal állítson be új jelszót:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Hozzáférést kapott a következő szerverhez: {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Üdvözöljük!
+
+Hozzáférést kapott a(z) „{{.ServerName}}” szerverhez a(z) {{.PanelHost}} panelen. Jogosultságok száma: {{.PermissionCount}}.
+
+A szerver megnyitása:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Megszűnt a hozzáférése a következő szerverhez: {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Üdvözöljük!
+
+Már nem fér hozzá a(z) „{{.ServerName}}” szerverhez a(z) {{.PanelHost}} panelen.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}A telepítés befejeződött{{else}}A telepítés sikertelen{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Üdvözöljük!
+
+A(z) „{{.ServerName}}” szerver telepítése {{if .Succeeded}}befejeződött{{else}}sikertelen volt{{end}}.
+
+A szerver megnyitása:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Az újratelepítés befejeződött{{else}}Az újratelepítés sikertelen{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Üdvözöljük!
+
+A(z) „{{.ServerName}}” szerver újratelepítése {{if .Succeeded}}befejeződött{{else}}sikertelen volt{{end}}.
+
+A szerver megnyitása:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}A biztonsági mentés elkészült{{else}}A biztonsági mentés sikertelen{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Üdvözöljük!
+
+A(z) „{{.ServerName}}” szerver{{if .BackupName}} „{{.BackupName}}” nevű{{end}} biztonsági mentése {{if .Succeeded}}elkészült{{else}}sikertelen volt{{end}}.
+
+A szerver megnyitása:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}A visszaállítás befejeződött{{else}}A visszaállítás sikertelen{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Üdvözöljük!
+
+A(z) „{{.ServerName}}” szerver visszaállítása{{if .BackupName}} a(z) „{{.BackupName}}” nevű biztonsági mentésből{{end}} {{if .Succeeded}}befejeződött{{else}}sikertelen volt{{end}}.
+
+A szerver megnyitása:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Az áthelyezés befejeződött{{else}}Az áthelyezés sikertelen{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Üdvözöljük!
+
+A(z) „{{.ServerName}}” szerver áthelyezése egy másik csomópontra {{if .Succeeded}}befejeződött{{else}}sikertelen volt{{end}}.
+
+A szerver megnyitása:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Halvo tesztlevél{{end}}
+{{define "test.text"}}Üdvözöljük!
+
+Ez egy tesztlevél a következő panelről: {{.PanelHost}}. A levélküldés működik.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}hitelesítő alkalmazás{{else if eq .FactorKind "email"}}e-mailben küldött kódok{{else if eq .FactorKind "passkey"}}azonosítókulcs{{else}}egyéb második faktor{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Halvo {{if eq .Purpose "sudo"}}megerősítő{{else}}bejelentkezési{{end}} kód{{end}}
+{{define "email_mfa_code.text"}}Üdvözöljük!
+
+{{if eq .Purpose "sudo"}}Az érzékeny módosítás megerősítéséhez{{else}}A bejelentkezéshez{{end}} szükséges kód a(z) {{.PanelHost}} panelen:
+
+{{.Code}}
+
+A kód 10 percig érvényes, és egyszer használható fel. Soha ne ossza meg senkivel.
+Ha nem Ön kérte, lehet, hogy valaki ismeri a jelszavát: változtassa meg.
+{{end}}
+{{define "recovery_code_used.subject"}}Felhasználtak egy Halvo helyreállítási kódot{{end}}
+{{define "recovery_code_used.text"}}Üdvözöljük!
+
+Az imént felhasználták a(z) {{.PanelHost}} panelen lévő fiókjának egyik helyreállítási kódját. Minden kód csak egyszer használható.
+
+Ha nem Ön volt az, azonnal változtassa meg jelszavát, és hozzon létre új helyreállítási kódokat:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Letiltottunk egy Halvo azonosítókulcsot{{end}}
+{{define "passkey_suspect.text"}}Üdvözöljük!
+
+Elutasítottunk egy bejelentkezést, amely az egyik azonosítókulcsával történt a(z) {{.PanelHost}} panelen: az azonosítókulcs által küldött számlálóérték arra utal, hogy a kulcsot lemásolhatták. Az azonosítókulcsot gyanúsnak jelöltük, és nem használható.
+
+Tekintse át azonosítókulcsait, és távolítsa el a gyanúsat:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Új második faktor került a Halvo-fiókjához{{end}}
+{{define "factor_added.text"}}Üdvözöljük!
+
+Új második faktor került a(z) {{.PanelHost}} panelen lévő fiókjához: {{template "factor_name" .}}.
+
+Ha nem Ön volt az, azonnal változtassa meg jelszavát, és ellenőrizze fiókja biztonsági beállításait:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Eltávolítottak egy második faktort a Halvo-fiókjából{{end}}
+{{define "factor_removed.text"}}Üdvözöljük!
+
+Eltávolítottak egy második faktort a(z) {{.PanelHost}} panelen lévő fiókjából: {{template "factor_name" .}}.
+
+Ha nem Ön volt az, azonnal változtassa meg jelszavát, és ellenőrizze fiókja biztonsági beállításait:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Erősítse meg új Halvo e-mail-címét{{end}}
+{{define "email_change_confirm.text"}}Üdvözöljük!
+
+Ezt a címet adták meg egy, a(z) {{.PanelHost}} panelen lévő fiók új e-mail-címeként.
+
+Ezen a hivatkozáson erősítheti meg a módosítást (24 óráig érvényes):
+{{.Link}}
+
+Ha nem kérte ezt, hagyja figyelmen kívül ezt a levelet; semmi sem változik.
+{{end}}
+{{define "email_change_notice.subject"}}Halvo e-mail-címének módosítását kérték{{end}}
+{{define "email_change_notice.text"}}Üdvözöljük!
+
+Kérés érkezett a(z) {{.PanelHost}} panelen lévő fiókja e-mail-címének módosítására{{if .NewAddress}} (új cím: {{.NewAddress}}){{end}}. A módosítás csak akkor lép életbe, ha az új címről megerősítik.
+
+Ha nem Ön volt az, azonnal állítson be új jelszót:
+{{.Link}}
+{{end}}

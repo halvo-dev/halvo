@@ -1,0 +1,149 @@
+{{/* Built-in Turkish mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Halvo hesabınızı ayarlayın{{end}}
+{{define "account_setup.text"}}Merhaba,
+
+{{.PanelHost}} üzerinde sizin için bir hesap oluşturuldu{{if .ServerName}} ve “{{.ServerName}}” sunucusuna eklendiniz{{end}}.
+
+Parolanızı bu bağlantıdan belirleyin (7 gün geçerlidir):
+{{.Link}}
+
+Bu e-postayı beklemiyorduysanız dikkate almayabilirsiniz.
+{{end}}
+{{define "password_reset.subject"}}Halvo parolanızı sıfırlayın{{end}}
+{{define "password_reset.text"}}Merhaba,
+
+{{.PanelHost}} üzerindeki hesabınız için parola sıfırlama isteğinde bulunuldu.
+
+Yeni parolanızı bu bağlantıdan belirleyin (60 dakika geçerlidir):
+{{.Link}}
+
+Bu istek size ait değilse bu e-postayı dikkate almayabilirsiniz; parolanız değişmez.
+{{end}}
+{{define "password_changed.subject"}}Halvo parolanız değiştirildi{{end}}
+{{define "password_changed.text"}}Merhaba,
+
+{{.PanelHost}} üzerindeki hesabınızın parolası değiştirildi ve tüm oturumlar kapatıldı.
+
+Bu işlemi siz yapmadıysanız parolanızı hemen sıfırlayın:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Bir sunucuya eklendiniz: {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Merhaba,
+
+{{.PanelHost}} üzerindeki “{{.ServerName}}” sunucusuna {{.PermissionCount}} izinle eklendiniz.
+
+Sunucuyu açın:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Bir sunucudan kaldırıldınız: {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Merhaba,
+
+{{.PanelHost}} üzerindeki “{{.ServerName}}” sunucusuna artık erişiminiz yok.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Kurulum tamamlandı{{else}}Kurulum başarısız oldu{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Merhaba,
+
+“{{.ServerName}}” sunucusunun kurulumu {{if .Succeeded}}tamamlandı{{else}}başarısız oldu{{end}}.
+
+Sunucuyu açın:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Yeniden kurulum tamamlandı{{else}}Yeniden kurulum başarısız oldu{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Merhaba,
+
+“{{.ServerName}}” sunucusunun yeniden kurulumu {{if .Succeeded}}tamamlandı{{else}}başarısız oldu{{end}}.
+
+Sunucuyu açın:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Yedekleme tamamlandı{{else}}Yedekleme başarısız oldu{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Merhaba,
+
+“{{.ServerName}}” sunucusunun{{if .BackupName}} “{{.BackupName}}”{{end}} yedeği {{if .Succeeded}}tamamlandı{{else}}başarısız oldu{{end}}.
+
+Sunucuyu açın:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Geri yükleme tamamlandı{{else}}Geri yükleme başarısız oldu{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Merhaba,
+
+“{{.ServerName}}” sunucusunda{{if .BackupName}} “{{.BackupName}}” yedeğini{{end}} geri yükleme işlemi {{if .Succeeded}}tamamlandı{{else}}başarısız oldu{{end}}.
+
+Sunucuyu açın:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Aktarım tamamlandı{{else}}Aktarım başarısız oldu{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Merhaba,
+
+“{{.ServerName}}” sunucusunun başka bir düğüme aktarımı {{if .Succeeded}}tamamlandı{{else}}başarısız oldu{{end}}.
+
+Sunucuyu açın:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Halvo test e-postası{{end}}
+{{define "test.text"}}Merhaba,
+
+Bu, {{.PanelHost}} tarafından gönderilen bir test e-postasıdır. E-posta gönderimi çalışıyor.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}kimlik doğrulama uygulaması{{else if eq .FactorKind "email"}}e-posta kodları{{else if eq .FactorKind "passkey"}}geçiş anahtarı{{else}}bir doğrulama yöntemi{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Halvo {{if eq .Purpose "sudo"}}onay{{else}}oturum açma{{end}} kodunuz{{end}}
+{{define "email_mfa_code.text"}}Merhaba,
+
+{{.PanelHost}} üzerinde {{if eq .Purpose "sudo"}}hassas bir değişikliği onaylamak{{else}}oturum açmak{{end}} için kodunuz:
+
+{{.Code}}
+
+Kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Kodu asla kimseyle paylaşmayın.
+Bu kodu siz istemediyseniz parolanızı bilen biri olabilir: parolanızı değiştirin.
+{{end}}
+{{define "recovery_code_used.subject"}}Bir Halvo kurtarma kodu kullanıldı{{end}}
+{{define "recovery_code_used.text"}}Merhaba,
+
+{{.PanelHost}} üzerindeki hesabınız için kurtarma kodlarınızdan biri az önce kullanıldı. Her kod yalnızca bir kez kullanılabilir.
+
+Bu işlemi siz yapmadıysanız hemen parolanızı değiştirin ve yeni kurtarma kodları oluşturun:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Bir Halvo geçiş anahtarı engellendi{{end}}
+{{define "passkey_suspect.text"}}Merhaba,
+
+{{.PanelHost}} üzerinde geçiş anahtarlarınızdan biriyle yapılan oturum açma denemesi reddedildi: geçiş anahtarının bildirdiği sayaç değeri, anahtarın kopyalanmış olabileceğini gösteriyor. Geçiş anahtarı şüpheli olarak işaretlendi ve kullanılamaz.
+
+Geçiş anahtarlarınızı gözden geçirin ve şüpheli olanı kaldırın:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Halvo hesabınıza ikinci faktör eklendi{{end}}
+{{define "factor_added.text"}}Merhaba,
+
+{{.PanelHost}} üzerindeki hesabınıza ikinci faktör olarak {{template "factor_name" .}} eklendi.
+
+Bu işlemi siz yapmadıysanız hemen parolanızı değiştirin ve hesap güvenliğinizi gözden geçirin:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Halvo hesabınızdan ikinci faktör kaldırıldı{{end}}
+{{define "factor_removed.text"}}Merhaba,
+
+{{.PanelHost}} üzerindeki hesabınızdan ikinci faktör olarak kullanılan {{template "factor_name" .}} kaldırıldı.
+
+Bu işlemi siz yapmadıysanız hemen parolanızı değiştirin ve hesap güvenliğinizi gözden geçirin:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Yeni Halvo e-posta adresinizi onaylayın{{end}}
+{{define "email_change_confirm.text"}}Merhaba,
+
+Bu adres, {{.PanelHost}} üzerindeki bir hesabın yeni e-posta adresi olarak girildi.
+
+Değişikliği bu bağlantıdan onaylayın (24 saat geçerlidir):
+{{.Link}}
+
+Bu istek size ait değilse bu e-postayı dikkate almayabilirsiniz; hiçbir şey değişmez.
+{{end}}
+{{define "email_change_notice.subject"}}Halvo e-posta adresinizin değiştirilmesi istendi{{end}}
+{{define "email_change_notice.text"}}Merhaba,
+
+{{.PanelHost}} üzerindeki hesabınızın e-posta adresinin{{if .NewAddress}} {{.NewAddress}} olarak{{end}} değiştirilmesi istendi. Değişiklik, ancak yeni adresten onaylandığında geçerli olur.
+
+Bu istek size ait değilse parolanızı hemen sıfırlayın:
+{{.Link}}
+{{end}}

@@ -1,0 +1,149 @@
+{{/* Built-in Finnish mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Ota Halvo-tilisi käyttöön{{end}}
+{{define "account_setup.text"}}Hei!
+
+Sinulle luotiin tili paneeliin {{.PanelHost}}{{if .ServerName}}, ja sinut lisättiin palvelimelle ”{{.ServerName}}”{{end}}.
+
+Valitse salasana tämän linkin kautta (voimassa 7 päivää):
+{{.Link}}
+
+Jos et odottanut tätä viestiä, voit jättää sen huomiotta.
+{{end}}
+{{define "password_reset.subject"}}Vaihda Halvo-salasanasi{{end}}
+{{define "password_reset.text"}}Hei!
+
+Tilisi salasanan vaihtoa pyydettiin paneelissa {{.PanelHost}}.
+
+Valitse uusi salasana tämän linkin kautta (voimassa 60 minuuttia):
+{{.Link}}
+
+Jos et pyytänyt tätä, voit jättää viestin huomiotta. Salasanasi pysyy ennallaan.
+{{end}}
+{{define "password_changed.subject"}}Halvo-salasanasi vaihdettiin{{end}}
+{{define "password_changed.text"}}Hei!
+
+Tilisi salasana paneelissa {{.PanelHost}} vaihdettiin, ja kaikki istunnot kirjattiin ulos.
+
+Jos et tehnyt tätä itse, vaihda salasanasi heti:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Sinut lisättiin palvelimelle {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Hei!
+
+Sinut lisättiin palvelimelle ”{{.ServerName}}” paneelissa {{.PanelHost}}. Käyttöoikeuksien määrä: {{.PermissionCount}}.
+
+Avaa palvelin:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Sinut poistettiin palvelimelta {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Hei!
+
+Sinulla ei ole enää pääsyä palvelimelle ”{{.ServerName}}” paneelissa {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Asennus valmistui{{else}}Asennus epäonnistui{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Hei!
+
+Palvelimen ”{{.ServerName}}” asennus {{if .Succeeded}}valmistui{{else}}epäonnistui{{end}}.
+
+Avaa palvelin:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Uudelleenasennus valmistui{{else}}Uudelleenasennus epäonnistui{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Hei!
+
+Palvelimen ”{{.ServerName}}” uudelleenasennus {{if .Succeeded}}valmistui{{else}}epäonnistui{{end}}.
+
+Avaa palvelin:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Varmuuskopiointi valmistui{{else}}Varmuuskopiointi epäonnistui{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Hei!
+
+Palvelimen ”{{.ServerName}}” varmuuskopion{{if .BackupName}} ”{{.BackupName}}”{{end}} luonti {{if .Succeeded}}valmistui{{else}}epäonnistui{{end}}.
+
+Avaa palvelin:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Palautus valmistui{{else}}Palautus epäonnistui{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Hei!
+
+Palautus{{if .BackupName}} varmuuskopiosta ”{{.BackupName}}”{{end}} palvelimelle ”{{.ServerName}}” {{if .Succeeded}}valmistui{{else}}epäonnistui{{end}}.
+
+Avaa palvelin:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Siirto valmistui{{else}}Siirto epäonnistui{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Hei!
+
+Palvelimen ”{{.ServerName}}” siirto toiseen solmuun {{if .Succeeded}}valmistui{{else}}epäonnistui{{end}}.
+
+Avaa palvelin:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Halvon testiviesti{{end}}
+{{define "test.text"}}Hei!
+
+Tämä on testiviesti paneelista {{.PanelHost}}. Sähköpostin lähetys toimii.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}todennussovellus{{else if eq .FactorKind "email"}}sähköpostikoodit{{else if eq .FactorKind "passkey"}}avainkoodi{{else}}muu todennustapa{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Halvo-{{if eq .Purpose "sudo"}}vahvistuskoodisi{{else}}kirjautumiskoodisi{{end}}{{end}}
+{{define "email_mfa_code.text"}}Hei!
+
+Koodisi {{if eq .Purpose "sudo"}}arkaluonteisen muutoksen vahvistamiseen{{else}}sisäänkirjautumiseen{{end}} paneelissa {{.PanelHost}}:
+
+{{.Code}}
+
+Koodi on voimassa 10 minuuttia, ja sen voi käyttää kerran. Älä koskaan jaa sitä kenellekään.
+Jos et pyytänyt koodia, joku saattaa tietää salasanasi: vaihda se.
+{{end}}
+{{define "recovery_code_used.subject"}}Halvo-palautuskoodi käytettiin{{end}}
+{{define "recovery_code_used.text"}}Hei!
+
+Yksi tilisi palautuskoodeista käytettiin juuri paneelissa {{.PanelHost}}. Kukin koodi toimii vain kerran.
+
+Jos se et ollut sinä, vaihda salasanasi ja luo uudet palautuskoodit heti:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Halvo-avainkoodi estettiin{{end}}
+{{define "passkey_suspect.text"}}Hei!
+
+Kirjautuminen yhdellä avainkoodeistasi estettiin paneelissa {{.PanelHost}}: avainkoodin ilmoittama laskurin arvo viittaa siihen, että avainkoodi on saatettu kopioida. Avainkoodi on merkitty epäilyttäväksi, eikä sitä voi käyttää.
+
+Tarkista avainkoodisi ja poista epäilyttävä avainkoodi:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Halvo-tilillesi lisättiin toinen todennusvaihe{{end}}
+{{define "factor_added.text"}}Hei!
+
+Tilillesi paneelissa {{.PanelHost}} lisättiin toinen todennusvaihe: {{template "factor_name" .}}.
+
+Jos se et ollut sinä, vaihda salasanasi ja tarkista tilisi suojaus heti:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Halvo-tililtäsi poistettiin toinen todennusvaihe{{end}}
+{{define "factor_removed.text"}}Hei!
+
+Tililtäsi paneelissa {{.PanelHost}} poistettiin toinen todennusvaihe: {{template "factor_name" .}}.
+
+Jos se et ollut sinä, vaihda salasanasi ja tarkista tilisi suojaus heti:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Vahvista uusi Halvo-sähköpostiosoitteesi{{end}}
+{{define "email_change_confirm.text"}}Hei!
+
+Tämä osoite annettiin tilin uudeksi sähköpostiosoitteeksi paneelissa {{.PanelHost}}.
+
+Vahvista muutos tämän linkin kautta (voimassa 24 tuntia):
+{{.Link}}
+
+Jos et pyytänyt tätä, voit jättää viestin huomiotta. Mikään ei muutu.
+{{end}}
+{{define "email_change_notice.subject"}}Halvo-sähköpostiosoitteesi vaihtoa pyydettiin{{end}}
+{{define "email_change_notice.text"}}Hei!
+
+Paneelissa {{.PanelHost}} pyydettiin tilisi sähköpostiosoitteen vaihtoa{{if .NewAddress}} osoitteeseen {{.NewAddress}}{{end}}. Muutos tulee voimaan vasta, kun se vahvistetaan uudesta osoitteesta.
+
+Jos se et ollut sinä, vaihda salasanasi heti:
+{{.Link}}
+{{end}}

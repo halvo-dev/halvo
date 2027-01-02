@@ -1,0 +1,113 @@
+{{/* Built-in Simplified Chinese HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>{{.PanelHost}} 上已为您创建账户{{if .ServerName}}，并已将您添加到服务器“{{.ServerName}}”{{end}}。</p>
+<p>请通过以下链接设置密码（7 天内有效）：</p>
+{{template "button" (button .Link "设置账户")}}
+<p>如果您并不知道会收到此邮件，忽略即可。</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>我们收到了重置您在 {{.PanelHost}} 上的账户密码的请求。</p>
+<p>请通过以下链接设置新密码（60 分钟内有效）：</p>
+{{template "button" (button .Link "重置密码")}}
+<p>如果这不是您发起的请求，忽略此邮件即可，密码不会更改。</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>您在 {{.PanelHost}} 上的账户密码已更改，所有会话均已退出登录。</p>
+<p>如果这不是您本人的操作，请立即重置密码：</p>
+{{template "button" (button .Link "重置密码")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>您已被添加到 {{.PanelHost}} 上的服务器“{{.ServerName}}”，并获得 {{.PermissionCount}} 项权限。</p>
+{{template "button" (button .Link "打开服务器")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>您已无法再访问 {{.PanelHost}} 上的服务器“{{.ServerName}}”。</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>服务器“{{.ServerName}}”安装{{if .Succeeded}}已完成{{else}}失败{{end}}。</p>
+{{template "button" (button .Link "打开服务器")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>服务器“{{.ServerName}}”重新安装{{if .Succeeded}}已完成{{else}}失败{{end}}。</p>
+{{template "button" (button .Link "打开服务器")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>服务器“{{.ServerName}}”的备份{{if .BackupName}}“{{.BackupName}}”{{end}}{{if .Succeeded}}已完成{{else}}失败{{end}}。</p>
+{{template "button" (button .Link "打开服务器")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>服务器“{{.ServerName}}”{{if .BackupName}}从备份“{{.BackupName}}”{{end}}恢复{{if .Succeeded}}已完成{{else}}失败{{end}}。</p>
+{{template "button" (button .Link "打开服务器")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>服务器“{{.ServerName}}”迁移到其他节点{{if .Succeeded}}已完成{{else}}失败{{end}}。</p>
+{{template "button" (button .Link "打开服务器")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>这是一封来自 {{.PanelHost}} 的测试邮件。邮件发送功能正常。</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}身份验证器应用{{else if eq .FactorKind "email"}}邮件验证码{{else if eq .FactorKind "passkey"}}通行密钥{{else}}一种验证方式{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>您在 {{.PanelHost}} 上{{if eq .Purpose "sudo"}}确认敏感更改{{else}}登录{{end}}的验证码是：</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>验证码 10 分钟内有效，且只能使用一次。请勿透露给任何人。</p>
+<p>如果这不是您发起的请求，可能有人知道了您的密码，请立即更改。</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>您在 {{.PanelHost}} 上的账户刚刚使用了一个恢复代码。每个代码只能使用一次。</p>
+<p>如果这不是您本人的操作，请立即更改密码并生成新的恢复代码：</p>
+{{template "button" (button .Link "检查账户安全")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>{{.PanelHost}} 拒绝了一次使用您的通行密钥进行的登录：该通行密钥报告的计数器值表明它可能已被复制。此通行密钥已被标记为可疑，无法继续使用。</p>
+<p>请检查您的通行密钥，并移除可疑的那一个：</p>
+{{template "button" (button .Link "检查通行密钥")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>您在 {{.PanelHost}} 上的账户已添加{{template "factor_name" .}}，用于双重验证。</p>
+<p>如果这不是您本人的操作，请立即更改密码并检查账户安全：</p>
+{{template "button" (button .Link "检查账户安全")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>您在 {{.PanelHost}} 上的账户已移除{{template "factor_name" .}}，它不再用于双重验证。</p>
+<p>如果这不是您本人的操作，请立即更改密码并检查账户安全：</p>
+{{template "button" (button .Link "检查账户安全")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>{{.PanelHost}} 上的某个账户将此地址填写为新的邮箱地址。</p>
+<p>请通过以下链接确认更改（24 小时内有效）：</p>
+{{template "button" (button .Link "确认邮箱地址")}}
+<p>如果这不是您发起的请求，忽略此邮件即可，不会有任何更改。</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>您好：</p>
+<p>我们收到了更改您在 {{.PanelHost}} 上的账户邮箱地址的请求{{if .NewAddress}}，新地址为 {{.NewAddress}}{{end}}。只有在新地址确认后，更改才会生效。</p>
+<p>如果这不是您本人的操作，请立即重置密码：</p>
+{{template "button" (button .Link "重置密码")}}
+{{template "foot" .}}{{end}}

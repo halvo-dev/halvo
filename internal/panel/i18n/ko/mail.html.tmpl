@@ -1,0 +1,113 @@
+{{/* Built-in Korean HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}에 계정이 생성되었습니다{{if .ServerName}}. 또한 “{{.ServerName}}” 서버에 추가되었습니다{{end}}.</p>
+<p>다음 링크에서 비밀번호를 설정하세요(7일간 유효):</p>
+{{template "button" (button .Link "계정 설정")}}
+<p>이 메일을 예상하지 못했다면 무시해도 됩니다.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}의 계정에 대한 비밀번호 재설정이 요청되었습니다.</p>
+<p>다음 링크에서 새 비밀번호를 설정하세요(60분간 유효):</p>
+{{template "button" (button .Link "비밀번호 재설정")}}
+<p>직접 요청하지 않았다면 이 메일을 무시해도 됩니다. 비밀번호는 변경되지 않습니다.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}의 계정 비밀번호가 변경되었으며 모든 세션에서 로그아웃되었습니다.</p>
+<p>직접 변경하지 않았다면 즉시 비밀번호를 재설정하세요:</p>
+{{template "button" (button .Link "비밀번호 재설정")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}의 “{{.ServerName}}” 서버에 추가되었으며 권한 {{.PermissionCount}}개가 부여되었습니다.</p>
+{{template "button" (button .Link "서버 열기")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>더 이상 {{.PanelHost}}의 “{{.ServerName}}” 서버에 접근할 수 없습니다.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>“{{.ServerName}}” 서버 설치가 {{if .Succeeded}}완료되었습니다{{else}}실패했습니다{{end}}.</p>
+{{template "button" (button .Link "서버 열기")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>“{{.ServerName}}” 서버 재설치가 {{if .Succeeded}}완료되었습니다{{else}}실패했습니다{{end}}.</p>
+{{template "button" (button .Link "서버 열기")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>“{{.ServerName}}” 서버의 {{if .BackupName}}“{{.BackupName}}” {{end}}백업이 {{if .Succeeded}}완료되었습니다{{else}}실패했습니다{{end}}.</p>
+{{template "button" (button .Link "서버 열기")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>“{{.ServerName}}” 서버의 {{if .BackupName}}“{{.BackupName}}” 백업 {{end}}복원이 {{if .Succeeded}}완료되었습니다{{else}}실패했습니다{{end}}.</p>
+{{template "button" (button .Link "서버 열기")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>“{{.ServerName}}” 서버를 다른 노드로 이전하는 작업이 {{if .Succeeded}}완료되었습니다{{else}}실패했습니다{{end}}.</p>
+{{template "button" (button .Link "서버 열기")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}에서 보낸 테스트 메일입니다. 메일이 정상적으로 전송됩니다.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}인증 앱{{else if eq .FactorKind "email"}}이메일 코드{{else if eq .FactorKind "passkey"}}패스키{{else}}2단계 인증{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}에서 {{if eq .Purpose "sudo"}}민감한 변경 사항을 확인{{else}}로그인{{end}}하기 위한 코드는 다음과 같습니다:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>이 코드는 10분간 유효하며 한 번만 사용할 수 있습니다. 누구에게도 알려 주지 마세요.</p>
+<p>코드를 직접 요청하지 않았다면 다른 사람이 비밀번호를 알고 있을 수 있으니 비밀번호를 변경하세요.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>방금 {{.PanelHost}}의 계정에서 복구 코드 하나가 사용되었습니다. 각 코드는 한 번만 사용할 수 있습니다.</p>
+<p>본인이 사용하지 않았다면 즉시 비밀번호를 변경하고 새 복구 코드를 생성하세요:</p>
+{{template "button" (button .Link "계정 보안 검토")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}에서 등록된 패스키를 사용한 로그인이 거부되었습니다. 해당 패스키가 보고한 카운터 값으로 보아 패스키가 복제되었을 수 있습니다. 이 패스키는 의심 항목으로 표시되었으며 사용할 수 없습니다.</p>
+<p>패스키를 검토하고 의심 항목으로 표시된 패스키를 제거하세요:</p>
+{{template "button" (button .Link "패스키 검토")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}의 계정에 다음 2단계 인증 수단이 추가되었습니다: {{template "factor_name" .}}</p>
+<p>본인이 추가하지 않았다면 즉시 비밀번호를 변경하고 계정 보안을 검토하세요:</p>
+{{template "button" (button .Link "계정 보안 검토")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}의 계정에서 다음 2단계 인증 수단이 제거되었습니다: {{template "factor_name" .}}</p>
+<p>본인이 제거하지 않았다면 즉시 비밀번호를 변경하고 계정 보안을 검토하세요:</p>
+{{template "button" (button .Link "계정 보안 검토")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>이 주소가 {{.PanelHost}} 계정의 새 이메일 주소로 입력되었습니다.</p>
+<p>다음 링크에서 변경을 확인하세요(24시간 유효):</p>
+{{template "button" (button .Link "이메일 주소 확인")}}
+<p>직접 요청하지 않았다면 이 메일을 무시해도 됩니다. 아무것도 변경되지 않습니다.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>안녕하세요.</p>
+<p>{{.PanelHost}}의 계정 이메일 주소를 {{if .NewAddress}}{{.NewAddress}}(으)로 {{end}}변경해 달라는 요청이 접수되었습니다. 새 주소에서 확인해야만 변경 사항이 적용됩니다.</p>
+<p>본인이 요청하지 않았다면 즉시 비밀번호를 재설정하세요:</p>
+{{template "button" (button .Link "비밀번호 재설정")}}
+{{template "foot" .}}{{end}}

@@ -1,0 +1,149 @@
+{{/* Built-in Polish mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Skonfiguruj swoje konto Halvo{{end}}
+{{define "account_setup.text"}}Dzień dobry,
+
+w panelu {{.PanelHost}} utworzono dla Ciebie konto{{if .ServerName}} i dodano Cię do serwera „{{.ServerName}}”{{end}}.
+
+Ustaw hasło, korzystając z tego linku (ważny przez 7 dni):
+{{.Link}}
+
+Jeśli ta wiadomość jest dla Ciebie nieoczekiwana, możesz ją zignorować.
+{{end}}
+{{define "password_reset.subject"}}Zresetuj hasło do Halvo{{end}}
+{{define "password_reset.text"}}Dzień dobry,
+
+otrzymaliśmy prośbę o zresetowanie hasła do Twojego konta w panelu {{.PanelHost}}.
+
+Ustaw nowe hasło, korzystając z tego linku (ważny przez 60 minut):
+{{.Link}}
+
+Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość; hasło pozostanie bez zmian.
+{{end}}
+{{define "password_changed.subject"}}Twoje hasło do Halvo zostało zmienione{{end}}
+{{define "password_changed.text"}}Dzień dobry,
+
+hasło do Twojego konta w panelu {{.PanelHost}} zostało zmienione, a wszystkie sesje zostały wylogowane.
+
+Jeśli to nie Twoje działanie, natychmiast zresetuj hasło:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Dodano Cię do serwera {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Dzień dobry,
+
+dodano Cię do serwera „{{.ServerName}}” w panelu {{.PanelHost}} (liczba uprawnień: {{.PermissionCount}}).
+
+Otwórz serwer:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Usunięto Cię z serwera {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Dzień dobry,
+
+nie masz już dostępu do serwera „{{.ServerName}}” w panelu {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Instalacja zakończona{{else}}Instalacja nie powiodła się{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Dzień dobry,
+
+instalacja serwera „{{.ServerName}}” {{if .Succeeded}}zakończyła się pomyślnie{{else}}nie powiodła się{{end}}.
+
+Otwórz serwer:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Ponowna instalacja zakończona{{else}}Ponowna instalacja nie powiodła się{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Dzień dobry,
+
+ponowna instalacja serwera „{{.ServerName}}” {{if .Succeeded}}zakończyła się pomyślnie{{else}}nie powiodła się{{end}}.
+
+Otwórz serwer:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Kopia zapasowa utworzona{{else}}Tworzenie kopii zapasowej nie powiodło się{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Dzień dobry,
+
+tworzenie kopii zapasowej{{if .BackupName}} „{{.BackupName}}”{{end}} serwera „{{.ServerName}}” {{if .Succeeded}}zakończyło się pomyślnie{{else}}nie powiodło się{{end}}.
+
+Otwórz serwer:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Kopia zapasowa przywrócona{{else}}Przywracanie kopii zapasowej nie powiodło się{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Dzień dobry,
+
+przywracanie kopii zapasowej{{if .BackupName}} „{{.BackupName}}”{{end}} na serwerze „{{.ServerName}}” {{if .Succeeded}}zakończyło się pomyślnie{{else}}nie powiodło się{{end}}.
+
+Otwórz serwer:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Przeniesienie zakończone{{else}}Przeniesienie nie powiodło się{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Dzień dobry,
+
+przeniesienie serwera „{{.ServerName}}” na inny węzeł {{if .Succeeded}}zakończyło się pomyślnie{{else}}nie powiodło się{{end}}.
+
+Otwórz serwer:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Wiadomość testowa Halvo{{end}}
+{{define "test.text"}}Dzień dobry,
+
+to jest wiadomość testowa z panelu {{.PanelHost}}. Wysyłanie poczty działa.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}aplikacja uwierzytelniająca{{else if eq .FactorKind "email"}}kody e-mail{{else if eq .FactorKind "passkey"}}klucz dostępu{{else}}inna metoda{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Twój kod {{if eq .Purpose "sudo"}}potwierdzenia{{else}}logowania{{end}} w Halvo{{end}}
+{{define "email_mfa_code.text"}}Dzień dobry,
+
+oto Twój kod do {{if eq .Purpose "sudo"}}potwierdzenia ważnej zmiany{{else}}logowania{{end}} w panelu {{.PanelHost}}:
+
+{{.Code}}
+
+Kod jest ważny przez 10 minut i można go użyć tylko raz. Nigdy nikomu go nie udostępniaj.
+Jeśli prośba o kod nie pochodzi od Ciebie, ktoś może znać Twoje hasło: zmień je.
+{{end}}
+{{define "recovery_code_used.subject"}}Użyto kodu odzyskiwania Halvo{{end}}
+{{define "recovery_code_used.text"}}Dzień dobry,
+
+właśnie użyto jednego z kodów odzyskiwania Twojego konta w panelu {{.PanelHost}}. Każdy kod działa tylko raz.
+
+Jeśli to nie Twoje działanie, natychmiast zmień hasło i utwórz nowe kody odzyskiwania:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Zablokowano klucz dostępu Halvo{{end}}
+{{define "passkey_suspect.text"}}Dzień dobry,
+
+odrzucono próbę logowania w panelu {{.PanelHost}} za pomocą jednego z Twoich kluczy dostępu: stan licznika zgłoszony przez klucz wskazuje, że mógł on zostać skopiowany. Klucz dostępu został oznaczony jako podejrzany i nie można go używać.
+
+Sprawdź swoje klucze dostępu i usuń podejrzany:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Dodano drugi składnik do Twojego konta Halvo{{end}}
+{{define "factor_added.text"}}Dzień dobry,
+
+do Twojego konta w panelu {{.PanelHost}} dodano drugi składnik: {{template "factor_name" .}}.
+
+Jeśli to nie Twoje działanie, natychmiast zmień hasło i sprawdź zabezpieczenia konta:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Usunięto drugi składnik z Twojego konta Halvo{{end}}
+{{define "factor_removed.text"}}Dzień dobry,
+
+z Twojego konta w panelu {{.PanelHost}} usunięto drugi składnik: {{template "factor_name" .}}.
+
+Jeśli to nie Twoje działanie, natychmiast zmień hasło i sprawdź zabezpieczenia konta:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Potwierdź nowy adres e-mail w Halvo{{end}}
+{{define "email_change_confirm.text"}}Dzień dobry,
+
+ten adres podano jako nowy adres e-mail konta w panelu {{.PanelHost}}.
+
+Potwierdź zmianę, korzystając z tego linku (ważny przez 24 godziny):
+{{.Link}}
+
+Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość; nic się nie zmieni.
+{{end}}
+{{define "email_change_notice.subject"}}Poproszono o zmianę Twojego adresu e-mail w Halvo{{end}}
+{{define "email_change_notice.text"}}Dzień dobry,
+
+otrzymaliśmy prośbę o zmianę adresu e-mail Twojego konta w panelu {{.PanelHost}}{{if .NewAddress}} na {{.NewAddress}}{{end}}. Zmiana zacznie obowiązywać dopiero po potwierdzeniu z nowego adresu.
+
+Jeśli ta prośba nie pochodzi od Ciebie, natychmiast zresetuj hasło:
+{{.Link}}
+{{end}}

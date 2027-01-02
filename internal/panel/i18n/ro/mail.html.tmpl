@@ -1,0 +1,113 @@
+{{/* Built-in Romanian HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>A fost creat un cont pentru dumneavoastră pe {{.PanelHost}}{{if .ServerName}} și ați primit acces la serverul „{{.ServerName}}”{{end}}.</p>
+<p>Alegeți parola folosind acest link (valabil 7 zile):</p>
+{{template "button" (button .Link "Configurați contul")}}
+<p>Dacă nu vă așteptați la acest e-mail, îl puteți ignora.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>S-a solicitat resetarea parolei pentru contul dumneavoastră de pe {{.PanelHost}}.</p>
+<p>Alegeți o parolă nouă folosind acest link (valabil 60 de minute):</p>
+{{template "button" (button .Link "Resetați parola")}}
+<p>Dacă nu ați solicitat acest lucru, puteți ignora e-mailul; parola rămâne neschimbată.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Parola contului dumneavoastră de pe {{.PanelHost}} a fost schimbată și toate sesiunile au fost deconectate.</p>
+<p>Dacă nu ați făcut dumneavoastră această modificare, resetați imediat parola:</p>
+{{template "button" (button .Link "Resetați parola")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Ați primit acces la serverul „{{.ServerName}}” de pe {{.PanelHost}}. Număr de permisiuni acordate: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Deschideți serverul")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Nu mai aveți acces la serverul „{{.ServerName}}” de pe {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Instalarea serverului „{{.ServerName}}” {{if .Succeeded}}s-a încheiat{{else}}a eșuat{{end}}.</p>
+{{template "button" (button .Link "Deschideți serverul")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Reinstalarea serverului „{{.ServerName}}” {{if .Succeeded}}s-a încheiat{{else}}a eșuat{{end}}.</p>
+{{template "button" (button .Link "Deschideți serverul")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Crearea copiei de rezervă{{if .BackupName}} „{{.BackupName}}”{{end}} a serverului „{{.ServerName}}” {{if .Succeeded}}s-a încheiat{{else}}a eșuat{{end}}.</p>
+{{template "button" (button .Link "Deschideți serverul")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Restaurarea{{if .BackupName}} copiei de rezervă „{{.BackupName}}”{{end}} pe serverul „{{.ServerName}}” {{if .Succeeded}}s-a încheiat{{else}}a eșuat{{end}}.</p>
+{{template "button" (button .Link "Deschideți serverul")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Transferul serverului „{{.ServerName}}” pe alt nod {{if .Succeeded}}s-a încheiat{{else}}a eșuat{{end}}.</p>
+{{template "button" (button .Link "Deschideți serverul")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Acesta este un e-mail de test de la {{.PanelHost}}. Trimiterea e-mailurilor funcționează.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Aplicație de autentificare{{else if eq .FactorKind "email"}}Coduri prin e-mail{{else if eq .FactorKind "passkey"}}Cheie de acces{{else}}Al doilea factor{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Codul dumneavoastră pentru {{if eq .Purpose "sudo"}}confirmarea unei modificări sensibile{{else}}conectare{{end}} pe {{.PanelHost}} este:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Codul este valabil 10 minute și poate fi folosit o singură dată. Nu îl comunicați nimănui.</p>
+<p>Dacă nu ați solicitat acest cod, este posibil ca altcineva să vă cunoască parola: schimbați-o.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Unul dintre codurile dumneavoastră de recuperare tocmai a fost folosit pentru contul de pe {{.PanelHost}}. Fiecare cod funcționează o singură dată.</p>
+<p>Dacă nu ați fost dumneavoastră, schimbați parola și creați imediat coduri de recuperare noi:</p>
+{{template "button" (button .Link "Verificați securitatea contului")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>O conectare pe {{.PanelHost}} cu una dintre cheile dumneavoastră de acces a fost refuzată: cheia de acces a raportat o valoare a contorului care sugerează că este posibil să fi fost copiată. Cheia de acces este marcată ca suspectă și nu poate fi folosită.</p>
+<p>Verificați cheile de acces și eliminați-o pe cea suspectă:</p>
+{{template "button" (button .Link "Verificați cheile de acces")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>În contul dumneavoastră de pe {{.PanelHost}} a fost adăugată următoarea metodă ca al doilea factor: {{template "factor_name" .}}.</p>
+<p>Dacă nu ați fost dumneavoastră, schimbați parola și verificați imediat securitatea contului:</p>
+{{template "button" (button .Link "Verificați securitatea contului")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Din contul dumneavoastră de pe {{.PanelHost}} a fost eliminată următoarea metodă folosită ca al doilea factor: {{template "factor_name" .}}.</p>
+<p>Dacă nu ați fost dumneavoastră, schimbați parola și verificați imediat securitatea contului:</p>
+{{template "button" (button .Link "Verificați securitatea contului")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>Această adresă a fost introdusă ca adresă de e-mail nouă pentru un cont de pe {{.PanelHost}}.</p>
+<p>Confirmați modificarea folosind acest link (valabil 24 de ore):</p>
+{{template "button" (button .Link "Confirmați adresa de e-mail")}}
+<p>Dacă nu ați solicitat acest lucru, puteți ignora e-mailul; nu se schimbă nimic.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Bună ziua,</p>
+<p>S-a solicitat schimbarea adresei de e-mail a contului dumneavoastră de pe {{.PanelHost}}{{if .NewAddress}} în {{.NewAddress}}{{end}}. Modificarea intră în vigoare numai după confirmarea de pe noua adresă.</p>
+<p>Dacă nu ați fost dumneavoastră, resetați imediat parola:</p>
+{{template "button" (button .Link "Resetați parola")}}
+{{template "foot" .}}{{end}}

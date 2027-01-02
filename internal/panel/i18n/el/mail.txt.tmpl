@@ -1,0 +1,149 @@
+{{/* Built-in Greek mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Ρυθμίστε τον λογαριασμό σας στο Halvo{{end}}
+{{define "account_setup.text"}}Γεια σας,
+
+δημιουργήθηκε λογαριασμός για εσάς στο {{.PanelHost}}{{if .ServerName}} και προστεθήκατε στον διακομιστή «{{.ServerName}}»{{end}}.
+
+Ορίστε τον κωδικό πρόσβασής σας από αυτόν τον σύνδεσμο (ισχύει για 7 ημέρες):
+{{.Link}}
+
+Αν δεν περιμένατε αυτό το μήνυμα, μπορείτε να το αγνοήσετε.
+{{end}}
+{{define "password_reset.subject"}}Επαναφορά του κωδικού πρόσβασής σας στο Halvo{{end}}
+{{define "password_reset.text"}}Γεια σας,
+
+ζητήθηκε επαναφορά του κωδικού πρόσβασης για τον λογαριασμό σας στο {{.PanelHost}}.
+
+Ορίστε νέο κωδικό πρόσβασης από αυτόν τον σύνδεσμο (ισχύει για 60 λεπτά):
+{{.Link}}
+
+Αν δεν το ζητήσατε εσείς, μπορείτε να αγνοήσετε αυτό το μήνυμα. Ο κωδικός πρόσβασής σας δεν θα αλλάξει.
+{{end}}
+{{define "password_changed.subject"}}Ο κωδικός πρόσβασής σας στο Halvo άλλαξε{{end}}
+{{define "password_changed.text"}}Γεια σας,
+
+ο κωδικός πρόσβασης του λογαριασμού σας στο {{.PanelHost}} άλλαξε και έγινε αποσύνδεση από όλες τις συνεδρίες.
+
+Αν δεν κάνατε εσείς την αλλαγή, επαναφέρετε αμέσως τον κωδικό πρόσβασής σας:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Προστεθήκατε στον διακομιστή {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Γεια σας,
+
+προστεθήκατε στον διακομιστή «{{.ServerName}}» στο {{.PanelHost}}. Αριθμός δικαιωμάτων: {{.PermissionCount}}.
+
+Άνοιγμα του διακομιστή:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Αφαιρεθήκατε από τον διακομιστή {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Γεια σας,
+
+δεν έχετε πλέον πρόσβαση στον διακομιστή «{{.ServerName}}» στο {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Η εγκατάσταση ολοκληρώθηκε{{else}}Η εγκατάσταση απέτυχε{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Γεια σας,
+
+η εγκατάσταση του διακομιστή «{{.ServerName}}» {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.
+
+Άνοιγμα του διακομιστή:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Η επανεγκατάσταση ολοκληρώθηκε{{else}}Η επανεγκατάσταση απέτυχε{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Γεια σας,
+
+η επανεγκατάσταση του διακομιστή «{{.ServerName}}» {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.
+
+Άνοιγμα του διακομιστή:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Το αντίγραφο ασφαλείας ολοκληρώθηκε{{else}}Το αντίγραφο ασφαλείας απέτυχε{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Γεια σας,
+
+το αντίγραφο ασφαλείας{{if .BackupName}} «{{.BackupName}}»{{end}} του διακομιστή «{{.ServerName}}» {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.
+
+Άνοιγμα του διακομιστή:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Η επαναφορά ολοκληρώθηκε{{else}}Η επαναφορά απέτυχε{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Γεια σας,
+
+η επαναφορά{{if .BackupName}} του αντιγράφου ασφαλείας «{{.BackupName}}»{{end}} στον διακομιστή «{{.ServerName}}» {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.
+
+Άνοιγμα του διακομιστή:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Η μεταφορά ολοκληρώθηκε{{else}}Η μεταφορά απέτυχε{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Γεια σας,
+
+η μεταφορά του διακομιστή «{{.ServerName}}» σε άλλον κόμβο {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.
+
+Άνοιγμα του διακομιστή:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Δοκιμαστικό email του Halvo{{end}}
+{{define "test.text"}}Γεια σας,
+
+αυτό είναι ένα δοκιμαστικό email από το {{.PanelHost}}. Η αποστολή email λειτουργεί.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}εφαρμογή ελέγχου ταυτότητας{{else if eq .FactorKind "email"}}κωδικοί μέσω email{{else if eq .FactorKind "passkey"}}κλειδί πρόσβασης{{else}}δεύτερος παράγοντας{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Ο κωδικός {{if eq .Purpose "sudo"}}επιβεβαίωσης{{else}}σύνδεσης{{end}} σας για το Halvo{{end}}
+{{define "email_mfa_code.text"}}Γεια σας,
+
+ο κωδικός σας για {{if eq .Purpose "sudo"}}την επιβεβαίωση μιας ευαίσθητης αλλαγής{{else}}τη σύνδεση{{end}} στο {{.PanelHost}} είναι:
+
+{{.Code}}
+
+Ο κωδικός ισχύει για 10 λεπτά και μπορεί να χρησιμοποιηθεί μία φορά. Μην τον κοινοποιήσετε ποτέ σε κανέναν.
+Αν δεν τον ζητήσατε εσείς, ίσως κάποιος γνωρίζει τον κωδικό πρόσβασής σας: αλλάξτε τον.
+{{end}}
+{{define "recovery_code_used.subject"}}Χρησιμοποιήθηκε ένας κωδικός ανάκτησης του Halvo{{end}}
+{{define "recovery_code_used.text"}}Γεια σας,
+
+μόλις χρησιμοποιήθηκε ένας από τους κωδικούς ανάκτησης για τον λογαριασμό σας στο {{.PanelHost}}. Κάθε κωδικός λειτουργεί μόνο μία φορά.
+
+Αν δεν ήσασταν εσείς, αλλάξτε αμέσως τον κωδικό πρόσβασής σας και δημιουργήστε νέους κωδικούς ανάκτησης:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Αποκλείστηκε ένα κλειδί πρόσβασης του Halvo{{end}}
+{{define "passkey_suspect.text"}}Γεια σας,
+
+μια σύνδεση με ένα από τα κλειδιά πρόσβασής σας στο {{.PanelHost}} απορρίφθηκε: το κλειδί ανέφερε τιμή μετρητή που υποδηλώνει ότι ίσως έχει αντιγραφεί. Το κλειδί πρόσβασης επισημάνθηκε ως ύποπτο και δεν μπορεί να χρησιμοποιηθεί.
+
+Ελέγξτε τα κλειδιά πρόσβασής σας και αφαιρέστε το ύποπτο:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Προστέθηκε δεύτερος παράγοντας στον λογαριασμό σας στο Halvo{{end}}
+{{define "factor_added.text"}}Γεια σας,
+
+στον λογαριασμό σας στο {{.PanelHost}} προστέθηκε η εξής πρόσθετη μέθοδος επαλήθευσης: {{template "factor_name" .}}.
+
+Αν δεν το κάνατε εσείς, αλλάξτε αμέσως τον κωδικό πρόσβασής σας και ελέγξτε την ασφάλεια του λογαριασμού σας:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Αφαιρέθηκε δεύτερος παράγοντας από τον λογαριασμό σας στο Halvo{{end}}
+{{define "factor_removed.text"}}Γεια σας,
+
+από τον λογαριασμό σας στο {{.PanelHost}} αφαιρέθηκε η εξής πρόσθετη μέθοδος επαλήθευσης: {{template "factor_name" .}}.
+
+Αν δεν το κάνατε εσείς, αλλάξτε αμέσως τον κωδικό πρόσβασής σας και ελέγξτε την ασφάλεια του λογαριασμού σας:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Επιβεβαιώστε τη νέα σας διεύθυνση email στο Halvo{{end}}
+{{define "email_change_confirm.text"}}Γεια σας,
+
+αυτή η διεύθυνση δηλώθηκε ως η νέα διεύθυνση email ενός λογαριασμού στο {{.PanelHost}}.
+
+Επιβεβαιώστε την αλλαγή από αυτόν τον σύνδεσμο (ισχύει για 24 ώρες):
+{{.Link}}
+
+Αν δεν το ζητήσατε εσείς, μπορείτε να αγνοήσετε αυτό το μήνυμα. Δεν θα αλλάξει τίποτα.
+{{end}}
+{{define "email_change_notice.subject"}}Ζητήθηκε αλλαγή της διεύθυνσης email σας στο Halvo{{end}}
+{{define "email_change_notice.text"}}Γεια σας,
+
+ζητήθηκε αλλαγή της διεύθυνσης email του λογαριασμού σας στο {{.PanelHost}}{{if .NewAddress}} σε {{.NewAddress}}{{end}}. Η αλλαγή θα ισχύσει μόνο όταν επιβεβαιωθεί από τη νέα διεύθυνση.
+
+Αν δεν το ζητήσατε εσείς, επαναφέρετε αμέσως τον κωδικό πρόσβασής σας:
+{{.Link}}
+{{end}}

@@ -1,0 +1,113 @@
+{{/* Built-in Spanish HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Se ha creado una cuenta para ti en {{.PanelHost}}{{if .ServerName}} y se te ha añadido al servidor «{{.ServerName}}»{{end}}.</p>
+<p>Elige tu contraseña con este enlace (válido durante 7 días):</p>
+{{template "button" (button .Link "Configurar cuenta")}}
+<p>Si no esperabas este correo, puedes ignorarlo.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Se ha solicitado restablecer la contraseña de tu cuenta en {{.PanelHost}}.</p>
+<p>Elige una nueva contraseña con este enlace (válido durante 60 minutos):</p>
+{{template "button" (button .Link "Restablecer contraseña")}}
+<p>Si no lo has solicitado, puedes ignorar este correo; tu contraseña no cambiará.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Se ha cambiado la contraseña de tu cuenta en {{.PanelHost}} y se han cerrado todas las sesiones.</p>
+<p>Si no has sido tú, restablece tu contraseña de inmediato:</p>
+{{template "button" (button .Link "Restablecer contraseña")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Se te ha añadido al servidor «{{.ServerName}}» en {{.PanelHost}}. Número de permisos: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Abrir servidor")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Ya no tienes acceso al servidor «{{.ServerName}}» en {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>La instalación del servidor «{{.ServerName}}» {{if .Succeeded}}ha finalizado{{else}}ha fallado{{end}}.</p>
+{{template "button" (button .Link "Abrir servidor")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>La reinstalación del servidor «{{.ServerName}}» {{if .Succeeded}}ha finalizado{{else}}ha fallado{{end}}.</p>
+{{template "button" (button .Link "Abrir servidor")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>La copia de seguridad{{if .BackupName}} «{{.BackupName}}»{{end}} del servidor «{{.ServerName}}» {{if .Succeeded}}ha finalizado{{else}}ha fallado{{end}}.</p>
+{{template "button" (button .Link "Abrir servidor")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>La restauración{{if .BackupName}} de la copia de seguridad «{{.BackupName}}»{{end}} en el servidor «{{.ServerName}}» {{if .Succeeded}}ha finalizado{{else}}ha fallado{{end}}.</p>
+{{template "button" (button .Link "Abrir servidor")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>La transferencia del servidor «{{.ServerName}}» a otro nodo {{if .Succeeded}}ha finalizado{{else}}ha fallado{{end}}.</p>
+{{template "button" (button .Link "Abrir servidor")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Este es un correo de prueba de {{.PanelHost}}. El envío de correo funciona.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Una aplicación de autenticación{{else if eq .FactorKind "email"}}El código por correo{{else if eq .FactorKind "passkey"}}Una llave de acceso{{else}}Un segundo factor{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Tu código para {{if eq .Purpose "sudo"}}confirmar un cambio sensible{{else}}iniciar sesión{{end}} en {{.PanelHost}} es:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>El código es válido durante 10 minutos y solo se puede usar una vez. No lo compartas con nadie.</p>
+<p>Si no lo has solicitado, es posible que alguien conozca tu contraseña: cámbiala.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Se acaba de usar uno de tus códigos de recuperación en tu cuenta de {{.PanelHost}}. Cada código funciona una sola vez.</p>
+<p>Si no has sido tú, cambia tu contraseña y crea nuevos códigos de recuperación de inmediato:</p>
+{{template "button" (button .Link "Revisar la seguridad de la cuenta")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Se ha rechazado un inicio de sesión con una de tus llaves de acceso en {{.PanelHost}}: la llave de acceso indicó un contador que sugiere que puede haber sido copiada. La llave de acceso se ha marcado como sospechosa y no se puede usar.</p>
+<p>Revisa tus llaves de acceso y quita la sospechosa:</p>
+{{template "button" (button .Link "Revisar llaves de acceso")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>{{template "factor_name" .}} ya forma parte de los segundos factores de tu cuenta en {{.PanelHost}}.</p>
+<p>Si no has sido tú, cambia tu contraseña y revisa la seguridad de tu cuenta de inmediato:</p>
+{{template "button" (button .Link "Revisar la seguridad de la cuenta")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>{{template "factor_name" .}} ya no forma parte de los segundos factores de tu cuenta en {{.PanelHost}}.</p>
+<p>Si no has sido tú, cambia tu contraseña y revisa la seguridad de tu cuenta de inmediato:</p>
+{{template "button" (button .Link "Revisar la seguridad de la cuenta")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Se ha introducido esta dirección como nueva dirección de correo de una cuenta en {{.PanelHost}}.</p>
+<p>Confirma el cambio con este enlace (válido durante 24 horas):</p>
+{{template "button" (button .Link "Confirmar dirección de correo")}}
+<p>Si no lo has solicitado, puedes ignorar este correo; no cambiará nada.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Hola:</p>
+<p>Se ha solicitado cambiar la dirección de correo de tu cuenta en {{.PanelHost}}{{if .NewAddress}} a {{.NewAddress}}{{end}}. El cambio solo se aplicará cuando se confirme desde la nueva dirección.</p>
+<p>Si no has sido tú, restablece tu contraseña de inmediato:</p>
+{{template "button" (button .Link "Restablecer contraseña")}}
+{{template "foot" .}}{{end}}

@@ -1,0 +1,113 @@
+{{/* Built-in Swedish HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Ett konto har skapats åt dig på {{.PanelHost}}{{if .ServerName}} och du har lagts till på servern ”{{.ServerName}}”{{end}}.</p>
+<p>Välj ditt lösenord via den här länken (giltig i 7 dagar):</p>
+{{template "button" (button .Link "Konfigurera kontot")}}
+<p>Om du inte väntade dig det här mejlet kan du ignorera det.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Någon har begärt att lösenordet för ditt konto på {{.PanelHost}} ska återställas.</p>
+<p>Välj ett nytt lösenord via den här länken (giltig i 60 minuter):</p>
+{{template "button" (button .Link "Återställ lösenordet")}}
+<p>Om det inte var du som begärde det kan du ignorera det här mejlet. Ditt lösenord ändras inte.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Lösenordet för ditt konto på {{.PanelHost}} har ändrats och alla sessioner har loggats ut.</p>
+<p>Om det inte var du som gjorde det ska du återställa lösenordet omedelbart:</p>
+{{template "button" (button .Link "Återställ lösenordet")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Du har lagts till på servern ”{{.ServerName}}” på {{.PanelHost}}. Antal behörigheter: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Öppna servern")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Du har inte längre åtkomst till servern ”{{.ServerName}}” på {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Installationen av servern ”{{.ServerName}}” {{if .Succeeded}}är klar{{else}}misslyckades{{end}}.</p>
+{{template "button" (button .Link "Öppna servern")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Ominstallationen av servern ”{{.ServerName}}” {{if .Succeeded}}är klar{{else}}misslyckades{{end}}.</p>
+{{template "button" (button .Link "Öppna servern")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Säkerhetskopieringen{{if .BackupName}} ”{{.BackupName}}”{{end}} av servern ”{{.ServerName}}” {{if .Succeeded}}är klar{{else}}misslyckades{{end}}.</p>
+{{template "button" (button .Link "Öppna servern")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Återställningen{{if .BackupName}} av säkerhetskopian ”{{.BackupName}}”{{end}} på servern ”{{.ServerName}}” {{if .Succeeded}}är klar{{else}}misslyckades{{end}}.</p>
+{{template "button" (button .Link "Öppna servern")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Flytten av servern ”{{.ServerName}}” till en annan nod {{if .Succeeded}}är klar{{else}}misslyckades{{end}}.</p>
+{{template "button" (button .Link "Öppna servern")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Det här är ett testmejl från {{.PanelHost}}. E-postutskicken fungerar.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}En autentiseringsapp{{else if eq .FactorKind "email"}}E-postkoder{{else if eq .FactorKind "passkey"}}En passkey{{else}}En andra faktor{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Din kod för att {{if eq .Purpose "sudo"}}bekräfta en känslig ändring{{else}}logga in{{end}} på {{.PanelHost}} är:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Koden är giltig i 10 minuter och kan användas en gång. Dela den aldrig med någon.</p>
+<p>Om det inte var du som begärde den kan någon känna till ditt lösenord. Byt i så fall lösenord.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>En av dina återställningskoder har just använts för ditt konto på {{.PanelHost}}. Varje kod fungerar bara en gång.</p>
+<p>Om det inte var du ska du omedelbart byta lösenord och skapa nya återställningskoder:</p>
+{{template "button" (button .Link "Granska kontosäkerheten")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>En inloggning med en av dina passkeys på {{.PanelHost}} nekades. Passkeyn rapporterade ett räknarvärde som tyder på att den kan ha kopierats. Den har markerats som misstänkt och kan inte användas.</p>
+<p>Granska dina passkeys och ta bort den misstänkta:</p>
+{{template "button" (button .Link "Granska passkeys")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>{{template "factor_name" .}} har lagts till som andra faktor för ditt konto på {{.PanelHost}}.</p>
+<p>Om det inte var du ska du omedelbart byta lösenord och granska säkerheten för ditt konto:</p>
+{{template "button" (button .Link "Granska kontosäkerheten")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>{{template "factor_name" .}} har tagits bort som andra faktor från ditt konto på {{.PanelHost}}.</p>
+<p>Om det inte var du ska du omedelbart byta lösenord och granska säkerheten för ditt konto:</p>
+{{template "button" (button .Link "Granska kontosäkerheten")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Den här adressen har angetts som ny e-postadress för ett konto på {{.PanelHost}}.</p>
+<p>Bekräfta ändringen via den här länken (giltig i 24 timmar):</p>
+{{template "button" (button .Link "Bekräfta e-postadressen")}}
+<p>Om det inte var du som begärde det kan du ignorera det här mejlet. Ingenting ändras.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Hej!</p>
+<p>Någon har begärt att e-postadressen för ditt konto på {{.PanelHost}} ska ändras{{if .NewAddress}} till {{.NewAddress}}{{end}}. Ändringen börjar gälla först när den nya adressen har bekräftat den.</p>
+<p>Om det inte var du ska du återställa lösenordet omedelbart:</p>
+{{template "button" (button .Link "Återställ lösenordet")}}
+{{template "foot" .}}{{end}}

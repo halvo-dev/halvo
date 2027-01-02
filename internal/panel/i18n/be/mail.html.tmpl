@@ -1,0 +1,113 @@
+{{/* Built-in Belarusian HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Для вас створаны ўліковы запіс на {{.PanelHost}}{{if .ServerName}}, а таксама вас дадалі на сервер «{{.ServerName}}»{{end}}.</p>
+<p>Задайце пароль па гэтай спасылцы (яна дзейнічае 7 дзён):</p>
+{{template "button" (button .Link "Наладзіць уліковы запіс")}}
+<p>Калі вы не чакалі гэтага ліста, можаце не звяртаць на яго ўвагі.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Для вашага ўліковага запісу на {{.PanelHost}} запытаны скід пароля.</p>
+<p>Задайце новы пароль па гэтай спасылцы (яна дзейнічае 60 хвілін):</p>
+{{template "button" (button .Link "Скінуць пароль")}}
+<p>Калі вы гэтага не запытвалі, можаце не звяртаць увагі на гэты ліст: ваш пароль застанецца ранейшым.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Пароль вашага ўліковага запісу на {{.PanelHost}} зменены, а ўсе сеансы завершаны.</p>
+<p>Калі гэта зрабілі не вы, неадкладна скіньце пароль:</p>
+{{template "button" (button .Link "Скінуць пароль")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Вас дадалі на сервер «{{.ServerName}}» на {{.PanelHost}}. Колькасць дазволаў: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Адкрыць сервер")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>У вас больш няма доступу да сервера «{{.ServerName}}» на {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Усталяванне сервера «{{.ServerName}}» {{if .Succeeded}}завершана{{else}}не ўдалося{{end}}.</p>
+{{template "button" (button .Link "Адкрыць сервер")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Пераўсталяванне сервера «{{.ServerName}}» {{if .Succeeded}}завершана{{else}}не ўдалося{{end}}.</p>
+{{template "button" (button .Link "Адкрыць сервер")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Стварэнне рэзервовай копіі{{if .BackupName}} «{{.BackupName}}»{{end}} сервера «{{.ServerName}}» {{if .Succeeded}}завершана{{else}}не ўдалося{{end}}.</p>
+{{template "button" (button .Link "Адкрыць сервер")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Аднаўленне{{if .BackupName}} з рэзервовай копіі «{{.BackupName}}»{{end}} на серверы «{{.ServerName}}» {{if .Succeeded}}завершана{{else}}не ўдалося{{end}}.</p>
+{{template "button" (button .Link "Адкрыць сервер")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Перанос сервера «{{.ServerName}}» на іншы вузел {{if .Succeeded}}завершаны{{else}}не ўдаўся{{end}}.</p>
+{{template "button" (button .Link "Адкрыць сервер")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Гэта тэставы ліст з {{.PanelHost}}. Дастаўка пошты працуе.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Праграма аўтэнтыфікацыі{{else if eq .FactorKind "email"}}Коды з электроннай пошты{{else if eq .FactorKind "passkey"}}Ключ доступу{{else}}Другі фактар{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Ваш код, каб {{if eq .Purpose "sudo"}}пацвердзіць важнае змяненне{{else}}увайсці{{end}} на {{.PanelHost}}:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Код дзейнічае 10 хвілін, выкарыстаць яго можна толькі адзін раз. Нікому яго не паведамляйце.</p>
+<p>Калі вы не запытвалі гэты код, магчыма, хтосьці ведае ваш пароль: змяніце яго.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Адзін з вашых кодаў аднаўлення толькі што выкарысталі для вашага ўліковага запісу на {{.PanelHost}}. Кожны код спрацоўвае толькі адзін раз.</p>
+<p>Калі гэта былі не вы, неадкладна змяніце пароль і стварыце новыя коды аднаўлення:</p>
+{{template "button" (button .Link "Праверыць бяспеку запісу")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Уваход з адным з вашых ключоў доступу на {{.PanelHost}} адхілены: ключ доступу перадаў значэнне лічыльніка, якое сведчыць, што ключ маглі скапіяваць. Ён пазначаны як падазроны, і карыстацца ім нельга.</p>
+<p>Праверце свае ключы доступу і прыбярыце падазроны:</p>
+{{template "button" (button .Link "Праверыць ключы доступу")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Да вашага ўліковага запісу на {{.PanelHost}} дададзены другі фактар: {{template "factor_name" .}}.</p>
+<p>Калі гэта былі не вы, неадкладна змяніце пароль і праверце бяспеку ўліковага запісу:</p>
+{{template "button" (button .Link "Праверыць бяспеку запісу")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>З вашага ўліковага запісу на {{.PanelHost}} прыбраны другі фактар: {{template "factor_name" .}}.</p>
+<p>Калі гэта былі не вы, неадкладна змяніце пароль і праверце бяспеку ўліковага запісу:</p>
+{{template "button" (button .Link "Праверыць бяспеку запісу")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Гэты адрас указалі як новы адрас электроннай пошты ўліковага запісу на {{.PanelHost}}.</p>
+<p>Пацвердзіце змяненне па гэтай спасылцы (яна дзейнічае 24 гадзіны):</p>
+{{template "button" (button .Link "Пацвердзіць адрас пошты")}}
+<p>Калі вы гэтага не запытвалі, можаце не звяртаць увагі на гэты ліст: нічога не зменіцца.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Вітаем!</p>
+<p>Для вашага ўліковага запісу на {{.PanelHost}} запытана змяненне адраса электроннай пошты{{if .NewAddress}} на {{.NewAddress}}{{end}}. Змяненне пачне дзейнічаць толькі пасля пацвярджэння з новага адраса.</p>
+<p>Калі гэта былі не вы, неадкладна скіньце пароль:</p>
+{{template "button" (button .Link "Скінуць пароль")}}
+{{template "foot" .}}{{end}}

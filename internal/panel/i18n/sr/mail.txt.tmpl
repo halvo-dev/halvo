@@ -1,0 +1,149 @@
+{{/* Built-in Serbian mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Подесите свој Halvo налог{{end}}
+{{define "account_setup.text"}}Здраво,
+
+направљен је налог за вас на {{.PanelHost}}{{if .ServerName}} и додати сте на сервер „{{.ServerName}}“{{end}}.
+
+Изаберите лозинку преко ове везе (важи 7 дана):
+{{.Link}}
+
+Ако нисте очекивали ову поруку, можете је занемарити.
+{{end}}
+{{define "password_reset.subject"}}Ресетујте своју Halvo лозинку{{end}}
+{{define "password_reset.text"}}Здраво,
+
+затражено је ресетовање лозинке за ваш налог на {{.PanelHost}}.
+
+Изаберите нову лозинку преко ове везе (важи 60 минута):
+{{.Link}}
+
+Ако ово нисте затражили, можете занемарити ову поруку; ваша лозинка остаје непромењена.
+{{end}}
+{{define "password_changed.subject"}}Ваша Halvo лозинка је промењена{{end}}
+{{define "password_changed.text"}}Здраво,
+
+лозинка вашег налога на {{.PanelHost}} је промењена и све сесије су одјављене.
+
+Ако то нисте били ви, одмах ресетујте лозинку:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Додати сте на сервер {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Здраво,
+
+додати сте на сервер „{{.ServerName}}“ на {{.PanelHost}}. Број додељених дозвола: {{.PermissionCount}}.
+
+Отворите сервер:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Уклоњени сте са сервера {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Здраво,
+
+више немате приступ серверу „{{.ServerName}}“ на {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Инсталација је завршена{{else}}Инсталација није успела{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Здраво,
+
+инсталација сервера „{{.ServerName}}“ {{if .Succeeded}}је завршена{{else}}није успела{{end}}.
+
+Отворите сервер:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Поновна инсталација је завршена{{else}}Поновна инсталација није успела{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Здраво,
+
+поновна инсталација сервера „{{.ServerName}}“ {{if .Succeeded}}је завршена{{else}}није успела{{end}}.
+
+Отворите сервер:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Резервна копија је направљена{{else}}Прављење резервне копије није успело{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Здраво,
+
+прављење резервне копије{{if .BackupName}} „{{.BackupName}}“{{end}} сервера „{{.ServerName}}“ {{if .Succeeded}}је завршено{{else}}није успело{{end}}.
+
+Отворите сервер:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Враћање резервне копије је завршено{{else}}Враћање резервне копије није успело{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Здраво,
+
+враћање резервне копије{{if .BackupName}} „{{.BackupName}}“{{end}} на серверу „{{.ServerName}}“ {{if .Succeeded}}је завршено{{else}}није успело{{end}}.
+
+Отворите сервер:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Пренос је завршен{{else}}Пренос није успео{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Здраво,
+
+пренос сервера „{{.ServerName}}“ на други чвор {{if .Succeeded}}је завршен{{else}}није успео{{end}}.
+
+Отворите сервер:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Halvo пробна порука{{end}}
+{{define "test.text"}}Здраво,
+
+ово је пробна порука са {{.PanelHost}}. Слање е-поште ради.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}апликација за потврду идентитета{{else if eq .FactorKind "email"}}кодови путем е-поште{{else if eq .FactorKind "passkey"}}приступни кључ{{else}}други фактор{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Ваш Halvo кôд за {{if eq .Purpose "sudo"}}потврду{{else}}пријаву{{end}}{{end}}
+{{define "email_mfa_code.text"}}Здраво,
+
+ваш кôд за {{if eq .Purpose "sudo"}}потврду осетљиве измене{{else}}пријаву{{end}} на {{.PanelHost}} је:
+
+{{.Code}}
+
+Кôд важи 10 минута и може се искористити само једном. Никада га ни са ким не делите.
+Ако га нисте затражили, неко можда зна вашу лозинку: промените је.
+{{end}}
+{{define "recovery_code_used.subject"}}Искоришћен је Halvo кôд за опоравак{{end}}
+{{define "recovery_code_used.text"}}Здраво,
+
+управо је искоришћен један од ваших кодова за опоравак за налог на {{.PanelHost}}. Сваки кôд важи само једном.
+
+Ако то нисте били ви, одмах промените лозинку и направите нове кодове за опоравак:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Halvo приступни кључ је блокиран{{end}}
+{{define "passkey_suspect.text"}}Здраво,
+
+пријава једним од ваших приступних кључева на {{.PanelHost}} је одбијена: кључ је пријавио вредност бројача која указује на то да је можда копиран. Приступни кључ је означен као сумњив и не може се користити.
+
+Прегледајте своје приступне кључеве и уклоните онај који је сумњив:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Други фактор је додат на ваш Halvo налог{{end}}
+{{define "factor_added.text"}}Здраво,
+
+на ваш налог на {{.PanelHost}} додат је нови начин потврде пријаве: {{template "factor_name" .}}.
+
+Ако то нисте били ви, одмах промените лозинку и проверите безбедност налога:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Други фактор је уклоњен са вашег Halvo налога{{end}}
+{{define "factor_removed.text"}}Здраво,
+
+са вашег налога на {{.PanelHost}} уклоњен је начин потврде пријаве: {{template "factor_name" .}}.
+
+Ако то нисте били ви, одмах промените лозинку и проверите безбедност налога:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Потврдите своју нову Halvo адресу е-поште{{end}}
+{{define "email_change_confirm.text"}}Здраво,
+
+ова адреса је унета као нова адреса е-поште за налог на {{.PanelHost}}.
+
+Потврдите промену преко ове везе (важи 24 сата):
+{{.Link}}
+
+Ако ово нисте затражили, можете занемарити ову поруку; ништа се неће променити.
+{{end}}
+{{define "email_change_notice.subject"}}Затражена је промена ваше Halvo адресе е-поште{{end}}
+{{define "email_change_notice.text"}}Здраво,
+
+затражена је промена адресе е-поште вашег налога на {{.PanelHost}}{{if .NewAddress}} у {{.NewAddress}}{{end}}. Промена ступа на снагу тек када се потврди са нове адресе.
+
+Ако то нисте били ви, одмах ресетујте лозинку:
+{{.Link}}
+{{end}}

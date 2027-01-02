@@ -1,0 +1,113 @@
+{{/* Built-in Modern Standard Arabic HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>تم إنشاء حساب لك على {{.PanelHost}}{{if .ServerName}} وإضافتك إلى الخادم «{{.ServerName}}»{{end}}.</p>
+<p>يمكنك اختيار كلمة المرور عبر هذا الرابط (صالح لمدة 7 أيام):</p>
+{{template "button" (button .Link "إعداد الحساب")}}
+<p>إذا لم تكن هذه الرسالة متوقعة، فيمكنك تجاهلها.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>ورد طلب لإعادة تعيين كلمة مرور حسابك على {{.PanelHost}}.</p>
+<p>يمكنك اختيار كلمة مرور جديدة عبر هذا الرابط (صالح لمدة 60 دقيقة):</p>
+{{template "button" (button .Link "إعادة تعيين كلمة المرور")}}
+<p>إذا لم يصدر هذا الطلب عنك، فيمكنك تجاهل هذه الرسالة، وستبقى كلمة المرور دون تغيير.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>تم تغيير كلمة مرور حسابك على {{.PanelHost}} وتسجيل الخروج من جميع الجلسات.</p>
+<p>إذا لم يكن هذا التغيير من طرفك، فيرجى إعادة تعيين كلمة المرور فورًا:</p>
+{{template "button" (button .Link "إعادة تعيين كلمة المرور")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>تمت إضافتك إلى الخادم «{{.ServerName}}» على {{.PanelHost}}. عدد الصلاحيات الممنوحة: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "فتح الخادم")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>لم يعد بإمكانك الوصول إلى الخادم «{{.ServerName}}» على {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>{{if .Succeeded}}اكتملت{{else}}فشلت{{end}} عملية تثبيت الخادم «{{.ServerName}}».</p>
+{{template "button" (button .Link "فتح الخادم")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>{{if .Succeeded}}اكتملت{{else}}فشلت{{end}} عملية إعادة تثبيت الخادم «{{.ServerName}}».</p>
+{{template "button" (button .Link "فتح الخادم")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>{{if .Succeeded}}اكتملت{{else}}فشلت{{end}} عملية إنشاء النسخة الاحتياطية{{if .BackupName}} «{{.BackupName}}»{{end}} للخادم «{{.ServerName}}».</p>
+{{template "button" (button .Link "فتح الخادم")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>{{if .Succeeded}}اكتملت{{else}}فشلت{{end}} عملية الاستعادة{{if .BackupName}} من النسخة الاحتياطية «{{.BackupName}}»{{end}} على الخادم «{{.ServerName}}».</p>
+{{template "button" (button .Link "فتح الخادم")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>{{if .Succeeded}}اكتملت{{else}}فشلت{{end}} عملية نقل الخادم «{{.ServerName}}» إلى عقدة أخرى.</p>
+{{template "button" (button .Link "فتح الخادم")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>هذه رسالة تجريبية من {{.PanelHost}}. إرسال البريد يعمل.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}تطبيق المصادقة{{else if eq .FactorKind "email"}}رموز البريد الإلكتروني{{else if eq .FactorKind "passkey"}}مفتاح المرور{{else}}طريقة أخرى{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>رمز {{if eq .Purpose "sudo"}}تأكيد تغيير حساس{{else}}تسجيل الدخول{{end}} على {{.PanelHost}} هو:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>الرمز صالح لمدة 10 دقائق ويمكن استخدامه مرة واحدة. يجب عدم مشاركته مع أي أحد.</p>
+<p>إذا لم يصدر طلب الرمز عنك، فقد تكون كلمة المرور معروفة لشخص آخر، ويرجى تغييرها.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>تم للتو استخدام أحد رموز الاسترداد لحسابك على {{.PanelHost}}. كل رمز يصلح لمرة واحدة فقط.</p>
+<p>إذا لم يكن هذا الإجراء من طرفك، فيرجى تغيير كلمة المرور وإنشاء رموز استرداد جديدة فورًا:</p>
+{{template "button" (button .Link "مراجعة أمان الحساب")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>تم رفض محاولة تسجيل دخول بأحد مفاتيح المرور الخاصة بك على {{.PanelHost}}: أرسل مفتاح المرور قيمة عدّاد تشير إلى احتمال نسخه. تم وضع علامة «مشبوه» على المفتاح ولا يمكن استخدامه.</p>
+<p>يرجى مراجعة مفاتيح المرور وإزالة المفتاح المشبوه:</p>
+{{template "button" (button .Link "مراجعة مفاتيح المرور")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>تمت إضافة عامل ثانٍ إلى حسابك على {{.PanelHost}}: {{template "factor_name" .}}.</p>
+<p>إذا لم يكن هذا الإجراء من طرفك، فيرجى تغيير كلمة المرور ومراجعة أمان الحساب فورًا:</p>
+{{template "button" (button .Link "مراجعة أمان الحساب")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>تمت إزالة عامل ثانٍ من حسابك على {{.PanelHost}}: {{template "factor_name" .}}.</p>
+<p>إذا لم يكن هذا الإجراء من طرفك، فيرجى تغيير كلمة المرور ومراجعة أمان الحساب فورًا:</p>
+{{template "button" (button .Link "مراجعة أمان الحساب")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>تم إدخال هذا العنوان بوصفه عنوان البريد الإلكتروني الجديد لحساب على {{.PanelHost}}.</p>
+<p>يمكنك تأكيد التغيير عبر هذا الرابط (صالح لمدة 24 ساعة):</p>
+{{template "button" (button .Link "تأكيد عنوان البريد الإلكتروني")}}
+<p>إذا لم يصدر هذا الطلب عنك، فيمكنك تجاهل هذه الرسالة، ولن يتغير شيء.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>مرحبًا،</p>
+<p>ورد طلب لتغيير عنوان البريد الإلكتروني لحسابك على {{.PanelHost}}{{if .NewAddress}} إلى {{.NewAddress}}{{end}}. لن يسري التغيير إلا بعد تأكيده من العنوان الجديد.</p>
+<p>إذا لم يكن هذا الإجراء من طرفك، فيرجى إعادة تعيين كلمة المرور فورًا:</p>
+{{template "button" (button .Link "إعادة تعيين كلمة المرور")}}
+{{template "foot" .}}{{end}}

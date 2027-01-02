@@ -1,0 +1,113 @@
+{{/* Built-in Greek HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Δημιουργήθηκε ένας λογαριασμός για εσάς στο {{.PanelHost}}{{if .ServerName}} και προστεθήκατε στον διακομιστή «{{.ServerName}}»{{end}}.</p>
+<p>Ορίστε τον κωδικό πρόσβασής σας από αυτόν τον σύνδεσμο (ισχύει για 7 ημέρες):</p>
+{{template "button" (button .Link "Ρύθμιση λογαριασμού")}}
+<p>Αν δεν περιμένατε αυτό το μήνυμα, μπορείτε να το αγνοήσετε.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Ζητήθηκε επαναφορά του κωδικού πρόσβασης για τον λογαριασμό σας στο {{.PanelHost}}.</p>
+<p>Ορίστε νέο κωδικό πρόσβασης από αυτόν τον σύνδεσμο (ισχύει για 60 λεπτά):</p>
+{{template "button" (button .Link "Επαναφορά κωδικού πρόσβασης")}}
+<p>Αν δεν το ζητήσατε εσείς, μπορείτε να αγνοήσετε αυτό το μήνυμα. Ο κωδικός πρόσβασής σας παραμένει ο ίδιος.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Ο κωδικός πρόσβασης του λογαριασμού σας στο {{.PanelHost}} άλλαξε και έγινε αποσύνδεση από όλες τις συνεδρίες.</p>
+<p>Αν δεν κάνατε εσείς αυτή την αλλαγή, επαναφέρετε αμέσως τον κωδικό πρόσβασής σας:</p>
+{{template "button" (button .Link "Επαναφορά κωδικού πρόσβασης")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Προστεθήκατε στον διακομιστή «{{.ServerName}}» στο {{.PanelHost}}. Αριθμός δικαιωμάτων σας: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Άνοιγμα διακομιστή")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Δεν έχετε πλέον πρόσβαση στον διακομιστή «{{.ServerName}}» στο {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Η εγκατάσταση του διακομιστή «{{.ServerName}}» {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.</p>
+{{template "button" (button .Link "Άνοιγμα διακομιστή")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Η επανεγκατάσταση του διακομιστή «{{.ServerName}}» {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.</p>
+{{template "button" (button .Link "Άνοιγμα διακομιστή")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Η δημιουργία του αντιγράφου ασφαλείας{{if .BackupName}} «{{.BackupName}}»{{end}} του διακομιστή «{{.ServerName}}» {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.</p>
+{{template "button" (button .Link "Άνοιγμα διακομιστή")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Η επαναφορά{{if .BackupName}} του αντιγράφου ασφαλείας «{{.BackupName}}»{{end}} στον διακομιστή «{{.ServerName}}» {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.</p>
+{{template "button" (button .Link "Άνοιγμα διακομιστή")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Η μεταφορά του διακομιστή «{{.ServerName}}» σε άλλον κόμβο {{if .Succeeded}}ολοκληρώθηκε{{else}}απέτυχε{{end}}.</p>
+{{template "button" (button .Link "Άνοιγμα διακομιστή")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Αυτό είναι ένα δοκιμαστικό μήνυμα από το {{.PanelHost}}. Η αποστολή email λειτουργεί.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Εφαρμογή ελέγχου ταυτότητας{{else if eq .FactorKind "email"}}Κωδικοί μέσω email{{else if eq .FactorKind "passkey"}}Κλειδί πρόσβασης{{else}}Άλλη μέθοδος{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Ο κωδικός σας για {{if eq .Purpose "sudo"}}την επιβεβαίωση μιας ευαίσθητης αλλαγής{{else}}τη σύνδεση{{end}} στο {{.PanelHost}} είναι:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Ο κωδικός ισχύει για 10 λεπτά και μπορεί να χρησιμοποιηθεί μία φορά. Μην τον κοινοποιήσετε ποτέ σε κανέναν.</p>
+<p>Αν δεν τον ζητήσατε εσείς, ίσως κάποιος γνωρίζει τον κωδικό πρόσβασής σας: αλλάξτε τον.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Μόλις χρησιμοποιήθηκε ένας από τους κωδικούς ανάκτησης για τον λογαριασμό σας στο {{.PanelHost}}. Κάθε κωδικός ισχύει μόνο για μία χρήση.</p>
+<p>Αν δεν ήσασταν εσείς, αλλάξτε τον κωδικό πρόσβασής σας και δημιουργήστε αμέσως νέους κωδικούς ανάκτησης:</p>
+{{template "button" (button .Link "Έλεγχος ασφάλειας λογαριασμού")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Απορρίφθηκε μια σύνδεση με ένα από τα κλειδιά πρόσβασής σας στο {{.PanelHost}}: το κλειδί πρόσβασης ανέφερε μια τιμή μετρητή που υποδηλώνει ότι μπορεί να έχει αντιγραφεί. Το κλειδί πρόσβασης έχει επισημανθεί ως ύποπτο και δεν μπορεί να χρησιμοποιηθεί.</p>
+<p>Ελέγξτε τα κλειδιά πρόσβασής σας και αφαιρέστε το ύποπτο:</p>
+{{template "button" (button .Link "Έλεγχος κλειδιών πρόσβασης")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Προστέθηκε δεύτερος παράγοντας στον λογαριασμό σας στο {{.PanelHost}}: {{template "factor_name" .}}.</p>
+<p>Αν δεν ήσασταν εσείς, αλλάξτε τον κωδικό πρόσβασής σας και ελέγξτε αμέσως την ασφάλεια του λογαριασμού σας:</p>
+{{template "button" (button .Link "Έλεγχος ασφάλειας λογαριασμού")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Αφαιρέθηκε δεύτερος παράγοντας από τον λογαριασμό σας στο {{.PanelHost}}: {{template "factor_name" .}}.</p>
+<p>Αν δεν ήσασταν εσείς, αλλάξτε τον κωδικό πρόσβασής σας και ελέγξτε αμέσως την ασφάλεια του λογαριασμού σας:</p>
+{{template "button" (button .Link "Έλεγχος ασφάλειας λογαριασμού")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Αυτή η διεύθυνση καταχωρίστηκε ως η νέα διεύθυνση email ενός λογαριασμού στο {{.PanelHost}}.</p>
+<p>Επιβεβαιώστε την αλλαγή από αυτόν τον σύνδεσμο (ισχύει για 24 ώρες):</p>
+{{template "button" (button .Link "Επιβεβαίωση διεύθυνσης email")}}
+<p>Αν δεν το ζητήσατε εσείς, μπορείτε να αγνοήσετε αυτό το μήνυμα. Δεν θα αλλάξει τίποτα.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Γεια σας,</p>
+<p>Ζητήθηκε αλλαγή της διεύθυνσης email του λογαριασμού σας στο {{.PanelHost}}{{if .NewAddress}} σε {{.NewAddress}}{{end}}. Η αλλαγή θα ισχύσει μόνο αφού επιβεβαιωθεί από τη νέα διεύθυνση.</p>
+<p>Αν δεν ήσασταν εσείς, επαναφέρετε αμέσως τον κωδικό πρόσβασής σας:</p>
+{{template "button" (button .Link "Επαναφορά κωδικού πρόσβασης")}}
+{{template "foot" .}}{{end}}

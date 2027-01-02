@@ -1,0 +1,149 @@
+{{/* Built-in Indonesian mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Siapkan akun Halvo Anda{{end}}
+{{define "account_setup.text"}}Halo,
+
+sebuah akun telah dibuat untuk Anda di {{.PanelHost}}{{if .ServerName}} dan Anda telah ditambahkan ke server "{{.ServerName}}"{{end}}.
+
+Buat kata sandi Anda melalui tautan ini (berlaku selama 7 hari):
+{{.Link}}
+
+Jika Anda tidak merasa menunggu email ini, abaikan saja.
+{{end}}
+{{define "password_reset.subject"}}Atur ulang kata sandi Halvo Anda{{end}}
+{{define "password_reset.text"}}Halo,
+
+kami menerima permintaan untuk mengatur ulang kata sandi akun Anda di {{.PanelHost}}.
+
+Buat kata sandi baru melalui tautan ini (berlaku selama 60 menit):
+{{.Link}}
+
+Jika Anda tidak memintanya, abaikan saja email ini; kata sandi Anda tidak akan berubah.
+{{end}}
+{{define "password_changed.subject"}}Kata sandi Halvo Anda telah diubah{{end}}
+{{define "password_changed.text"}}Halo,
+
+kata sandi akun Anda di {{.PanelHost}} telah diubah dan semua sesi telah dikeluarkan.
+
+Jika bukan Anda yang melakukannya, segera atur ulang kata sandi Anda:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Anda telah ditambahkan ke server {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Halo,
+
+Anda telah ditambahkan ke server "{{.ServerName}}" di {{.PanelHost}} dengan {{.PermissionCount}} izin.
+
+Buka server:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Anda telah dikeluarkan dari server {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Halo,
+
+Anda tidak lagi memiliki akses ke server "{{.ServerName}}" di {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Instalasi selesai{{else}}Instalasi gagal{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Halo,
+
+instalasi server "{{.ServerName}}" {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.
+
+Buka server:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Instalasi ulang selesai{{else}}Instalasi ulang gagal{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Halo,
+
+instalasi ulang server "{{.ServerName}}" {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.
+
+Buka server:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Pencadangan selesai{{else}}Pencadangan gagal{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Halo,
+
+pembuatan cadangan{{if .BackupName}} "{{.BackupName}}"{{end}} untuk server "{{.ServerName}}" {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.
+
+Buka server:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Pemulihan selesai{{else}}Pemulihan gagal{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Halo,
+
+pemulihan{{if .BackupName}} cadangan "{{.BackupName}}"{{end}} di server "{{.ServerName}}" {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.
+
+Buka server:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Transfer selesai{{else}}Transfer gagal{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Halo,
+
+transfer server "{{.ServerName}}" ke node lain {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.
+
+Buka server:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Email percobaan Halvo{{end}}
+{{define "test.text"}}Halo,
+
+ini adalah email percobaan dari {{.PanelHost}}. Pengiriman email berfungsi.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}aplikasi autentikator{{else if eq .FactorKind "email"}}kode email{{else if eq .FactorKind "passkey"}}kunci sandi{{else}}faktor kedua{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Kode {{if eq .Purpose "sudo"}}konfirmasi{{else}}masuk{{end}} Halvo Anda{{end}}
+{{define "email_mfa_code.text"}}Halo,
+
+kode Anda untuk {{if eq .Purpose "sudo"}}mengonfirmasi perubahan sensitif{{else}}masuk{{end}} di {{.PanelHost}} adalah:
+
+{{.Code}}
+
+Kode ini berlaku selama 10 menit dan hanya dapat digunakan sekali. Jangan pernah membagikannya kepada siapa pun.
+Jika Anda tidak memintanya, mungkin ada orang lain yang mengetahui kata sandi Anda: segera ubah kata sandi tersebut.
+{{end}}
+{{define "recovery_code_used.subject"}}Kode pemulihan Halvo telah digunakan{{end}}
+{{define "recovery_code_used.text"}}Halo,
+
+salah satu kode pemulihan Anda baru saja digunakan untuk akun Anda di {{.PanelHost}}. Setiap kode hanya dapat digunakan sekali.
+
+Jika ini bukan Anda, segera ubah kata sandi Anda dan buat kode pemulihan baru:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Kunci sandi Halvo telah diblokir{{end}}
+{{define "passkey_suspect.text"}}Halo,
+
+upaya masuk dengan salah satu kunci sandi Anda di {{.PanelHost}} ditolak: kunci sandi tersebut melaporkan nilai penghitung yang mengindikasikan bahwa kunci itu mungkin telah disalin. Kunci sandi tersebut ditandai sebagai mencurigakan dan tidak dapat digunakan.
+
+Periksa kunci sandi Anda dan hapus yang mencurigakan:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Faktor kedua telah ditambahkan ke akun Halvo Anda{{end}}
+{{define "factor_added.text"}}Halo,
+
+{{template "factor_name" .}} telah ditambahkan sebagai faktor kedua ke akun Anda di {{.PanelHost}}.
+
+Jika ini bukan Anda, segera ubah kata sandi Anda dan periksa keamanan akun Anda:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Faktor kedua telah dihapus dari akun Halvo Anda{{end}}
+{{define "factor_removed.text"}}Halo,
+
+{{template "factor_name" .}} telah dihapus sebagai faktor kedua dari akun Anda di {{.PanelHost}}.
+
+Jika ini bukan Anda, segera ubah kata sandi Anda dan periksa keamanan akun Anda:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Konfirmasi alamat email Halvo baru Anda{{end}}
+{{define "email_change_confirm.text"}}Halo,
+
+alamat ini dimasukkan sebagai alamat email baru untuk sebuah akun di {{.PanelHost}}.
+
+Konfirmasi perubahan ini melalui tautan berikut (berlaku selama 24 jam):
+{{.Link}}
+
+Jika Anda tidak memintanya, abaikan saja email ini; tidak ada yang akan berubah.
+{{end}}
+{{define "email_change_notice.subject"}}Permintaan perubahan alamat email Halvo Anda{{end}}
+{{define "email_change_notice.text"}}Halo,
+
+ada permintaan untuk mengubah alamat email akun Anda di {{.PanelHost}}{{if .NewAddress}} menjadi {{.NewAddress}}{{end}}. Perubahan ini baru berlaku setelah dikonfirmasi melalui alamat baru tersebut.
+
+Jika ini bukan Anda, segera atur ulang kata sandi Anda:
+{{.Link}}
+{{end}}

@@ -1,0 +1,113 @@
+{{/* Built-in Czech HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>na {{.PanelHost}} pro vás byl vytvořen účet{{if .ServerName}} s přístupem k serveru „{{.ServerName}}“{{end}}.</p>
+<p>Heslo si zvolte pomocí tohoto odkazu (platí 7 dní):</p>
+{{template "button" (button .Link "Nastavit účet")}}
+<p>Pokud jste tento e-mail neočekávali, můžete ho ignorovat.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>pro váš účet na {{.PanelHost}} přišla žádost o obnovení hesla.</p>
+<p>Nové heslo si zvolte pomocí tohoto odkazu (platí 60 minut):</p>
+{{template "button" (button .Link "Obnovit heslo")}}
+<p>Pokud žádost nepochází od vás, můžete tento e-mail ignorovat. Vaše heslo se nezmění.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>heslo k vašemu účtu na {{.PanelHost}} bylo změněno a všechny relace byly odhlášeny.</p>
+<p>Pokud tato změna nepochází od vás, ihned si obnovte heslo:</p>
+{{template "button" (button .Link "Obnovit heslo")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>nyní máte přístup k serveru „{{.ServerName}}“ na {{.PanelHost}}. Počet přidělených oprávnění: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Otevřít server")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>už nemáte přístup k serveru „{{.ServerName}}“ na {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>instalace serveru „{{.ServerName}}“ {{if .Succeeded}}byla dokončena{{else}}se nezdařila{{end}}.</p>
+{{template "button" (button .Link "Otevřít server")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>přeinstalace serveru „{{.ServerName}}“ {{if .Succeeded}}byla dokončena{{else}}se nezdařila{{end}}.</p>
+{{template "button" (button .Link "Otevřít server")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>záloha{{if .BackupName}} „{{.BackupName}}“{{end}} serveru „{{.ServerName}}“ {{if .Succeeded}}byla dokončena{{else}}se nezdařila{{end}}.</p>
+{{template "button" (button .Link "Otevřít server")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>obnovení{{if .BackupName}} ze zálohy „{{.BackupName}}“{{end}} na serveru „{{.ServerName}}“ {{if .Succeeded}}bylo dokončeno{{else}}se nezdařilo{{end}}.</p>
+{{template "button" (button .Link "Otevřít server")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>přesun serveru „{{.ServerName}}“ na jiný uzel {{if .Succeeded}}byl dokončen{{else}}se nezdařil{{end}}.</p>
+{{template "button" (button .Link "Otevřít server")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>toto je testovací e-mail z {{.PanelHost}}. Doručování e-mailů funguje.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Ověřovací aplikace{{else if eq .FactorKind "email"}}E-mailové kódy{{else if eq .FactorKind "passkey"}}Přístupový klíč{{else}}Jiný druhý faktor{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>váš kód k {{if eq .Purpose "sudo"}}potvrzení citlivé změny{{else}}přihlášení{{end}} na {{.PanelHost}}:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Kód platí 10 minut a lze ho použít jen jednou. Nikomu ho nesdělujte.</p>
+<p>Pokud jste o kód nežádali, někdo možná zná vaše heslo. Změňte si ho.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>pro váš účet na {{.PanelHost}} byl právě použit jeden z vašich kódů pro obnovení. Každý kód funguje jen jednou.</p>
+<p>Pokud to nejste vy, ihned si změňte heslo a vytvořte nové kódy pro obnovení:</p>
+{{template "button" (button .Link "Zkontrolovat zabezpečení účtu")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>přihlášení jedním z vašich přístupových klíčů na {{.PanelHost}} bylo odmítnuto: klíč nahlásil hodnotu počitadla, která naznačuje, že mohl být zkopírován. Přístupový klíč je označen jako podezřelý a nelze ho použít.</p>
+<p>Zkontrolujte své přístupové klíče a ten podezřelý odeberte:</p>
+{{template "button" (button .Link "Zkontrolovat přístupové klíče")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>k vašemu účtu na {{.PanelHost}} byl přidán nový druhý faktor: {{template "factor_name" .}}.</p>
+<p>Pokud to nejste vy, ihned si změňte heslo a zkontrolujte zabezpečení účtu:</p>
+{{template "button" (button .Link "Zkontrolovat zabezpečení účtu")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>z vašeho účtu na {{.PanelHost}} byl odebrán druhý faktor: {{template "factor_name" .}}.</p>
+<p>Pokud to nejste vy, ihned si změňte heslo a zkontrolujte zabezpečení účtu:</p>
+{{template "button" (button .Link "Zkontrolovat zabezpečení účtu")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>tato adresa byla zadána jako nová e-mailová adresa účtu na {{.PanelHost}}.</p>
+<p>Změnu potvrďte pomocí tohoto odkazu (platí 24 hodin):</p>
+{{template "button" (button .Link "Potvrdit e-mailovou adresu")}}
+<p>Pokud žádost nepochází od vás, můžete tento e-mail ignorovat. Nic se nezmění.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Dobrý den,</p>
+<p>přišla žádost o změnu e-mailové adresy vašeho účtu na {{.PanelHost}}{{if .NewAddress}} na {{.NewAddress}}{{end}}. Změna se projeví až po potvrzení z nové adresy.</p>
+<p>Pokud to nejste vy, ihned si obnovte heslo:</p>
+{{template "button" (button .Link "Obnovit heslo")}}
+{{template "foot" .}}{{end}}

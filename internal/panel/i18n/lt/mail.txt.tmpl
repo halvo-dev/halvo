@@ -1,0 +1,149 @@
+{{/* Built-in Lithuanian mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Susikurkite Halvo paskyros slaptažodį{{end}}
+{{define "account_setup.text"}}Sveiki,
+
+valdymo skyde {{.PanelHost}} jums sukurta paskyra{{if .ServerName}} ir suteikta prieiga prie serverio „{{.ServerName}}“{{end}}.
+
+Susikurkite slaptažodį paspaudę šią nuorodą (galioja 7 dienas):
+{{.Link}}
+
+Jei šio laiško nesitikėjote, galite jį ignoruoti.
+{{end}}
+{{define "password_reset.subject"}}Halvo slaptažodžio atkūrimas{{end}}
+{{define "password_reset.text"}}Sveiki,
+
+gavome prašymą atkurti jūsų paskyros valdymo skyde {{.PanelHost}} slaptažodį.
+
+Susikurkite naują slaptažodį paspaudę šią nuorodą (galioja 60 minučių):
+{{.Link}}
+
+Jei to neprašėte, galite ignoruoti šį laišką – jūsų slaptažodis nepasikeis.
+{{end}}
+{{define "password_changed.subject"}}Jūsų Halvo slaptažodis pakeistas{{end}}
+{{define "password_changed.text"}}Sveiki,
+
+jūsų paskyros valdymo skyde {{.PanelHost}} slaptažodis pakeistas, o visi seansai užbaigti.
+
+Jei tai padarėte ne jūs, nedelsdami atkurkite slaptažodį:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Jums suteikta prieiga prie serverio {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Sveiki,
+
+jums suteikta prieiga prie serverio „{{.ServerName}}“ valdymo skyde {{.PanelHost}}. Suteiktų leidimų skaičius: {{.PermissionCount}}.
+
+Atidaryti serverį:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Jūsų prieiga prie serverio {{.ServerName}} panaikinta{{end}}
+{{define "subuser_removed.text"}}Sveiki,
+
+nebeturite prieigos prie serverio „{{.ServerName}}“ valdymo skyde {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Diegimas baigtas{{else}}Diegimas nepavyko{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Sveiki,
+
+serverio „{{.ServerName}}“ diegimas {{if .Succeeded}}baigtas{{else}}nepavyko{{end}}.
+
+Atidaryti serverį:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Diegimas iš naujo baigtas{{else}}Diegimas iš naujo nepavyko{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Sveiki,
+
+serverio „{{.ServerName}}“ diegimas iš naujo {{if .Succeeded}}baigtas{{else}}nepavyko{{end}}.
+
+Atidaryti serverį:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Atsarginė kopija sukurta{{else}}Atsarginės kopijos sukurti nepavyko{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Sveiki,
+
+serverio „{{.ServerName}}“ atsarginės kopijos{{if .BackupName}} „{{.BackupName}}“{{end}} kūrimas {{if .Succeeded}}baigtas{{else}}nepavyko{{end}}.
+
+Atidaryti serverį:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Atkūrimas baigtas{{else}}Atkūrimas nepavyko{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Sveiki,
+
+serverio „{{.ServerName}}“ atkūrimas{{if .BackupName}} iš atsarginės kopijos „{{.BackupName}}“{{end}} {{if .Succeeded}}baigtas{{else}}nepavyko{{end}}.
+
+Atidaryti serverį:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Perkėlimas baigtas{{else}}Perkėlimas nepavyko{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Sveiki,
+
+serverio „{{.ServerName}}“ perkėlimas į kitą mazgą {{if .Succeeded}}baigtas{{else}}nepavyko{{end}}.
+
+Atidaryti serverį:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Bandomasis Halvo laiškas{{end}}
+{{define "test.text"}}Sveiki,
+
+tai bandomasis laiškas iš valdymo skydo {{.PanelHost}}. Laiškų siuntimas veikia.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}autentifikavimo programa{{else if eq .FactorKind "email"}}kodai el. paštu{{else if eq .FactorKind "passkey"}}prieigos raktas{{else}}antrasis veiksnys{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Jūsų Halvo {{if eq .Purpose "sudo"}}patvirtinimo{{else}}prisijungimo{{end}} kodas{{end}}
+{{define "email_mfa_code.text"}}Sveiki,
+
+jūsų {{if eq .Purpose "sudo"}}svarbaus pakeitimo patvirtinimo{{else}}prisijungimo{{end}} kodas valdymo skyde {{.PanelHost}}:
+
+{{.Code}}
+
+Kodas galioja 10 minučių ir gali būti panaudotas vieną kartą. Niekam jo neatskleiskite.
+Jei kodo neprašėte, kažkas gali žinoti jūsų slaptažodį – pakeiskite jį.
+{{end}}
+{{define "recovery_code_used.subject"}}Panaudotas Halvo atkūrimo kodas{{end}}
+{{define "recovery_code_used.text"}}Sveiki,
+
+ką tik panaudotas vienas iš jūsų paskyros valdymo skyde {{.PanelHost}} atkūrimo kodų. Kiekvienas kodas veikia tik vieną kartą.
+
+Jei tai buvote ne jūs, nedelsdami pakeiskite slaptažodį ir susikurkite naujus atkūrimo kodus:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Halvo prieigos raktas užblokuotas{{end}}
+{{define "passkey_suspect.text"}}Sveiki,
+
+bandymas prisijungti prie valdymo skydo {{.PanelHost}} naudojant vieną iš jūsų prieigos raktų buvo atmestas: rakto pateikta skaitiklio reikšmė rodo, kad jis galėjo būti nukopijuotas. Prieigos raktas pažymėtas kaip įtartinas ir jo naudoti negalima.
+
+Peržiūrėkite savo prieigos raktus ir pašalinkite įtartiną:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Prie jūsų Halvo paskyros pridėtas antrasis veiksnys{{end}}
+{{define "factor_added.text"}}Sveiki,
+
+prie jūsų paskyros valdymo skyde {{.PanelHost}} pridėtas papildomas prisijungimo patvirtinimo būdas: {{template "factor_name" .}}.
+
+Jei tai padarėte ne jūs, nedelsdami pakeiskite slaptažodį ir peržiūrėkite paskyros saugumo nustatymus:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Iš jūsų Halvo paskyros pašalintas antrasis veiksnys{{end}}
+{{define "factor_removed.text"}}Sveiki,
+
+iš jūsų paskyros valdymo skyde {{.PanelHost}} pašalintas papildomas prisijungimo patvirtinimo būdas: {{template "factor_name" .}}.
+
+Jei tai padarėte ne jūs, nedelsdami pakeiskite slaptažodį ir peržiūrėkite paskyros saugumo nustatymus:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Patvirtinkite naują Halvo el. pašto adresą{{end}}
+{{define "email_change_confirm.text"}}Sveiki,
+
+šis adresas nurodytas kaip naujas paskyros valdymo skyde {{.PanelHost}} el. pašto adresas.
+
+Patvirtinkite pakeitimą paspaudę šią nuorodą (galioja 24 valandas):
+{{.Link}}
+
+Jei to neprašėte, galite ignoruoti šį laišką – niekas nepasikeis.
+{{end}}
+{{define "email_change_notice.subject"}}Gautas prašymas pakeisti jūsų Halvo el. pašto adresą{{end}}
+{{define "email_change_notice.text"}}Sveiki,
+
+gavome prašymą pakeisti jūsų paskyros valdymo skyde {{.PanelHost}} el. pašto adresą{{if .NewAddress}} į {{.NewAddress}}{{end}}. Pakeitimas įsigalios tik tada, kai bus patvirtintas iš naujojo adreso.
+
+Jei to prašėte ne jūs, nedelsdami atkurkite slaptažodį:
+{{.Link}}
+{{end}}
