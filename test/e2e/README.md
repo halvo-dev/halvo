@@ -7,6 +7,7 @@ task web:install   # once: pnpm workspace incl. @playwright/test
 pnpm --dir test/e2e exec playwright install chromium   # once
 task e2e           # deterministic suite: local test images, no internet
 task e2e:eggs      # online suite: community eggs, image pulls and downloads (SPEC-0002 D22)
+task e2e:daemon-image # panel and node from their Compose recipes, Paper, S-15 probes (throwaway Linux machine only)
 task e2e:tier DATA_FS=xfs-prjquota   # deterministic suite on a SPEC-0004 data filesystem tier
 task e2e:backups   # SPEC-0006: real gateways, backups, restores, protection, offline recovery
 task e2e:sched-db  # SPEC-0007: schedules (injected schedule clock) and databases (MariaDB host on the node)
@@ -151,5 +152,7 @@ Secrets are generated per run and kept in a 0600 file in a private temp director
 ## Adapting to the SPA
 
 Routes, labels and texts of the SPA (web/app, TASK-0010, TASK-0019 and TASK-0025) are only in `harness/ui.ts`. The SPEC-0003 locators there were written from the spec's wording before TASK-0025 was merged; adjust them there when the file manager settles on its labels.
+
+`task e2e:daemon-image` (`playwright.daemon-image.config.ts`, CI job `daemon-image` of `e2e-eggs.yml`) does not share the global setup of the other suites. It builds the panel image and the daemon image from the Dockerfiles of the release and follows `docs/operator/docker-daemon.md` with the recipes in `deploy/compose`: the panel, the enrollment of the node, a Paper server, then connections from inside Paper's container to SSH and the daemon on the host, to the panel's and PostgreSQL's containers and to 169.254.169.254, which must all fail, and one to the internet, which must work. Every target that must fail is first reached from somewhere else, so a probe cannot pass because nothing listens there. On a machine without a metadata service the harness puts one into a network namespace. The suite writes `/etc/halvo`, `/var/lib/halvod` and `/opt`, starts containers and **removes nothing**: it runs only with `HALVO_E2E_DISPOSABLE_HOST=1`, on Linux with systemd, passwordless sudo, an SSH server and a Docker of its own, and refuses a machine that already has Halvo. It downloads Paper.
 
 Harness unit tests: `node --test "test/e2e/harness/*.test.ts"` (part of `task e2e` and `task e2e:eggs`); they also check the SPEC-0004 and SPEC-0005 threat-model rows and the CI and task wiring of SPEC-0005 AC-40 (`ci-wiring.test.ts`).

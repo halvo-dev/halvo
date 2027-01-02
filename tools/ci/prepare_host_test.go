@@ -161,8 +161,8 @@ func TestDockerRestartsResetTheStartLimit(t *testing.T) {
 			}
 		}
 	}
-	if steps != 4 {
-		t.Errorf("found %d dockerd configuration steps, want 4 (daemon-root userns and proxy, e2e-tiers, e2e-eggs)", steps)
+	if steps != 6 {
+		t.Errorf("found %d dockerd configuration steps, want 6 (daemon-root and daemon-image userns and proxy, e2e-tiers, e2e-eggs)", steps)
 	}
 }
 
