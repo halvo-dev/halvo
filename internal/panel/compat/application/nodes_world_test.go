@@ -458,10 +458,13 @@ func (w *world) callAs(user paneltest.User, route, method, path string, body any
 func (w *world) hold(c *coretest.World, user paneltest.User, scopes []permissions.Permission) {
 	c.Hold(auth.KeyApplication, scopes...)
 	c.Key.ID, c.Key.User = w.keyID, auth.User{ID: user.ID, RootAdmin: user.Root}
-	// A change of an account looks for the key and its user again.
+	// A change of an account looks for the key and its user again. Calls can run
+	// at the same time, and a conflict on (id) alone would leave the one on the
+	// prefix, so the first statement takes every conflict.
 	w.exec(`INSERT INTO auth.api_keys (id, kind, user_id, prefix, key_sha256, password_sha256, description, scopes, created_at)
 SELECT $1, 'application', id, 'worldkey', sha256('world'), sha256(convert_to(password_hash, 'UTF8')), 'World', '{admin.users.read}', now() FROM auth.users WHERE id = $2
-ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, password_sha256 = EXCLUDED.password_sha256`, w.keyID, user.ID)
+ON CONFLICT DO NOTHING`, w.keyID, user.ID)
+	w.exec(`UPDATE auth.api_keys SET user_id = u.id, password_sha256 = sha256(convert_to(u.password_hash, 'UTF8')) FROM auth.users u WHERE api_keys.id = $1 AND u.id = $2`, w.keyID, user.ID)
 	w.must(w.Pool.QueryRow(w.t.Context(), `SELECT auth_version FROM auth.users WHERE id = $1`, user.ID).Scan(&c.Key.AuthVersion))
 	c.Config.Authz, c.Config.MaxAnswerBytes = w.App.Authz, w.maxAnswer
 	c.Config.Logger = slog.New(slog.NewTextHandler(w.t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
