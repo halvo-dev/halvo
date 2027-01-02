@@ -152,7 +152,7 @@ func (r *run) checkUnits() {
 		for _, key := range c.Order {
 			e := c.Entries[key]
 			r.unitLiteral(file, e.Line, e.ID, "catalog text")
-			if e.Str != e.ID && !(slices.Contains(r.cfg.Community, loc) && r.namesSameUnits(file, e.ID, e.Str)) {
+			if e.Str != e.ID && (!slices.Contains(r.cfg.Community, loc) || !r.namesSameUnits(file, e.ID, e.Str)) {
 				r.unitLiteral(file, e.Line, e.Str, "catalog text")
 			}
 		}
