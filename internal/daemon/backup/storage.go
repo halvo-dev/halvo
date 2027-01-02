@@ -100,6 +100,8 @@ func (s *Service) Measure(ctx context.Context) (*daemonv1.BackupsDirUsage, error
 
 // treeBytes counts every entry, including unknown layout content. It never
 // follows symlinks, and time/entry/depth budgets make measurement fail closed.
+// An entry below name that vanishes meanwhile, like the lock file of a download
+// that ends, counts nothing.
 // Entries named skip directly below name are left out.
 func treeBytes(ctx context.Context, r *os.Root, name string, skip ...string) (uint64, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -150,7 +152,7 @@ func treeBytes(ctx context.Context, r *os.Root, name string, skip ...string) (ui
 				if depth == 0 && slices.Contains(skip, v.Name()) {
 					continue
 				}
-				if err := walk(path.Join(name, v.Name()), depth+1); err != nil {
+				if err := walk(path.Join(name, v.Name()), depth+1); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return err
 				}
 			}

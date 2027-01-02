@@ -799,7 +799,7 @@ func (w *digestWorld) restore(t *testing.T, backup string) string {
 	return r.Id
 }
 
-// The node measures a restore of a node_local repository alone. A build that
+// The size of a restore in a node_local repository goes before a build. One that
 // runs is stopped and the restore waits for its end; it does not fail for the
 // sake of a digest. The same holds for a server that is created from a backup.
 //

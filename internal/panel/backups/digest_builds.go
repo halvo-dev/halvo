@@ -202,12 +202,20 @@ func (s *Service) digestBuildAdmittedTx(ctx context.Context, tx pgx.Tx, v server
 // follow every backup and take minutes.
 var digestExclusiveJobs = []string{opForgetTransferred, "prune", "check", "sample", "delete_repository", "suspicious_delete", "recovery", "credential_rotate"}
 
-// digestRepositoryFreeTx refuses a build while exclusive work holds the
-// repository or somebody waits for it. It locks the repository row, as whoever
+// digestRepositoryFreeTx refuses a build while exclusive work or a read of the
+// node holds the repository or somebody waits for it. Without the read a build
+// that has to stop is alone in the repository (digestBuildAloneTx). It locks the repository row, as whoever
 // asks for such work does.
 func (s *Service) digestRepositoryFreeTx(ctx context.Context, tx pgx.Tx, repo string) error {
 	if err := s.checkSharedAdmissionTx(ctx, tx, repo); err != nil {
 		return err
+	}
+	var read bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.repository_leases l WHERE l.repository_id=$1 AND `+blockingLease+` AND `+implicitRead+`)`, repo, s.Clock.Now()).Scan(&read); err != nil {
+		return err
+	}
+	if read {
+		return held(repo, leaseBy("check"))
 	}
 	wanted, err := repositoryWanted(ctx, tx, repo)
 	if err != nil {
@@ -221,8 +229,8 @@ func (s *Service) digestRepositoryFreeTx(ctx context.Context, tx pgx.Tx, repo st
 
 // repositoryWanted reports whether something waits for the repository that a
 // build would be in the way of: a deleted backup, also one that is rotated out
-// by a backup that still runs, a restore, whose size the node measures alone in
-// a node_local repository, a server that is created from a backup, or a job.
+// by a backup that still runs, a restore, which stops a build in a node_local
+// repository before the node measures its size, a server that is created from a backup, or a job.
 func repositoryWanted(ctx context.Context, q db.DBTX, repo string) (wanted bool, err error) {
 	err = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND deletion_state='pending' AND deleted_at IS NULL)
  OR EXISTS(SELECT 1 FROM backups.restores x JOIN backups.backups b ON b.id=x.backup_id WHERE b.repository_id=$1 AND x.state IN ('pending','running','uncertain'))
@@ -240,14 +248,21 @@ type digestHeldError struct {
 
 func (e *digestHeldError) Unwrap() error { return e.error }
 
-// digestHeldTx makes a refusal a digestHeldError when no lease but that of a
-// digest build may still run. The caller holds the repository row, which the
-// end of a lease locks, too, so the answer belongs to the refusal.
-func (s *Service) digestHeldTx(ctx context.Context, tx pgx.Tx, repo string, refusal error) error {
-	var only bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.digest_builds g JOIN backups.operation_commands c ON c.operation_id=g.download_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.repository_id=$1 AND `+openDownload+`)
+// digestBuildAloneTx reports whether a digest build is open and no lease but its
+// own may still run. The caller holds the repository row, which the end of a
+// lease locks, too.
+func (s *Service) digestBuildAloneTx(ctx context.Context, tx pgx.Tx, repo string) (only bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.digest_builds g JOIN backups.operation_commands c ON c.operation_id=g.download_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.repository_id=$1 AND `+openDownload+`)
  AND NOT EXISTS(SELECT 1 FROM backups.repository_leases o WHERE o.repository_id=$1 AND o.ended_at IS NULL AND $2<=coalesce(o.confirmed_deadline,o.command_expires_at+make_interval(secs=>o.max_duration_seconds::double precision))+interval '2 minutes'
- AND NOT EXISTS(SELECT 1 FROM backups.digest_builds g JOIN backups.operation_commands c ON c.operation='download' AND c.operation_id=g.download_id WHERE c.lease_id=o.id))`, repo, s.Clock.Now()).Scan(&only); err != nil {
+ AND NOT EXISTS(SELECT 1 FROM backups.digest_builds g JOIN backups.operation_commands c ON c.operation='download' AND c.operation_id=g.download_id WHERE c.lease_id=o.id))`, repo, s.Clock.Now()).Scan(&only)
+	return only, err
+}
+
+// digestHeldTx makes a refusal a digestHeldError when a digest build alone is
+// the reason for it.
+func (s *Service) digestHeldTx(ctx context.Context, tx pgx.Tx, repo string, refusal error) error {
+	only, err := s.digestBuildAloneTx(ctx, tx, repo)
+	if err != nil {
 		return err
 	}
 	if only {

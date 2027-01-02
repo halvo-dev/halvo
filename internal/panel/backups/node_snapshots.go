@@ -50,6 +50,9 @@ func (s *Service) storeDamagedSnapshot(ctx context.Context, q db.DBTX, repositor
 	return s.storeEvidence(ctx, q, repository, snapshot, time.Time{}, nil, &listed)
 }
 
+// storeEvidence leaves out the snapshot of an attempt that is still open: a scan
+// runs beside a backup, or just before its receipt arrives (TASK-0774). Its
+// receipt makes it known, and the scan after a failed attempt stores it.
 func (s *Service) storeEvidence(ctx context.Context, q db.DBTX, repository, snapshot string, at time.Time, tags []string, deletedBefore *time.Time) error {
 	if tags == nil {
 		tags = []string{}
@@ -60,7 +63,8 @@ func (s *Service) storeEvidence(ctx context.Context, q db.DBTX, repository, snap
 			attempt = &value
 		}
 	}
-	_, err := q.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2 AND (deleted_at<=$8) IS NOT TRUE) ON CONFLICT(repository_id,snapshot_id) DO UPDATE SET time=excluded.time,tags=excluded.tags,attempt_tag=excluded.attempt_tag WHERE suspicious_snapshots.time=$7 AND excluded.time<>$7`, repository, snapshot, at, tags, attempt, s.Clock.Now(), time.Time{}, deletedBefore)
+	_, err := q.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2 AND (deleted_at<=$8) IS NOT TRUE)
+ AND NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND attempt_id=$5 AND state IN ('pending','running','uncertain')) ON CONFLICT(repository_id,snapshot_id) DO UPDATE SET time=excluded.time,tags=excluded.tags,attempt_tag=excluded.attempt_tag WHERE suspicious_snapshots.time=$7 AND excluded.time<>$7`, repository, snapshot, at, tags, attempt, s.Clock.Now(), time.Time{}, deletedBefore)
 	return err
 }
 

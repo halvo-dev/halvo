@@ -91,7 +91,11 @@ func (s *Service) nodeEffect(ctx context.Context, r Repository, effect, operatio
 		if err := build(cmd); err != nil {
 			return err
 		}
-		lease, err := s.AcquireLeaseTx(ctx, tx, Lease{ID: "bls_" + strings.TrimPrefix(command, "cmd_"), RepositoryID: r.ID, NodeID: r.NodeID, Kind: "management", Epoch: epoch, AttemptID: command, Duration: ExclusiveDuration(operation), CommandExpiresAt: expiry, SnapshotIDs: cmd.GetForgetSnapshots().GetSnapshotIds(), YieldToAdmitted: routineNodeEffect(effect, operation)})
+		l := Lease{ID: "bls_" + strings.TrimPrefix(command, "cmd_"), RepositoryID: r.ID, NodeID: r.NodeID, Kind: "management", Epoch: epoch, AttemptID: command, Duration: ExclusiveDuration(operation), CommandExpiresAt: expiry, SnapshotIDs: cmd.GetForgetSnapshots().GetSnapshotIds(), YieldToAdmitted: routineNodeEffect(effect, operation)}
+		if read, restore := readingNodeEffect(effect); read {
+			l.Kind, l.NodeRead, l.Restore = "check", true, restore
+		}
+		lease, err := s.AcquireLeaseTx(ctx, tx, l)
 		if err != nil {
 			return err
 		}
@@ -122,9 +126,21 @@ func (s *Service) nodeEffect(ctx context.Context, r Repository, effect, operatio
 	return nil, errNodePending
 }
 
-// nodeEffectRetry admits a new command for an effect whose latest command
-// failed: errNodeRefused after nodeEffectAttempts failures in the window, a
-// snooze until the exponential backoff since the latest failure elapsed.
+// restoreSizeEffect is the effect that measures a restore, before its ID.
+const restoreSizeEffect = "restore-size/"
+
+// readingNodeEffect reports the effects that share the repository with other
+// readers, and the restore that a size is measured for. restic takes no lock for
+// the listing and a shared one for the statistics (TASK-0774). Everything else
+// stays alone: a sample only reads as well, but it may take hours, and the
+// listing of a repository that is being deleted must not see another reader.
+func readingNodeEffect(effect string) (reads bool, restore string) {
+	if restore, ok := strings.CutPrefix(effect, restoreSizeEffect); ok {
+		return true, restore
+	}
+	return strings.HasPrefix(effect, "scan/") || strings.HasPrefix(effect, "measure/"), ""
+}
+
 // routineNodeEffect reports background maintenance that no user waits for: the
 // sweep's measurement and sample, the prune, and the snapshot scan after a
 // backup.
@@ -132,6 +148,9 @@ func routineNodeEffect(effect, operation string) bool {
 	return operation == "prune" || operation == "measure" || operation == "sample" || strings.HasPrefix(effect, "scan/")
 }
 
+// nodeEffectRetry admits a new command for an effect whose latest command
+// failed: errNodeRefused after nodeEffectAttempts failures in the window, a
+// snooze until the exponential backoff since the latest failure elapsed.
 func (s *Service) nodeEffectRetry(ctx context.Context, repo, effect string) error {
 	now := s.Clock.Now()
 	var failures int

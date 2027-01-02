@@ -43,7 +43,7 @@ func (s *Service) prepareRestoreSize(ctx context.Context, c operationCommand) er
 		if err != nil {
 			return err
 		}
-		res, err := s.nodeEffect(ctx, r, "restore-size/"+c.op, "stats", func(cmd *daemonv1.Command) error {
+		res, err := s.nodeEffect(ctx, r, restoreSizeEffect+c.op, "stats", func(cmd *daemonv1.Command) error {
 			cmd.Action = &daemonv1.Command_RepositoryStats{RepositoryStats: &daemonv1.RepositoryStats{Repository: access, SnapshotId: snapshot, Mode: daemonv1.StatsMode_STATS_MODE_RESTORE_SIZE}}
 			return nil
 		})
