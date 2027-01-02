@@ -15,7 +15,7 @@
       "request": "GET /api/application/nodes",
       "status": 200,
       "expect": {
-        "meta.pagination.count": 2
+        "meta.pagination.count": "{node_count}"
       }
     },
     {
@@ -94,7 +94,7 @@
         "name": "Service 2001",
         "user": "{user}",
         "egg": "{egg_echo}",
-        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "docker_image": "{image}",
         "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
         "oom_disabled": true,
         "limits": {
@@ -138,7 +138,7 @@
         "name": "Service 2001",
         "user": "{user}",
         "egg": "{egg_echo}",
-        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "docker_image": "{image}",
         "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
         "oom_disabled": true,
         "limits": {
@@ -181,7 +181,7 @@
         "name": "Service 2001",
         "user": "{user}",
         "egg": "{egg_echo}",
-        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "docker_image": "{image}",
         "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
         "oom_disabled": true,
         "limits": {
@@ -230,7 +230,7 @@
         "name": "Service 2001",
         "user": "{user}",
         "egg": "{egg_echo}",
-        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "docker_image": "{image}",
         "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
         "oom_disabled": true,
         "limits": {
@@ -396,7 +396,7 @@
         },
         "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
         "egg": "{egg_echo}",
-        "image": "ghcr.io/pterodactyl/yolks:alpine",
+        "image": "{image}",
         "skip_scripts": false
       },
       "status": 200,
