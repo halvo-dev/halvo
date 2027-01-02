@@ -59,8 +59,9 @@ const rootJobs = new Set([
   "e2e-tiers",
 ]);
 // TASK-0238 AC-02: the KVM job keeps a GitHub host, and so do the jobs whose
-// privileged container shares the kernel of the runner (TASK-0705).
-const hosted = new Set(["fresh-vm", "rootless", "rootless-install"]);
+// privileged container shares the kernel of the runner (TASK-0705) or that takes
+// over the machine (TASK-0771).
+const hosted = new Set(["fresh-vm", "rootless", "rootless-install", "daemon-image"]);
 // TASK-0325: the GitHub-hosted required check that fails a pull request from
 // a fork, whose self-hosted jobs the guard below skips.
 const forkGate = "in-repo";
@@ -116,7 +117,7 @@ it("routes jobs through the two runner switches and keeps only the named jobs ho
       } else if (hosted.has(name)) {
         seenHosted.add(name);
         assert.equal(runner, "ubuntu-24.04", name);
-        assert.match(job, /# TASK-(0247|0705):/);
+        assert.match(job, /# TASK-(0247|0705|0771):/);
       } else {
         assert.equal(runner, switchExpression, `${file}: ${name}`);
       }

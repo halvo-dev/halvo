@@ -20,6 +20,10 @@ on:
       - "test/images/**"
       - "test/eggs/**"
       - "test/e2e/**"
+      # TASK-0771: what the job daemon-image starts.
+      - "deploy/compose/**"
+      - "packaging/image/**"
+      - "packaging/image-halvod/**"
       - "Taskfile.yml"
       - ".github/workflows/e2e-eggs.yml"
       - ".github/workflows/scripts/docker-userns.sh"
@@ -162,6 +166,86 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-eggs-artifacts-userns-${{ matrix.userns }}
+          path: test/e2e/artifacts/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # TASK-0771: the daemon image in its Compose recipe (SPEC-0017 D14), with the
+  # panel from its own recipe: enrollment, Paper and the S-15 probes from inside
+  # Paper's container. The images are built in this job from the Dockerfiles of
+  # the release.
+  daemon-image:
+    name: daemon image in its Compose recipe
+    # TASK-0771: the daemon's recipe takes over the host (/etc/halvo,
+    # /var/lib/halvod, the firewall), and nothing cleans up. A machine of GitHub
+    # only, which is thrown away.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare Docker and hosted disk space
+        timeout-minutes: 20
+        run: bash tools/ci/prepare-host.sh
+      - name: Initialize job AC results
+        run: bash tools/ci/ac-results.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: ${{ runner.environment != 'self-hosted' }}
+          cache-dependency-path: |
+            go.sum
+            tools/ci/go-cache/e2e
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        timeout-minutes: 5
+        with:
+          version: ${{ env.TASK_VERSION }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version-file: .nvmrc
+      # One target of the probes is the SSH server of the host.
+      - name: Install host requirements
+        timeout-minutes: 15
+        run: |
+          bash tools/ci/apt-install.sh openssh-server jq
+          sudo systemctl start ssh.service
+      # The two settings that the guide gives a new Docker.
+      - name: Configure Docker userns-remap
+        run: |
+          sudo systemctl reset-failed docker.service
+          .github/workflows/scripts/docker-userns.sh on
+      - name: Configure Docker's userland proxy
+        run: |
+          sudo systemctl reset-failed docker.service
+          .github/workflows/scripts/docker-userland-proxy.sh off
+      - run: task web:install
+        timeout-minutes: 5
+      - name: Daemon image suite
+        env:
+          HALVO_E2E_DISPOSABLE_HOST: "1"
+        run: task e2e:daemon-image
+      # A leg of e2e-eggs for tools/accheck: ac-coverage reads the results of
+      # this workflow as `ac-results-e2e-eggs--*`.
+      - name: Upload AC results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ac-results-e2e-eggs--daemon-image
+          path: ${{ env.AC_RESULTS_DIR }}
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload redacted E2E artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-eggs-artifacts-daemon-image
           path: test/e2e/artifacts/
           retention-days: 7
           if-no-files-found: ignore
