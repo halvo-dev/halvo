@@ -229,6 +229,49 @@ func TestRealSagaReviewRegressions(t *testing.T) {
 					t.Fatal("delete left sessions or schema alive")
 				}
 			})
+			// MariaDB lists a killed session while it rolls back its transaction.
+			// A rotation and a deletion wait for it. MySQL takes the session off
+			// the list before that, so this cannot hold it there.
+			//
+			// Task: TASK-0780 AC-01, AC-02
+			if engine == "mariadb" {
+				t.Run("killed-session-stays-listed", func(t *testing.T) {
+					w.t = t
+					d := readyDatabase(t, w, h, "rollback")
+					sagaSQL(t, root, "CREATE TABLE `"+d.Schema+"`.`big` (id int AUTO_INCREMENT PRIMARY KEY, v char(100))")
+					for _, kind := range []string{"rotate", "delete"} {
+						user, err := client.Open(t.Context(), in, databases.Credential{User: d.Username, Password: currentPassword(t, w, d.ID)})
+						if err != nil {
+							t.Fatal(err)
+						}
+						defer func() { _ = user.Close() }()
+						session, err := user.Conn(t.Context())
+						if err != nil {
+							t.Fatal(err)
+						}
+						defer func() { _ = session.Close() }()
+						statements := []string{"START TRANSACTION", "INSERT INTO `" + d.Schema + "`.`big` (v) VALUES ('x')"}
+						for range 16 {
+							statements = append(statements, "INSERT INTO `"+d.Schema+"`.`big` (v) SELECT v FROM `"+d.Schema+"`.`big`")
+						}
+						for _, q := range statements {
+							if _, err := session.ExecContext(t.Context(), q); err != nil {
+								t.Fatal(err)
+							}
+						}
+						o, err := w.s.ChangeDatabase(t.Context(), w.admin, w.server, d.ID, kind, true)
+						if err != nil {
+							t.Fatal(err)
+						}
+						start := time.Now()
+						advanceDatabase(t, w, o.ID)
+						t.Logf("%s with a rollback: %s", kind, time.Since(start))
+						if session.PingContext(t.Context()) == nil {
+							t.Fatalf("%s left the session of the tenant alive", kind)
+						}
+					}
+				})
+			}
 			w.t = t
 			if engine == "mysql-current" {
 				// Re-check N1 (D70/D76): with an escaped grant written under
