@@ -1098,8 +1098,9 @@ test("D51: a server moves with a choice of its node-local backups; the chosen on
     expect(events.map((e) => e.properties.reason)).toEqual(["transfer", "transfer"]);
   });
 
-  await test.step("the chosen, the locked and the gateway backup restore on the target", async () => {
-    for (const name of ["chosen", "locked", "gateway"]) {
+  // A server gets two restores in ten minutes; the flow above restores a gateway backup.
+  await test.step("the chosen and the locked backup restore on the target", async () => {
+    for (const name of ["chosen", "locked"]) {
       await restoreOnTarget(owner, state, n, server, of(name).backup, name, of(name).files);
     }
   });
