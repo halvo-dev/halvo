@@ -147,6 +147,7 @@ var pathRules = []rule{
 	{globs{"**/*_test.go", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.bats", "test/ac-*.yaml", "docs/architecture/**", "docs/security/**", "AGENTS.md"},
 		jobs("release-evidence"), "tests and documents behind the release evidence"},
 
+	{globs{"test/compat/sequences/*.json"}, jobs("e2e-admin"), "the call sequences that parity-v1-admin-integrations.spec.ts sends to a real panel and daemon"},
 	{globs{"test/compat/**"}, nil, "recorded answers of other panels; the Go tests that read them are in outsideReads"},
 	{globs{"test/perf/**", "test/upgrade/**"}, nil, "manual measurements; their Go tests follow the import graph"},
 	{globs{"docs/**", "**/*.md", "LICENSE", "web/app/docs/**"}, nil, "documentation"},

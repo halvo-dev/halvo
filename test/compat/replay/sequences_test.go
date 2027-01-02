@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -86,6 +87,10 @@ func TestIntegrations(t *testing.T) {
 					// their owners a link to set one.
 					w.must(w.set("mail.host", settings.Change{Value: "smtp.example.test"}))
 					w.must(w.set("mail.from_address", settings.Change{Value: "panel@example.com"}))
+					maps.Copy(w.runner.Vars, map[string]any{
+						"image": "ghcr.io/pterodactyl/yolks:alpine", "node_count": json.Number(strconv.Itoa(len(w.nodes))),
+						"admin_email": w.admin.Email, "owner_email": w.users["owner"].Email,
+					})
 					for _, c := range s.Steps {
 						if c.Only != "" && c.Only != d.Dir() {
 							continue
@@ -171,7 +176,7 @@ func (w *world) call(ctx context.Context, headers map[string]string, c call) err
 		}
 	}
 	for at, want := range c.Expect {
-		got, ok := valueAt(answer, at)
+		got, ok := valueAt(answer, fmt.Sprint(w.fill(at)))
 		if want = w.fill(want); !ok || want == "*" && got == nil || want != "*" && !same(got, want) {
 			return fmt.Errorf("%s is %v, not %v: %.600s", at, got, want, text)
 		}
@@ -226,7 +231,8 @@ func (w *world) fill(v any) any {
 	}
 }
 
-// valueAt is the value at a path such as data.0.attributes.id.
+// valueAt is the value at a path such as data.0.attributes.id. In a list
+// id=7 is the element with this attribute.
 func valueAt(v any, at string) (any, bool) {
 	for part := range strings.SplitSeq(at, ".") {
 		switch now := v.(type) {
@@ -239,6 +245,17 @@ func valueAt(v any, at string) (any, bool) {
 		case []any:
 			if part == "length" {
 				v = json.Number(strconv.Itoa(len(now)))
+				continue
+			}
+			if name, text, ok := strings.Cut(part, "="); ok {
+				at := slices.IndexFunc(now, func(e any) bool {
+					got, ok := valueAt(e, "attributes."+name)
+					return ok && fmt.Sprint(got) == text
+				})
+				if at < 0 {
+					return nil, false
+				}
+				v = now[at]
 				continue
 			}
 			i, err := strconv.Atoi(part)
