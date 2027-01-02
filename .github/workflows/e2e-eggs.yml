@@ -227,6 +227,10 @@ jobs:
           .github/workflows/scripts/docker-userland-proxy.sh off
       - run: task web:install
         timeout-minutes: 5
+      # For the harness unit tests, which this job runs outside of pull requests.
+      - name: Install the Playwright browser
+        timeout-minutes: 35
+        run: bash tools/ci/install-chromium.sh
       - name: Daemon image suite
         env:
           HALVO_E2E_DISPOSABLE_HOST: "1"
