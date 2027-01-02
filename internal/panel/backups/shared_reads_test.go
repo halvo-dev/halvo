@@ -2,12 +2,14 @@ package backups_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -461,4 +463,105 @@ func TestScanBesideANewBackup(t *testing.T) {
 			w.wantEvidence(t, w.repo, map[string]string{attemptSnapshot: late, taggedSnapshot: "halvo:attempt=" + attempt + "|" + attempt + "|" + at(w)})
 		})
 	}
+}
+
+// A scan that still runs has met the snapshot of an open attempt when the
+// attempt ends. The scan after the attempt is a duplicate of the running one, so
+// River drops it. The snapshot of a failed attempt is listed all the same, also
+// from a page that no later scan reads again, and that of a good one never is.
+//
+// Task: TASK-0774 AC-03
+func TestAttemptEndsDuringAScan(t *testing.T) {
+	for _, kind := range []string{"node", "node, more pages", "gateway"} {
+		for name, outcome := range map[string]string{"failed": "backup_failed", "succeeded": ""} {
+			t.Run(kind+"/"+name, func(t *testing.T) {
+				w := newReadWorld(t)
+				w.exec(t, `UPDATE backups.backups SET snapshot_id=md5(id)||md5(id) WHERE id=$1`, w.backup.Id)
+				if kind == "gateway" {
+					w.exec(t, `UPDATE backups.targets SET kind='gateway_disk',root=$2,gateway_url='https://gateway.example' WHERE id=$1`, w.target, t.TempDir())
+				}
+				w.exec(t, `UPDATE river_job SET state='completed',finalized_at=now()`)
+				b := w.createBackup(t, false)
+				cmd := w.deliverBackup(t, b)
+				attempt := cmd.GetBackupServer().GetAttemptId()
+				tags := []string{"halvo:attempt=" + attempt}
+				snapshot := strings.Repeat("a", 64) // what succeedBackup reports
+				at := w.p.Clock.Now()
+
+				// River has the job as running until Work returned.
+				if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error { return w.s.AfterBackupTx(t.Context(), tx, w.repo) }); err != nil {
+					t.Fatal(err)
+				}
+				w.exec(t, `UPDATE river_job SET state='running',attempted_at=now(),attempt=1 WHERE args->>'operation'='scan' AND state='available'`)
+				if kind == "gateway" {
+					w.runner.snapshots[snapshot] = backups.Snapshot{ID: snapshot, Tree: digestTree, Time: at, Tags: tags}
+					if err := w.s.ScanSnapshots(t.Context(), w.repo); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					// The node reported the end of the process; its result follows.
+					w.event(t, &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_Lease{Lease: &daemonv1.LeaseEvent{LeaseId: cmd.GetBackupServer().GetLease().GetLeaseId(), RepositoryId: w.repo, AttemptId: attempt, Epoch: 1, Kind: leaseEnded, At: timestamppb.New(at), ProcessEnded: true}}})
+					command := w.read(t, "scan", "run")
+					list := &daemonv1.SnapshotList{Snapshots: []*daemonv1.SnapshotInfo{{Id: snapshot, Time: timestamppb.New(at), Tags: tags}}}
+					if kind != "node" {
+						list.Truncated, list.NextCursor = true, snapshot
+					}
+					if _, err := w.applyListing(t, w.node, 1, &daemonv1.CommandResult{CommandId: command, Outcome: daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, Snapshots: list}); err != nil {
+						t.Fatal(err)
+					}
+					if err := w.scan(t, w.repo, "run"); (err != nil) != list.Truncated {
+						t.Fatal(err)
+					}
+				}
+				w.wantEvidence(t, w.repo, map[string]string{})
+
+				// An uncertain attempt may still end well, so nothing is decided.
+				w.exec(t, `UPDATE backups.backups SET state='uncertain' WHERE id=$1`, b.Id)
+				left := w.leftScans(t)
+				w.wantEvidence(t, w.repo, map[string]string{})
+
+				want := map[string]string{}
+				if outcome == "" {
+					w.succeedBackup(t, b, cmd, false)
+				} else {
+					w.result(t, cmd.GetCommandId(), outcome)
+					want[snapshot] = tags[0] + "|" + attempt + "|" + at.UTC().Format(time.RFC3339)
+				}
+				if again := w.leftScans(t); left != 1 || again != 0 {
+					t.Errorf("%d jobs wait for the attempt and %d after it, want 1 and 0", left, again)
+				}
+				w.wantEvidence(t, w.repo, want)
+			})
+		}
+	}
+}
+
+// leftScans runs what is left to do for the snapshots of the repository, beside
+// the scan that runs already, and returns how many jobs wait for a later time.
+func (w *readWorld) leftScans(t *testing.T) (waiting int) {
+	t.Helper()
+	rows, err := w.p.Pool.Query(t.Context(), `SELECT args FROM river_job WHERE args->>'operation' LIKE 'scan%' AND args->>'repository_id'=$1 AND state='available'`, w.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := pgx.CollectRows(rows, pgx.RowTo[backups.JobArgs])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range jobs {
+		err := w.s.Work(t.Context(), args)
+		var snooze *river.JobSnoozeError
+		switch {
+		case errors.As(err, &snooze):
+			if snooze.Duration < time.Minute {
+				t.Errorf("the job asks again after %s", snooze.Duration)
+			}
+			waiting++
+		case err != nil:
+			t.Fatal(err)
+		default:
+			w.exec(t, `UPDATE river_job SET state='completed',finalized_at=now() WHERE state='available' AND args->>'operation'=$1 AND coalesce(args->>'command_id','')=$2`, args.Operation, args.CommandID)
+		}
+	}
+	return waiting
 }
