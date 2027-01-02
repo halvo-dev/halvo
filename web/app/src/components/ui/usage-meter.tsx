@@ -242,7 +242,7 @@ export function UsageMeter({
   return (
     <div
       className={cn(
-        "grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5",
+        "grid min-w-0 grid-cols-[minmax(0,auto)_minmax(min-content,1fr)] items-baseline gap-x-3 gap-y-1.5",
         className,
       )}
       data-usage={id}
