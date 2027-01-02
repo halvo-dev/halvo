@@ -137,6 +137,22 @@ export interface DaemonChange {
   shellImage?: boolean;
   /** The data path with this certificate (node-address.ts). */
   tls?: { cert: string; key: string };
+  /** Certificates the daemon trusts like those of the system, a PEM file on the node. */
+  trust?: string;
+}
+
+/** The build tags of the run's halvod, as the Go toolchain recorded them in the binary. */
+export async function daemonBuildTags(): Promise<string[]> {
+  const { node } = readState();
+  const opts = { log: "admin-parity-build.log", timeoutMs: 60_000 };
+  let path = node.halvod;
+  if (node.container !== undefined) {
+    path = join(runDir(), "halvod-of-the-node");
+    await run("docker", ["cp", `${node.container}:${node.halvod}`, path], opts);
+  }
+  const info = await capture("go", ["version", "-m", path], opts);
+  expect(info, "the build information of halvod").toMatch(/^\tpath\t\S+\/cmd\/halvod$/m);
+  return /^\tbuild\t-tags=(.*)$/m.exec(info)?.[1]?.split(",") ?? [];
 }
 
 /**
@@ -157,7 +173,11 @@ export async function restartDaemon(admin: Session, change: DaemonChange = {}): 
     args.push("--tls-cert", change.tls.cert, "--tls-key", change.tls.key);
   }
   const since = Date.now();
-  const [program, argv] = rootArgv(state.node, state.node.halvod, args);
+  // Go's own variable for the system's certificates; the daemon has no setting for them.
+  const [program, argv] =
+    change.trust === undefined
+      ? rootArgv(state.node, state.node.halvod, args)
+      : rootArgv(state.node, "env", [`SSL_CERT_FILE=${change.trust}`, state.node.halvod, ...args]);
   const { child } = start(program, argv, { log: "halvod-run.log" });
   const { pid } = child;
   if (pid === undefined) throw new Error("halvod run did not start");

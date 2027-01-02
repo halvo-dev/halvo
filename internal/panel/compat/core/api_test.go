@@ -120,6 +120,7 @@ func errorOf(t testing.TB, w *httptest.ResponseRecorder) (code, detail, halvo st
 // dispatcher. A key in a cookie, a query or another scheme is no key.
 //
 // Task: TASK-0527 AC-01
+// AC: SPEC-0016 AC-17
 func TestNativeOperationsStayNative(t *testing.T) {
 	f := newFront(t)
 	key := "ptlc_" + keyChars
@@ -157,6 +158,7 @@ func TestNativeOperationsStayNative(t *testing.T) {
 // prefixes and however the header is written.
 //
 // Task: TASK-0527 AC-01, negative case 1
+// AC: SPEC-0016 AC-17
 func TestAttackCompatKeyNeverReachesNative(t *testing.T) {
 	f := newFront(t)
 	paths := []string{"/api/client", "/api/client/", "/api/application", "/api/application/", "/api/client/%2e%2e/x", "/api/client%2Fservers",
@@ -265,6 +267,7 @@ func TestRefusalsBeforeTheKey(t *testing.T) {
 }
 
 // Task: TASK-0527 AC-01 (D4)
+// AC: SPEC-0016 AC-17
 func TestPreflight(t *testing.T) {
 	const listed = "https://billing.example"
 	asks := func(origin, headers string) http.Header {

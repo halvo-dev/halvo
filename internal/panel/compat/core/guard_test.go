@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"context"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -154,6 +155,72 @@ func TestAttackKeyKindOfEveryRoute(t *testing.T) {
 		}
 		if _, detail, _ := errorOf(t, res); res.Code != http.StatusForbidden || detail != text {
 			t.Errorf("%s with a key of the other kind: %d %s", route.ID, res.Code, res.Body)
+		}
+	}
+}
+
+// Every route answers in each of its dialects, behind the dispatcher and with
+// a key of the prefix: the handler of exactly this route gets the call, or the
+// route refuses it, and the native API never sees it.
+//
+// AC: SPEC-0016 AC-17
+func TestEveryRouteAnswersItsKeys(t *testing.T) {
+	f, w, cfg := newWorld(t)
+	type answer struct {
+		route   string
+		dialect compat.Dialect
+	}
+	var got []answer
+	for id, pending := range cfg.Handlers {
+		cfg.Handlers[id] = func(ctx context.Context, call *core.Call) (core.Reply, error) {
+			got = append(got, answer{call.Route.ID, call.Dialect})
+			return pending(ctx, call)
+		}
+	}
+	api, err := core.New(*cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.handler = api.Wrap(f.native)
+	answers := map[compat.Dialect]int{}
+	for key, dialect := range compatKeys {
+		client := strings.HasPrefix(key, "ptlc_") || strings.HasPrefix(key, "pacc_")
+		kind := auth.KeyApplication
+		if client {
+			kind = auth.KeyAccount
+		}
+		w.Hold(kind, permissions.All()...)
+		for _, route := range compat.Routes() {
+			if !route.Dialects.Has(dialect) || strings.HasPrefix(route.Path, "/api/client") != client {
+				continue
+			}
+			answers[dialect]++
+			got = nil
+			method, path, _ := requestOf(route)
+			res, wentNative := f.do(t, method, path, bearer(key))
+			if wentNative {
+				t.Errorf("%s: %s with %s reached the native API", dialect, route.ID, key[:5])
+				continue
+			}
+			_, _, halvo := errorOf(t, res)
+			if route.Mapping == compat.NotApplicable {
+				if len(got) != 0 || halvo != string(route.Refusal) {
+					t.Errorf("%s: %s with %s: %v, %d %s", dialect, route.ID, key[:5], got, res.Code, res.Body)
+				}
+			} else if want := []answer{{route.ID, dialect}}; !slices.Equal(got, want) {
+				t.Errorf("%s: %s with %s: answered by %v, %d %s", dialect, route.ID, key[:5], got, res.Code, res.Body)
+			}
+		}
+	}
+	for _, dialect := range []compat.Dialect{compat.Pterodactyl, compat.Pelican} {
+		want := 0
+		for _, route := range compat.Routes() {
+			if route.Dialects.Has(dialect) {
+				want++
+			}
+		}
+		if answers[dialect] != want || want < 100 {
+			t.Errorf("%s: %d of %d routes asked", dialect, answers[dialect], want)
 		}
 	}
 }

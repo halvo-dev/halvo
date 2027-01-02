@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { gunzipSync, zstdCompressSync } from "node:zlib";
+import { gunzipSync, gzipSync, zstdCompressSync } from "node:zlib";
 import { sudoPassword } from "../harness/auth.ts";
 import type { FilesToken } from "../harness/files.ts";
 import {
@@ -41,13 +41,16 @@ import {
   rowAction,
   submitDialog,
 } from "../harness/ui.ts";
+import { daemonBuildTags, restartDaemon } from "../tools/parity-v1/admin-node.ts";
 import { OpenSSH } from "../tools/parity-v1/openssh.ts";
 import {
   ORIGIN,
   originURL,
   redirectURL,
+  serveTLS,
   startPrivateOrigin,
   stopPrivateOrigin,
+  tlsOriginURL,
 } from "../tools/parity-v1/private-origin.ts";
 import {
   adminSession,
@@ -69,6 +72,11 @@ const MIB = 1024 * 1024;
 const ARCHIVES = fileURLToPath(
   new URL("../../../internal/daemon/archive/testdata/", import.meta.url),
 );
+
+/** What Node cannot write: `{"difficulty":"hard"}` from bzip2 and `{"level":"flat"}` from xz. */
+const BZIP2 = "QlpoOTFBWSZTWQVehYMAAAmZgBAAABAtZBYqIAAiEyaNPU8oKYAAKnWb52YEYpAlev4u5IpwoSAKvQsG";
+const XZ =
+  "/Td6WFoAAATm1rRGBMAUECEBFgAAAAAAAAAAAEEgRR8BAA97ImxldmVsIjoiZmxhdCJ9AFzbbGJu99t1AAEwELyTd+IftvN9AQAAAAAEWVo=";
 
 const servers: string[] = [];
 const eggs: string[] = [];
@@ -143,6 +151,7 @@ test.afterAll(async ({ openSession }) => {
   });
 });
 
+// AC: SPEC-0003 AC-56
 test("links made with OpenSSH stay inside the server and work for its process", async ({
   openSession,
 }) => {
@@ -289,7 +298,9 @@ test("the node refuses a file above its upload limit", async ({ openSession }) =
     .toBe(201);
 });
 
-test("xz and zstd archives come out as they went in, also into an existing folder", async ({
+// Task: TASK-0771 AC-04
+// AC: SPEC-0003 AC-56
+test("the new archive formats come out as they went in, also into an existing folder", async ({
   openSession,
 }) => {
   const admin = await adminSession(openSession, "owner-files-archives-admin");
@@ -330,6 +341,21 @@ test("xz and zstd archives come out as they went in, also into an existing folde
     await restored("from-xz");
   });
 
+  await test.step("tar.bz2, written and read by the node", async () => {
+    await operation(token, "/archives", {
+      paths: ["world"],
+      destination: "world.tar.bz2",
+      format: "tar.bz2",
+    });
+    const magic = (await readContent(await readToken(owner, id), "world.tar.bz2")).subarray(0, 3);
+    expect(magic.toString("latin1"), "a real bzip2 stream").toBe("BZh");
+    await operation(token, "/extractions", {
+      path: "world.tar.bz2",
+      destination: "from-bz2",
+    });
+    await restored("from-bz2");
+  });
+
   await test.step("tar.zst, packed elsewhere", async () => {
     await operation(token, "/archives", {
       paths: ["world"],
@@ -363,17 +389,24 @@ test("xz and zstd archives come out as they went in, also into an existing folde
   });
 
   await test.step("a single compressed file is unpacked beside the others", async () => {
-    await put(token, {
-      "map.json.zst": zstdCompressSync(Buffer.from('{"spawn":[0,64,0]}')),
-    });
-    await operation(token, "/extractions", {
-      path: "map.json.zst",
-      destination: "restored",
-      mode: "merge",
-    });
-    expect((await readContent(await readToken(owner, id), "restored/map.json")).toString()).toBe(
-      '{"spawn":[0,64,0]}',
-    );
+    const singles: [name: string, packed: Uint8Array, content: string][] = [
+      ["map.json.zst", zstdCompressSync(Buffer.from('{"spawn":[0,64,0]}')), '{"spawn":[0,64,0]}'],
+      ["latest.log.gz", gzipSync("[10:00:00] Done\n"), "[10:00:00] Done\n"],
+      ["rules.json.bz2", Buffer.from(BZIP2, "base64"), '{"difficulty":"hard"}'],
+      ["world.json.xz", Buffer.from(XZ, "base64"), '{"level":"flat"}'],
+    ];
+    for (const [name, packed, content] of singles) {
+      await put(token, { [name]: packed });
+      await operation(token, "/extractions", {
+        path: name,
+        destination: "restored",
+        mode: "merge",
+      });
+      const unpacked = `restored/${name.slice(0, name.lastIndexOf("."))}`;
+      expect((await readContent(await readToken(owner, id), unpacked)).toString(), name).toBe(
+        content,
+      );
+    }
   });
 });
 
@@ -387,6 +420,7 @@ async function extractInTheBrowser(session: Session, archive: string, destinatio
     .filter({ hasText: archive });
 }
 
+// AC: SPEC-0003 AC-56
 test("a 7z and a rar are extracted on the node", async ({ openSession }) => {
   const admin = await adminSession(openSession, "owner-files-7z-admin");
   const owner = await ownerSession(openSession, "owner-files-7z");
@@ -395,6 +429,7 @@ test("a 7z and a rar are extracted on the node", async ({ openSession }) => {
   await put(await writeToken(owner, id), {
     "world.7z": readFileSync(`${ARCHIVES}7z/lzma2.7z`),
     "plugins.rar": readFileSync(`${ARCHIVES}rar/rar5-compressed.rar`),
+    "older.rar": readFileSync(`${ARCHIVES}rar/rar4-compressed.rar`),
   });
   await owner.page.goto(routes.files(id));
 
@@ -415,6 +450,10 @@ test("a 7z and a rar are extracted on the node", async ({ openSession }) => {
     expect(createHash("sha256").update(content).digest("hex")).toBe(
       "588870a2dade35c2650fbb7898c9a9c7f21fce7c281198604e8d0c9737f2c375",
     );
+    const older = await extractInTheBrowser(owner, "older.rar", "from-rar4");
+    await expect(older).toHaveAttribute("data-state", "succeeded", { timeout: 60_000 });
+    const reset = await readContent(await readToken(owner, id), "from-rar4/lowdist-reset.bin");
+    expect(createHash("sha256").update(reset).digest("hex")).toMatch(/^353d5f7a/);
   });
   expect(await owner.cspViolations()).toEqual([]);
 });
@@ -446,9 +485,15 @@ test("an archive with a password is refused, and the owner reads why", async ({ 
   }
 });
 
+// The daemon is a release build: a halvo_e2e one may have a test origin that
+// it reaches without a permission.
+//
+// AC: SPEC-0014 AC-15
 test("a download from the local network needs the administrator's permission", async ({
   openSession,
 }) => {
+  test.setTimeout(8 * 60_000);
+  expect(await daemonBuildTags(), "the build tags of the daemon").toEqual([]);
   const admin = await adminSession(openSession, "owner-files-pull-admin");
   const owner = await ownerSession(openSession, "owner-files-pull");
   const id = await readyServer(admin, "parity-files-pull");
@@ -472,14 +517,17 @@ test("a download from the local network needs the administrator's permission", a
     return { name, outcome: op.error_type ?? op.state };
   };
   const outcome = async (target: string) => (await pull(target)).outcome;
-  const reaches = (want: string, message: string) =>
+  const reaches = (want: string, message: string, target = originURL("/server-pack.txt")) =>
     expect
-      .poll(() => outcome(originURL("/server-pack.txt")), {
+      .poll(() => outcome(target), {
         message,
         timeout: 30_000,
         intervals: [250, 500, 1000],
       })
       .toBe(want);
+
+  const secure = tlsOriginURL("/server-pack.txt");
+  const allowed = [{ host: ORIGIN.network, ports: [ORIGIN.port, ORIGIN.tlsPort] }];
 
   await startPrivateOrigin();
   try {
@@ -487,7 +535,7 @@ test("a download from the local network needs the administrator's permission", a
 
     await changeNode(admin, {
       pull_plain_http: "private",
-      pull_private_allowlist: [{ host: ORIGIN.network, ports: [ORIGIN.port] }],
+      pull_private_allowlist: allowed,
       pull_max_redirects: 2,
     });
     await reaches("succeeded", "the permission reaches the node");
@@ -515,14 +563,35 @@ test("a download from the local network needs the administrator's permission", a
       );
     });
 
-    await changeNode(admin, { pull_private_allowlist: [] });
-    await reaches("pull_target_forbidden", "the withdrawal reaches the node");
+    await test.step("https, once the node trusts the certificate of the origin", async () => {
+      const certificate = await serveTLS();
+      // Allowed or not: an https address that proves nothing is no target.
+      await reaches("pull_target_forbidden", "the origin answers, unknown to the node", secure);
+      await restartDaemon(admin, { trust: certificate });
+      await reaches("succeeded", "the daemon is back with its settings", secure);
+      const { name, outcome: state } = await pull(secure);
+      expect(state).toBe("succeeded");
+      expect((await readContent(await readToken(owner, id), name)).toString()).toBe(ORIGIN.body);
+    });
+
+    await test.step("without the permission neither http nor https is left", async () => {
+      await changeNode(admin, { pull_private_allowlist: [] });
+      await reaches("pull_target_forbidden", "the withdrawal reaches the node");
+      expect(await outcome(secure)).toBe("pull_target_forbidden");
+    });
+
+    await test.step("given again, both are back: only the permission was missing", async () => {
+      await changeNode(admin, { pull_private_allowlist: allowed });
+      await reaches("succeeded", "the permission is back");
+      expect(await outcome(secure)).toBe("succeeded");
+    });
   } finally {
     await changeNode(admin, {
       pull_plain_http: before.pull_plain_http ?? "off",
       pull_private_allowlist: before.pull_private_allowlist ?? [],
       pull_max_redirects: before.pull_max_redirects ?? 5,
     });
+    await restartDaemon(admin);
     await stopPrivateOrigin();
   }
 });
