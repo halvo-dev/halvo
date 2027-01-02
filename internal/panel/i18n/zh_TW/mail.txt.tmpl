@@ -1,0 +1,149 @@
+{{/* Built-in Traditional Chinese mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}設定您的 Halvo 帳號{{end}}
+{{define "account_setup.text"}}您好：
+
+我們已在 {{.PanelHost}} 為您建立帳號{{if .ServerName}}，並將您加入伺服器「{{.ServerName}}」{{end}}。
+
+請透過以下連結設定密碼（7 天內有效）：
+{{.Link}}
+
+如果您不清楚為何收到這封郵件，直接忽略即可。
+{{end}}
+{{define "password_reset.subject"}}重設您的 Halvo 密碼{{end}}
+{{define "password_reset.text"}}您好：
+
+我們收到了重設您在 {{.PanelHost}} 的帳號密碼的要求。
+
+請透過以下連結設定新密碼（60 分鐘內有效）：
+{{.Link}}
+
+如果您並未提出這項要求，請忽略這封郵件，您的密碼不會變更。
+{{end}}
+{{define "password_changed.subject"}}您的 Halvo 密碼已變更{{end}}
+{{define "password_changed.text"}}您好：
+
+您在 {{.PanelHost}} 的帳號密碼已變更，所有工作階段均已登出。
+
+如果這不是您本人的操作，請立即重設密碼：
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}您已加入伺服器 {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}您好：
+
+您已加入 {{.PanelHost}} 上的伺服器「{{.ServerName}}」，並獲得 {{.PermissionCount}} 項權限。
+
+開啟伺服器：
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}您已從伺服器 {{.ServerName}} 中移除{{end}}
+{{define "subuser_removed.text"}}您好：
+
+您已無法再存取 {{.PanelHost}} 上的伺服器「{{.ServerName}}」。
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}安裝完成{{else}}安裝失敗{{end}}：{{.ServerName}}{{end}}
+{{define "install_finished.text"}}您好：
+
+伺服器「{{.ServerName}}」安裝{{if .Succeeded}}完成{{else}}失敗{{end}}。
+
+開啟伺服器：
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}重新安裝完成{{else}}重新安裝失敗{{end}}：{{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}您好：
+
+伺服器「{{.ServerName}}」重新安裝{{if .Succeeded}}完成{{else}}失敗{{end}}。
+
+開啟伺服器：
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}備份完成{{else}}備份失敗{{end}}：{{.ServerName}}{{end}}
+{{define "backup_finished.text"}}您好：
+
+伺服器「{{.ServerName}}」的備份{{if .BackupName}}「{{.BackupName}}」{{end}}{{if .Succeeded}}已完成{{else}}失敗{{end}}。
+
+開啟伺服器：
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}還原完成{{else}}還原失敗{{end}}：{{.ServerName}}{{end}}
+{{define "restore_finished.text"}}您好：
+
+伺服器「{{.ServerName}}」{{if .BackupName}}從備份「{{.BackupName}}」{{end}}還原{{if .Succeeded}}完成{{else}}失敗{{end}}。
+
+開啟伺服器：
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}轉移完成{{else}}轉移失敗{{end}}：{{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}您好：
+
+伺服器「{{.ServerName}}」轉移至其他節點{{if .Succeeded}}完成{{else}}失敗{{end}}。
+
+開啟伺服器：
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Halvo 測試郵件{{end}}
+{{define "test.text"}}您好：
+
+這是來自 {{.PanelHost}} 的測試郵件。郵件寄送功能運作正常。
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}驗證器應用程式{{else if eq .FactorKind "email"}}電子郵件驗證碼{{else if eq .FactorKind "passkey"}}通行密鑰{{else}}第二重驗證{{end}}{{end}}
+{{define "email_mfa_code.subject"}}您的 Halvo {{if eq .Purpose "sudo"}}確認碼{{else}}登入驗證碼{{end}}{{end}}
+{{define "email_mfa_code.text"}}您好：
+
+您在 {{.PanelHost}} 上{{if eq .Purpose "sudo"}}確認敏感變更{{else}}登入{{end}}所需的驗證碼為：
+
+{{.Code}}
+
+驗證碼 10 分鐘內有效，且只能使用一次。請勿將驗證碼告訴任何人。
+如果您並未要求驗證碼，可能有人知道您的密碼，請變更密碼。
+{{end}}
+{{define "recovery_code_used.subject"}}有一組 Halvo 復原碼已被使用{{end}}
+{{define "recovery_code_used.text"}}您好：
+
+您在 {{.PanelHost}} 的帳號剛才使用了一組復原碼。每組復原碼只能使用一次。
+
+如果這不是您本人的操作，請立即變更密碼並建立新的復原碼：
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}有一個 Halvo 通行密鑰已遭封鎖{{end}}
+{{define "passkey_suspect.text"}}您好：
+
+有人嘗試使用您的一個通行密鑰登入 {{.PanelHost}}，但已遭拒絕：該通行密鑰回報的計數器數值顯示它可能已被複製。該通行密鑰已標記為可疑，無法再使用。
+
+請檢查您的通行密鑰，並移除可疑的項目：
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}您的 Halvo 帳號已新增第二重驗證{{end}}
+{{define "factor_added.text"}}您好：
+
+{{template "factor_name" .}}已新增為您在 {{.PanelHost}} 的帳號的第二重驗證方式。
+
+如果這不是您本人的操作，請立即變更密碼並檢查帳號安全性：
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}您的 Halvo 帳號已移除一項第二重驗證{{end}}
+{{define "factor_removed.text"}}您好：
+
+{{template "factor_name" .}}已從您在 {{.PanelHost}} 的帳號的第二重驗證方式中移除。
+
+如果這不是您本人的操作，請立即變更密碼並檢查帳號安全性：
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}確認您的新 Halvo 電子郵件地址{{end}}
+{{define "email_change_confirm.text"}}您好：
+
+有人將這個地址設為 {{.PanelHost}} 上某個帳號的新電子郵件地址。
+
+請透過以下連結確認變更（24 小時內有效）：
+{{.Link}}
+
+如果您並未提出這項要求，請忽略這封郵件，不會有任何變更。
+{{end}}
+{{define "email_change_notice.subject"}}我們收到變更您 Halvo 電子郵件地址的要求{{end}}
+{{define "email_change_notice.text"}}您好：
+
+我們收到要求，要將您在 {{.PanelHost}} 的帳號的電子郵件地址變更{{if .NewAddress}}為 {{.NewAddress}}{{end}}。新地址完成確認後，變更才會生效。
+
+如果這不是您本人的操作，請立即重設密碼：
+{{.Link}}
+{{end}}

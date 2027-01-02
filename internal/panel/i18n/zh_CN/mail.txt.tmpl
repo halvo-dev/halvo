@@ -3,12 +3,12 @@ bodies are text/template; every value is allowlisted template data. */}}
 {{define "account_setup.subject"}}设置您的 Halvo 账户{{end}}
 {{define "account_setup.text"}}您好！
 
-我们已在 {{.PanelHost}} 上为您创建账户{{if .ServerName}}，并已将您添加到服务器“{{.ServerName}}”{{end}}。
+已在 {{.PanelHost}} 上为您创建账户{{if .ServerName}}，并将您添加到服务器“{{.ServerName}}”{{end}}。
 
 请通过以下链接设置密码（7 天内有效）：
 {{.Link}}
 
-如果您对此邮件并不知情，忽略即可。
+如果您并不知晓此事，忽略本邮件即可。
 {{end}}
 {{define "password_reset.subject"}}重置您的 Halvo 密码{{end}}
 {{define "password_reset.text"}}您好！
@@ -18,7 +18,7 @@ bodies are text/template; every value is allowlisted template data. */}}
 请通过以下链接设置新密码（60 分钟内有效）：
 {{.Link}}
 
-如果这不是您本人的请求，忽略此邮件即可，您的密码不会改变。
+如果这不是您本人的请求，忽略本邮件即可，您的密码不会改变。
 {{end}}
 {{define "password_changed.subject"}}您的 Halvo 密码已更改{{end}}
 {{define "password_changed.text"}}您好！
@@ -68,7 +68,7 @@ bodies are text/template; every value is allowlisted template data. */}}
 {{define "restore_finished.subject"}}{{if .Succeeded}}恢复完成{{else}}恢复失败{{end}}：{{.ServerName}}{{end}}
 {{define "restore_finished.text"}}您好！
 
-服务器“{{.ServerName}}”{{if .BackupName}}从备份“{{.BackupName}}”{{end}}恢复{{if .Succeeded}}完成{{else}}失败{{end}}。
+服务器“{{.ServerName}}”上的备份{{if .BackupName}}“{{.BackupName}}”{{end}}恢复{{if .Succeeded}}完成{{else}}失败{{end}}。
 
 打开服务器：
 {{.Link}}
@@ -76,7 +76,7 @@ bodies are text/template; every value is allowlisted template data. */}}
 {{define "transfer_finished.subject"}}{{if .Succeeded}}迁移完成{{else}}迁移失败{{end}}：{{.ServerName}}{{end}}
 {{define "transfer_finished.text"}}您好！
 
-服务器“{{.ServerName}}”迁移到另一节点的操作{{if .Succeeded}}已完成{{else}}失败{{end}}。
+服务器“{{.ServerName}}”迁移到其他节点的操作{{if .Succeeded}}已完成{{else}}失败{{end}}。
 
 打开服务器：
 {{.Link}}
@@ -97,7 +97,7 @@ bodies are text/template; every value is allowlisted template data. */}}
 验证码 10 分钟内有效，且只能使用一次。请勿将其透露给任何人。
 如果这不是您本人的请求，可能有人知道了您的密码，请更改密码。
 {{end}}
-{{define "recovery_code_used.subject"}}您的一个 Halvo 恢复代码已被使用{{end}}
+{{define "recovery_code_used.subject"}}有一个 Halvo 恢复代码已被使用{{end}}
 {{define "recovery_code_used.text"}}您好！
 
 您在 {{.PanelHost}} 上的账户刚刚使用了一个恢复代码。每个恢复代码只能使用一次。
@@ -105,7 +105,7 @@ bodies are text/template; every value is allowlisted template data. */}}
 如果这不是您本人的操作，请立即更改密码并生成新的恢复代码：
 {{.Link}}
 {{end}}
-{{define "passkey_suspect.subject"}}您的一个 Halvo 通行密钥已被阻止使用{{end}}
+{{define "passkey_suspect.subject"}}有一个 Halvo 通行密钥已被阻止使用{{end}}
 {{define "passkey_suspect.text"}}您好！
 
 有人使用您的一个通行密钥登录 {{.PanelHost}}，但登录已被拒绝：该通行密钥报告的计数器值表明它可能已被复制。该通行密钥已被标记为可疑，无法继续使用。
@@ -132,18 +132,18 @@ bodies are text/template; every value is allowlisted template data. */}}
 {{define "email_change_confirm.subject"}}确认您的新 Halvo 邮箱地址{{end}}
 {{define "email_change_confirm.text"}}您好！
 
-此地址已被填写为 {{.PanelHost}} 上某个账户的新邮箱地址。
+有人将此地址填写为 {{.PanelHost}} 上某个账户的新邮箱地址。
 
 请通过以下链接确认更改（24 小时内有效）：
 {{.Link}}
 
-如果这不是您本人的请求，忽略此邮件即可，不会有任何更改。
+如果这不是您本人的请求，忽略本邮件即可，不会有任何更改。
 {{end}}
-{{define "email_change_notice.subject"}}收到更改您的 Halvo 邮箱地址的请求{{end}}
+{{define "email_change_notice.subject"}}有人请求更改您的 Halvo 邮箱地址{{end}}
 {{define "email_change_notice.text"}}您好！
 
-我们收到了将您在 {{.PanelHost}} 上的账户邮箱地址更改{{if .NewAddress}}为 {{.NewAddress}} {{end}}的请求。新地址完成确认后，更改才会生效。
+我们收到了将您在 {{.PanelHost}} 上的账户邮箱地址更改{{if .NewAddress}}为 {{.NewAddress}} {{end}}的请求。新地址确认后，更改才会生效。
 
-如果这不是您本人的操作，请立即重置密码：
+如果这不是您本人的请求，请立即重置密码：
 {{.Link}}
 {{end}}
