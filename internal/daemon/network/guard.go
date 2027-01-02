@@ -179,6 +179,8 @@ type Guard struct {
 	bridge      BridgeStatus
 	bridgeKnown bool
 	mtuFailed   mtuFailure
+	// tableFault is why the last refresh could not write the table, empty if it did.
+	tableFault string
 }
 
 func (g *Guard) logger() *slog.Logger {
@@ -753,7 +755,11 @@ func (g *Guard) refresh(ctx context.Context) error {
 	// guard becomes verified only when the generation it installed is still
 	// the desired one, otherwise it writes again (review X1).
 	for range refreshAttempts {
-		if err := g.apply(ctx); err != nil {
+		err := g.apply(ctx)
+		if err == nil || (ctx.Err() == nil && !interrupted(err)) {
+			g.tableResult(err)
+		}
+		if err != nil {
 			return err
 		}
 		// The network may be another one by now, with another gateway.

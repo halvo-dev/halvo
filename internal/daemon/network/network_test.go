@@ -115,6 +115,8 @@ type fakeNFT struct {
 	// failApplies makes that many applies fail while the installed table
 	// stays as it is (a transient nft failure).
 	failApplies int
+	// refused, when set, is the error of every apply.
+	refused error
 	// beforeApply, when set, runs at the start of the next apply without
 	// the lock held (it can pause the apply); it is cleared when taken.
 	beforeApply func()
@@ -132,6 +134,9 @@ func (f *fakeNFT) Apply(_ context.Context, script string) error {
 	defer f.mu.Unlock()
 	if f.missing {
 		return ErrUnavailable
+	}
+	if f.refused != nil {
+		return f.refused
 	}
 	if f.failApplies > 0 {
 		f.failApplies--

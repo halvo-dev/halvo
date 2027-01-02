@@ -27,8 +27,9 @@ const (
 	// BridgeFailed: the network cannot get this MTU, for the Reason. It keeps the
 	// one it has, and halvod tries again after BridgeRetry.
 	BridgeFailed BridgeState = "failed"
-	// BridgeUnusable: there is no network, or one with other settings, for the
-	// Reason. No server starts, and there is no MTU to speak of.
+	// BridgeUnusable: there is no network, or one with other settings, or its
+	// table cannot be written, for the Reason. No server starts, and there is no
+	// MTU to speak of.
 	BridgeUnusable BridgeState = "unusable"
 )
 
@@ -64,11 +65,17 @@ func (g *Guard) Bridge() (s BridgeStatus, ok bool) {
 	return g.bridge, g.bridgeKnown
 }
 
-// setBridge records the state for the network n, which servers may use. The
-// caller holds the network lock.
+// setBridge records the state for the network n, which servers may use once it
+// has its table. The caller holds the network lock.
 func (g *Guard) setBridge(n *NetworkInfo) {
 	g.replacing = false
 	g.mu.Lock()
+	if g.tableFault != "" {
+		s := BridgeStatus{State: BridgeUnusable, Want: g.Config.MTU, Reason: g.tableFault}
+		g.mu.Unlock()
+		g.reportBridge(s)
+		return
+	}
 	s := BridgeStatus{MTU: n.MTU, Want: g.Config.MTU}
 	switch {
 	case n.MTUSetting == s.Want:
@@ -94,6 +101,21 @@ func (g *Guard) bridgeUnusable(err error) {
 	g.subnets = SubnetState{Fix: fix}
 	g.mu.Unlock()
 	g.reportBridge(BridgeStatus{State: BridgeUnusable, Want: g.config().MTU, Reason: reason})
+}
+
+// tableResult records whether the table could be written. Without it no server
+// starts, whatever the network is like. The check of the network that follows a
+// written table clears the state.
+func (g *Guard) tableResult(err error) {
+	g.mu.Lock()
+	g.tableFault = ""
+	if err != nil {
+		g.tableFault = err.Error()
+	}
+	g.mu.Unlock()
+	if err != nil {
+		g.reportBridge(BridgeStatus{State: BridgeUnusable, Want: g.config().MTU, Reason: err.Error()})
+	}
 }
 
 // reasonOf takes the fix from an error about the subnets.

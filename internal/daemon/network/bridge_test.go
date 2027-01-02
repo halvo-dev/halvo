@@ -693,3 +693,28 @@ func TestAttackRecreatedBridgeInAnotherNamespace(t *testing.T) {
 		b.want("the interface is here", BridgeStatus{MTU: 1400, Want: 1400}, 0, 1400)
 	})
 }
+
+// A table that cannot be written is a state of its own, with the reason, for as
+// long as it lasts: the checks of the network in between do not hide it.
+func TestTheBridgeWithoutItsTable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := &bridgeTest{T: t}
+		b.g, b.d, b.n, b.q = guard()
+		b.g.OnBridge = func(s BridgeStatus) { b.reports = append(b.reports, s) }
+		b.n.refused = errors.New("network: no module")
+		if _, _, err := b.g.Start(t.Context(), ""); !errors.Is(err, b.n.refused) {
+			t.Fatal(err)
+		}
+		b.wantNone("at the start", "no module")
+		b.run(time.Minute)
+		b.wantNone("a minute later", "no module")
+		if len(b.reports) != 2 {
+			t.Errorf("reported %+v", b.reports)
+		}
+		b.n.refused = nil
+		b.run(CheckInterval)
+		if got, _ := b.g.Bridge(); got != (BridgeStatus{}) || b.g.Require() != nil || len(b.reports) != 3 {
+			t.Errorf("with the table: %+v, %v, reported %+v", got, b.g.Require(), b.reports)
+		}
+	})
+}
