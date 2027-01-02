@@ -179,7 +179,7 @@ test("the setup follows the language chosen in it, without the other texts", asy
   await page.goto("/setup?mock=setup");
   await page.getByLabel("Setup code").fill("ABCD-EFGH-2345");
   await page.getByRole("button", { name: "Start the setup" }).click();
-  await page.getByRole("radio", { name: "Deutsch" }).check();
+  await page.locator("main select").first().selectOption("de");
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
   await expect(page.getByRole("button", { name: "Weiter", exact: true })).toBeVisible();
   const shown = await page

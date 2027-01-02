@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll } from "./axe";
+import { chooseLanguage } from "./helpers";
 
 const SERVER = "/servers/srv_01jd0000000000000000000001";
 
@@ -79,7 +80,7 @@ for (const scheme of ["dark", "light"] as const) {
     // Long German labels and verification instructions also reflow at 320 CSS px.
     await page.getByRole("button", { name: "Open navigation" }).click();
     await page.getByRole("button", { name: "User menu" }).click();
-    await page.getByRole("menuitemradio", { name: "Deutsch" }).click();
+    await chooseLanguage(page, "Deutsch");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(

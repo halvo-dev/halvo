@@ -19,6 +19,7 @@ import type {
   Schemas,
   User,
 } from "@/lib/api";
+import { isLocale } from "@/lib/i18n";
 import { compatKeyParts, compatScopesAccepted } from "@/mocks/api-keys-compat";
 import { json, onDelete, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { MOCK_SSH_KEYS, parseMockSshKey, sshFingerprint } from "@/mocks/ssh-keys";
@@ -79,14 +80,16 @@ export interface AuthMockState {
 type AccountSettings = Pick<Account, "timezone" | "language" | "preferences" | "security_notices">;
 
 /**
- * The mock account speaks the browser's language (German for a de-* browser),
- * so the German reflow runs stay German now that the account's language wins
- * at session start (SPEC-0013 D16, TASK-0125).
+ * The mock account speaks the browser's language (German for a de-* browser,
+ * another language of the panel for its exact tag), so the runs in a language
+ * stay in it now that the account's language wins at session start
+ * (SPEC-0013 D16, TASK-0125). The pseudo-locales read English.
  */
 function browserLanguage(): AccountSettings["language"] {
-  return typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("de")
-    ? "de"
-    : "en";
+  if (typeof navigator === "undefined") return "en";
+  const spoken = navigator.language;
+  if (spoken.toLowerCase().startsWith("de")) return "de";
+  return isLocale(spoken) ? spoken : "en";
 }
 
 const DEFAULT_SETTINGS: AccountSettings = {

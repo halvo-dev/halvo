@@ -3,7 +3,7 @@
 // WebKit and Firefox (playwright.config.ts) and fails on any CSP violation.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
-import { recordCspViolations } from "./helpers";
+import { chooseLanguage, recordCspViolations } from "./helpers";
 
 const SERVER = "/servers/srv_01jd0000000000000000000001";
 const EDIT = `${SERVER}/files/edit`;
@@ -169,12 +169,15 @@ test.describe("editor in a shadow root (AC-42)", () => {
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.type("view-distance=12");
     await page.getByRole("button", { name: "User menu" }).click();
-    await page.getByRole("menuitemradio", { name: "Deutsch" }).click();
+    await chooseLanguage(page, "Deutsch");
     await expect(content).toHaveAttribute("aria-label", "Inhalt von server.properties");
     await expect(content).toContainText("view-distance=12");
     await expect(page.getByText("Ungespeicherte Änderungen")).toBeVisible();
-    // The language items keep the modal menu open; its backdrop takes the next
-    // outside click (TASK-0253: the menu now sits in the sticky header's layer).
+    // The language items keep the modal menu and the list in it open; its backdrop
+    // takes the next outside click (TASK-0253: the menu now sits in the sticky
+    // header's layer). Escape closes the list, then the menu.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toBeHidden();
     await content.click();
