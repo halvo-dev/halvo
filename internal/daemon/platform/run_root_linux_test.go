@@ -24,6 +24,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/gen/proto/halvo/daemon/v1/daemonv1connect"
 	"github.com/halvo/halvo/internal/daemon/backup"
+	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/enroll"
 	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
@@ -87,9 +88,9 @@ func freeAddresses(t *testing.T, n int) []string {
 
 // The whole daemon with NodeLink v1.13: it starts with the listeners of its last
 // settings, moves them with the answer to its Hello, tells the panel the new
-// ports with the next one and reports what became of the settings. The MTU of the
-// halvo network waits, here because the test has no firewall to verify: the
-// report has the one in force, and the doctor can read what is waiting.
+// ports with the next one and reports what became of the settings. The test has no
+// nft, so no server could start: the report has no MTU of the halvo network, and
+// the doctor can read why.
 //
 // The store it finds is that of an earlier enrollment with a higher number: the
 // panel was restored from a dump before it. halvod doctor and halvod maintenance
@@ -122,7 +123,7 @@ func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeploym
 		if name != network.BridgeName {
 			return fmt.Errorf("the daemon looks for the interface %q", name)
 		}
-		return nil // else there is no network that servers can use, and no MTU to report
+		return nil // the network itself is fine
 	}
 	archiveGroups = backup.ArchiveGroups{Root: t.TempDir()}
 	newBackups = func(ctx context.Context, o backup.Options) (*backup.Service, error) {
@@ -276,8 +277,9 @@ func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeploym
 			for _, row := range r.GetDaemonSettings() {
 				rows[row.GetKey()] = row.GetValue()
 			}
-			if rows["listen"] != addresses[2] || rows["sftp_listen"] != "" || rows["log_max_file"] != "5" || rows["bridge_mtu"] != "0" {
-				t.Fatalf("in force %v", rows)
+			mtu, usable := rows["bridge_mtu"]
+			if rows["listen"] != addresses[2] || rows["sftp_listen"] != "" || rows["log_max_file"] != "5" || usable {
+				t.Fatalf("in force %v, with the MTU %q: %t", rows, mtu, usable)
 			}
 			reported = true
 		case <-deadline:
@@ -316,7 +318,7 @@ func runAppliesTheDaemonSettings(t *testing.T, deployment daemonv1.DaemonDeploym
 			t.Errorf("%s is still open", address)
 		}
 	}
-	if check, ok := bridgeCheck(dirs["state"]); !ok || !strings.Contains(check.Detail, "want the MTU 1400") {
+	if check, ok := bridgeCheck(dirs["state"]); !ok || check.ID != "bridge_network" || check.Status != doctor.Failed || !strings.Contains(check.Detail, "no server on this node starts") {
 		t.Errorf("the doctor: %+v", check)
 	}
 	// Task: TASK-0584 AC-03
