@@ -27,6 +27,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/network/nfttest"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/runtime/docker/dockertest"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/moby/moby/client"
 	"golang.org/x/sys/unix"
@@ -1043,6 +1044,8 @@ func (n *portNode) bridgeAddrs(t *testing.T, id string) (netip.Addr, netip.Addr)
 
 func restartDocker(t *testing.T, r *Runtime) {
 	t.Helper()
+	// The containers of a test in another package do not survive this.
+	defer dockertest.LockRestart(t)()
 	before := strings.TrimSpace(sh(t, "systemctl", "show", "-p", "MainPID", "--value", "docker"))
 	// Several restarts in a row would hit systemd's start limit.
 	sh(t, "systemctl", "reset-failed", "docker.service", "docker.socket")
