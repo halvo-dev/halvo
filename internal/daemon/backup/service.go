@@ -400,6 +400,10 @@ func (s *Service) execute(parent context.Context, c *store.Command, access *daem
 	if c.Action == "download" && errors.Is(ctx.Err(), context.DeadlineExceeded) && !time.Now().Before(c.Backup.Deadline) {
 		c.Backup.LeaseEndKind = daemonv1.LeaseEventKind_LEASE_EVENT_KIND_KILLED_AT_DEADLINE
 	}
+	// A management command that only reads is a reader of its repository. It still
+	// takes the place of the node's one writer, so that the node never runs more
+	// restic processes beside the downloads than before.
+	reader := repositoryReader(c) || m.ReadsRepository
 	if access.GetKind() == daemonv1.RepositoryKind_REPOSITORY_KIND_NODE_LOCAL && !repositoryReader(c) {
 		select {
 		case s.localWriter <- struct{}{}:
@@ -420,11 +424,11 @@ func (s *Service) execute(parent context.Context, c *store.Command, access *daem
 		}
 	}
 	s.mu.Lock()
-	if s.transferHolds[c.Backup.RepositoryID] || (repositoryReader(c) && s.exclusive[c.Backup.RepositoryID]) || (!repositoryReader(c) && (s.active[c.Backup.RepositoryID] != "" || (c.Action == "backup-management" && s.readers[c.Backup.RepositoryID] > 0))) {
+	if s.transferHolds[c.Backup.RepositoryID] || (reader && s.exclusive[c.Backup.RepositoryID]) || (!reader && (s.active[c.Backup.RepositoryID] != "" || (c.Action == "backup-management" && s.readers[c.Backup.RepositoryID] > 0))) {
 		s.mu.Unlock()
 		return s.terminal(c, runtime.Failure("backup_repository_busy"))
 	}
-	if repositoryReader(c) {
+	if reader {
 		s.readers[c.Backup.RepositoryID]++
 	} else {
 		s.active[c.Backup.RepositoryID] = c.ID
@@ -433,7 +437,7 @@ func (s *Service) execute(parent context.Context, c *store.Command, access *daem
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		if repositoryReader(c) {
+		if reader {
 			s.readers[c.Backup.RepositoryID]--
 		} else {
 			delete(s.active, c.Backup.RepositoryID)

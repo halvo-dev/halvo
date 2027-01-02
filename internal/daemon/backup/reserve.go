@@ -209,7 +209,7 @@ func syncDir(repo *os.Root, dir string) error {
 }
 
 // dropStaleLocks removes the locks that a killed restic left behind once no
-// download reads the repository: then nobody holds one of those that were there
+// command reads the repository: then nobody holds one of those that were there
 // when it was killed. restic itself keeps them for half an hour, because the
 // process ID in them is always in use in the namespaces of the sandbox. The
 // caller holds mu.

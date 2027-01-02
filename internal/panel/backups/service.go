@@ -219,7 +219,8 @@ func (s *Service) open(identity string, value []byte) (secret.Secret, error) {
 	return keys.Open(s.Master, identity, value)
 }
 
-// JobArgs contains identifiers only. Secrets are loaded and decrypted inside the
+// JobArgs contains identifiers only, and for opScanOpenAttempt what a listing
+// said about a snapshot. Secrets are loaded and decrypted inside the
 // worker and never serialized into River's args, metadata, or errors.
 type JobArgs struct {
 	Operation    string `json:"operation" river:"unique"`
@@ -231,6 +232,10 @@ type JobArgs struct {
 	// BackupIDs is the closed set of a forget_transferred job (CommandID is
 	// its transfer).
 	BackupIDs []string `json:"backup_ids,omitempty"`
+	// SnapshotTime and SnapshotTags belong to the snapshot of an
+	// opScanOpenAttempt job (CommandID is its ID).
+	SnapshotTime time.Time `json:"snapshot_time,omitzero"`
+	SnapshotTags []string  `json:"snapshot_tags,omitempty"`
 }
 
 // Kind implements river.JobArgs.

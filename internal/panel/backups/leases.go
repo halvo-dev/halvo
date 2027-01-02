@@ -32,6 +32,10 @@ type Lease struct {
 	// awaits its build, which would otherwise settle as backup_repository_busy
 	// (D113, TASK-0234).
 	YieldToAdmitted bool
+	// NodeRead marks a "check" lease of a command of the node that only reads
+	// the repository (nodeReadTx). Restore is the restore that waits for it.
+	NodeRead bool
+	Restore  string
 }
 
 // heldError is the busy answer of a repository that a lease, an exclusive
@@ -126,6 +130,11 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 		if err := s.checkSharedAdmissionTx(ctx, tx, l.RepositoryID); err != nil {
 			return "", err
 		}
+		if l.NodeRead {
+			if err := s.nodeReadTx(ctx, tx, l); err != nil {
+				return "", err
+			}
+		}
 	}
 	if l.ID == "" {
 		l.ID = ids.New(ids.RepositoryLease)
@@ -134,6 +143,62 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 	_, err := tx.Exec(ctx, `INSERT INTO backups.repository_leases(id,repository_id,kind,node_id,epoch,attempt_id,max_duration_seconds,command_expires_at,state,created_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9)`, l.ID, l.RepositoryID, l.Kind, l.NodeID, l.Epoch, l.AttemptID, int64(l.Duration/time.Second), l.CommandExpiresAt, s.Clock.Now())
 	return l.ID, err
+}
+
+// implicitRead is the condition for a lease l of a node's command that only
+// reads. The panel's own reads (beginRead) have the kind "check", too, but no
+// command.
+const implicitRead = `(l.kind='check' AND EXISTS(SELECT 1 FROM backups.management_commands m WHERE m.command_id=l.attempt_id AND m.lease_id=l.id))`
+
+// nodeReadTx admits a command of the node that only reads the repository: a
+// scan, a measurement or the size of a restore (TASK-0774). It shares the
+// repository with downloads, and a backup or a restore may start beside it. The
+// caller holds the repository row.
+//
+// It does not start beside a backup or a restore that already has its lease. The
+// node runs these one after the other, and the few minutes of the read would run
+// out in the queue. The restore that asks for its own size does not count.
+//
+// Routine work also waits for another read, for every admitted operation and for
+// a digest build.
+// The size of a restore goes before a digest build instead, which is stopped.
+func (s *Service) nodeReadTx(ctx context.Context, tx pgx.Tx, l Lease) error {
+	if err := managementInPlaceTx(ctx, tx, l.RepositoryID, l.NodeID); err != nil {
+		return err
+	}
+	var kind string
+	err := tx.QueryRow(ctx, `SELECT l.kind FROM backups.repository_leases l WHERE l.repository_id=$1 AND `+blockingLease+`
+ AND (l.kind='backup' OR l.kind='restore' AND l.attempt_id<>$3 OR $4 AND `+implicitRead+`) ORDER BY l.id LIMIT 1`, l.RepositoryID, s.Clock.Now(), l.Restore, l.YieldToAdmitted).Scan(&kind)
+	if err == nil {
+		return held(l.RepositoryID, leaseBy(kind))
+	}
+	if !db.IsNoRows(err) {
+		return err
+	}
+	if l.YieldToAdmitted {
+		admitted, err := s.admittedTx(ctx, tx, l.RepositoryID)
+		if err != nil {
+			return err
+		}
+		if admitted {
+			return held(l.RepositoryID, "admitted_operation")
+		}
+	}
+	var building bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.digest_builds g JOIN backups.operation_commands c ON c.operation='download' AND c.operation_id=g.download_id JOIN backups.repository_leases l ON l.id=c.lease_id
+ WHERE l.repository_id=$1 AND `+blockingLease+`)`, l.RepositoryID, s.Clock.Now()).Scan(&building); err != nil || !building {
+		return err
+	}
+	if l.YieldToAdmitted {
+		return held(l.RepositoryID, "digest_build")
+	}
+	// A build beside the download of a user cannot be stopped; the size is
+	// measured beside both.
+	alone, err := s.digestBuildAloneTx(ctx, tx, l.RepositoryID)
+	if err != nil || !alone {
+		return err
+	}
+	return &digestHeldError{held(l.RepositoryID, "digest_build"), l.RepositoryID}
 }
 
 // admittedTx reports whether an admitted backup, restore, download or
@@ -227,18 +292,20 @@ func (s *Service) ApplyLeaseEventTx(ctx context.Context, tx pgx.Tx, node string,
 	if e == nil || seq < 1 || e.GetEpoch() > math.MaxInt64 || e.GetEpoch() != uint64(epoch) || !e.GetAt().IsValid() {
 		return validation("/lease")
 	}
-	// The event of an implicit management lease has no lease ID.
+	// The event of an implicit lease, which the command of a node has, has no
+	// lease ID.
 	if !ids.Valid(ids.BackupRepository, e.GetRepositoryId()) || !ValidAttemptID(e.GetAttemptId()) || e.GetLeaseId() != "" && !ids.Valid(ids.RepositoryLease, e.GetLeaseId()) {
 		return validation("/lease")
 	}
 	var id, repo, kind, state string
+	var implicit bool
 	var duration int64
 	var expiry time.Time
 	var confirmed *time.Time
-	// Implicit management leases are identified by cmd_ attempt. Explicit leases
+	// Implicit leases are identified by cmd_ attempt. Explicit leases
 	// must match both the supplied ID and attempt, never an arbitrary repository.
-	err := tx.QueryRow(ctx, `SELECT id,repository_id,kind,state,max_duration_seconds,command_expires_at,confirmed_deadline FROM backups.repository_leases
- WHERE node_id=$1 AND epoch=$2 AND attempt_id=$3 AND repository_id=$4 AND (id=$5 OR kind='management')`, node, epoch, e.GetAttemptId(), e.GetRepositoryId(), e.GetLeaseId()).Scan(&id, &repo, &kind, &state, &duration, &expiry, &confirmed)
+	err := tx.QueryRow(ctx, `SELECT * FROM (SELECT l.id,l.repository_id,l.kind,l.state,l.kind='management' OR `+implicitRead+` implicit,l.max_duration_seconds,l.command_expires_at,l.confirmed_deadline FROM backups.repository_leases l
+ WHERE l.node_id=$1 AND l.epoch=$2 AND l.attempt_id=$3 AND l.repository_id=$4) l WHERE l.id=$5 OR l.implicit`, node, epoch, e.GetAttemptId(), e.GetRepositoryId(), e.GetLeaseId()).Scan(&id, &repo, &kind, &state, &implicit, &duration, &expiry, &confirmed)
 	if db.IsNoRows(err) {
 		return nil
 	}
@@ -278,7 +345,7 @@ func (s *Service) ApplyLeaseEventTx(ctx context.Context, tx pgx.Tx, node string,
 		// nanoseconds, including when echoing a pre-upgrade command envelope.
 		d := e.GetDeadline().AsTime().Truncate(time.Microsecond)
 		latest := expiry.Add(time.Duration(duration) * time.Second)
-		if kind == "management" {
+		if implicit {
 			latest = expiry
 		}
 		if d.After(latest.Truncate(time.Microsecond)) || confirmed != nil && !confirmed.Truncate(time.Microsecond).Equal(d) {
