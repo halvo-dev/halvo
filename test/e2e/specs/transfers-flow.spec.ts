@@ -968,6 +968,7 @@ async function snapshotsOnNode2(n: SecondNode, ids: readonly string[]): Promise<
 // chosen after the commit. The flow above has the transfer without a choice.
 //
 // Task: TASK-0771 AC-01
+// AC: SPEC-0011 AC-12
 test("D51: a server moves with a choice of its node-local backups; the chosen ones restore on the target, the others are deleted there", async ({
   run: state,
 }) => {
