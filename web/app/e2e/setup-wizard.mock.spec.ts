@@ -373,8 +373,10 @@ test.describe("keyboard only", () => {
 
     // Language: focus moves from the code form to the first step (WCAG 2.4.3).
     await expect(page.getByRole("heading", { name: "Language", level: 2 })).toBeFocused();
-    await page.getByRole("radio", { name: "English" }).focus();
-    await page.keyboard.press("Space");
+    const language = page.locator("main select").first();
+    await language.focus();
+    await page.keyboard.type("Eng");
+    await expect(language).toHaveValue("en");
     await pressButton(page, "Continue");
 
     // Instance: no domain keeps the self-signed certificate.

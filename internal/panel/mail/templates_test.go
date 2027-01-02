@@ -3,6 +3,7 @@ package mail_test
 import (
 	"errors"
 	"io"
+	"maps"
 	"mime"
 	"mime/multipart"
 	netmail "net/mail"
@@ -38,7 +39,8 @@ func data(t *testing.T, m map[string]any) []byte {
 	return raw
 }
 
-// D13, D14: every template renders in EN and DE, with a subject and a text
+// D13, D14: every template renders in every translated
+// language, with a subject and a text
 // and HTML body; German copy uses the formal "Sie" (2026-11-25).
 func TestTemplatesRender(t *testing.T) {
 	r := renderer(t)
@@ -59,7 +61,11 @@ func TestTemplatesRender(t *testing.T) {
 			if err != nil {
 				t.Fatal(name, loc, err)
 			}
-			if out.Subject == "" || strings.TrimSpace(out.Text) == "" || !strings.Contains(out.HTML, `<html lang="`+loc+`">`) {
+			root := `<html lang="` + loc + `">`
+			if loc == "ar" {
+				root = `<html lang="ar" dir="rtl">`
+			}
+			if out.Subject == "" || strings.TrimSpace(out.Text) == "" || !strings.Contains(out.HTML, root) {
 				t.Fatalf("%s/%s: %+v", name, loc, out)
 			}
 			if strings.Contains(out.Text, "<no value>") || strings.Contains(out.HTML, "<no value>") {
@@ -124,6 +130,7 @@ func TestAuthTemplates(t *testing.T) {
 		if d.NewAddress != "" {
 			t.Fatalf("an invalid address reached the notice: %q", d.NewAddress)
 		}
+		kinds := map[string]bool{} // each kind has words of its own, in every language
 		for kind, want := range map[string]map[string]string{
 			"totp": {"en": "authenticator app", "de": "Authenticator-App"}, "email": {"en": "Email codes", "de": "Code per E-Mail"},
 			"passkey": {"en": "passkey", "de": "Passkey"}, "bogus": {"en": "A second factor", "de": "Ein zweiter Faktor"},
@@ -131,10 +138,14 @@ func TestAuthTemplates(t *testing.T) {
 			for _, name := range []string{"factor_added", "factor_removed"} {
 				d, _ := r.Data(name, loc, data(t, map[string]any{"factor_kind": kind}), secret.Secret{})
 				out, _ := r.Render(name, loc, d)
+				kinds[name+out.HTML] = true
 				if !strings.Contains(out.HTML, want[loc]) || d.Link != "https://panel.example.test/base/account/security" {
 					t.Fatalf("%s %s/%s: %s", name, loc, kind, out.HTML)
 				}
 			}
+		}
+		if len(kinds) != 8 {
+			t.Errorf("%s: %d different mails about four kinds of factor, want 8", loc, len(kinds))
 		}
 	}
 }
@@ -317,5 +328,57 @@ func TestRenderInEveryLocale(t *testing.T) {
 	}
 	if _, err := r.Render("test", "xx", mail.TemplateData{}); !errors.Is(err, mail.ErrInvalidMessage) {
 		t.Errorf("an unknown locale rendered: %v", err)
+	}
+}
+
+// A translation carries the same values as the English mail, in the subject,
+// the text and the HTML, and escapes them the same way.
+//
+// Task: TASK-0603 AC-01, TASK-0604 AC-01, TASK-0605 AC-01, TASK-0606 AC-01, TASK-0607 AC-01
+func TestTranslationsKeepTheValues(t *testing.T) {
+	r := renderer(t)
+	server := ids.New(ids.Server)
+	values := []string{
+		"<b>Lobby</b>", "&lt;b&gt;Lobby&lt;/b&gt;", "nightly-7", "4711", "new@example.test", "01234567", "tok-_9",
+		"panel.example.test", `href="https://panel.example.test/base/`, server, "<p", "<a ", "style=",
+	}
+	for _, name := range mail.Templates {
+		tok := secret.New("tok-_9")
+		if name == "email_mfa_code" {
+			tok = secret.New("01234567")
+		}
+		for _, more := range []map[string]any{
+			{"succeeded": true, "purpose": "mfa", "factor_kind": "totp"},
+			{"succeeded": false, "purpose": "sudo", "factor_kind": "email"},
+			{"succeeded": false, "purpose": "mfa", "factor_kind": "passkey"},
+		} {
+			raw := map[string]any{
+				"server_id": server, "server_name": "<b>Lobby</b>", "backup_name": "nightly-7",
+				"permission_count": 4711, "new_address": "new@example.test",
+			}
+			maps.Copy(raw, more)
+			render := func(loc string) map[string]string {
+				t.Helper()
+				d, err := r.Data(name, loc, data(t, raw), tok)
+				if err != nil {
+					t.Fatal(name, loc, err)
+				}
+				out, err := r.Render(name, loc, d)
+				if err != nil {
+					t.Fatal(name, loc, err)
+				}
+				return map[string]string{"subject": out.Subject, "text": out.Text, "html": out.HTML}
+			}
+			english := render("en")
+			for _, loc := range mail.Locales {
+				for part, got := range render(loc) {
+					for _, v := range values {
+						if in, want := strings.Contains(got, v), strings.Contains(english[part], v); in != want {
+							t.Errorf("%s/%s %s: %q there is %t, in English %t: %s", name, loc, part, v, in, want, got)
+						}
+					}
+				}
+			}
+		}
 	}
 }

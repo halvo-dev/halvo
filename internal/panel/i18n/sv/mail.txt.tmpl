@@ -1,0 +1,149 @@
+{{/* Built-in Swedish mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Konfigurera ditt Halvo-konto{{end}}
+{{define "account_setup.text"}}Hej!
+
+Ett konto har skapats åt dig på {{.PanelHost}}{{if .ServerName}} och du har lagts till på servern ”{{.ServerName}}”{{end}}.
+
+Välj ditt lösenord via den här länken (giltig i 7 dagar):
+{{.Link}}
+
+Om du inte väntade dig det här mejlet kan du bortse från det.
+{{end}}
+{{define "password_reset.subject"}}Återställ ditt Halvo-lösenord{{end}}
+{{define "password_reset.text"}}Hej!
+
+En lösenordsåterställning har begärts för ditt konto på {{.PanelHost}}.
+
+Välj ett nytt lösenord via den här länken (giltig i 60 minuter):
+{{.Link}}
+
+Om du inte har begärt detta kan du bortse från mejlet. Ditt lösenord ändras inte.
+{{end}}
+{{define "password_changed.subject"}}Ditt Halvo-lösenord har ändrats{{end}}
+{{define "password_changed.text"}}Hej!
+
+Lösenordet för ditt konto på {{.PanelHost}} har ändrats och alla sessioner har loggats ut.
+
+Om det inte var du som gjorde detta, återställ lösenordet omedelbart:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Du har lagts till på servern {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Hej!
+
+Du har lagts till på servern ”{{.ServerName}}” på {{.PanelHost}}. Antal behörigheter: {{.PermissionCount}}.
+
+Öppna servern:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Du har tagits bort från servern {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Hej!
+
+Du har inte längre åtkomst till servern ”{{.ServerName}}” på {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Installationen är klar{{else}}Installationen misslyckades{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Hej!
+
+Installationen av servern ”{{.ServerName}}” {{if .Succeeded}}är klar{{else}}misslyckades{{end}}.
+
+Öppna servern:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Ominstallationen är klar{{else}}Ominstallationen misslyckades{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Hej!
+
+Ominstallationen av servern ”{{.ServerName}}” {{if .Succeeded}}är klar{{else}}misslyckades{{end}}.
+
+Öppna servern:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Säkerhetskopian är klar{{else}}Säkerhetskopian kunde inte skapas{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Hej!
+
+Säkerhetskopian{{if .BackupName}} ”{{.BackupName}}”{{end}} av servern ”{{.ServerName}}” {{if .Succeeded}}är klar{{else}}kunde inte skapas{{end}}.
+
+Öppna servern:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Återställningen är klar{{else}}Återställningen misslyckades{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Hej!
+
+Återställningen{{if .BackupName}} av säkerhetskopian ”{{.BackupName}}”{{end}} på servern ”{{.ServerName}}” {{if .Succeeded}}är klar{{else}}misslyckades{{end}}.
+
+Öppna servern:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Flytten är klar{{else}}Flytten misslyckades{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Hej!
+
+Flytten av servern ”{{.ServerName}}” till en annan nod {{if .Succeeded}}är klar{{else}}misslyckades{{end}}.
+
+Öppna servern:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Testmejl från Halvo{{end}}
+{{define "test.text"}}Hej!
+
+Det här är ett testmejl från {{.PanelHost}}. E-postleveransen fungerar.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}en autentiseringsapp{{else if eq .FactorKind "email"}}koder via e-post{{else if eq .FactorKind "passkey"}}en passkey{{else}}en andra faktor{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Din Halvo-kod för {{if eq .Purpose "sudo"}}bekräftelse{{else}}inloggning{{end}}{{end}}
+{{define "email_mfa_code.text"}}Hej!
+
+Din kod för att {{if eq .Purpose "sudo"}}bekräfta en känslig ändring{{else}}logga in{{end}} på {{.PanelHost}} är:
+
+{{.Code}}
+
+Koden är giltig i 10 minuter och kan bara användas en gång. Dela den aldrig med någon.
+Om du inte har begärt koden kan någon känna till ditt lösenord. Byt i så fall lösenord.
+{{end}}
+{{define "recovery_code_used.subject"}}En återställningskod för Halvo har använts{{end}}
+{{define "recovery_code_used.text"}}Hej!
+
+En av dina återställningskoder har precis använts för ditt konto på {{.PanelHost}}. Varje kod fungerar bara en gång.
+
+Om det inte var du, byt lösenord och skapa nya återställningskoder omedelbart:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}En passkey för Halvo har spärrats{{end}}
+{{define "passkey_suspect.text"}}Hej!
+
+En inloggning med en av dina passkeys på {{.PanelHost}} nekades: den räknare som din passkey rapporterade tyder på att den kan ha kopierats. Denna passkey är markerad som misstänkt och kan inte användas.
+
+Granska dina passkeys och ta bort den misstänkta:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}En andra faktor har lagts till för ditt Halvo-konto{{end}}
+{{define "factor_added.text"}}Hej!
+
+Följande har lagts till som andra faktor för ditt konto på {{.PanelHost}}: {{template "factor_name" .}}.
+
+Om det inte var du, byt lösenord och granska kontots säkerhet omedelbart:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}En andra faktor har tagits bort från ditt Halvo-konto{{end}}
+{{define "factor_removed.text"}}Hej!
+
+Följande har tagits bort som andra faktor från ditt konto på {{.PanelHost}}: {{template "factor_name" .}}.
+
+Om det inte var du, byt lösenord och granska kontots säkerhet omedelbart:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Bekräfta din nya e-postadress för Halvo{{end}}
+{{define "email_change_confirm.text"}}Hej!
+
+Den här adressen har angetts som ny e-postadress för ett konto på {{.PanelHost}}.
+
+Bekräfta ändringen via den här länken (giltig i 24 timmar):
+{{.Link}}
+
+Om du inte har begärt detta kan du bortse från mejlet. Ingenting ändras.
+{{end}}
+{{define "email_change_notice.subject"}}Byte av e-postadress för ditt Halvo-konto har begärts{{end}}
+{{define "email_change_notice.text"}}Hej!
+
+Ett byte av e-postadress för ditt konto på {{.PanelHost}}{{if .NewAddress}} till {{.NewAddress}}{{end}} har begärts. Ändringen börjar gälla först när den har bekräftats från den nya adressen.
+
+Om det inte var du, återställ lösenordet omedelbart:
+{{.Link}}
+{{end}}

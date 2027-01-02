@@ -1,0 +1,149 @@
+{{/* Built-in Bulgarian mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Настройте своя акаунт в Halvo{{end}}
+{{define "account_setup.text"}}Здравейте,
+
+За Вас беше създаден акаунт в {{.PanelHost}}{{if .ServerName}} и бяхте добавени към сървъра „{{.ServerName}}“{{end}}.
+
+Изберете своя парола чрез тази връзка (валидна 7 дни):
+{{.Link}}
+
+Ако не сте очаквали този имейл, можете да го игнорирате.
+{{end}}
+{{define "password_reset.subject"}}Нулиране на паролата Ви за Halvo{{end}}
+{{define "password_reset.text"}}Здравейте,
+
+Получена е заявка за нулиране на паролата за акаунта Ви в {{.PanelHost}}.
+
+Изберете нова парола чрез тази връзка (валидна 60 минути):
+{{.Link}}
+
+Ако не сте заявили това, можете да игнорирате този имейл; паролата Ви остава непроменена.
+{{end}}
+{{define "password_changed.subject"}}Паролата Ви за Halvo беше променена{{end}}
+{{define "password_changed.text"}}Здравейте,
+
+Паролата за акаунта Ви в {{.PanelHost}} беше променена и всички сесии бяха прекратени.
+
+Ако не сте направили това Вие, незабавно нулирайте паролата си:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Бяхте добавени към сървъра {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Здравейте,
+
+Бяхте добавени към сървъра „{{.ServerName}}“ в {{.PanelHost}}. Брой предоставени разрешения: {{.PermissionCount}}.
+
+Отворете сървъра:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Бяхте премахнати от сървъра {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Здравейте,
+
+Вече нямате достъп до сървъра „{{.ServerName}}“ в {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Инсталирането завърши{{else}}Неуспешно инсталиране{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Здравейте,
+
+Инсталирането на сървъра „{{.ServerName}}“ {{if .Succeeded}}завърши успешно{{else}}беше неуспешно{{end}}.
+
+Отворете сървъра:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Преинсталирането завърши{{else}}Неуспешно преинсталиране{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Здравейте,
+
+Преинсталирането на сървъра „{{.ServerName}}“ {{if .Succeeded}}завърши успешно{{else}}беше неуспешно{{end}}.
+
+Отворете сървъра:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Резервното копие е готово{{else}}Неуспешно резервно копие{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Здравейте,
+
+Създаването на резервното копие{{if .BackupName}} „{{.BackupName}}“{{end}} на сървъра „{{.ServerName}}“ {{if .Succeeded}}завърши успешно{{else}}беше неуспешно{{end}}.
+
+Отворете сървъра:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Възстановяването завърши{{else}}Неуспешно възстановяване{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Здравейте,
+
+Възстановяването{{if .BackupName}} от резервното копие „{{.BackupName}}“{{end}} на сървъра „{{.ServerName}}“ {{if .Succeeded}}завърши успешно{{else}}беше неуспешно{{end}}.
+
+Отворете сървъра:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Прехвърлянето завърши{{else}}Неуспешно прехвърляне{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Здравейте,
+
+Прехвърлянето на сървъра „{{.ServerName}}“ към друг възел {{if .Succeeded}}завърши успешно{{else}}беше неуспешно{{end}}.
+
+Отворете сървъра:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Тестов имейл от Halvo{{end}}
+{{define "test.text"}}Здравейте,
+
+Това е тестов имейл от {{.PanelHost}}. Изпращането на имейли работи.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}приложение за удостоверяване{{else if eq .FactorKind "email"}}кодове по имейл{{else if eq .FactorKind "passkey"}}ключ за достъп{{else}}друг метод за удостоверяване{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Вашият код за {{if eq .Purpose "sudo"}}потвърждение{{else}}вход{{end}} в Halvo{{end}}
+{{define "email_mfa_code.text"}}Здравейте,
+
+Вашият код за {{if eq .Purpose "sudo"}}потвърждаване на важна промяна{{else}}вход{{end}} в {{.PanelHost}} е:
+
+{{.Code}}
+
+Кодът е валиден 10 минути и може да се използва само веднъж. Никога не го споделяйте с никого.
+Ако не сте го заявили Вие, е възможно някой да знае паролата Ви: променете я.
+{{end}}
+{{define "recovery_code_used.subject"}}Използван е код за възстановяване за Halvo{{end}}
+{{define "recovery_code_used.text"}}Здравейте,
+
+Един от Вашите кодове за възстановяване току-що беше използван за акаунта Ви в {{.PanelHost}}. Всеки код работи само веднъж.
+
+Ако не сте били Вие, незабавно променете паролата си и създайте нови кодове за възстановяване:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Блокиран е ключ за достъп за Halvo{{end}}
+{{define "passkey_suspect.text"}}Здравейте,
+
+Опит за вход в {{.PanelHost}} с един от Вашите ключове за достъп беше отхвърлен: ключът подаде стойност на брояча, която подсказва, че може да е бил копиран. Ключът за достъп е отбелязан като подозрителен и не може да се използва.
+
+Прегледайте ключовете си за достъп и премахнете подозрителния:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Добавен е втори фактор към акаунта Ви в Halvo{{end}}
+{{define "factor_added.text"}}Здравейте,
+
+Към акаунта Ви в {{.PanelHost}} беше добавен втори фактор: {{template "factor_name" .}}.
+
+Ако не сте били Вие, незабавно променете паролата си и проверете сигурността на акаунта си:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Премахнат е втори фактор от акаунта Ви в Halvo{{end}}
+{{define "factor_removed.text"}}Здравейте,
+
+От акаунта Ви в {{.PanelHost}} беше премахнат втори фактор: {{template "factor_name" .}}.
+
+Ако не сте били Вие, незабавно променете паролата си и проверете сигурността на акаунта си:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Потвърдете новия си имейл адрес за Halvo{{end}}
+{{define "email_change_confirm.text"}}Здравейте,
+
+Този адрес беше въведен като нов имейл адрес на акаунт в {{.PanelHost}}.
+
+Потвърдете промяната чрез тази връзка (валидна 24 часа):
+{{.Link}}
+
+Ако не сте заявили това, можете да игнорирате този имейл; нищо няма да се промени.
+{{end}}
+{{define "email_change_notice.subject"}}Заявена е промяна на имейл адреса Ви за Halvo{{end}}
+{{define "email_change_notice.text"}}Здравейте,
+
+Заявена е промяна на имейл адреса на акаунта Ви в {{.PanelHost}}{{if .NewAddress}} на {{.NewAddress}}{{end}}. Промяната ще влезе в сила едва след като бъде потвърдена от новия адрес.
+
+Ако не сте били Вие, незабавно нулирайте паролата си:
+{{.Link}}
+{{end}}

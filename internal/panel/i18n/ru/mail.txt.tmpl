@@ -1,0 +1,149 @@
+{{/* Built-in Russian mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Настройте учётную запись Halvo{{end}}
+{{define "account_setup.text"}}Здравствуйте!
+
+Для вас создана учётная запись на {{.PanelHost}}{{if .ServerName}}, и вам предоставлен доступ к серверу «{{.ServerName}}»{{end}}.
+
+Задайте пароль по этой ссылке (действует 7 дней):
+{{.Link}}
+
+Если вы не ожидали этого письма, просто проигнорируйте его.
+{{end}}
+{{define "password_reset.subject"}}Сброс пароля Halvo{{end}}
+{{define "password_reset.text"}}Здравствуйте!
+
+Получен запрос на сброс пароля вашей учётной записи на {{.PanelHost}}.
+
+Задайте новый пароль по этой ссылке (действует 60 минут):
+{{.Link}}
+
+Если вы не запрашивали сброс, просто проигнорируйте это письмо: пароль останется прежним.
+{{end}}
+{{define "password_changed.subject"}}Ваш пароль Halvo изменён{{end}}
+{{define "password_changed.text"}}Здравствуйте!
+
+Пароль вашей учётной записи на {{.PanelHost}} изменён, все сеансы завершены.
+
+Если это были не вы, немедленно сбросьте пароль:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Вам предоставлен доступ к серверу {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Здравствуйте!
+
+Вам предоставлен доступ к серверу «{{.ServerName}}» на {{.PanelHost}}. Количество разрешений: {{.PermissionCount}}.
+
+Открыть сервер:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Ваш доступ к серверу {{.ServerName}} отозван{{end}}
+{{define "subuser_removed.text"}}Здравствуйте!
+
+У вас больше нет доступа к серверу «{{.ServerName}}» на {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Установка завершена{{else}}Установка не удалась{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Здравствуйте!
+
+Установка сервера «{{.ServerName}}» {{if .Succeeded}}завершена{{else}}не удалась{{end}}.
+
+Открыть сервер:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Переустановка завершена{{else}}Переустановка не удалась{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Здравствуйте!
+
+Переустановка сервера «{{.ServerName}}» {{if .Succeeded}}завершена{{else}}не удалась{{end}}.
+
+Открыть сервер:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Резервная копия создана{{else}}Не удалось создать резервную копию{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Здравствуйте!
+
+Создание резервной копии{{if .BackupName}} «{{.BackupName}}»{{end}} сервера «{{.ServerName}}» {{if .Succeeded}}завершено{{else}}не удалось{{end}}.
+
+Открыть сервер:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Восстановление завершено{{else}}Восстановление не удалось{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Здравствуйте!
+
+Восстановление{{if .BackupName}} из резервной копии «{{.BackupName}}»{{end}} на сервере «{{.ServerName}}» {{if .Succeeded}}завершено{{else}}не удалось{{end}}.
+
+Открыть сервер:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Перенос завершён{{else}}Перенос не удался{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Здравствуйте!
+
+Перенос сервера «{{.ServerName}}» на другой узел {{if .Succeeded}}завершён{{else}}не удался{{end}}.
+
+Открыть сервер:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Тестовое письмо Halvo{{end}}
+{{define "test.text"}}Здравствуйте!
+
+Это тестовое письмо от {{.PanelHost}}. Отправка почты работает.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}приложение-аутентификатор{{else if eq .FactorKind "email"}}коды по электронной почте{{else if eq .FactorKind "passkey"}}ключ доступа{{else}}другой способ подтверждения{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Ваш код {{if eq .Purpose "sudo"}}подтверждения{{else}}для входа{{end}} в Halvo{{end}}
+{{define "email_mfa_code.text"}}Здравствуйте!
+
+Ваш код для {{if eq .Purpose "sudo"}}подтверждения важного изменения{{else}}входа{{end}} на {{.PanelHost}}:
+
+{{.Code}}
+
+Код действует 10 минут, использовать его можно только один раз. Никому его не сообщайте.
+Если вы не запрашивали код, возможно, кто-то знает ваш пароль: смените его.
+{{end}}
+{{define "recovery_code_used.subject"}}Использован код восстановления Halvo{{end}}
+{{define "recovery_code_used.text"}}Здравствуйте!
+
+Только что был использован один из кодов восстановления вашей учётной записи на {{.PanelHost}}. Каждый код действует только один раз.
+
+Если это были не вы, немедленно смените пароль и создайте новые коды восстановления:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Ключ доступа Halvo заблокирован{{end}}
+{{define "passkey_suspect.text"}}Здравствуйте!
+
+Попытка входа на {{.PanelHost}} с одним из ваших ключей доступа отклонена: судя по значению счётчика, которое передал ключ, его могли скопировать. Ключ помечен как подозрительный, и использовать его нельзя.
+
+Проверьте свои ключи доступа и удалите подозрительный:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}В вашу учётную запись Halvo добавлен второй фактор{{end}}
+{{define "factor_added.text"}}Здравствуйте!
+
+В вашу учётную запись на {{.PanelHost}} добавлен второй фактор: {{template "factor_name" .}}.
+
+Если это были не вы, немедленно смените пароль и проверьте настройки безопасности учётной записи:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Из вашей учётной записи Halvo удалён второй фактор{{end}}
+{{define "factor_removed.text"}}Здравствуйте!
+
+Из вашей учётной записи на {{.PanelHost}} удалён второй фактор: {{template "factor_name" .}}.
+
+Если это были не вы, немедленно смените пароль и проверьте настройки безопасности учётной записи:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Подтвердите новый адрес электронной почты для Halvo{{end}}
+{{define "email_change_confirm.text"}}Здравствуйте!
+
+Этот адрес указан как новый адрес электронной почты для учётной записи на {{.PanelHost}}.
+
+Подтвердите изменение по этой ссылке (действует 24 часа):
+{{.Link}}
+
+Если вы этого не запрашивали, просто проигнорируйте это письмо: ничего не изменится.
+{{end}}
+{{define "email_change_notice.subject"}}Запрошена смена адреса электронной почты в Halvo{{end}}
+{{define "email_change_notice.text"}}Здравствуйте!
+
+Получен запрос на смену адреса электронной почты вашей учётной записи на {{.PanelHost}}{{if .NewAddress}}. Новый адрес: {{.NewAddress}}{{end}}. Изменение вступит в силу только после подтверждения с нового адреса.
+
+Если это были не вы, немедленно сбросьте пароль:
+{{.Link}}
+{{end}}

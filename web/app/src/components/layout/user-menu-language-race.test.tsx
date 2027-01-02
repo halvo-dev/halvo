@@ -4,6 +4,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Locale } from "@/lib/i18n";
+import { chooseLanguage } from "@/test/languages";
 import { server as sharedServer } from "@/test/msw";
 
 function gate() {
@@ -84,18 +85,14 @@ async function start({
 const openMenu = async (user: UserEvent) =>
   user.click(await screen.findByRole("button", { name: /^User menu/ }));
 
-/** The menu stays open after a choice. */
-const choose = async (user: UserEvent, name: string) =>
-  user.click(await screen.findByRole("menuitemradio", { name }));
-
 it("English, chosen while German still loads, stays", async () => {
   const catalog = gate();
   const { user, i18n } = await start({ catalog: catalog.opened });
   await openMenu(user);
-  await choose(user, "Deutsch");
+  await chooseLanguage(user, "Deutsch");
   await waitFor(() => expect(saves).toEqual(["de"]));
   expect(i18n.locale).toBe("en");
-  await choose(user, "English");
+  await chooseLanguage(user, "English");
   await act(async () => {
     catalog.open();
     await import("@/locales/de/messages.po");
@@ -110,10 +107,10 @@ it("a slow save does not bring back the language chosen before", async () => {
   const { user, i18n, queryClient } = await start({ gates: [first.opened, second.opened] });
   const stored = () => queryClient.getQueryData<{ language: string }>(["account"])?.language;
   await openMenu(user);
-  await choose(user, "Deutsch");
+  await chooseLanguage(user, "Deutsch");
   await waitFor(() => expect(i18n.locale).toBe("de"));
   await waitFor(() => expect(saves).toEqual(["de"]));
-  await choose(user, "English");
+  await chooseLanguage(user, "English");
   expect(i18n.locale).toBe("en");
   first.open();
   // The second save starts once the answer to the first is dealt with.
@@ -128,9 +125,9 @@ it("shows what the account holds when only the last of two switches fails", asyn
   const save = gate();
   const { user, i18n } = await start({ gates: [save.opened], failing: 2 });
   await openMenu(user);
-  await choose(user, "Deutsch");
+  await chooseLanguage(user, "Deutsch");
   await waitFor(() => expect(saves).toEqual(["de"]));
-  await choose(user, "English");
+  await chooseLanguage(user, "English");
   save.open();
   await waitFor(() => expect(saves).toEqual(["de", "en"]));
   expect(account).toBe("de");

@@ -2032,9 +2032,9 @@ msgstr "{manager} lässt {ports} nicht zu, oder die Regeln konnten nicht gelesen
 msgid "{min} to {0} characters"
 msgstr "{min} bis {0} Zeichen"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (von der Community geprüft)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (maschinell übersetzt)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -6495,10 +6495,6 @@ msgstr "Übernahme auf dem Ziel"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Community"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "von der Community geprüft"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -13395,6 +13391,10 @@ msgstr "Kleinbuchstaben, Ziffern und Unterstriche. Das Panel stellt ein Präfix 
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Niedrigster Port (optional)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "maschinell übersetzt"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."

@@ -121,7 +121,7 @@ func templatePath(dir, locale, kind string) string {
 	return filepath.Join(dir, i18n.Directory(locale), "mail."+kind+".tmpl")
 }
 
-// checkCommunityTemplates verifies one file of a community-reviewed locale;
+// checkCommunityTemplates verifies one file of a machine-translated locale;
 // one that does not exist yet is fine.
 func (r *run) checkCommunityTemplates(path, kind, locale string, source templateFile) {
 	f, err := readTemplates(path)
@@ -153,7 +153,7 @@ func (r *run) checkCommunityTemplates(path, kind, locale string, source template
 // checkTemplates verifies the mail templates (SPEC-0013 D18): every
 // required template has its subject, text and HTML part in every locale,
 // every define exists in every locale, and each define uses the same
-// placeholders in every locale. The community-reviewed locales have what is
+// placeholders in every locale. The machine-translated locales have what is
 // translated so far (the mail module fills up with English); that part has to
 // fit the source locale.
 func (r *run) checkTemplates() {

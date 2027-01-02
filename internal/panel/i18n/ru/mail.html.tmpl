@@ -1,0 +1,113 @@
+{{/* Built-in Russian HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Для вас создана учётная запись на {{.PanelHost}}{{if .ServerName}}, и вы добавлены на сервер «{{.ServerName}}»{{end}}.</p>
+<p>Задайте пароль по этой ссылке (действует 7 дней):</p>
+{{template "button" (button .Link "Настроить учётную запись")}}
+<p>Если вы не ожидали этого письма, просто проигнорируйте его.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Для вашей учётной записи на {{.PanelHost}} запрошен сброс пароля.</p>
+<p>Задайте новый пароль по этой ссылке (действует 60 минут):</p>
+{{template "button" (button .Link "Сбросить пароль")}}
+<p>Если вы не запрашивали сброс, просто проигнорируйте это письмо: пароль останется прежним.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Пароль вашей учётной записи на {{.PanelHost}} изменён, все сеансы завершены.</p>
+<p>Если это сделали не вы, немедленно сбросьте пароль:</p>
+{{template "button" (button .Link "Сбросить пароль")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Вы добавлены на сервер «{{.ServerName}}» на {{.PanelHost}}. Количество разрешений: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Открыть сервер")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>У вас больше нет доступа к серверу «{{.ServerName}}» на {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Установка сервера «{{.ServerName}}» {{if .Succeeded}}успешно завершена{{else}}не удалась{{end}}.</p>
+{{template "button" (button .Link "Открыть сервер")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Переустановка сервера «{{.ServerName}}» {{if .Succeeded}}успешно завершена{{else}}не удалась{{end}}.</p>
+{{template "button" (button .Link "Открыть сервер")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Создание резервной копии{{if .BackupName}} «{{.BackupName}}»{{end}} сервера «{{.ServerName}}» {{if .Succeeded}}успешно завершено{{else}}не удалось{{end}}.</p>
+{{template "button" (button .Link "Открыть сервер")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Восстановление{{if .BackupName}} из резервной копии «{{.BackupName}}»{{end}} на сервере «{{.ServerName}}» {{if .Succeeded}}успешно завершено{{else}}не удалось{{end}}.</p>
+{{template "button" (button .Link "Открыть сервер")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Перенос сервера «{{.ServerName}}» на другой узел {{if .Succeeded}}успешно завершён{{else}}не удался{{end}}.</p>
+{{template "button" (button .Link "Открыть сервер")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Это тестовое письмо от {{.PanelHost}}. Доставка почты работает.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Приложение-аутентификатор{{else if eq .FactorKind "email"}}Коды по электронной почте{{else if eq .FactorKind "passkey"}}Ключ доступа{{else}}Второй фактор{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Ваш код для {{if eq .Purpose "sudo"}}подтверждения важного изменения{{else}}входа{{end}} на {{.PanelHost}}:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Код действует 10 минут, использовать его можно только один раз. Никому его не сообщайте.</p>
+<p>Если вы не запрашивали код, возможно, кто-то знает ваш пароль: смените его.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Для вашей учётной записи на {{.PanelHost}} только что использован один из кодов восстановления. Каждый код действует только один раз.</p>
+<p>Если это были не вы, немедленно смените пароль и создайте новые коды восстановления:</p>
+{{template "button" (button .Link "Проверить безопасность")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Попытка входа на {{.PanelHost}} с одним из ваших ключей доступа отклонена: значение счётчика этого ключа указывает на то, что его могли скопировать. Ключ помечен как подозрительный, и использовать его нельзя.</p>
+<p>Проверьте свои ключи доступа и удалите подозрительный:</p>
+{{template "button" (button .Link "Проверить ключи доступа")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>{{template "factor_name" .}}: этот способ подтверждения входа добавлен в вашу учётную запись на {{.PanelHost}} в качестве второго фактора.</p>
+<p>Если это были не вы, немедленно смените пароль и проверьте безопасность учётной записи:</p>
+{{template "button" (button .Link "Проверить безопасность")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>{{template "factor_name" .}}: этот способ подтверждения входа убран из вторых факторов вашей учётной записи на {{.PanelHost}}.</p>
+<p>Если это были не вы, немедленно смените пароль и проверьте безопасность учётной записи:</p>
+{{template "button" (button .Link "Проверить безопасность")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Этот адрес указан как новый адрес электронной почты учётной записи на {{.PanelHost}}.</p>
+<p>Подтвердите изменение по этой ссылке (действует 24 часа):</p>
+{{template "button" (button .Link "Подтвердить адрес")}}
+<p>Если вы не запрашивали изменение, просто проигнорируйте это письмо: ничего не изменится.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Здравствуйте!</p>
+<p>Запрошено изменение адреса электронной почты вашей учётной записи на {{.PanelHost}}{{if .NewAddress}} на {{.NewAddress}}{{end}}. Изменение вступит в силу только после подтверждения с нового адреса.</p>
+<p>Если это были не вы, немедленно сбросьте пароль:</p>
+{{template "button" (button .Link "Сбросить пароль")}}
+{{template "foot" .}}{{end}}

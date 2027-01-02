@@ -9,7 +9,17 @@ import (
 	"testing/fstest"
 )
 
+// offerOnly makes the other Locales languages without a translation, which a
+// language is until its files are there, whatever this build ships.
+func offerOnly(t *testing.T, locales ...string) {
+	t.Helper()
+	old := Supported
+	t.Cleanup(func() { Supported = old })
+	Supported = locales
+}
+
 func TestFromAcceptLanguage(t *testing.T) {
+	offerOnly(t, "en", "de")
 	cases := map[string]string{
 		"":                               "",
 		"de":                             "de",
@@ -43,6 +53,7 @@ func TestFromAcceptLanguage(t *testing.T) {
 }
 
 func TestFromAcceptLanguageBounds(t *testing.T) {
+	offerOnly(t, "en", "de")
 	// Only the first MaxRanges ranges count.
 	ranges := make([]string, 0, MaxRanges+1)
 	for range MaxRanges {
@@ -72,6 +83,7 @@ func TestFromAcceptLanguageBounds(t *testing.T) {
 }
 
 func TestResolve(t *testing.T) {
+	offerOnly(t, "en", "de")
 	cases := []struct {
 		in   []string
 		want string
@@ -149,8 +161,14 @@ func TestMatch(t *testing.T) {
 		if got, ok := Match(l); !ok || got != l {
 			t.Errorf("Match(%q) = %q, %v", l, got, ok)
 		}
-		if got := Resolve(l); got != l && got != Default {
+		if !slices.Contains(Supported, l) {
+			continue
+		}
+		if got := Resolve(l); got != l {
 			t.Errorf("Resolve(%q) = %q", l, got)
+		}
+		if got := FromAcceptLanguage(l + ", en;q=0.9"); got != l {
+			t.Errorf("FromAcceptLanguage(%q) = %q", l, got)
 		}
 	}
 	for tag, want := range map[string]string{

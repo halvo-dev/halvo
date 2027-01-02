@@ -1,0 +1,149 @@
+{{/* Built-in Modern Standard Arabic mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}إعداد حسابك في Halvo{{end}}
+{{define "account_setup.text"}}مرحبًا،
+
+تم إنشاء حساب لك على {{.PanelHost}}{{if .ServerName}} وتمت إضافتك إلى الخادم «{{.ServerName}}»{{end}}.
+
+يمكنك اختيار كلمة المرور عبر هذا الرابط (صالح لمدة 7 أيام):
+{{.Link}}
+
+إذا لم تكن هذه الرسالة متوقعة، فيمكنك تجاهلها.
+{{end}}
+{{define "password_reset.subject"}}إعادة تعيين كلمة مرور Halvo{{end}}
+{{define "password_reset.text"}}مرحبًا،
+
+ورد طلب لإعادة تعيين كلمة مرور حسابك على {{.PanelHost}}.
+
+يمكنك اختيار كلمة مرور جديدة عبر هذا الرابط (صالح لمدة 60 دقيقة):
+{{.Link}}
+
+إذا لم يصدر هذا الطلب عنك، فيمكنك تجاهل هذه الرسالة؛ ستبقى كلمة مرورك دون تغيير.
+{{end}}
+{{define "password_changed.subject"}}تم تغيير كلمة مرور Halvo{{end}}
+{{define "password_changed.text"}}مرحبًا،
+
+تم تغيير كلمة مرور حسابك على {{.PanelHost}} وتسجيل الخروج من جميع الجلسات.
+
+إذا لم يصدر هذا التغيير عنك، فيجب إعادة تعيين كلمة المرور فورًا:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}تمت إضافتك إلى الخادم {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}مرحبًا،
+
+تمت إضافتك إلى الخادم «{{.ServerName}}» على {{.PanelHost}}. عدد الصلاحيات الممنوحة لك: {{.PermissionCount}}.
+
+لفتح الخادم:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}تمت إزالتك من الخادم {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}مرحبًا،
+
+لم يعد بإمكانك الوصول إلى الخادم «{{.ServerName}}» على {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}اكتمل التثبيت{{else}}فشل التثبيت{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}مرحبًا،
+
+{{if .Succeeded}}اكتمل{{else}}فشل{{end}} تثبيت الخادم «{{.ServerName}}».
+
+لفتح الخادم:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}اكتملت إعادة التثبيت{{else}}فشلت إعادة التثبيت{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}مرحبًا،
+
+{{if .Succeeded}}اكتملت{{else}}فشلت{{end}} إعادة تثبيت الخادم «{{.ServerName}}».
+
+لفتح الخادم:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}اكتمل النسخ الاحتياطي{{else}}فشل النسخ الاحتياطي{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}مرحبًا،
+
+{{if .Succeeded}}اكتمل{{else}}فشل{{end}} إنشاء النسخة الاحتياطية{{if .BackupName}} «{{.BackupName}}»{{end}} للخادم «{{.ServerName}}».
+
+لفتح الخادم:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}اكتملت الاستعادة{{else}}فشلت الاستعادة{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}مرحبًا،
+
+{{if .Succeeded}}اكتملت{{else}}فشلت{{end}} استعادة النسخة الاحتياطية{{if .BackupName}} «{{.BackupName}}»{{end}} على الخادم «{{.ServerName}}».
+
+لفتح الخادم:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}اكتمل النقل{{else}}فشل النقل{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}مرحبًا،
+
+{{if .Succeeded}}اكتمل{{else}}فشل{{end}} نقل الخادم «{{.ServerName}}» إلى عقدة أخرى.
+
+لفتح الخادم:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}رسالة اختبار من Halvo{{end}}
+{{define "test.text"}}مرحبًا،
+
+هذه رسالة اختبار من {{.PanelHost}}. إرسال البريد يعمل بنجاح.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}تطبيق مصادقة{{else if eq .FactorKind "email"}}رموز البريد الإلكتروني{{else if eq .FactorKind "passkey"}}مفتاح مرور{{else}}عامل ثانٍ{{end}}{{end}}
+{{define "email_mfa_code.subject"}}رمز {{if eq .Purpose "sudo"}}التأكيد{{else}}تسجيل الدخول{{end}} في Halvo{{end}}
+{{define "email_mfa_code.text"}}مرحبًا،
+
+رمزك من أجل {{if eq .Purpose "sudo"}}تأكيد تغيير حساس{{else}}تسجيل الدخول{{end}} على {{.PanelHost}} هو:
+
+{{.Code}}
+
+الرمز صالح لمدة 10 دقائق ويمكن استخدامه مرة واحدة فقط. لا تجوز مشاركته مع أي شخص.
+إذا لم يصدر هذا الطلب عنك، فقد تكون كلمة مرورك معروفة لشخص آخر، ويجب تغييرها.
+{{end}}
+{{define "recovery_code_used.subject"}}تم استخدام رمز استرداد في Halvo{{end}}
+{{define "recovery_code_used.text"}}مرحبًا،
+
+تم للتو استخدام أحد رموز الاسترداد الخاصة بحسابك على {{.PanelHost}}. كل رمز يعمل مرة واحدة فقط.
+
+إذا لم يصدر ذلك عنك، فيجب تغيير كلمة المرور وإنشاء رموز استرداد جديدة فورًا:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}تم حظر مفتاح مرور في Halvo{{end}}
+{{define "passkey_suspect.text"}}مرحبًا،
+
+تم رفض تسجيل الدخول بأحد مفاتيح المرور الخاصة بك على {{.PanelHost}}: أرسل المفتاح قيمة عدّاد تشير إلى احتمال نسخه. تم وضع علامة «مشبوه» على مفتاح المرور هذا ولا يمكن استخدامه.
+
+يُرجى مراجعة مفاتيح المرور وإزالة المفتاح المشبوه:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}تمت إضافة عامل ثانٍ إلى حسابك في Halvo{{end}}
+{{define "factor_added.text"}}مرحبًا،
+
+تمت إضافة {{template "factor_name" .}} كعامل ثانٍ إلى حسابك على {{.PanelHost}}.
+
+إذا لم يصدر ذلك عنك، فيجب تغيير كلمة المرور ومراجعة أمان الحساب فورًا:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}تمت إزالة عامل ثانٍ من حسابك في Halvo{{end}}
+{{define "factor_removed.text"}}مرحبًا،
+
+تمت إزالة {{template "factor_name" .}} كعامل ثانٍ من حسابك على {{.PanelHost}}.
+
+إذا لم يصدر ذلك عنك، فيجب تغيير كلمة المرور ومراجعة أمان الحساب فورًا:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}تأكيد عنوان بريدك الإلكتروني الجديد في Halvo{{end}}
+{{define "email_change_confirm.text"}}مرحبًا،
+
+تم إدخال هذا العنوان كعنوان بريد إلكتروني جديد لحساب على {{.PanelHost}}.
+
+يمكنك تأكيد التغيير عبر هذا الرابط (صالح لمدة 24 ساعة):
+{{.Link}}
+
+إذا لم يصدر هذا الطلب عنك، فيمكنك تجاهل هذه الرسالة؛ لن يتغير شيء.
+{{end}}
+{{define "email_change_notice.subject"}}ورد طلب لتغيير عنوان بريدك الإلكتروني في Halvo{{end}}
+{{define "email_change_notice.text"}}مرحبًا،
+
+ورد طلب لتغيير عنوان البريد الإلكتروني لحسابك على {{.PanelHost}}{{if .NewAddress}} إلى {{.NewAddress}}{{end}}. لن يسري التغيير إلا بعد تأكيده من العنوان الجديد.
+
+إذا لم يصدر هذا الطلب عنك، فيجب إعادة تعيين كلمة المرور فورًا:
+{{.Link}}
+{{end}}

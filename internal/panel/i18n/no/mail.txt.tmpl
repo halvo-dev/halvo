@@ -1,0 +1,149 @@
+{{/* Built-in Norwegian Bokmål mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Konfigurer Halvo-kontoen din{{end}}
+{{define "account_setup.text"}}Hei!
+
+Det er opprettet en konto for deg på {{.PanelHost}}{{if .ServerName}}, og du er lagt til på serveren «{{.ServerName}}»{{end}}.
+
+Velg et passord via denne lenken (gyldig i 7 dager):
+{{.Link}}
+
+Hvis du ikke ventet denne e-posten, kan du se bort fra den.
+{{end}}
+{{define "password_reset.subject"}}Tilbakestill Halvo-passordet ditt{{end}}
+{{define "password_reset.text"}}Hei!
+
+Vi har mottatt en forespørsel om å tilbakestille passordet for kontoen din på {{.PanelHost}}.
+
+Velg et nytt passord via denne lenken (gyldig i 60 minutter):
+{{.Link}}
+
+Hvis du ikke ba om dette, kan du se bort fra denne e-posten. Passordet ditt forblir uendret.
+{{end}}
+{{define "password_changed.subject"}}Halvo-passordet ditt er endret{{end}}
+{{define "password_changed.text"}}Hei!
+
+Passordet for kontoen din på {{.PanelHost}} er endret, og alle økter er logget av.
+
+Hvis det ikke var du som gjorde dette, må du tilbakestille passordet med en gang:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Du er lagt til på serveren {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Hei!
+
+Du er lagt til på serveren «{{.ServerName}}» på {{.PanelHost}}. Antall tillatelser: {{.PermissionCount}}.
+
+Åpne serveren:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Du er fjernet fra serveren {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Hei!
+
+Du har ikke lenger tilgang til serveren «{{.ServerName}}» på {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Installasjonen er fullført{{else}}Installasjonen mislyktes{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Hei!
+
+Installasjonen av serveren «{{.ServerName}}» {{if .Succeeded}}er fullført{{else}}mislyktes{{end}}.
+
+Åpne serveren:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Reinstallasjonen er fullført{{else}}Reinstallasjonen mislyktes{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Hei!
+
+Reinstallasjonen av serveren «{{.ServerName}}» {{if .Succeeded}}er fullført{{else}}mislyktes{{end}}.
+
+Åpne serveren:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Sikkerhetskopieringen er fullført{{else}}Sikkerhetskopieringen mislyktes{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Hei!
+
+Sikkerhetskopien{{if .BackupName}} «{{.BackupName}}»{{end}} av serveren «{{.ServerName}}» {{if .Succeeded}}er ferdig{{else}}kunne ikke opprettes{{end}}.
+
+Åpne serveren:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Gjenopprettingen er fullført{{else}}Gjenopprettingen mislyktes{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Hei!
+
+Gjenopprettingen{{if .BackupName}} av sikkerhetskopien «{{.BackupName}}»{{end}} på serveren «{{.ServerName}}» {{if .Succeeded}}er fullført{{else}}mislyktes{{end}}.
+
+Åpne serveren:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Overføringen er fullført{{else}}Overføringen mislyktes{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Hei!
+
+Overføringen av serveren «{{.ServerName}}» til en annen node {{if .Succeeded}}er fullført{{else}}mislyktes{{end}}.
+
+Åpne serveren:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Test-e-post fra Halvo{{end}}
+{{define "test.text"}}Hei!
+
+Dette er en test-e-post fra {{.PanelHost}}. Utsending av e-post fungerer.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}en autentiseringsapp{{else if eq .FactorKind "email"}}koder på e-post{{else if eq .FactorKind "passkey"}}en passnøkkel{{else}}en tofaktormetode{{end}}{{end}}
+{{define "email_mfa_code.subject"}}{{if eq .Purpose "sudo"}}Bekreftelseskoden{{else}}Påloggingskoden{{end}} din for Halvo{{end}}
+{{define "email_mfa_code.text"}}Hei!
+
+Her er koden din for å {{if eq .Purpose "sudo"}}bekrefte en sensitiv endring på{{else}}logge på{{end}} {{.PanelHost}}:
+
+{{.Code}}
+
+Koden er gyldig i 10 minutter og kan bare brukes én gang. Del den aldri med noen.
+Hvis du ikke ba om koden, kan det hende at noen kjenner passordet ditt. Endre det i så fall.
+{{end}}
+{{define "recovery_code_used.subject"}}En gjenopprettingskode for Halvo er brukt{{end}}
+{{define "recovery_code_used.text"}}Hei!
+
+En av gjenopprettingskodene dine ble nettopp brukt for kontoen din på {{.PanelHost}}. Hver kode fungerer bare én gang.
+
+Hvis dette ikke var deg, må du endre passordet og opprette nye gjenopprettingskoder med en gang:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}En passnøkkel for Halvo er blokkert{{end}}
+{{define "passkey_suspect.text"}}Hei!
+
+En pålogging med en av passnøklene dine på {{.PanelHost}} ble avvist: Passnøkkelen oppga en tellerverdi som tyder på at den kan ha blitt kopiert. Passnøkkelen er merket som mistenkelig og kan ikke brukes.
+
+Gå gjennom passnøklene dine og fjern den mistenkelige:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}En tofaktormetode er lagt til på Halvo-kontoen din{{end}}
+{{define "factor_added.text"}}Hei!
+
+Følgende er lagt til som tofaktormetode på kontoen din på {{.PanelHost}}: {{template "factor_name" .}}.
+
+Hvis dette ikke var deg, må du endre passordet og gå gjennom kontosikkerheten med en gang:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}En tofaktormetode er fjernet fra Halvo-kontoen din{{end}}
+{{define "factor_removed.text"}}Hei!
+
+Følgende er fjernet som tofaktormetode fra kontoen din på {{.PanelHost}}: {{template "factor_name" .}}.
+
+Hvis dette ikke var deg, må du endre passordet og gå gjennom kontosikkerheten med en gang:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Bekreft den nye e-postadressen din for Halvo{{end}}
+{{define "email_change_confirm.text"}}Hei!
+
+Denne adressen er oppgitt som ny e-postadresse for en konto på {{.PanelHost}}.
+
+Bekreft endringen via denne lenken (gyldig i 24 timer):
+{{.Link}}
+
+Hvis du ikke ba om dette, kan du se bort fra denne e-posten. Ingenting blir endret.
+{{end}}
+{{define "email_change_notice.subject"}}Forespørsel om å endre e-postadressen din for Halvo{{end}}
+{{define "email_change_notice.text"}}Hei!
+
+Vi har mottatt en forespørsel om å endre e-postadressen for kontoen din på {{.PanelHost}}{{if .NewAddress}} til {{.NewAddress}}{{end}}. Endringen trer ikke i kraft før den er bekreftet fra den nye adressen.
+
+Hvis dette ikke var deg, må du tilbakestille passordet med en gang:
+{{.Link}}
+{{end}}

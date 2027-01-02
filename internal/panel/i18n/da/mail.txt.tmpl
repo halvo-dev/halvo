@@ -1,0 +1,149 @@
+{{/* Built-in Danish mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Opret adgang til din Halvo-konto{{end}}
+{{define "account_setup.text"}}Hej
+
+Der er oprettet en konto til dig på {{.PanelHost}}{{if .ServerName}}, og du er blevet tilføjet til serveren ”{{.ServerName}}”{{end}}.
+
+Vælg din adgangskode via dette link (gyldigt i 7 dage):
+{{.Link}}
+
+Hvis du ikke forventede denne mail, kan du ignorere den.
+{{end}}
+{{define "password_reset.subject"}}Nulstil din Halvo-adgangskode{{end}}
+{{define "password_reset.text"}}Hej
+
+Der er anmodet om nulstilling af adgangskoden til din konto på {{.PanelHost}}.
+
+Vælg en ny adgangskode via dette link (gyldigt i 60 minutter):
+{{.Link}}
+
+Hvis du ikke har anmodet om dette, kan du ignorere denne mail. Din adgangskode forbliver uændret.
+{{end}}
+{{define "password_changed.subject"}}Din Halvo-adgangskode er blevet ændret{{end}}
+{{define "password_changed.text"}}Hej
+
+Adgangskoden til din konto på {{.PanelHost}} er blevet ændret, og alle sessioner er blevet logget ud.
+
+Hvis det ikke var dig, skal du straks nulstille din adgangskode:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Du er blevet tilføjet til serveren {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Hej
+
+Du er blevet tilføjet til serveren ”{{.ServerName}}” på {{.PanelHost}}. Antal tilladelser: {{.PermissionCount}}.
+
+Åbn serveren:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Du er blevet fjernet fra serveren {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Hej
+
+Du har ikke længere adgang til serveren ”{{.ServerName}}” på {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Installationen er fuldført{{else}}Installationen mislykkedes{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Hej
+
+Installationen af serveren ”{{.ServerName}}” {{if .Succeeded}}er fuldført{{else}}mislykkedes{{end}}.
+
+Åbn serveren:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Geninstallationen er fuldført{{else}}Geninstallationen mislykkedes{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Hej
+
+Geninstallationen af serveren ”{{.ServerName}}” {{if .Succeeded}}er fuldført{{else}}mislykkedes{{end}}.
+
+Åbn serveren:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Backuppen er fuldført{{else}}Backuppen mislykkedes{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Hej
+
+Backuppen{{if .BackupName}} ”{{.BackupName}}”{{end}} af serveren ”{{.ServerName}}” {{if .Succeeded}}er fuldført{{else}}mislykkedes{{end}}.
+
+Åbn serveren:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Gendannelsen er fuldført{{else}}Gendannelsen mislykkedes{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Hej
+
+Gendannelsen{{if .BackupName}} af backuppen ”{{.BackupName}}”{{end}} på serveren ”{{.ServerName}}” {{if .Succeeded}}er fuldført{{else}}mislykkedes{{end}}.
+
+Åbn serveren:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Overførslen er fuldført{{else}}Overførslen mislykkedes{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Hej
+
+Overførslen af serveren ”{{.ServerName}}” til en anden node {{if .Succeeded}}er fuldført{{else}}mislykkedes{{end}}.
+
+Åbn serveren:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Testmail fra Halvo{{end}}
+{{define "test.text"}}Hej
+
+Dette er en testmail fra {{.PanelHost}}. Afsendelse af mails fungerer.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}en godkendelsesapp{{else if eq .FactorKind "email"}}e-mailkoder{{else if eq .FactorKind "passkey"}}en adgangsnøgle{{else}}en anden faktor{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Din Halvo-{{if eq .Purpose "sudo"}}bekræftelseskode{{else}}loginkode{{end}}{{end}}
+{{define "email_mfa_code.text"}}Hej
+
+Din kode til at {{if eq .Purpose "sudo"}}bekræfte en følsom ændring{{else}}logge ind{{end}} på {{.PanelHost}} er:
+
+{{.Code}}
+
+Koden er gyldig i 10 minutter og kan kun bruges én gang. Del den aldrig med nogen.
+Hvis du ikke har anmodet om den, kender nogen muligvis din adgangskode. Skift den i så fald.
+{{end}}
+{{define "recovery_code_used.subject"}}En Halvo-gendannelseskode er blevet brugt{{end}}
+{{define "recovery_code_used.text"}}Hej
+
+En af dine gendannelseskoder er netop blevet brugt til din konto på {{.PanelHost}}. Hver kode virker kun én gang.
+
+Hvis det ikke var dig, skal du straks skifte din adgangskode og oprette nye gendannelseskoder:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}En Halvo-adgangsnøgle er blevet blokeret{{end}}
+{{define "passkey_suspect.text"}}Hej
+
+Et login med en af dine adgangsnøgler på {{.PanelHost}} blev afvist: Adgangsnøglen oplyste en tællerværdi, der tyder på, at den kan være blevet kopieret. Adgangsnøglen er markeret som mistænkelig og kan ikke bruges.
+
+Gennemgå dine adgangsnøgler, og fjern den mistænkelige:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Der er tilføjet en anden faktor til din Halvo-konto{{end}}
+{{define "factor_added.text"}}Hej
+
+Der er tilføjet en anden faktor til din konto på {{.PanelHost}}: {{template "factor_name" .}}.
+
+Hvis det ikke var dig, skal du straks skifte din adgangskode og gennemgå sikkerheden på din konto:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Der er fjernet en anden faktor fra din Halvo-konto{{end}}
+{{define "factor_removed.text"}}Hej
+
+Der er fjernet en anden faktor fra din konto på {{.PanelHost}}: {{template "factor_name" .}}.
+
+Hvis det ikke var dig, skal du straks skifte din adgangskode og gennemgå sikkerheden på din konto:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Bekræft din nye e-mailadresse til Halvo{{end}}
+{{define "email_change_confirm.text"}}Hej
+
+Denne adresse er angivet som ny e-mailadresse for en konto på {{.PanelHost}}.
+
+Bekræft ændringen via dette link (gyldigt i 24 timer):
+{{.Link}}
+
+Hvis du ikke har anmodet om dette, kan du ignorere denne mail. Så ændres intet.
+{{end}}
+{{define "email_change_notice.subject"}}Der er anmodet om ændring af din e-mailadresse til Halvo{{end}}
+{{define "email_change_notice.text"}}Hej
+
+Der er anmodet om at ændre e-mailadressen for din konto på {{.PanelHost}}{{if .NewAddress}} til {{.NewAddress}}{{end}}. Ændringen træder først i kraft, når den er bekræftet fra den nye adresse.
+
+Hvis det ikke var dig, skal du straks nulstille din adgangskode:
+{{.Link}}
+{{end}}

@@ -1,7 +1,7 @@
 // Fails when the committed catalogs are stale or a locale has missing translations.
 //   1. `lingui extract --clean` must not change any catalog (all source strings are extracted).
 //   2. No translation may be missing.
-// Both apply to en and de. The other catalogs are reviewed by the community and hold
+// Both apply to en and de. The other catalogs are machine translations and hold
 // translated messages only, so messages may be missing there.
 //   3. In every catalog no message may be unknown, repeated, fuzzy, malformed, or have other
 //      placeholders, tags or plural forms than it needs, and a catalog may not be empty
@@ -31,7 +31,7 @@ const repoDir = join(appDir, "../..");
 const localesDir = join(appDir, "src/locales");
 const EXTRACT_FIX = "pnpm --dir web/app i18n:extract";
 const PRUNE_FIX = "pnpm --dir web/app i18n:prune";
-/** Extracted in full and complete; the community reviews the others. */
+/** Extracted in full and complete; the others are machine translations. */
 const MAINTAINED = ["en", "de"];
 const MAX_DIFF_LINES = 200;
 
@@ -53,7 +53,7 @@ function english() {
   return parseCatalog("en", readFileSync(catalogFile("en"), "utf8"));
 }
 
-/** The directories of the community-reviewed catalogs that exist. */
+/** The directories of the machine-translated catalogs that exist. */
 function communityCatalogs() {
   return [...tags.keys()].filter(
     (directory) => !MAINTAINED.includes(directory) && existsSync(catalogFile(directory)),
@@ -87,7 +87,7 @@ async function prune() {
   }
 }
 
-/** Every problem of the existing catalogs, and how far the community-reviewed ones are. */
+/** Every problem of the existing catalogs, and how far the machine-translated ones are. */
 async function checkCatalogs() {
   const problems = readdirSync(localesDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !tags.has(entry.name))
@@ -238,13 +238,13 @@ async function check() {
       `\ni18n:check failed:\n  ${problems.join("\n  ")}\n\n` +
         "Correct the msgstr entries in web/app/src/locales, then run: pnpm --dir web/app i18n:check\n" +
         "This removes messages that no longer exist, or have no translation, from the\n" +
-        `community-reviewed catalogs: ${PRUNE_FIX}\n`,
+        `machine-translated catalogs: ${PRUNE_FIX}\n`,
     );
     process.exit(1);
   }
   console.log(
     "i18n:check passed: en and de are current and complete; " +
-      `community-reviewed (what is missing reads English): ${state.join(", ") || "none yet"}.`,
+      `machine-translated (what is missing reads English): ${state.join(", ") || "none yet"}.`,
   );
 }
 

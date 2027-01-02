@@ -8,6 +8,7 @@ import (
 
 	genactivity "github.com/halvo/halvo/gen/activity"
 	"github.com/halvo/halvo/internal/panel/auth"
+	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/panel/mail"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
@@ -47,6 +48,10 @@ func TestRecipientLocale(t *testing.T) {
 	fr := p.CreateUser("chose-fr", false)
 	setLanguage(t, p, fr, "fr")
 	setDefaultLocale(t, p, "de")
+	// Languages without templates, whatever this build ships.
+	supported := i18n.Supported
+	defer func() { i18n.Supported = supported }()
+	i18n.Supported = []string{"en", "de"}
 
 	locale := func(prefs mail.AccountPrefs, userID, acceptLanguage string) string {
 		t.Helper()
@@ -78,6 +83,11 @@ func TestRecipientLocale(t *testing.T) {
 		if got := locale(c.prefs, c.user, c.accept); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
+	}
+
+	i18n.Supported = supported
+	if got := locale(p.App.Auth, fr.ID, "de"); got != "fr" {
+		t.Errorf("stored fr, translated: %s", got)
 	}
 
 	write := func(o *mail.Outbox, m mail.Message) string {

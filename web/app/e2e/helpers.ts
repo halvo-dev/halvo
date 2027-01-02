@@ -169,3 +169,22 @@ export async function allowNodeAddress(page: Page, origin: string): Promise<void
     },
   );
 }
+
+/** Opens the list of languages in the open account menu, by keyboard. */
+export async function openLanguageList(page: Page): Promise<Locator> {
+  const entry = page
+    .getByRole("menuitem", { expanded: false })
+    .and(page.locator("[aria-haspopup]"));
+  await entry.focus();
+  await page.keyboard.press("Enter");
+  const list = page.getByRole("menu").last();
+  await expect(list.getByRole("menuitemradio").first()).toBeVisible();
+  return list;
+}
+
+/** Chooses a language, by its own name, in the open account menu. */
+export async function chooseLanguage(page: Page, name: string): Promise<void> {
+  const list = await openLanguageList(page);
+  await list.getByRole("menuitemradio", { name, exact: true }).focus();
+  await page.keyboard.press("Enter");
+}

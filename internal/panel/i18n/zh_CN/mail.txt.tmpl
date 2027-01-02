@@ -1,0 +1,149 @@
+{{/* Built-in Simplified Chinese mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}设置您的 Halvo 账户{{end}}
+{{define "account_setup.text"}}您好！
+
+已在 {{.PanelHost}} 上为您创建账户{{if .ServerName}}，并将您添加到服务器“{{.ServerName}}”{{end}}。
+
+请通过以下链接设置密码（7 天内有效）：
+{{.Link}}
+
+如果您并不知晓此事，忽略本邮件即可。
+{{end}}
+{{define "password_reset.subject"}}重置您的 Halvo 密码{{end}}
+{{define "password_reset.text"}}您好！
+
+我们收到了重置您在 {{.PanelHost}} 上的账户密码的请求。
+
+请通过以下链接设置新密码（60 分钟内有效）：
+{{.Link}}
+
+如果这不是您本人的请求，忽略本邮件即可，您的密码不会改变。
+{{end}}
+{{define "password_changed.subject"}}您的 Halvo 密码已更改{{end}}
+{{define "password_changed.text"}}您好！
+
+您在 {{.PanelHost}} 上的账户密码已更改，所有会话均已退出登录。
+
+如果这不是您本人的操作，请立即重置密码：
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}您已被添加到服务器 {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}您好！
+
+您已被添加到 {{.PanelHost}} 上的服务器“{{.ServerName}}”，并获得 {{.PermissionCount}} 项权限。
+
+打开服务器：
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}您已被移出服务器 {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}您好！
+
+您已无法再访问 {{.PanelHost}} 上的服务器“{{.ServerName}}”。
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}安装完成{{else}}安装失败{{end}}：{{.ServerName}}{{end}}
+{{define "install_finished.text"}}您好！
+
+服务器“{{.ServerName}}”安装{{if .Succeeded}}完成{{else}}失败{{end}}。
+
+打开服务器：
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}重新安装完成{{else}}重新安装失败{{end}}：{{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}您好！
+
+服务器“{{.ServerName}}”重新安装{{if .Succeeded}}完成{{else}}失败{{end}}。
+
+打开服务器：
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}备份完成{{else}}备份失败{{end}}：{{.ServerName}}{{end}}
+{{define "backup_finished.text"}}您好！
+
+服务器“{{.ServerName}}”的备份{{if .BackupName}}“{{.BackupName}}”{{end}}{{if .Succeeded}}已完成{{else}}失败{{end}}。
+
+打开服务器：
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}恢复完成{{else}}恢复失败{{end}}：{{.ServerName}}{{end}}
+{{define "restore_finished.text"}}您好！
+
+服务器“{{.ServerName}}”上的备份{{if .BackupName}}“{{.BackupName}}”{{end}}恢复{{if .Succeeded}}完成{{else}}失败{{end}}。
+
+打开服务器：
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}迁移完成{{else}}迁移失败{{end}}：{{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}您好！
+
+服务器“{{.ServerName}}”迁移到其他节点的操作{{if .Succeeded}}已完成{{else}}失败{{end}}。
+
+打开服务器：
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Halvo 测试邮件{{end}}
+{{define "test.text"}}您好！
+
+这是一封来自 {{.PanelHost}} 的测试邮件。邮件发送功能正常。
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}身份验证器应用{{else if eq .FactorKind "email"}}邮箱验证码{{else if eq .FactorKind "passkey"}}通行密钥{{else}}双重验证方式{{end}}{{end}}
+{{define "email_mfa_code.subject"}}您的 Halvo {{if eq .Purpose "sudo"}}确认{{else}}登录{{end}}验证码{{end}}
+{{define "email_mfa_code.text"}}您好！
+
+您在 {{.PanelHost}} 上{{if eq .Purpose "sudo"}}确认敏感更改{{else}}登录{{end}}的验证码是：
+
+{{.Code}}
+
+验证码 10 分钟内有效，且只能使用一次。请勿将其透露给任何人。
+如果这不是您本人的请求，可能有人知道了您的密码，请更改密码。
+{{end}}
+{{define "recovery_code_used.subject"}}有一个 Halvo 恢复代码已被使用{{end}}
+{{define "recovery_code_used.text"}}您好！
+
+您在 {{.PanelHost}} 上的账户刚刚使用了一个恢复代码。每个恢复代码只能使用一次。
+
+如果这不是您本人的操作，请立即更改密码并生成新的恢复代码：
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}有一个 Halvo 通行密钥已被阻止使用{{end}}
+{{define "passkey_suspect.text"}}您好！
+
+有人使用您的一个通行密钥登录 {{.PanelHost}}，但登录已被拒绝：该通行密钥报告的计数器值表明它可能已被复制。该通行密钥已被标记为可疑，无法继续使用。
+
+请检查您的通行密钥，并移除可疑的通行密钥：
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}您的 Halvo 账户已添加双重验证方式{{end}}
+{{define "factor_added.text"}}您好！
+
+{{template "factor_name" .}}已添加到您在 {{.PanelHost}} 上的账户，用于双重验证。
+
+如果这不是您本人的操作，请立即更改密码并检查账户安全设置：
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}您的 Halvo 账户已移除一种双重验证方式{{end}}
+{{define "factor_removed.text"}}您好！
+
+{{template "factor_name" .}}已从您在 {{.PanelHost}} 上的账户中移除，不再用于双重验证。
+
+如果这不是您本人的操作，请立即更改密码并检查账户安全设置：
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}确认您的新 Halvo 邮箱地址{{end}}
+{{define "email_change_confirm.text"}}您好！
+
+有人将此地址填写为 {{.PanelHost}} 上某个账户的新邮箱地址。
+
+请通过以下链接确认更改（24 小时内有效）：
+{{.Link}}
+
+如果这不是您本人的请求，忽略本邮件即可，不会有任何更改。
+{{end}}
+{{define "email_change_notice.subject"}}有人请求更改您的 Halvo 邮箱地址{{end}}
+{{define "email_change_notice.text"}}您好！
+
+我们收到了将您在 {{.PanelHost}} 上的账户邮箱地址更改{{if .NewAddress}}为 {{.NewAddress}} {{end}}的请求。新地址确认后，更改才会生效。
+
+如果这不是您本人的请求，请立即重置密码：
+{{.Link}}
+{{end}}

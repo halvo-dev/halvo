@@ -22,11 +22,11 @@ test("switches to German and a searched time zone by keyboard, and keeps both af
 }) => {
   await page.goto("/account/preferences?mock=empty");
   const region = page.getByRole("region", { name: "Language and time zone" });
-  const english = region.getByRole("radio", { name: "English" });
-  await expect(english).toBeChecked();
-  await english.focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(region.getByRole("radio", { name: "Deutsch" })).toBeChecked();
+  const language = region.getByRole("combobox", { name: "Language" });
+  await expect(language).toHaveValue("en");
+  await language.focus();
+  await page.keyboard.type("Deu");
+  await expect(language).toHaveValue("de");
 
   await page.keyboard.press("Tab");
   const zone = region.getByRole("combobox", { name: "Time zone" });
@@ -50,14 +50,14 @@ test("switches to German and a searched time zone by keyboard, and keeps both af
   await expect(
     page.getByRole("status").filter({ hasText: "Ihre Einstellungen wurden gespeichert." }),
   ).toBeVisible();
-  await expect(german.getByRole("radio", { name: "Deutsch" })).toBeFocused();
+  await expect(german.getByRole("combobox", { name: "Sprache" })).toBeFocused();
   await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toHaveCount(0);
   expect(page.url()).not.toContain("Tokyo");
 
   // A fresh page load (without ?mock=, which would reset the mock panel).
   await page.goto("/account/preferences");
   const reloaded = page.getByRole("region", { name: "Sprache und Zeitzone" });
-  await expect(reloaded.getByRole("radio", { name: "Deutsch" })).toBeChecked();
+  await expect(reloaded.getByRole("combobox", { name: "Sprache" })).toHaveValue("de");
   await expect(reloaded.getByRole("combobox", { name: "Zeitzone" })).toHaveValue("Asia/Tokyo");
   // The browser keeps only the chosen language; the zone lives in the account.
   expect(await page.evaluate(() => window.localStorage.getItem("halvo.locale"))).toBe("de");
@@ -133,7 +133,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       name: "/account/preferences",
       open: async (page) => {
         await page.goto("/account/preferences?mock=empty");
-        await expect(page.getByRole("radio", { name: "English" })).toBeChecked();
+        await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("en");
       },
     },
     {

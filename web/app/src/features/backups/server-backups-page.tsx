@@ -475,7 +475,7 @@ const stack = {
 const unknownFact = "@max-3xl/rows:hidden";
 
 const noticeLinkClass =
-  "rounded-sm font-medium whitespace-nowrap underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "rounded-sm font-medium underline underline-offset-4 sm:whitespace-nowrap hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** A one-line warning banner with a link (TASK-0306, density rule 8). */
 function NoticeLine({

@@ -14,7 +14,7 @@
 //   - every permission of permissions.yaml has description_en and
 //     description_de;
 //   - every mail template exists in every locale (subject, text, HTML)
-//     with the same placeholders per define; the community-reviewed
+//     with the same placeholders per define; the machine-translated
 //     locales may lack some, but what they have fits the English one;
 //   - German copy uses the formal "Sie" (SPEC-0009 D81);
 //   - catalogs, mail templates, the string literals of Go and TypeScript

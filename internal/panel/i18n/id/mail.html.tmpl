@@ -1,0 +1,113 @@
+{{/* Built-in Indonesian HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>sebuah akun telah dibuat untuk Anda di {{.PanelHost}}{{if .ServerName}} dan Anda telah ditambahkan ke server “{{.ServerName}}”{{end}}.</p>
+<p>Buat kata sandi Anda melalui tautan ini (berlaku selama 7 hari):</p>
+{{template "button" (button .Link "Siapkan akun")}}
+<p>Jika Anda tidak mengharapkan email ini, abaikan saja.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>ada permintaan untuk mengatur ulang kata sandi akun Anda di {{.PanelHost}}.</p>
+<p>Buat kata sandi baru melalui tautan ini (berlaku selama 60 menit):</p>
+{{template "button" (button .Link "Atur ulang kata sandi")}}
+<p>Jika Anda tidak memintanya, abaikan saja email ini; kata sandi Anda tidak berubah.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>kata sandi akun Anda di {{.PanelHost}} telah diubah dan semua sesi telah dikeluarkan.</p>
+<p>Jika bukan Anda yang melakukannya, segera atur ulang kata sandi Anda:</p>
+{{template "button" (button .Link "Atur ulang kata sandi")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>Anda telah ditambahkan ke server “{{.ServerName}}” di {{.PanelHost}} dengan {{.PermissionCount}} izin.</p>
+{{template "button" (button .Link "Buka server")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>Anda tidak lagi memiliki akses ke server “{{.ServerName}}” di {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>instalasi server “{{.ServerName}}” {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.</p>
+{{template "button" (button .Link "Buka server")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>instal ulang server “{{.ServerName}}” {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.</p>
+{{template "button" (button .Link "Buka server")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>pencadangan{{if .BackupName}} “{{.BackupName}}”{{end}} untuk server “{{.ServerName}}” {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.</p>
+{{template "button" (button .Link "Buka server")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>pemulihan{{if .BackupName}} cadangan “{{.BackupName}}”{{end}} pada server “{{.ServerName}}” {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.</p>
+{{template "button" (button .Link "Buka server")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>transfer server “{{.ServerName}}” ke node lain {{if .Succeeded}}telah selesai{{else}}gagal{{end}}.</p>
+{{template "button" (button .Link "Buka server")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>ini adalah email uji coba dari {{.PanelHost}}. Pengiriman email berfungsi.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Aplikasi autentikator{{else if eq .FactorKind "email"}}Kode email{{else if eq .FactorKind "passkey"}}Kunci sandi{{else}}Faktor kedua{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>kode Anda untuk {{if eq .Purpose "sudo"}}mengonfirmasi perubahan sensitif{{else}}masuk{{end}} di {{.PanelHost}} adalah:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Kode ini berlaku selama 10 menit dan hanya dapat digunakan sekali. Jangan pernah membagikannya kepada siapa pun.</p>
+<p>Jika Anda tidak memintanya, mungkin ada orang yang mengetahui kata sandi Anda: segera ubah kata sandi tersebut.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>salah satu kode pemulihan Anda baru saja digunakan untuk akun Anda di {{.PanelHost}}. Setiap kode hanya berlaku sekali.</p>
+<p>Jika itu bukan Anda, segera ubah kata sandi dan buat kode pemulihan baru:</p>
+{{template "button" (button .Link "Periksa keamanan akun")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>upaya masuk dengan salah satu kunci sandi Anda di {{.PanelHost}} telah ditolak: kunci sandi tersebut melaporkan nilai penghitung yang mengindikasikan bahwa kunci itu mungkin telah disalin. Kunci sandi tersebut ditandai mencurigakan dan tidak dapat digunakan.</p>
+<p>Periksa kunci sandi Anda dan keluarkan yang mencurigakan:</p>
+{{template "button" (button .Link "Periksa kunci sandi")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>{{template "factor_name" .}} telah ditambahkan ke akun Anda di {{.PanelHost}} sebagai faktor kedua.</p>
+<p>Jika itu bukan Anda, segera ubah kata sandi dan periksa keamanan akun Anda:</p>
+{{template "button" (button .Link "Periksa keamanan akun")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>{{template "factor_name" .}} telah dikeluarkan sebagai faktor kedua dari akun Anda di {{.PanelHost}}.</p>
+<p>Jika itu bukan Anda, segera ubah kata sandi dan periksa keamanan akun Anda:</p>
+{{template "button" (button .Link "Periksa keamanan akun")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>alamat ini dimasukkan sebagai alamat email baru untuk sebuah akun di {{.PanelHost}}.</p>
+<p>Konfirmasikan perubahan ini melalui tautan berikut (berlaku selama 24 jam):</p>
+{{template "button" (button .Link "Konfirmasi alamat email")}}
+<p>Jika Anda tidak memintanya, abaikan saja email ini; tidak akan ada yang berubah.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Halo,</p>
+<p>ada permintaan untuk mengubah alamat email akun Anda di {{.PanelHost}}{{if .NewAddress}} menjadi {{.NewAddress}}{{end}}. Perubahan baru berlaku setelah dikonfirmasi dari alamat baru.</p>
+<p>Jika itu bukan Anda, segera atur ulang kata sandi Anda:</p>
+{{template "button" (button .Link "Atur ulang kata sandi")}}
+{{template "foot" .}}{{end}}

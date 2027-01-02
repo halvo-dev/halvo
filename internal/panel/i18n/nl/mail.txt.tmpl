@@ -1,0 +1,149 @@
+{{/* Built-in Dutch mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Stel je Halvo-account in{{end}}
+{{define "account_setup.text"}}Hallo,
+
+Er is een account voor je aangemaakt op {{.PanelHost}}{{if .ServerName}} en je bent toegevoegd aan de server “{{.ServerName}}”{{end}}.
+
+Kies je wachtwoord via deze link (7 dagen geldig):
+{{.Link}}
+
+Had je deze e-mail niet verwacht? Dan kun je hem negeren.
+{{end}}
+{{define "password_reset.subject"}}Stel je Halvo-wachtwoord opnieuw in{{end}}
+{{define "password_reset.text"}}Hallo,
+
+Er is gevraagd om het wachtwoord van je account op {{.PanelHost}} opnieuw in te stellen.
+
+Kies een nieuw wachtwoord via deze link (60 minuten geldig):
+{{.Link}}
+
+Heb je dit niet aangevraagd? Dan kun je deze e-mail negeren; je wachtwoord blijft ongewijzigd.
+{{end}}
+{{define "password_changed.subject"}}Je Halvo-wachtwoord is gewijzigd{{end}}
+{{define "password_changed.text"}}Hallo,
+
+Het wachtwoord van je account op {{.PanelHost}} is gewijzigd en alle sessies zijn uitgelogd.
+
+Heb je dit niet zelf gedaan? Stel je wachtwoord dan meteen opnieuw in:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Je bent toegevoegd aan de server {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Hallo,
+
+Je bent toegevoegd aan de server “{{.ServerName}}” op {{.PanelHost}}. Aantal toegekende rechten: {{.PermissionCount}}.
+
+Open de server:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Je bent verwijderd van de server {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Hallo,
+
+Je hebt geen toegang meer tot de server “{{.ServerName}}” op {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Installatie voltooid{{else}}Installatie mislukt{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Hallo,
+
+De installatie van de server “{{.ServerName}}” is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.
+
+Open de server:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Herinstallatie voltooid{{else}}Herinstallatie mislukt{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Hallo,
+
+De herinstallatie van de server “{{.ServerName}}” is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.
+
+Open de server:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Back-up voltooid{{else}}Back-up mislukt{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Hallo,
+
+De back-up{{if .BackupName}} “{{.BackupName}}”{{end}} van de server “{{.ServerName}}” is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.
+
+Open de server:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Back-up teruggezet{{else}}Back-up terugzetten mislukt{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Hallo,
+
+Het terugzetten van de back-up{{if .BackupName}} “{{.BackupName}}”{{end}} op de server “{{.ServerName}}” is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.
+
+Open de server:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Verplaatsing voltooid{{else}}Verplaatsing mislukt{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Hallo,
+
+De verplaatsing van de server “{{.ServerName}}” naar een andere node is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.
+
+Open de server:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Testmail van Halvo{{end}}
+{{define "test.text"}}Hallo,
+
+Dit is een testmail van {{.PanelHost}}. De e-mailbezorging werkt.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}een authenticator-app{{else if eq .FactorKind "email"}}verificatie via e-mail{{else if eq .FactorKind "passkey"}}een toegangssleutel{{else}}een tweede factor{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Je {{if eq .Purpose "sudo"}}bevestigingscode{{else}}inlogcode{{end}} voor Halvo{{end}}
+{{define "email_mfa_code.text"}}Hallo,
+
+Je code om {{if eq .Purpose "sudo"}}een gevoelige wijziging te bevestigen{{else}}in te loggen{{end}} op {{.PanelHost}} is:
+
+{{.Code}}
+
+De code is 10 minuten geldig en kan één keer worden gebruikt. Deel hem nooit met anderen.
+Heb je deze code niet aangevraagd? Dan kent iemand mogelijk je wachtwoord: wijzig het.
+{{end}}
+{{define "recovery_code_used.subject"}}Er is een Halvo-herstelcode gebruikt{{end}}
+{{define "recovery_code_used.text"}}Hallo,
+
+Er is zojuist een van je herstelcodes gebruikt voor je account op {{.PanelHost}}. Elke code werkt maar één keer.
+
+Was jij dit niet? Wijzig dan meteen je wachtwoord en maak nieuwe herstelcodes aan:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Er is een Halvo-toegangssleutel geblokkeerd{{end}}
+{{define "passkey_suspect.text"}}Hallo,
+
+Een inlogpoging met een van je toegangssleutels op {{.PanelHost}} is geweigerd: de teller die de toegangssleutel doorgaf, wijst erop dat de sleutel mogelijk is gekopieerd. De toegangssleutel is als verdacht gemarkeerd en kan niet worden gebruikt.
+
+Controleer je toegangssleutels en verwijder de verdachte sleutel:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Er is een tweede factor toegevoegd aan je Halvo-account{{end}}
+{{define "factor_added.text"}}Hallo,
+
+Aan je account op {{.PanelHost}} is {{template "factor_name" .}} toegevoegd als tweede factor.
+
+Was jij dit niet? Wijzig dan meteen je wachtwoord en controleer de beveiliging van je account:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Er is een tweede factor verwijderd van je Halvo-account{{end}}
+{{define "factor_removed.text"}}Hallo,
+
+Bij je account op {{.PanelHost}} is {{template "factor_name" .}} verwijderd als tweede factor.
+
+Was jij dit niet? Wijzig dan meteen je wachtwoord en controleer de beveiliging van je account:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Bevestig je nieuwe e-mailadres voor Halvo{{end}}
+{{define "email_change_confirm.text"}}Hallo,
+
+Dit adres is opgegeven als het nieuwe e-mailadres van een account op {{.PanelHost}}.
+
+Bevestig de wijziging via deze link (24 uur geldig):
+{{.Link}}
+
+Heb je dit niet aangevraagd? Dan kun je deze e-mail negeren; er verandert niets.
+{{end}}
+{{define "email_change_notice.subject"}}Er is een wijziging van je e-mailadres voor Halvo aangevraagd{{end}}
+{{define "email_change_notice.text"}}Hallo,
+
+Er is gevraagd om het e-mailadres van je account op {{.PanelHost}} te wijzigen{{if .NewAddress}} in {{.NewAddress}}{{end}}. De wijziging gaat pas in als ze vanaf het nieuwe adres is bevestigd.
+
+Was jij dit niet? Stel je wachtwoord dan meteen opnieuw in:
+{{.Link}}
+{{end}}

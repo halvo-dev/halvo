@@ -1,6 +1,6 @@
 // The checks of the message catalogs (TASK-0602) for scripts/i18n-check.mjs;
 // never part of a bundle. en and de are extracted in full. The other catalogs
-// are reviewed by the community and hold translated messages only, so a change
+// are machine translations and hold translated messages only, so a change
 // of the UI does not touch them: what they lack is shown in English.
 import { createCompiledCatalog } from "@lingui/cli/api";
 import type { CatalogType, MessageType } from "@lingui/conf";

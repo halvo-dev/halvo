@@ -1,0 +1,113 @@
+{{/* Built-in Dutch HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Er is een account voor je aangemaakt op {{.PanelHost}}{{if .ServerName}} en je bent toegevoegd aan de server “{{.ServerName}}”{{end}}.</p>
+<p>Kies je wachtwoord via deze link (7 dagen geldig):</p>
+{{template "button" (button .Link "Account instellen")}}
+<p>Verwachtte je deze e-mail niet? Dan kun je hem negeren.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Er is gevraagd om het wachtwoord van je account op {{.PanelHost}} opnieuw in te stellen.</p>
+<p>Kies een nieuw wachtwoord via deze link (60 minuten geldig):</p>
+{{template "button" (button .Link "Wachtwoord opnieuw instellen")}}
+<p>Heb je hier niet om gevraagd? Dan kun je deze e-mail negeren; je wachtwoord blijft hetzelfde.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Het wachtwoord van je account op {{.PanelHost}} is gewijzigd en alle sessies zijn uitgelogd.</p>
+<p>Heb je dit niet zelf gedaan? Stel dan direct je wachtwoord opnieuw in:</p>
+{{template "button" (button .Link "Wachtwoord opnieuw instellen")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Je bent toegevoegd aan de server “{{.ServerName}}” op {{.PanelHost}}. Aantal toegekende rechten: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Server openen")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Je hebt geen toegang meer tot de server “{{.ServerName}}” op {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>De installatie van de server “{{.ServerName}}” is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.</p>
+{{template "button" (button .Link "Server openen")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Het opnieuw installeren van de server “{{.ServerName}}” is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.</p>
+{{template "button" (button .Link "Server openen")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>De back-up{{if .BackupName}} “{{.BackupName}}”{{end}} van de server “{{.ServerName}}” is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.</p>
+{{template "button" (button .Link "Server openen")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Het terugzetten{{if .BackupName}} van de back-up “{{.BackupName}}”{{end}} op de server “{{.ServerName}}” is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.</p>
+{{template "button" (button .Link "Server openen")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Het verplaatsen van de server “{{.ServerName}}” naar een andere node is {{if .Succeeded}}voltooid{{else}}mislukt{{end}}.</p>
+{{template "button" (button .Link "Server openen")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Dit is een testmail van {{.PanelHost}}. Het verzenden van e-mail werkt.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Een authenticator-app{{else if eq .FactorKind "email"}}Verificatie met e-mailcodes{{else if eq .FactorKind "passkey"}}Een toegangssleutel{{else}}Een tweede factor{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Je code om {{if eq .Purpose "sudo"}}een gevoelige wijziging te bevestigen{{else}}in te loggen{{end}} op {{.PanelHost}} is:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>De code is 10 minuten geldig en kan één keer worden gebruikt. Deel hem nooit met anderen.</p>
+<p>Heb je niet om deze code gevraagd? Dan kent iemand misschien je wachtwoord: wijzig het.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Een van je herstelcodes is zojuist gebruikt voor je account op {{.PanelHost}}. Elke code werkt maar één keer.</p>
+<p>Was jij dit niet? Wijzig dan direct je wachtwoord en maak nieuwe herstelcodes aan:</p>
+{{template "button" (button .Link "Accountbeveiliging controleren")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Een inlogpoging met een van je toegangssleutels op {{.PanelHost}} is geweigerd: de toegangssleutel gaf een tellerstand door die erop wijst dat hij mogelijk is gekopieerd. De toegangssleutel is als verdacht gemarkeerd en kan niet meer worden gebruikt.</p>
+<p>Controleer je toegangssleutels en verwijder de verdachte:</p>
+{{template "button" (button .Link "Toegangssleutels controleren")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>{{template "factor_name" .}} is als tweede factor toegevoegd aan je account op {{.PanelHost}}.</p>
+<p>Was jij dit niet? Wijzig dan direct je wachtwoord en controleer je accountbeveiliging:</p>
+{{template "button" (button .Link "Accountbeveiliging controleren")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>{{template "factor_name" .}} is als tweede factor verwijderd van je account op {{.PanelHost}}.</p>
+<p>Was jij dit niet? Wijzig dan direct je wachtwoord en controleer je accountbeveiliging:</p>
+{{template "button" (button .Link "Accountbeveiliging controleren")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Dit adres is opgegeven als het nieuwe e-mailadres van een account op {{.PanelHost}}.</p>
+<p>Bevestig de wijziging via deze link (24 uur geldig):</p>
+{{template "button" (button .Link "E-mailadres bevestigen")}}
+<p>Heb je hier niet om gevraagd? Dan kun je deze e-mail negeren; er verandert niets.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Hallo,</p>
+<p>Er is gevraagd om het e-mailadres van je account op {{.PanelHost}} te wijzigen{{if .NewAddress}} in {{.NewAddress}}{{end}}. De wijziging gaat pas in als deze via het nieuwe adres is bevestigd.</p>
+<p>Was jij dit niet? Stel dan direct je wachtwoord opnieuw in:</p>
+{{template "button" (button .Link "Wachtwoord opnieuw instellen")}}
+{{template "foot" .}}{{end}}

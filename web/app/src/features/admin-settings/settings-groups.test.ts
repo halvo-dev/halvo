@@ -18,6 +18,7 @@ import {
 } from "@/features/admin-settings/settings-groups";
 import { catalogEntry } from "@/features/admin-settings/settings-model";
 import { LOCALES } from "@/lib/i18n";
+import { withoutTranslation } from "@/test/languages";
 
 /** Named one by one, so that a new key below a hidden prefix is not hidden unnoticed. */
 const NOT_SHOWN_YET: readonly SettingKey[] = [];
@@ -129,17 +130,16 @@ describe("settings sections", () => {
 
   // Task: TASK-0672 AC-01
   it("offer the translated languages and the stored one as the default language", () => {
+    withoutTranslation("fr");
     const entry = catalogEntry("app.default_locale");
     expect(entry.values).toHaveLength(32);
     const translated = Object.keys(LOCALES);
     expect(offeredValues(entry)).toEqual(translated);
     expect(offeredValues(entry, "de")).toEqual(translated);
     // Stored through the API, or its translation is gone: the field still shows it.
-    const other = entry.values?.find((value) => !translated.includes(value));
-    if (other !== undefined) {
-      expect(offeredValues(entry, other)).toHaveLength(translated.length + 1);
-      expect(offeredValues(entry, other)).toContain(other);
-    }
+    expect(translated).toHaveLength(31);
+    expect(offeredValues(entry, "fr")).toHaveLength(32);
+    expect(offeredValues(entry, "fr")).toContain("fr");
   });
 
   // Task: TASK-0305 AC-01

@@ -87,10 +87,17 @@ describe("setup wizard", () => {
       }),
     );
     const { user } = renderApp("/setup", { locale: "de" });
-    const german = await screen.findByRole("radio", { name: "Deutsch" });
-    expect(german).toBeChecked();
-    const offered = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
-    expect(offered).toEqual(Object.keys(LOCALES));
+    const language = await screen.findByRole("combobox", {
+      name: "Standardsprache für alle Benutzer",
+    });
+    expect(language).toHaveDisplayValue("Deutsch");
+    const options = within(language).getAllByRole("option") as HTMLOptionElement[];
+    expect(options.map(({ value }) => value)).toEqual(Object.keys(LOCALES));
+    expect(options.filter(({ text }) => / \(.+\)$/.test(text))).toHaveLength(options.length - 2);
+    // The wizard follows the choice at once.
+    await user.selectOptions(language, "en");
+    expect(await screen.findByRole("button", { name: "Continue" })).toBeVisible();
+    await user.selectOptions(language, "de");
     await user.click(screen.getByRole("button", { name: "Weiter" }));
     await waitFor(() => expect(sent).toEqual([{ action: "complete", language: "de" }]));
   });

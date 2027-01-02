@@ -1,0 +1,149 @@
+{{/* Built-in Slovak mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Nastavte si účet Halvo{{end}}
+{{define "account_setup.text"}}Dobrý deň,
+
+na {{.PanelHost}} vám bol vytvorený účet{{if .ServerName}} a získali ste prístup k serveru „{{.ServerName}}“{{end}}.
+
+Heslo si zvoľte cez tento odkaz (platí 7 dní):
+{{.Link}}
+
+Ak ste tento e-mail nečakali, môžete ho ignorovať.
+{{end}}
+{{define "password_reset.subject"}}Obnovenie hesla k účtu Halvo{{end}}
+{{define "password_reset.text"}}Dobrý deň,
+
+prijali sme žiadosť o obnovenie hesla k vášmu účtu na {{.PanelHost}}.
+
+Nové heslo si zvoľte cez tento odkaz (platí 60 minút):
+{{.Link}}
+
+Ak ste o to nežiadali, môžete tento e-mail ignorovať; vaše heslo zostane nezmenené.
+{{end}}
+{{define "password_changed.subject"}}Vaše heslo k účtu Halvo bolo zmenené{{end}}
+{{define "password_changed.text"}}Dobrý deň,
+
+heslo k vášmu účtu na {{.PanelHost}} bolo zmenené a všetky relácie boli odhlásené.
+
+Ak ste to neurobili vy, ihneď si obnovte heslo:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Získali ste prístup k serveru {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Dobrý deň,
+
+získali ste prístup k serveru „{{.ServerName}}“ na {{.PanelHost}}. Počet pridelených oprávnení: {{.PermissionCount}}.
+
+Otvoriť server:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Váš prístup k serveru {{.ServerName}} bol odobraný{{end}}
+{{define "subuser_removed.text"}}Dobrý deň,
+
+už nemáte prístup k serveru „{{.ServerName}}“ na {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Inštalácia dokončená{{else}}Inštalácia zlyhala{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Dobrý deň,
+
+inštalácia servera „{{.ServerName}}“ {{if .Succeeded}}bola dokončená{{else}}zlyhala{{end}}.
+
+Otvoriť server:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Preinštalovanie dokončené{{else}}Preinštalovanie zlyhalo{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Dobrý deň,
+
+preinštalovanie servera „{{.ServerName}}“ {{if .Succeeded}}bolo dokončené{{else}}zlyhalo{{end}}.
+
+Otvoriť server:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Záloha dokončená{{else}}Záloha zlyhala{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Dobrý deň,
+
+záloha{{if .BackupName}} „{{.BackupName}}“{{end}} servera „{{.ServerName}}“ {{if .Succeeded}}bola dokončená{{else}}zlyhala{{end}}.
+
+Otvoriť server:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Obnovenie dokončené{{else}}Obnovenie zlyhalo{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Dobrý deň,
+
+obnovenie{{if .BackupName}} zálohy „{{.BackupName}}“{{end}} na serveri „{{.ServerName}}“ {{if .Succeeded}}bolo dokončené{{else}}zlyhalo{{end}}.
+
+Otvoriť server:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Prenos dokončený{{else}}Prenos zlyhal{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Dobrý deň,
+
+prenos servera „{{.ServerName}}“ na iný uzol {{if .Succeeded}}bol dokončený{{else}}zlyhal{{end}}.
+
+Otvoriť server:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Testovací e-mail Halvo{{end}}
+{{define "test.text"}}Dobrý deň,
+
+toto je testovací e-mail z {{.PanelHost}}. Doručovanie e-mailov funguje.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}overovacia aplikácia{{else if eq .FactorKind "email"}}e-mailové kódy{{else if eq .FactorKind "passkey"}}prístupový kľúč{{else}}druhý faktor{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Váš {{if eq .Purpose "sudo"}}potvrdzovací{{else}}prihlasovací{{end}} kód Halvo{{end}}
+{{define "email_mfa_code.text"}}Dobrý deň,
+
+váš kód na {{if eq .Purpose "sudo"}}potvrdenie citlivej zmeny{{else}}prihlásenie{{end}} na {{.PanelHost}} je:
+
+{{.Code}}
+
+Kód platí 10 minút a dá sa použiť iba raz. Nikdy ho nikomu neprezrádzajte.
+Ak ste oň nežiadali, niekto možno pozná vaše heslo: zmeňte si ho.
+{{end}}
+{{define "recovery_code_used.subject"}}Bol použitý obnovovací kód k účtu Halvo{{end}}
+{{define "recovery_code_used.text"}}Dobrý deň,
+
+práve bol použitý jeden z obnovovacích kódov k vášmu účtu na {{.PanelHost}}. Každý kód funguje iba raz.
+
+Ak ste to neboli vy, ihneď si zmeňte heslo a vytvorte nové obnovovacie kódy:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Prístupový kľúč k účtu Halvo bol zablokovaný{{end}}
+{{define "passkey_suspect.text"}}Dobrý deň,
+
+prihlásenie jedným z vašich prístupových kľúčov na {{.PanelHost}} bolo zamietnuté: hodnota počítadla, ktorú kľúč nahlásil, naznačuje, že mohol byť skopírovaný. Prístupový kľúč je označený ako podozrivý a nedá sa použiť.
+
+Skontrolujte svoje prístupové kľúče a odoberte ten podozrivý:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}K vášmu účtu Halvo bol pridaný druhý faktor{{end}}
+{{define "factor_added.text"}}Dobrý deň,
+
+k vášmu účtu na {{.PanelHost}} bol pridaný ďalší spôsob overenia: {{template "factor_name" .}}.
+
+Ak ste to neboli vy, ihneď si zmeňte heslo a skontrolujte zabezpečenie účtu:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Z vášho účtu Halvo bol odobraný druhý faktor{{end}}
+{{define "factor_removed.text"}}Dobrý deň,
+
+z vášho účtu na {{.PanelHost}} bol odobraný ďalší spôsob overenia: {{template "factor_name" .}}.
+
+Ak ste to neboli vy, ihneď si zmeňte heslo a skontrolujte zabezpečenie účtu:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Potvrďte svoju novú e-mailovú adresu pre Halvo{{end}}
+{{define "email_change_confirm.text"}}Dobrý deň,
+
+táto adresa bola zadaná ako nová e-mailová adresa účtu na {{.PanelHost}}.
+
+Zmenu potvrďte cez tento odkaz (platí 24 hodín):
+{{.Link}}
+
+Ak ste o to nežiadali, môžete tento e-mail ignorovať; nič sa nezmení.
+{{end}}
+{{define "email_change_notice.subject"}}Žiadosť o zmenu vašej e-mailovej adresy pre Halvo{{end}}
+{{define "email_change_notice.text"}}Dobrý deň,
+
+prijali sme žiadosť o zmenu e-mailovej adresy vášho účtu na {{.PanelHost}}{{if .NewAddress}} na novú adresu {{.NewAddress}}{{end}}. Zmena sa prejaví až po potvrdení z novej adresy.
+
+Ak ste to neboli vy, ihneď si obnovte heslo:
+{{.Link}}
+{{end}}

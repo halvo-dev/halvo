@@ -1,0 +1,149 @@
+{{/* Built-in Spanish mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Configura tu cuenta de Halvo{{end}}
+{{define "account_setup.text"}}Hola:
+
+Se ha creado una cuenta para ti en {{.PanelHost}}{{if .ServerName}} y se te ha añadido al servidor «{{.ServerName}}»{{end}}.
+
+Elige tu contraseña con este enlace (válido durante 7 días):
+{{.Link}}
+
+Si no esperabas este correo, puedes ignorarlo.
+{{end}}
+{{define "password_reset.subject"}}Restablece tu contraseña de Halvo{{end}}
+{{define "password_reset.text"}}Hola:
+
+Se ha solicitado restablecer la contraseña de tu cuenta en {{.PanelHost}}.
+
+Elige una nueva contraseña con este enlace (válido durante 60 minutos):
+{{.Link}}
+
+Si no lo has solicitado, puedes ignorar este correo; tu contraseña no cambiará.
+{{end}}
+{{define "password_changed.subject"}}Se ha cambiado tu contraseña de Halvo{{end}}
+{{define "password_changed.text"}}Hola:
+
+Se ha cambiado la contraseña de tu cuenta en {{.PanelHost}} y se han cerrado todas las sesiones.
+
+Si no has sido tú, restablece tu contraseña de inmediato:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Se te ha añadido al servidor {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Hola:
+
+Se te ha añadido al servidor «{{.ServerName}}» en {{.PanelHost}}. Permisos concedidos: {{.PermissionCount}}.
+
+Abre el servidor:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Se te ha quitado del servidor {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Hola:
+
+Ya no tienes acceso al servidor «{{.ServerName}}» en {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Instalación completada{{else}}Instalación fallida{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Hola:
+
+La instalación del servidor «{{.ServerName}}» {{if .Succeeded}}se ha completado{{else}}ha fallado{{end}}.
+
+Abre el servidor:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Reinstalación completada{{else}}Reinstalación fallida{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Hola:
+
+La reinstalación del servidor «{{.ServerName}}» {{if .Succeeded}}se ha completado{{else}}ha fallado{{end}}.
+
+Abre el servidor:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Copia de seguridad completada{{else}}Copia de seguridad fallida{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Hola:
+
+La copia de seguridad{{if .BackupName}} «{{.BackupName}}»{{end}} del servidor «{{.ServerName}}» {{if .Succeeded}}se ha completado{{else}}ha fallado{{end}}.
+
+Abre el servidor:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Restauración completada{{else}}Restauración fallida{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Hola:
+
+La restauración{{if .BackupName}} de la copia de seguridad «{{.BackupName}}»{{end}} en el servidor «{{.ServerName}}» {{if .Succeeded}}se ha completado{{else}}ha fallado{{end}}.
+
+Abre el servidor:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Transferencia completada{{else}}Transferencia fallida{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Hola:
+
+La transferencia del servidor «{{.ServerName}}» a otro nodo {{if .Succeeded}}se ha completado{{else}}ha fallado{{end}}.
+
+Abre el servidor:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Correo de prueba de Halvo{{end}}
+{{define "test.text"}}Hola:
+
+Este es un correo de prueba de {{.PanelHost}}. El envío de correos funciona.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}una aplicación de autenticación{{else if eq .FactorKind "email"}}códigos por correo electrónico{{else if eq .FactorKind "passkey"}}una llave de acceso{{else}}un segundo factor{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Tu código de {{if eq .Purpose "sudo"}}confirmación{{else}}inicio de sesión{{end}} de Halvo{{end}}
+{{define "email_mfa_code.text"}}Hola:
+
+Tu código para {{if eq .Purpose "sudo"}}confirmar un cambio sensible{{else}}iniciar sesión{{end}} en {{.PanelHost}} es:
+
+{{.Code}}
+
+El código es válido durante 10 minutos y solo se puede usar una vez. No lo compartas nunca con nadie.
+Si no lo has solicitado, es posible que alguien conozca tu contraseña: cámbiala.
+{{end}}
+{{define "recovery_code_used.subject"}}Se ha usado un código de recuperación de Halvo{{end}}
+{{define "recovery_code_used.text"}}Hola:
+
+Se acaba de usar uno de tus códigos de recuperación en tu cuenta de {{.PanelHost}}. Cada código funciona una sola vez.
+
+Si no has sido tú, cambia tu contraseña y crea nuevos códigos de recuperación de inmediato:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Se ha bloqueado una llave de acceso de Halvo{{end}}
+{{define "passkey_suspect.text"}}Hola:
+
+Se ha rechazado un inicio de sesión con una de tus llaves de acceso en {{.PanelHost}}: el contador que ha enviado la llave indica que podría haberse copiado. La llave de acceso se ha marcado como sospechosa y no se puede usar.
+
+Revisa tus llaves de acceso y quita la sospechosa:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Se ha añadido un segundo factor a tu cuenta de Halvo{{end}}
+{{define "factor_added.text"}}Hola:
+
+Se ha añadido un método de segundo factor a tu cuenta en {{.PanelHost}}: {{template "factor_name" .}}.
+
+Si no has sido tú, cambia tu contraseña y revisa la seguridad de tu cuenta de inmediato:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Se ha quitado un segundo factor de tu cuenta de Halvo{{end}}
+{{define "factor_removed.text"}}Hola:
+
+Se ha quitado un método de segundo factor de tu cuenta en {{.PanelHost}}: {{template "factor_name" .}}.
+
+Si no has sido tú, cambia tu contraseña y revisa la seguridad de tu cuenta de inmediato:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Confirma tu nueva dirección de correo electrónico de Halvo{{end}}
+{{define "email_change_confirm.text"}}Hola:
+
+Esta dirección se ha indicado como la nueva dirección de correo electrónico de una cuenta en {{.PanelHost}}.
+
+Confirma el cambio con este enlace (válido durante 24 horas):
+{{.Link}}
+
+Si no lo has solicitado, puedes ignorar este correo; no cambiará nada.
+{{end}}
+{{define "email_change_notice.subject"}}Se ha solicitado cambiar tu dirección de correo electrónico de Halvo{{end}}
+{{define "email_change_notice.text"}}Hola:
+
+Se ha solicitado cambiar la dirección de correo electrónico de tu cuenta en {{.PanelHost}}{{if .NewAddress}} a {{.NewAddress}}{{end}}. El cambio solo se aplicará cuando se confirme desde la nueva dirección.
+
+Si no has sido tú, restablece tu contraseña de inmediato:
+{{.Link}}
+{{end}}

@@ -10,6 +10,9 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -35,6 +38,10 @@ const (
 	// every other file is revalidated by its ETag on each use.
 	immutableCache = "public, max-age=31536000, immutable"
 	revalidate     = "no-cache"
+
+	// The message catalogs, which the build keeps as .br and .gz only
+	// (web/app/scripts/precompress.mjs).
+	catalogPrefix = "assets/messages-"
 )
 
 // maxPageLanguages bounds the cached page variants per HTML file (one per
@@ -70,6 +77,10 @@ func Handler(fsys fs.FS) http.Handler { return LocalizedHandler(fsys, nil) }
 // file by Accept-Encoding and are not reachable by their own names. A
 // page in another language than the built one is gzip-compressed once per
 // language at its first request.
+//
+// TASK-0603: the build leaves out the uncompressed message catalogs, which
+// weigh more than the rest of the panel's web files. A client that accepts
+// neither copy gets the gzip copy unpacked while it is sent.
 func LocalizedHandler(fsys fs.FS, locale func(*http.Request) string) http.Handler {
 	files, err := load(fsys)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -106,13 +117,81 @@ func LocalizedHandler(fsys fs.FS, locale func(*http.Request) string) http.Handle
 
 // representation is one encoding of a file's content.
 type representation struct {
-	data []byte
-	etag string // strong, quoted
+	data   []byte // with packed, the gzip copy of the content
+	size   int64  // of the content
+	etag   string // strong, quoted
+	packed bool
 }
 
 func newRepresentation(data []byte) *representation {
 	sum := sha256.Sum256(data)
-	return &representation{data: data, etag: `"` + hex.EncodeToString(sum[:16]) + `"`}
+	return &representation{data: data, size: int64(len(data)), etag: etag(sum[:])}
+}
+
+// newPackedRepresentation is the content of a gzip copy. Its ETag and size are
+// those of the content, which is unpacked once here and not kept.
+func newPackedRepresentation(gz []byte) (*representation, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(gz))
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.New()
+	size, err := io.Copy(sum, zr) //nolint:gosec // the build's own file, read as a stream
+	if err != nil {
+		return nil, err
+	}
+	return &representation{data: gz, size: size, etag: etag(sum.Sum(nil)), packed: true}, nil
+}
+
+func etag(sum []byte) string { return `"` + hex.EncodeToString(sum[:16]) + `"` }
+
+func (r *representation) content() io.ReadSeeker {
+	if r.packed {
+		return &unpacker{gz: r.data, size: r.size}
+	}
+	return bytes.NewReader(r.data)
+}
+
+// unpacker reads the content of a gzip copy as a stream. Seek only notes the
+// place; the next Read unpacks up to it.
+type unpacker struct {
+	gz     []byte
+	size   int64
+	offset int64        // where the next Read starts
+	zr     *gzip.Reader // nil before the first Read and after a Seek
+}
+
+func (u *unpacker) Seek(offset int64, whence int) (int64, error) {
+	switch whence {
+	case io.SeekCurrent:
+		offset += u.offset
+	case io.SeekEnd:
+		offset += u.size
+	}
+	if offset < 0 {
+		return 0, errors.New("webui: negative position")
+	}
+	u.offset, u.zr = offset, nil
+	return offset, nil
+}
+
+func (u *unpacker) Read(p []byte) (int, error) {
+	if u.zr == nil {
+		if u.offset >= u.size {
+			return 0, io.EOF
+		}
+		zr, err := gzip.NewReader(bytes.NewReader(u.gz))
+		if err != nil {
+			return 0, err
+		}
+		if _, err := io.CopyN(io.Discard, zr, u.offset); err != nil {
+			return 0, err
+		}
+		u.zr = zr
+	}
+	n, err := u.zr.Read(p)
+	u.offset += int64(n)
+	return n, err
 }
 
 // variants are the representations of one content: identity, and the
@@ -156,14 +235,25 @@ func load(fsys fs.FS) (map[string]*file, error) {
 	}
 	files := make(map[string]*file, len(data))
 	for name, b := range data {
+		var identity *representation
 		if base, ok := sidecarOf(name); ok && data[base] != nil {
 			continue // served as an encoding of base
+		} else if ok && strings.HasPrefix(base, catalogPrefix) && data[base+".gz"] != nil {
+			if name == base+".br" {
+				continue // the .gz stands for both
+			}
+			name = base
+			if identity, err = newPackedRepresentation(b); err != nil {
+				return nil, fmt.Errorf("webui: unpack %s.gz: %w", base, err)
+			}
+		} else {
+			identity = newRepresentation(b)
 		}
-		v := &variants{identity: newRepresentation(b)}
-		if br := data[name+".br"]; br != nil && len(br) < len(b) {
+		v := &variants{identity: identity}
+		if br := data[name+".br"]; br != nil && int64(len(br)) < identity.size {
 			v.br = newRepresentation(br)
 		}
-		if gz := data[name+".gz"]; gz != nil && len(gz) < len(b) {
+		if gz := data[name+".gz"]; gz != nil && int64(len(gz)) < identity.size {
 			v.gz = newRepresentation(gz)
 		}
 		f := &file{name: name, contentType: contentType(name, b), cache: revalidate, base: v, page: path.Ext(name) == ".html"}
@@ -222,8 +312,12 @@ func (f *file) serve(w http.ResponseWriter, r *http.Request, locale func(*http.R
 		r = r.Clone(r.Context())
 		r.Header.Del("Range")
 		w = lengthWriter{ResponseWriter: w, length: len(rep.data)}
+	} else if rep.packed && strings.Contains(r.Header.Get("Range"), ",") {
+		// Each of several ranges would unpack the file from its start again.
+		r = r.Clone(r.Context())
+		r.Header.Del("Range")
 	}
-	http.ServeContent(w, r, f.name, time.Time{}, bytes.NewReader(rep.data))
+	http.ServeContent(w, r, f.name, time.Time{}, rep.content())
 }
 
 // lengthWriter adds the Content-Length of a whole encoded representation

@@ -1,0 +1,149 @@
+{{/* Built-in Romanian mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Configurați-vă contul Halvo{{end}}
+{{define "account_setup.text"}}Bună ziua,
+
+A fost creat un cont pentru dumneavoastră pe {{.PanelHost}}{{if .ServerName}} și ați primit acces la serverul „{{.ServerName}}”{{end}}.
+
+Alegeți-vă parola folosind acest link (valabil 7 zile):
+{{.Link}}
+
+Dacă nu așteptați acest e-mail, îl puteți ignora.
+{{end}}
+{{define "password_reset.subject"}}Resetați-vă parola Halvo{{end}}
+{{define "password_reset.text"}}Bună ziua,
+
+A fost solicitată resetarea parolei pentru contul dumneavoastră de pe {{.PanelHost}}.
+
+Alegeți o parolă nouă folosind acest link (valabil 60 de minute):
+{{.Link}}
+
+Dacă nu ați solicitat acest lucru, puteți ignora acest e-mail; parola rămâne neschimbată.
+{{end}}
+{{define "password_changed.subject"}}Parola dumneavoastră Halvo a fost schimbată{{end}}
+{{define "password_changed.text"}}Bună ziua,
+
+Parola contului dumneavoastră de pe {{.PanelHost}} a fost schimbată și toate sesiunile au fost deconectate.
+
+Dacă nu dumneavoastră ați făcut această schimbare, resetați-vă parola imediat:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Ați primit acces la serverul {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Bună ziua,
+
+Ați primit acces la serverul „{{.ServerName}}” de pe {{.PanelHost}}. Număr de permisiuni acordate: {{.PermissionCount}}.
+
+Deschideți serverul:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Nu mai aveți acces la serverul {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Bună ziua,
+
+Nu mai aveți acces la serverul „{{.ServerName}}” de pe {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Instalare finalizată{{else}}Instalare eșuată{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Bună ziua,
+
+Instalarea serverului „{{.ServerName}}” {{if .Succeeded}}s-a finalizat{{else}}a eșuat{{end}}.
+
+Deschideți serverul:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Reinstalare finalizată{{else}}Reinstalare eșuată{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Bună ziua,
+
+Reinstalarea serverului „{{.ServerName}}” {{if .Succeeded}}s-a finalizat{{else}}a eșuat{{end}}.
+
+Deschideți serverul:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Copie de rezervă finalizată{{else}}Copie de rezervă eșuată{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Bună ziua,
+
+Crearea copiei de rezervă{{if .BackupName}} „{{.BackupName}}”{{end}} a serverului „{{.ServerName}}” {{if .Succeeded}}s-a finalizat{{else}}a eșuat{{end}}.
+
+Deschideți serverul:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Restaurare finalizată{{else}}Restaurare eșuată{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Bună ziua,
+
+Restaurarea{{if .BackupName}} copiei de rezervă „{{.BackupName}}”{{end}} pe serverul „{{.ServerName}}” {{if .Succeeded}}s-a finalizat{{else}}a eșuat{{end}}.
+
+Deschideți serverul:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Transfer finalizat{{else}}Transfer eșuat{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Bună ziua,
+
+Transferul serverului „{{.ServerName}}” pe alt nod {{if .Succeeded}}s-a finalizat{{else}}a eșuat{{end}}.
+
+Deschideți serverul:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}E-mail de test Halvo{{end}}
+{{define "test.text"}}Bună ziua,
+
+Acesta este un e-mail de test de la {{.PanelHost}}. Trimiterea e-mailurilor funcționează.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}aplicație de autentificare{{else if eq .FactorKind "email"}}coduri prin e-mail{{else if eq .FactorKind "passkey"}}cheie de acces{{else}}al doilea factor{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Codul dumneavoastră Halvo de {{if eq .Purpose "sudo"}}confirmare{{else}}conectare{{end}}{{end}}
+{{define "email_mfa_code.text"}}Bună ziua,
+
+Codul dumneavoastră pentru {{if eq .Purpose "sudo"}}confirmarea unei modificări sensibile{{else}}conectare{{end}} pe {{.PanelHost}} este:
+
+{{.Code}}
+
+Codul este valabil 10 minute și poate fi folosit o singură dată. Nu îl comunicați nimănui.
+Dacă nu l-ați solicitat, este posibil ca altcineva să vă cunoască parola: schimbați-o.
+{{end}}
+{{define "recovery_code_used.subject"}}A fost folosit un cod de recuperare Halvo{{end}}
+{{define "recovery_code_used.text"}}Bună ziua,
+
+Unul dintre codurile dumneavoastră de recuperare tocmai a fost folosit pentru contul de pe {{.PanelHost}}. Fiecare cod funcționează o singură dată.
+
+Dacă nu ați fost dumneavoastră, schimbați-vă parola și creați imediat coduri de recuperare noi:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}O cheie de acces Halvo a fost blocată{{end}}
+{{define "passkey_suspect.text"}}Bună ziua,
+
+O conectare pe {{.PanelHost}} cu una dintre cheile dumneavoastră de acces a fost refuzată: cheia de acces a raportat un contor care sugerează că ar fi putut fi copiată. Cheia de acces este marcată ca suspectă și nu poate fi folosită.
+
+Verificați-vă cheile de acces și eliminați-o pe cea suspectă:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Un al doilea factor a fost adăugat la contul dumneavoastră Halvo{{end}}
+{{define "factor_added.text"}}Bună ziua,
+
+La contul dumneavoastră de pe {{.PanelHost}} a fost adăugată o metodă suplimentară de autentificare: {{template "factor_name" .}}.
+
+Dacă nu ați fost dumneavoastră, schimbați-vă parola și verificați imediat securitatea contului:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}Un al doilea factor a fost eliminat din contul dumneavoastră Halvo{{end}}
+{{define "factor_removed.text"}}Bună ziua,
+
+Din contul dumneavoastră de pe {{.PanelHost}} a fost eliminată o metodă suplimentară de autentificare: {{template "factor_name" .}}.
+
+Dacă nu ați fost dumneavoastră, schimbați-vă parola și verificați imediat securitatea contului:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Confirmați noua adresă de e-mail Halvo{{end}}
+{{define "email_change_confirm.text"}}Bună ziua,
+
+Această adresă a fost introdusă ca nouă adresă de e-mail a unui cont de pe {{.PanelHost}}.
+
+Confirmați schimbarea folosind acest link (valabil 24 de ore):
+{{.Link}}
+
+Dacă nu ați solicitat acest lucru, puteți ignora acest e-mail; nu se schimbă nimic.
+{{end}}
+{{define "email_change_notice.subject"}}A fost solicitată schimbarea adresei dumneavoastră de e-mail Halvo{{end}}
+{{define "email_change_notice.text"}}Bună ziua,
+
+A fost solicitată schimbarea adresei de e-mail a contului dumneavoastră de pe {{.PanelHost}}{{if .NewAddress}} în {{.NewAddress}}{{end}}. Schimbarea intră în vigoare numai după ce este confirmată de la noua adresă.
+
+Dacă nu ați fost dumneavoastră, resetați-vă parola imediat:
+{{.Link}}
+{{end}}

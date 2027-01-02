@@ -6,6 +6,7 @@ import { activateLocale, i18n } from "@/lib/i18n";
 import { makeAccount } from "@/mocks/fixtures";
 import { json, onGet, onPatch, problem, type RequestBody } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
+import { chooseLanguage } from "@/test/languages";
 import { server } from "@/test/msw";
 
 afterEach(() => activateLocale("en"));
@@ -30,7 +31,7 @@ describe("user menu language (D16)", () => {
     const bodies = serve();
     const { user } = renderApp("/servers");
     await user.click(await screen.findByRole("button", { name: /^User menu/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Deutsch" }));
+    await chooseLanguage(user, "Deutsch");
     await waitFor(() => expect(bodies).toEqual([{ language: "de" }]));
     expect(i18n.locale).toBe("de");
     expect(await screen.findByRole("button", { name: /^Benutzermenü/ })).toBeInTheDocument();
@@ -42,7 +43,7 @@ describe("user menu language (D16)", () => {
     const bodies = serve(true);
     const { user } = renderApp("/servers");
     await user.click(await screen.findByRole("button", { name: /^User menu/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Deutsch" }));
+    await chooseLanguage(user, "Deutsch");
     await waitFor(() => expect(bodies).toHaveLength(1));
     await waitFor(() => expect(i18n.locale).toBe("en"));
     expect(
@@ -59,7 +60,7 @@ describe("user menu language (D16)", () => {
     await user.click(await screen.findByRole("button", { name: "Open navigation" }));
     const drawer = await screen.findByRole("dialog", { name: "Navigation" });
     await user.click(within(drawer).getByRole("button", { name: /^User menu/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Deutsch" }));
+    await chooseLanguage(user, "Deutsch");
     // Found by role, so nothing modal hides it.
     expect(await screen.findByRole("alert")).toHaveTextContent(/language could not be saved/);
     expect(screen.getAllByRole("alert")).toHaveLength(1);

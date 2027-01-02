@@ -1,0 +1,149 @@
+{{/* Built-in Belarusian mail texts (SPEC-0008 D13, D14). Subjects and text
+bodies are text/template; every value is allowlisted template data. */}}
+{{define "account_setup.subject"}}Наладзьце свой уліковы запіс Halvo{{end}}
+{{define "account_setup.text"}}Вітаем!
+
+Для вас створаны ўліковы запіс на {{.PanelHost}}{{if .ServerName}}, і вас дадалі на сервер «{{.ServerName}}»{{end}}.
+
+Задайце пароль па гэтай спасылцы (дзейнічае 7 дзён):
+{{.Link}}
+
+Калі вы не чакалі гэтага ліста, проста праігнаруйце яго.
+{{end}}
+{{define "password_reset.subject"}}Скід пароля Halvo{{end}}
+{{define "password_reset.text"}}Вітаем!
+
+Атрыманы запыт на скід пароля вашага ўліковага запісу на {{.PanelHost}}.
+
+Задайце новы пароль па гэтай спасылцы (дзейнічае 60 хвілін):
+{{.Link}}
+
+Калі вы не рабілі гэтага запыту, проста праігнаруйце ліст: ваш пароль не зменіцца.
+{{end}}
+{{define "password_changed.subject"}}Ваш пароль Halvo зменены{{end}}
+{{define "password_changed.text"}}Вітаем!
+
+Пароль вашага ўліковага запісу на {{.PanelHost}} зменены, усе сеансы завершаны.
+
+Калі гэта зрабілі не вы, неадкладна скіньце пароль:
+{{.Link}}
+{{end}}
+{{define "subuser_added.subject"}}Вас дадалі на сервер {{.ServerName}}{{end}}
+{{define "subuser_added.text"}}Вітаем!
+
+Вас дадалі на сервер «{{.ServerName}}» на {{.PanelHost}}. Колькасць дазволаў: {{.PermissionCount}}.
+
+Адкрыць сервер:
+{{.Link}}
+{{end}}
+{{define "subuser_removed.subject"}}Вас прыбралі з сервера {{.ServerName}}{{end}}
+{{define "subuser_removed.text"}}Вітаем!
+
+У вас больш няма доступу да сервера «{{.ServerName}}» на {{.PanelHost}}.
+{{end}}
+{{define "install_finished.subject"}}{{if .Succeeded}}Усталяванне завершана{{else}}Памылка ўсталявання{{end}}: {{.ServerName}}{{end}}
+{{define "install_finished.text"}}Вітаем!
+
+Усталяванне сервера «{{.ServerName}}» {{if .Succeeded}}завершана{{else}}завяршылася памылкай{{end}}.
+
+Адкрыць сервер:
+{{.Link}}
+{{end}}
+{{define "reinstall_finished.subject"}}{{if .Succeeded}}Пераўсталяванне завершана{{else}}Памылка пераўсталявання{{end}}: {{.ServerName}}{{end}}
+{{define "reinstall_finished.text"}}Вітаем!
+
+Пераўсталяванне сервера «{{.ServerName}}» {{if .Succeeded}}завершана{{else}}завяршылася памылкай{{end}}.
+
+Адкрыць сервер:
+{{.Link}}
+{{end}}
+{{define "backup_finished.subject"}}{{if .Succeeded}}Рэзервовая копія створана{{else}}Не ўдалося стварыць рэзервовую копію{{end}}: {{.ServerName}}{{end}}
+{{define "backup_finished.text"}}Вітаем!
+
+Стварэнне рэзервовай копіі{{if .BackupName}} «{{.BackupName}}»{{end}} сервера «{{.ServerName}}» {{if .Succeeded}}завершана{{else}}завяршылася памылкай{{end}}.
+
+Адкрыць сервер:
+{{.Link}}
+{{end}}
+{{define "restore_finished.subject"}}{{if .Succeeded}}Аднаўленне завершана{{else}}Памылка аднаўлення{{end}}: {{.ServerName}}{{end}}
+{{define "restore_finished.text"}}Вітаем!
+
+Аднаўленне{{if .BackupName}} з рэзервовай копіі «{{.BackupName}}»{{end}} на серверы «{{.ServerName}}» {{if .Succeeded}}завершана{{else}}завяршылася памылкай{{end}}.
+
+Адкрыць сервер:
+{{.Link}}
+{{end}}
+{{define "transfer_finished.subject"}}{{if .Succeeded}}Перанос завершаны{{else}}Памылка пераносу{{end}}: {{.ServerName}}{{end}}
+{{define "transfer_finished.text"}}Вітаем!
+
+Перанос сервера «{{.ServerName}}» на іншы вузел {{if .Succeeded}}завершаны{{else}}завяршыўся памылкай{{end}}.
+
+Адкрыць сервер:
+{{.Link}}
+{{end}}
+{{define "test.subject"}}Тэставы ліст Halvo{{end}}
+{{define "test.text"}}Вітаем!
+
+Гэта тэставы ліст ад {{.PanelHost}}. Адпраўка пошты працуе.
+{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}праграма аўтэнтыфікацыі{{else if eq .FactorKind "email"}}коды з электроннай пошты{{else if eq .FactorKind "passkey"}}ключ доступу{{else}}другі фактар{{end}}{{end}}
+{{define "email_mfa_code.subject"}}Ваш код Halvo для {{if eq .Purpose "sudo"}}пацвярджэння{{else}}ўваходу{{end}}{{end}}
+{{define "email_mfa_code.text"}}Вітаем!
+
+Ваш код для {{if eq .Purpose "sudo"}}пацвярджэння важнай змены{{else}}ўваходу{{end}} на {{.PanelHost}}:
+
+{{.Code}}
+
+Код дзейнічае 10 хвілін, і скарыстаць яго можна толькі адзін раз. Нікому яго не паведамляйце.
+Калі вы не запытвалі код, магчыма, нехта ведае ваш пароль: змяніце яго.
+{{end}}
+{{define "recovery_code_used.subject"}}Выкарыстаны код аднаўлення Halvo{{end}}
+{{define "recovery_code_used.text"}}Вітаем!
+
+Толькі што быў выкарыстаны адзін з кодаў аднаўлення вашага ўліковага запісу на {{.PanelHost}}. Кожны код спрацоўвае толькі адзін раз.
+
+Калі гэта былі не вы, неадкладна змяніце пароль і стварыце новыя коды аднаўлення:
+{{.Link}}
+{{end}}
+{{define "passkey_suspect.subject"}}Ключ доступу Halvo заблакіраваны{{end}}
+{{define "passkey_suspect.text"}}Вітаем!
+
+Уваход з адным з вашых ключоў доступу на {{.PanelHost}} адхілены: судзячы па значэнні лічыльніка, якое перадаў ключ, яго маглі скапіяваць. Ключ доступу пазначаны як падазроны, і карыстацца ім нельга.
+
+Праверце свае ключы доступу і прыбярыце падазроны:
+{{.Link}}
+{{end}}
+{{define "factor_added.subject"}}Да вашага ўліковага запісу Halvo дададзены другі фактар{{end}}
+{{define "factor_added.text"}}Вітаем!
+
+Да вашага ўліковага запісу на {{.PanelHost}} дададзены дадатковы спосаб пацвярджэння ўваходу: {{template "factor_name" .}}.
+
+Калі гэта зрабілі не вы, неадкладна змяніце пароль і праверце бяспеку ўліковага запісу:
+{{.Link}}
+{{end}}
+{{define "factor_removed.subject"}}З вашага ўліковага запісу Halvo прыбраны другі фактар{{end}}
+{{define "factor_removed.text"}}Вітаем!
+
+З вашага ўліковага запісу на {{.PanelHost}} прыбраны дадатковы спосаб пацвярджэння ўваходу: {{template "factor_name" .}}.
+
+Калі гэта зрабілі не вы, неадкладна змяніце пароль і праверце бяспеку ўліковага запісу:
+{{.Link}}
+{{end}}
+{{define "email_change_confirm.subject"}}Пацвердзіце новы адрас электроннай пошты для Halvo{{end}}
+{{define "email_change_confirm.text"}}Вітаем!
+
+Гэты адрас указаны як новы адрас электроннай пошты для ўліковага запісу на {{.PanelHost}}.
+
+Пацвердзіце змену па гэтай спасылцы (дзейнічае 24 гадзіны):
+{{.Link}}
+
+Калі вы не рабілі гэтага запыту, проста праігнаруйце ліст: нічога не зменіцца.
+{{end}}
+{{define "email_change_notice.subject"}}Запыт на змену адраса электроннай пошты Halvo{{end}}
+{{define "email_change_notice.text"}}Вітаем!
+
+Атрыманы запыт на змену адраса электроннай пошты вашага ўліковага запісу на {{.PanelHost}}{{if .NewAddress}}. Новы адрас: {{.NewAddress}}{{end}}. Змена набудзе моц толькі пасля пацвярджэння з новага адраса.
+
+Калі гэта былі не вы, неадкладна скіньце пароль:
+{{.Link}}
+{{end}}

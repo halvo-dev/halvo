@@ -13,7 +13,8 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { FEW_LANGUAGES, LanguageName, languages } from "@/components/language-picker";
+import { LanguageName, languageLabel } from "@/components/language-name";
+import { FEW_LANGUAGES, languages } from "@/components/language-picker";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   type SaveBarStatus,
@@ -46,7 +47,7 @@ import {
 import { type Account, api, type Schemas, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText, pointerErrors } from "@/lib/form-errors";
-import { activateLocale, isCommunityReviewed, isLocale, type Locale, localeName } from "@/lib/i18n";
+import { activateLocale, isLocale, type Locale, localeName } from "@/lib/i18n";
 import { useCurrentUser } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
@@ -244,11 +245,9 @@ function PreferencesForm({ account }: { account: Account }) {
   const controlId = (key: keyof Draft) => `${id}-${key}`;
   const fontUploadId = `${controlId("use_custom_console_font")}-upload`;
   const focusField = (key: keyof Draft) => {
-    if (key === "language" || key === "navigation" || key === "dashboard_layout") {
-      document.querySelector<HTMLInputElement>(`[name="${controlId(key)}"]:checked`)?.focus();
-    } else {
-      document.getElementById(controlId(key))?.focus();
-    }
+    // The chosen one of a row of radio buttons, which have a name, or the field itself.
+    const radio = document.querySelector<HTMLElement>(`[name="${controlId(key)}"]:checked`);
+    (radio ?? document.getElementById(controlId(key)))?.focus();
   };
 
   // The bar hides after a save or a discard: focus goes back to the first
@@ -827,15 +826,15 @@ function PreferencesForm({ account }: { account: Account }) {
                       t`Language`,
                       choices.map((language) => ({
                         value: language.code as Locale,
-                        label: <LanguageName language={language} />,
+                        label: <LanguageName code={language.code} />,
                       })),
                     )
                   : selectRow(
                       "language",
                       t`Language`,
-                      choices.map(({ code, name }) => ({
+                      choices.map(({ code }) => ({
                         value: code as Locale,
-                        label: isCommunityReviewed(code) ? t`${name} (community-reviewed)` : name,
+                        label: languageLabel(i18n, code),
                         lang: code,
                       })),
                     )}

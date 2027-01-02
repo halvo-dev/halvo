@@ -1,11 +1,12 @@
 // Task: TASK-0602 AC-02, TASK-0676 AC-02, AC-03
-// The panel right-to-left, before an Arabic translation exists: the mock build
+// The panel right-to-left in every text, translated or not: the mock build
 // shows English in Arabic letters to a browser in ar-XB (src/mocks/pseudo-text.ts).
 // Shell, navigation, a table, a dialog, a side sheet and a form are mirrored,
 // while the console, the editor, addresses and identifiers read left-to-right.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { arabicLetters as ar } from "../src/mocks/pseudo-text";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
+import { chooseLanguage } from "./helpers";
 
 const LOBBY = "/servers/srv_01jd0000000000000000000001";
 const NODE = "/admin/nodes/node_01jd0000000000000000000001";
@@ -70,7 +71,7 @@ test.describe("desktop", () => {
     await page.locator("[data-account-block]:visible").click();
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    const item = await box(menu.getByRole("menuitemradio").first());
+    const item = await box(menu.getByRole("menuitem").first());
     const surface = await box(menu);
     expect(surface.end).toBeLessThanOrEqual(width);
     expect(item.end).toBeLessThanOrEqual(surface.end);
@@ -134,7 +135,7 @@ test.describe("desktop", () => {
       document.body.dataset.sameDocument = "yes";
     });
     await page.locator("[data-account-block]:visible").click();
-    await page.getByRole("menuitemradio", { name: "Deutsch" }).click();
+    await chooseLanguage(page, "Deutsch");
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
     await expect(page.locator("html")).toHaveAttribute("lang", "de");
     await expect(page.locator("body")).toHaveAttribute("data-same-document", "yes");

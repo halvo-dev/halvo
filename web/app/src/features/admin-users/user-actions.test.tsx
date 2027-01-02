@@ -12,6 +12,7 @@ import { json, onDelete, onGet, onPatch, onPost, onPut, problem } from "@/mocks/
 import { renderApp, signIn } from "@/test/app";
 import { makeAuthState, makeMfaStatus, serveAuthState, serveSudo } from "@/test/auth";
 import { deferred } from "@/test/deferred";
+import { withoutTranslation } from "@/test/languages";
 import { server as network } from "@/test/msw";
 
 type AdminUser = Schemas["AdminUser"];
@@ -942,6 +943,7 @@ describe("language and time zone of a user (TASK-0594 AC-01)", () => {
 
   // Task: TASK-0672 AC-01
   it("shows a stored language without translations by its name", async () => {
+    withoutTranslation("fr");
     serve({ user: makeAdminUser({ language: "fr", timezone: "Europe/Paris" }) });
     renderApp(PAGE);
     const language = within(await region("Language and time zone")).getByLabelText("Language");
@@ -950,7 +952,14 @@ describe("language and time zone of a user (TASK-0594 AC-01)", () => {
       within(language)
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual([...Object.values(LOCALES), "Français"]);
+    ).toEqual([
+      "English",
+      "Deutsch",
+      ...Object.values(LOCALES)
+        .slice(2)
+        .map((name) => `${name} (machine-translated)`),
+      "Français (machine-translated)",
+    ]);
     expect(within(await region("Overview")).getByText("Français")).toHaveAttribute("lang", "fr");
   });
 

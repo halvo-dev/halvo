@@ -16,6 +16,7 @@ import { makeServer, makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPatch, onPost, problem, type RequestBody } from "@/mocks/http";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { makeAuthState, makeMfaStatus, serveAuthState, serveSudo } from "@/test/auth";
+import { withoutTranslation } from "@/test/languages";
 import { server as network } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
 
@@ -272,21 +273,27 @@ describe("/admin/settings captcha (SPEC-0009 D15, D49, D59; TASK-0154)", () => {
 describe("/admin/settings (D20, P-BASE-04)", () => {
   // Task: TASK-0672 AC-01
   it("offers the translated languages and the stored one, by their names", async () => {
+    withoutTranslation("pt-BR");
     signIn();
     const patches = serveSettings(
       makeSettings({ "app.default_locale": { value: "pt-BR", source: "database" } }),
     );
     const { user } = renderApp("/admin/settings#appearance");
     const select = await screen.findByLabelText("Default language");
-    expect(select).toHaveDisplayValue("Português (Brasil)");
+    const brazilian = "Português (Brasil) (machine-translated)";
+    expect(select).toHaveDisplayValue(brazilian);
     const names = () =>
       within(select)
         .getAllByRole("option")
         .map((option) => option.textContent);
-    expect(names()).toEqual([...Object.values(LOCALES), "Português (Brasil)"]);
+    const translated = Object.keys(LOCALES);
+    expect(translated).not.toContain("pt-BR");
+    expect(names()).toHaveLength(translated.length + 1);
+    expect(names().slice(0, 2)).toEqual(["English", "Deutsch"]);
+    expect(names()).toContain("Polski (machine-translated)");
     await user.selectOptions(select, "Deutsch");
     // The stored one stays, so the choice can be taken back.
-    expect(names()).toContain("Português (Brasil)");
+    expect(names()).toContain(brazilian);
     await user.click(saveButton());
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     expect(patches).toEqual([{ "app.default_locale": "de" }]);

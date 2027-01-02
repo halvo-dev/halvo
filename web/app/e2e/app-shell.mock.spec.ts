@@ -5,7 +5,7 @@
 // up to 1080 px the navigation is a drawer that works by keyboard alone.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll } from "./axe";
-import { openAllNavGroups } from "./helpers";
+import { chooseLanguage, openAllNavGroups } from "./helpers";
 import { expectNoTruncation } from "./layout";
 
 /** A page that is longer than the short viewports below. */
@@ -635,8 +635,7 @@ test.describe("phone: navigation drawer", () => {
     const drawer = page.getByRole("dialog", { name: "Navigation" });
     await drawer.getByRole("button", { name: "User menu" }).focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("menuitemradio", { name: "Deutsch" }).focus();
-    await page.keyboard.press("Enter");
+    await chooseLanguage(page, "Deutsch");
     const notice = page.getByRole("alert").filter({ hasText: "language could not be saved" });
     await expect(notice).toBeInViewport({ ratio: 1 });
     await expect(notice).toHaveCount(1);

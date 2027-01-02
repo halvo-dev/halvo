@@ -63,6 +63,12 @@ one of those files is not among them. The other texts load in the background of 
 sign-in page; the `_app` route waits for them before a page below it renders. The dev
 server and Vitest have all texts in the first chunk.
 
+`scripts/precompress.mjs` keeps the catalogs (`assets/messages-*.js`) in `dist/` only as
+`.br` and `.gz`, because 32 uncompressed catalogs would add about 17 MB to the panel
+binary. The panel unpacks the `.gz` while it answers a client that accepts neither
+(`internal/panel/webui`). `vite preview` cannot serve such a `dist/`; it needs the output
+of `vite build` alone, as the e2e configuration does it.
+
 The small bootstrap starts the language catalog while HTML preloads the React
 application and route tree (`src/routes/-app-entry.tsx`). Route components use the existing
 automatic TanStack splitting. Critical search

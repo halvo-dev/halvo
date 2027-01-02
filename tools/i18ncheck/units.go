@@ -99,6 +99,30 @@ func (r *run) allowed(file, text string) bool {
 	return false
 }
 
+// namesSameUnits reports whether the English text is allowlisted and its
+// translation names the same units. So a choice that names the units needs one
+// entry, not one for every machine-translated locale.
+func (r *run) namesSameUnits(file, english, translation string) bool {
+	units := unitsOf(english)
+	return len(units) > 0 && slices.Equal(units, unitsOf(translation)) && r.allowed(file, english)
+}
+
+// unitsOf lists the units in text, sorted.
+func unitsOf(text string) []string {
+	var units []string
+	for len(text) > 0 {
+		m := unitLiteralRE.FindStringSubmatchIndex(text)
+		if m == nil {
+			break
+		}
+		units = append(units, text[m[2]:m[3]])
+		// The character after a unit can be the one before the next.
+		text = text[m[3]:]
+	}
+	slices.Sort(units)
+	return units
+}
+
 // unitLiteral reports a unit in text unless it is allowlisted.
 func (r *run) unitLiteral(file string, line int, text, what string) {
 	if !unitLiteralRE.MatchString(text) || r.allowed(file, text) {
@@ -128,7 +152,7 @@ func (r *run) checkUnits() {
 		for _, key := range c.Order {
 			e := c.Entries[key]
 			r.unitLiteral(file, e.Line, e.ID, "catalog text")
-			if e.Str != e.ID {
+			if e.Str != e.ID && (!slices.Contains(r.cfg.Community, loc) || !r.namesSameUnits(file, e.ID, e.Str)) {
 				r.unitLiteral(file, e.Line, e.Str, "catalog text")
 			}
 		}

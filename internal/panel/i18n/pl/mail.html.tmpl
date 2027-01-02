@@ -1,0 +1,113 @@
+{{/* Built-in Polish HTML bodies (SPEC-0008 D13): html/template escapes
+every value contextually. */}}
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">
+<div style="max-width:560px;margin:0 auto">{{end}}
+{{define "button"}}<p style="margin:24px 0"><a href="{{.Link}}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#1f5eff;color:#ffffff;text-decoration:none">{{.Label}}</a></p>
+<p style="font-size:13px;color:#555555;word-break:break-all">{{.Link}}</p>{{end}}
+{{define "foot"}}<p style="margin-top:32px;font-size:13px;color:#555555">{{.PanelHost}}</p>
+</div></body></html>{{end}}
+{{define "account_setup.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>w panelu {{.PanelHost}} utworzono dla Ciebie konto{{if .ServerName}} i dodano Cię do serwera „{{.ServerName}}”{{end}}.</p>
+<p>Ustaw hasło, korzystając z tego linku (ważny przez 7 dni):</p>
+{{template "button" (button .Link "Skonfiguruj konto")}}
+<p>Jeśli ta wiadomość jest dla Ciebie zaskoczeniem, możesz ją zignorować.</p>
+{{template "foot" .}}{{end}}
+{{define "password_reset.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>otrzymaliśmy prośbę o zresetowanie hasła do Twojego konta w panelu {{.PanelHost}}.</p>
+<p>Ustaw nowe hasło, korzystając z tego linku (ważny przez 60 minut):</p>
+{{template "button" (button .Link "Zresetuj hasło")}}
+<p>Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość. Twoje hasło pozostanie bez zmian.</p>
+{{template "foot" .}}{{end}}
+{{define "password_changed.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>hasło do Twojego konta w panelu {{.PanelHost}} zostało zmienione, a wszystkie sesje wylogowane.</p>
+<p>Jeśli to nie Ty, natychmiast zresetuj hasło:</p>
+{{template "button" (button .Link "Zresetuj hasło")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_added.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>dodano Cię do serwera „{{.ServerName}}” w panelu {{.PanelHost}}. Liczba przyznanych uprawnień: {{.PermissionCount}}.</p>
+{{template "button" (button .Link "Otwórz serwer")}}
+{{template "foot" .}}{{end}}
+{{define "subuser_removed.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>nie masz już dostępu do serwera „{{.ServerName}}” w panelu {{.PanelHost}}.</p>
+{{template "foot" .}}{{end}}
+{{define "install_finished.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>instalacja serwera „{{.ServerName}}” {{if .Succeeded}}zakończyła się pomyślnie{{else}}nie powiodła się{{end}}.</p>
+{{template "button" (button .Link "Otwórz serwer")}}
+{{template "foot" .}}{{end}}
+{{define "reinstall_finished.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>ponowna instalacja serwera „{{.ServerName}}” {{if .Succeeded}}zakończyła się pomyślnie{{else}}nie powiodła się{{end}}.</p>
+{{template "button" (button .Link "Otwórz serwer")}}
+{{template "foot" .}}{{end}}
+{{define "backup_finished.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>tworzenie kopii zapasowej{{if .BackupName}} „{{.BackupName}}”{{end}} serwera „{{.ServerName}}” {{if .Succeeded}}zakończyło się pomyślnie{{else}}nie powiodło się{{end}}.</p>
+{{template "button" (button .Link "Otwórz serwer")}}
+{{template "foot" .}}{{end}}
+{{define "restore_finished.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>przywracanie{{if .BackupName}} kopii zapasowej „{{.BackupName}}”{{end}} na serwerze „{{.ServerName}}” {{if .Succeeded}}zakończyło się pomyślnie{{else}}nie powiodło się{{end}}.</p>
+{{template "button" (button .Link "Otwórz serwer")}}
+{{template "foot" .}}{{end}}
+{{define "transfer_finished.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>przeniesienie serwera „{{.ServerName}}” na inny węzeł {{if .Succeeded}}zakończyło się pomyślnie{{else}}nie powiodło się{{end}}.</p>
+{{template "button" (button .Link "Otwórz serwer")}}
+{{template "foot" .}}{{end}}
+{{define "test.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>to jest wiadomość testowa z panelu {{.PanelHost}}. Wysyłanie poczty działa.</p>
+{{template "foot" .}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}Aplikacja uwierzytelniająca{{else if eq .FactorKind "email"}}Kody e-mail{{else if eq .FactorKind "passkey"}}Klucz dostępu{{else}}Inna metoda{{end}}{{end}}
+{{define "email_mfa_code.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>Twój kod do {{if eq .Purpose "sudo"}}potwierdzenia wrażliwej zmiany{{else}}zalogowania się{{end}} w panelu {{.PanelHost}}:</p>
+<p style="margin:24px 0;font-size:28px;font-weight:600;letter-spacing:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace">{{.Code}}</p>
+<p>Kod jest ważny przez 10 minut i można go użyć tylko raz. Nigdy nikomu go nie udostępniaj.</p>
+<p>Jeśli ta prośba o kod nie pochodzi od Ciebie, ktoś może znać Twoje hasło: zmień je.</p>
+{{template "foot" .}}{{end}}
+{{define "recovery_code_used.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>przed chwilą użyto jednego z kodów odzyskiwania do Twojego konta w panelu {{.PanelHost}}. Każdy kod działa tylko raz.</p>
+<p>Jeśli to nie Ty, natychmiast zmień hasło i utwórz nowe kody odzyskiwania:</p>
+{{template "button" (button .Link "Sprawdź zabezpieczenia konta")}}
+{{template "foot" .}}{{end}}
+{{define "passkey_suspect.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>odrzucono logowanie jednym z Twoich kluczy dostępu w panelu {{.PanelHost}}: klucz dostępu zgłosił stan licznika, który wskazuje, że mógł zostać skopiowany. Klucz został oznaczony jako podejrzany i nie można go używać.</p>
+<p>Sprawdź swoje klucze dostępu i usuń podejrzany:</p>
+{{template "button" (button .Link "Sprawdź klucze dostępu")}}
+{{template "foot" .}}{{end}}
+{{define "factor_added.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>do Twojego konta w panelu {{.PanelHost}} dodano drugi składnik logowania. Dodana metoda: {{template "factor_name" .}}.</p>
+<p>Jeśli to nie Ty, natychmiast zmień hasło i sprawdź zabezpieczenia konta:</p>
+{{template "button" (button .Link "Sprawdź zabezpieczenia konta")}}
+{{template "foot" .}}{{end}}
+{{define "factor_removed.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>z Twojego konta w panelu {{.PanelHost}} usunięto drugi składnik logowania. Usunięta metoda: {{template "factor_name" .}}.</p>
+<p>Jeśli to nie Ty, natychmiast zmień hasło i sprawdź zabezpieczenia konta:</p>
+{{template "button" (button .Link "Sprawdź zabezpieczenia konta")}}
+{{template "foot" .}}{{end}}
+{{define "email_change_confirm.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>ten adres został podany jako nowy adres e-mail konta w panelu {{.PanelHost}}.</p>
+<p>Potwierdź zmianę, korzystając z tego linku (ważny przez 24 godziny):</p>
+{{template "button" (button .Link "Potwierdź adres e-mail")}}
+<p>Jeśli ta prośba nie pochodzi od Ciebie, możesz zignorować tę wiadomość. Nic się nie zmieni.</p>
+{{template "foot" .}}{{end}}
+{{define "email_change_notice.html"}}{{template "head" .}}
+<p>Dzień dobry,</p>
+<p>otrzymaliśmy prośbę o zmianę adresu e-mail Twojego konta w panelu {{.PanelHost}}{{if .NewAddress}} na {{.NewAddress}}{{end}}. Zmiana zacznie obowiązywać dopiero po potwierdzeniu z nowego adresu.</p>
+<p>Jeśli to nie Ty, natychmiast zresetuj hasło:</p>
+{{template "button" (button .Link "Zresetuj hasło")}}
+{{template "foot" .}}{{end}}

@@ -343,7 +343,7 @@ func TestMailTemplateListMatchesTheMailModule(t *testing.T) {
 	}
 }
 
-// A community-reviewed locale may lack texts; what it has must fit English.
+// A machine-translated locale may lack texts; what it has must fit English.
 //
 // Task: TASK-0602 AC-01, AC-03
 func TestCommunityLocales(t *testing.T) {
@@ -361,6 +361,8 @@ func TestCommunityLocales(t *testing.T) {
 		"template of the past": {ptTxt, "{{define \"gone.subject\"}}x{{end}}\n", []string{ptTxt + ":1: mail-templates: define \"gone.subject\" (txt) no longer exists in en"}},
 		"broken template":      {ptTxt, "{{define \"test.text\"}}", []string{ptTxt + ": mail-templates: cannot read the txt templates of pt-BR"}},
 		"unit in a catalog":    {ptPO, "msgid \"At most {n}\"\nmsgstr \"No máximo {n} MiB\"\n", []string{ptPO + ":1: units: unit \"MiB\""}},
+		"units of a choice":    {ptPO, "msgid \"Decimal (MB, GB)\"\nmsgstr \"Decimais (MB, GB)\"\n", nil},
+		"other units":          {ptPO, "msgid \"Decimal (MB, GB)\"\nmsgstr \"Decimais (MB, TB)\"\n", []string{ptPO + ":1: units: unit \"MB\""}},
 		"unit in a mail":       {ptTxt, "{{define \"test.text\"}}{{.PanelHost}}: 5 MiB{{end}}\n", []string{ptTxt + ":1: units: unit \"MiB\""}},
 	} {
 		t.Run(name, func(t *testing.T) {
