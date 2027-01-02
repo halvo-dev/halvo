@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -1168,7 +1168,7 @@ msgstr "{actor}: zmieniono zmienną startową {detail}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the suspension of the servers of {object}"
-msgstr "{actor}: zmieniono zawieszenie serwerów ({object})"
+msgstr "{actor}: zmieniono zawieszenie serwerów użytkownika {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -1240,7 +1240,7 @@ msgstr "{actor}: usunięto {object} przez SFTP"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted an SSH key of {object}"
-msgstr "{actor}: usunięto klucz SSH ({object})"
+msgstr "{actor}: usunięto klucz SSH użytkownika {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
@@ -1492,7 +1492,7 @@ msgstr "{actor}: wysłano polecenie konsoli"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} sent a password reset mail to {object}"
-msgstr "{actor}: wysłano wiadomość do zresetowania hasła do {object}"
+msgstr "{actor}: wysłano do użytkownika {object} wiadomość do zresetowania hasła"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} sent a test webhook"
@@ -2032,9 +2032,9 @@ msgstr "{manager} nie zezwala na {ports} lub nie udało się odczytać jego regu
 msgid "{min} to {0} characters"
 msgstr "od {min} do {0} znaków"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (sprawdzone przez społeczność)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (tłumaczenie maszynowe)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Przywracanie kopii zapasowej serwera {server_n
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Użytkownik nie ma żadnego serwera.} one {Użytkownik ma jeszcze # serwer. Panel nie pozwoli usunąć konta, dopóki serwer nie zostanie przeniesiony lub usunięty.} few {Użytkownik ma jeszcze # serwery. Panel nie pozwoli usunąć konta, dopóki nie zostaną przeniesione lub usunięte.} many {Użytkownik ma jeszcze # serwerów. Panel nie pozwoli usunąć konta, dopóki nie zostaną przeniesione lub usunięte.} other {Użytkownik ma jeszcze # serwera. Panel nie pozwoli usunąć konta, dopóki nie zostaną przeniesione lub usunięte.}}"
+msgstr "{ownedCount, plural, =0 {Użytkownik nie ma żadnego serwera.} one {Użytkownik ma jeszcze # serwer. Panel nie pozwoli usunąć konta, dopóki serwer nie zostanie przekazany innemu użytkownikowi lub usunięty.} few {Użytkownik ma jeszcze # serwery. Panel nie pozwoli usunąć konta, dopóki nie zostaną przekazane innemu użytkownikowi lub usunięte.} many {Użytkownik ma jeszcze # serwerów. Panel nie pozwoli usunąć konta, dopóki nie zostaną przekazane innemu użytkownikowi lub usunięte.} other {Użytkownik ma jeszcze # serwera. Panel nie pozwoli usunąć konta, dopóki nie zostaną przekazane innemu użytkownikowi lub usunięte.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -5847,7 +5847,7 @@ msgstr "Zmiana trybu sieci wymaga uprawnienia do zmiany alokacji serwerów."
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Zmiana hasła"
+msgstr "Trwa zmiana hasła"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Zatwierdzanie na węźle docelowym"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Społeczność"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "sprawdzone przez społeczność"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -8119,7 +8115,7 @@ msgstr "Usunięte"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "Usunięty egg: punkt montowania nie pasuje do żadnego serwera, dopóki go nie usuniesz."
+msgstr "Usunięty egg: punkt montowania nie pasuje do żadnego serwera, dopóki nie usuniesz tego egga z listy."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -10671,11 +10667,11 @@ msgstr "Wymuś wychodzący adres IP"
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/nodes/node-servers.tsx
 msgid "Force-deleted"
-msgstr "Usunięty wymuszenie"
+msgstr "Usunięty w trybie wymuszonym"
 
 #: src/features/servers/server-ui.tsx
 msgid "Force-deleted, node cleanup pending"
-msgstr "Usunięto wymuszenie, oczekuje na czyszczenie węzła"
+msgstr "Usunięty w trybie wymuszonym, oczekuje na czyszczenie pozostałości na węźle"
 
 #: src/features/servers/create-server-page.tsx
 msgid "Forcing the outgoing IP needs a host port on a concrete address that is not loopback, and a node whose Docker runs as root."
@@ -13395,6 +13391,10 @@ msgstr "Małe litery, cyfry i podkreślenia. Panel dodaje na początku prefiks t
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Najniższy port (opcjonalnie)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "tłumaczenie maszynowe"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -22342,7 +22342,7 @@ msgstr "Nie udało się utworzyć wcześniejszej kopii zapasowej."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it holds more entries than this node can restore."
-msgstr "Wcześniejsza kopia zapasowa zawiera więcej wpisów, niż ten węzeł może przywrócić."
+msgstr "Kopia zapasowa utworzona przed przywróceniem zawiera więcej wpisów, niż ten węzeł może przywrócić."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it is incomplete: some files could not be read."

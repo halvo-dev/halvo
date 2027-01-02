@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -403,7 +403,7 @@ msgstr "{0, plural, one {# nežinomas Halvo konteineris šiame mazge} few {# ne�
 #. placeholder {0}: role.data.user_count
 #: src/features/admin-roles/role-pages.tsx
 msgid "{0, plural, one {# user still has the role. Remove it from this user first; a role in use cannot be deleted.} other {# users still have the role. Remove it from every user first; a role in use cannot be deleted.}}"
-msgstr "{0, plural, one {Šį vaidmenį dar turi # naudotojas. Pirmiausia pašalinkite vaidmenį iš šio naudotojo; naudojamo vaidmens ištrinti negalima.} few {Šį vaidmenį dar turi # naudotojai. Pirmiausia pašalinkite vaidmenį iš visų naudotojų; naudojamo vaidmens ištrinti negalima.} other {Šį vaidmenį dar turi # naudotojų. Pirmiausia pašalinkite vaidmenį iš visų naudotojų; naudojamo vaidmens ištrinti negalima.}}"
+msgstr "{0, plural, one {Šį vaidmenį dar turi # naudotojas. Pirmiausia pašalinkite vaidmenį iš kiekvieno jį turinčio naudotojo; naudojamo vaidmens ištrinti negalima.} few {Šį vaidmenį dar turi # naudotojai. Pirmiausia pašalinkite vaidmenį iš visų naudotojų; naudojamo vaidmens ištrinti negalima.} other {Šį vaidmenį dar turi # naudotojų. Pirmiausia pašalinkite vaidmenį iš visų naudotojų; naudojamo vaidmens ištrinti negalima.}}"
 
 #. placeholder {0}: results.length
 #: src/features/files/file-browser.tsx
@@ -1168,7 +1168,7 @@ msgstr "{actor} pakeitė paleidimo kintamąjį {detail}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the suspension of the servers of {object}"
-msgstr "{actor} pakeitė {object} serverių pristabdymo būseną"
+msgstr "{actor} pakeitė naudotojo {object} serverių pristabdymo būseną"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -1240,7 +1240,7 @@ msgstr "{actor} ištrynė {object} per SFTP"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted an SSH key of {object}"
-msgstr "{actor} ištrynė {object} SSH raktą"
+msgstr "{actor} ištrynė naudotojo {object} SSH raktą"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
@@ -1480,7 +1480,7 @@ msgstr "{actor} peržiūrėjo įtartiną {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} revoked an API key of {object}"
-msgstr "{actor} atšaukė {object} API raktą"
+msgstr "{actor} atšaukė naudotojo {object} API raktą"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} saved {object}"
@@ -2032,9 +2032,9 @@ msgstr "{manager} neleidžia {ports} arba nepavyko perskaityti jos taisyklių: k
 msgid "{min} to {0} characters"
 msgstr "Nuo {min} iki {0} simbolių"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (peržiūrėta bendruomenės)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (mašininis vertimas)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Nepavyko atkurti serverio {server_name} atsarg
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Naudotojui nepriklauso joks serveris.} one {Naudotojui vis dar priklauso # serveris. Valdymo skydas neleis ištrinti, kol jis nebus perkeltas arba ištrintas.} few {Naudotojui vis dar priklauso # serveriai. Valdymo skydas neleis ištrinti, kol jie nebus perkelti arba ištrinti.} other {Naudotojui vis dar priklauso # serverių. Valdymo skydas neleis ištrinti, kol jie nebus perkelti arba ištrinti.}}"
+msgstr "{ownedCount, plural, =0 {Naudotojui nepriklauso joks serveris.} one {Naudotojui vis dar priklauso # serveris. Valdymo skydas neleis ištrinti, kol jis nebus perduotas kitam savininkui arba ištrintas.} few {Naudotojui vis dar priklauso # serveriai. Valdymo skydas neleis ištrinti, kol jie nebus perduoti kitam savininkui arba ištrinti.} other {Naudotojui vis dar priklauso # serverių. Valdymo skydas neleis ištrinti, kol jie nebus perduoti kitam savininkui arba ištrinti.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Naudotojas gali turėti daugiausia 20 vaidmenų."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Naudotojo, kuriam dar priklauso serverių, ištrinti negalima; pirmiausia perkelkite arba ištrinkite jo serverius."
+msgstr "Naudotojo, kuriam dar priklauso serverių, ištrinti negalima; pirmiausia perduokite jo serverius kitam savininkui arba ištrinkite."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Naudotojo, kuriam dar priklauso serverių, ištrinti negalima. Pirmiausia juos perkelkite arba ištrinkite."
+msgstr "Naudotojo, kuriam dar priklauso serverių, ištrinti negalima. Pirmiausia perduokite juos kitam savininkui arba ištrinkite."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4094,7 +4094,7 @@ msgstr "Taip pat ištrinamos visos serverio atsarginės kopijos. Šio veiksmo at
 
 #: src/features/backups/server-backups-page.tsx
 msgid "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
-msgstr "Visi dabartiniai failai pakeičiami: po to serveryje bus lygiai tie failai, kurie yra atsarginėje kopijoje. Vėliau sukurti failai bus prarasti."
+msgstr "Visi dabartiniai failai pakeičiami atsarginės kopijos failais: po to serveryje bus lygiai tie failai, kurie yra atsarginėje kopijoje. Po atsarginės kopijos padarymo sukurti failai bus prarasti."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/egg-index/egg-index-page.tsx
@@ -6496,10 +6496,6 @@ msgstr "Įtvirtinama paskirties mazge"
 msgid "Community"
 msgstr "Bendruomenė"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "peržiūrėta bendruomenės"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "Palyginti dar kartą"
@@ -6612,7 +6608,7 @@ msgstr "Patvirtinkite, kad tai jūs"
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "Confirm that all current files are replaced."
-msgstr "Patvirtinkite, kad visi dabartiniai failai bus pakeisti."
+msgstr "Patvirtinkite, kad visi dabartiniai failai bus pakeisti atsarginės kopijos failais."
 
 #: src/features/eggs/import-page.tsx
 msgid "Confirm that you reviewed the changes to the egg first."
@@ -9872,7 +9868,7 @@ msgstr "visi"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Every file of this day is deleted from the panel's log directory. Download it first if you still need it."
-msgstr "Visi šios dienos failai bus ištrinti iš valdymo skydo žurnalų katalogo. Jei jų dar reikia, pirmiausia atsisiųskite."
+msgstr "Visi pasirinktos dienos failai bus ištrinti iš valdymo skydo žurnalų katalogo. Jei jų dar reikia, pirmiausia atsisiųskite."
 
 #: src/features/schedules/cron-editor.tsx
 msgid "Every hour (at minute 0)"
@@ -11470,7 +11466,7 @@ msgstr "Peržiūrėjau šiuos pakeitimus ir noriu atnaujinti {name}."
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "I understand that all current files are replaced."
-msgstr "Suprantu, kad visi dabartiniai failai bus pakeisti."
+msgstr "Suprantu, kad visi dabartiniai failai bus pakeisti atsarginės kopijos failais."
 
 #: src/features/account/preferences-page.tsx
 msgid "Icon only"
@@ -13395,6 +13391,10 @@ msgstr "Mažosios raidės, skaitmenys ir pabraukimo brūkšniai. Valdymo skydas 
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Mažiausias prievadas (neprivaloma)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "mašininis vertimas"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -15996,7 +15996,7 @@ msgstr "Išjungta (tik papildomos vėliavėlės)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Išjungta (tik root administratoriams su antruoju veiksniu)"
+msgstr "Išjungta (prisijungti gali tik root administratoriai su antruoju veiksniu)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -18379,7 +18379,7 @@ msgstr "Pakeisti paveikslėlį"
 
 #: src/features/backups/admin-backups-dialogs.tsx
 msgid "Replace: all current files are replaced"
-msgstr "Pakeisti: visi dabartiniai failai pakeičiami"
+msgstr "Pakeisti: visi dabartiniai failai pakeičiami atsarginės kopijos failais"
 
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Report a problem"
@@ -22342,7 +22342,7 @@ msgstr "Prieš tai kurta atsarginė kopija nepavyko."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it holds more entries than this node can restore."
-msgstr "Prieš tai sukurtoje atsarginėje kopijoje yra daugiau įrašų, nei šis mazgas gali atkurti."
+msgstr "Prieš pat atkūrimą sukurtoje atsarginėje kopijoje yra daugiau įrašų, nei šis mazgas gali atkurti."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it is incomplete: some files could not be read."
@@ -23521,7 +23521,7 @@ msgstr "Serverio failai nepakeisti."
 
 #: src/features/startup/startup-page.tsx
 msgid "The files of the server stay as they are, and the install script of the new egg does not run. Select “Reinstall the server after saving” to run it."
-msgstr "Serverio failai lieka tokie, kokie yra, o naujojo egg diegimo scenarijus nevykdomas. Norėdami jį įvykdyti, pasirinkite „Reinstall the server after saving“."
+msgstr "Serverio failai lieka tokie, kokie yra, o naujojo egg diegimo scenarijus nevykdomas. Norėdami jį įvykdyti, pasirinkite „Išsaugojus įdiegti serverį iš naujo“."
 
 #: src/features/startup/startup-page.tsx
 msgid "The files of the server stay as they are. The new egg has no install script."
@@ -24197,7 +24197,7 @@ msgstr "Naujas slaptažodis turi skirtis nuo dabartinio."
 
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "The new password replaces the old one, also for SFTP."
-msgstr "Naujas slaptažodis pakeis senąjį, taip pat ir SFTP."
+msgstr "Naujas slaptažodis pakeis senąjį, taip pat ir jungiantis per SFTP."
 
 #: src/features/setup/setup-steps.tsx
 msgid "The node {name} has not connected yet. Show a new command and run it in a terminal on this server; the old command no longer works."
@@ -26951,11 +26951,11 @@ msgstr "Naudotojui liks tik jo vaidmenų leidimai. Jis bus atjungtas visur. Pask
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Naudotojui vis dar priklauso serverių: {ownedCount}. Pirmiausia juos perkelkite arba ištrinkite (žr. „Turimi serveriai“); kol to nepadarysite, valdymo skydas neleis ištrinti."
+msgstr "Naudotojui vis dar priklauso serverių: {ownedCount}. Pirmiausia perduokite juos kitam savininkui arba ištrinkite (žr. „Turimi serveriai“); kol to nepadarysite, valdymo skydas neleis ištrinti."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Naudotojui vis dar priklauso 1 serveris. Pirmiausia jį perkelkite arba ištrinkite (žr. „Turimi serveriai“); kol to nepadarysite, valdymo skydas neleis ištrinti."
+msgstr "Naudotojui vis dar priklauso 1 serveris. Pirmiausia perduokite jį kitam savininkui arba ištrinkite (žr. „Turimi serveriai“); kol to nepadarysite, valdymo skydas neleis ištrinti."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
@@ -27641,7 +27641,7 @@ msgstr "Šis mazgas naudoja valdymo skydo kompiuterio vardą {code}"
 
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
-msgstr "Šio mazgo eksploatacija nutraukta {when}. Jo tarnyba vėl galės prisijungti tik prijungus mazgą iš naujo. Ištrinkite mazgą, kai jame nieko nebeliks."
+msgstr "Šio mazgo eksploatacija nutraukta {when}. Jo tarnyba vėl galės prisijungti tik iš naujo užregistravus mazgą. Ištrinkite mazgą, kai jame nieko nebeliks."
 
 #: src/features/nodes/node-pull-form.tsx
 msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."

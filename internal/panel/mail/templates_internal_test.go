@@ -71,6 +71,12 @@ func TestMustParseNeedsEnglish(t *testing.T) {
 		t.Error("a German mail without a gap is English")
 	}
 
+	// A language without any file.
+	builtin = mustParse(files, []string{"en", "de"})
+	if got := render("password_changed", "fr"); got != render("password_changed", "en") {
+		t.Errorf("without French files: %+v", got)
+	}
+
 	// One missing part is enough for an English mail, never half of each.
 	for _, gap := range []struct{ kind, part string }{{"txt", "subject"}, {"txt", "text"}, {"html", "html"}} {
 		files := templatesWithout(t, "", "")

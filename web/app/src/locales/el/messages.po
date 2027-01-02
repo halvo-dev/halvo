@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -1168,7 +1168,7 @@ msgstr "{actor} άλλαξε τη μεταβλητή εκκίνησης {detail}
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the suspension of the servers of {object}"
-msgstr "{actor} άλλαξε την αναστολή των διακομιστών για {object}"
+msgstr "{actor} άλλαξε την αναστολή των διακομιστών του {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -1240,7 +1240,7 @@ msgstr "{actor} διέγραψε μέσω SFTP: {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted an SSH key of {object}"
-msgstr "{actor} διέγραψε ένα κλειδί SSH για {object}"
+msgstr "{actor} διέγραψε ένα κλειδί SSH του {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
@@ -1648,11 +1648,11 @@ msgstr "{actor} προέβαλε τα κλειδιά API του {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the password of {object}"
-msgstr "{actor} προέβαλε τον κωδικό πρόσβασης του {object}"
+msgstr "{actor} είδε τον κωδικό πρόσβασης του {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the passwords of {detail} databases"
-msgstr "{actor} προέβαλε τους κωδικούς πρόσβασης {detail} βάσεων δεδομένων"
+msgstr "{actor} είδε τους κωδικούς πρόσβασης {detail} βάσεων δεδομένων"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the SSH keys of {object}"
@@ -2032,9 +2032,9 @@ msgstr "Το {manager} δεν επιτρέπει τις θύρες {ports} ή δ
 msgid "{min} to {0} characters"
 msgstr "{min} έως {0} χαρακτήρες"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (ελεγμένη από την κοινότητα)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (αυτόματη μετάφραση)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Η επαναφορά αντιγράφου α�
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Ο χρήστης δεν έχει κανέναν διακομιστή.} one {Ο χρήστης έχει ακόμη # διακομιστή. Ο πίνακας ελέγχου απορρίπτει τη διαγραφή μέχρι να μεταφερθεί ή να διαγραφεί.} other {Ο χρήστης έχει ακόμη # διακομιστές. Ο πίνακας ελέγχου απορρίπτει τη διαγραφή μέχρι να μεταφερθούν ή να διαγραφούν.}}"
+msgstr "{ownedCount, plural, =0 {Ο χρήστης δεν έχει κανέναν διακομιστή.} one {Ο χρήστης έχει ακόμη # διακομιστή. Ο πίνακας ελέγχου απορρίπτει τη διαγραφή μέχρι να μεταβιβαστεί σε άλλον κάτοχο ή να διαγραφεί.} other {Ο χρήστης έχει ακόμη # διακομιστές. Ο πίνακας ελέγχου απορρίπτει τη διαγραφή μέχρι να μεταβιβαστούν σε άλλον κάτοχο ή να διαγραφούν.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Ένας χρήστης μπορεί να έχει έως 20 ρόλου�
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Δεν είναι δυνατή η διαγραφή ενός χρήστη που έχει ακόμη διακομιστές. Πρώτα μεταφέρετε ή διαγράψτε τους διακομιστές του."
+msgstr "Δεν είναι δυνατή η διαγραφή ενός χρήστη που έχει ακόμη διακομιστές. Πρώτα μεταβιβάστε τους διακομιστές του σε άλλον κάτοχο ή διαγράψτε τους."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Δεν είναι δυνατή η διαγραφή χρήστη που εξακολουθεί να κατέχει διακομιστές. Πρώτα μεταφέρετε ή διαγράψτε τους."
+msgstr "Δεν είναι δυνατή η διαγραφή χρήστη που εξακολουθεί να κατέχει διακομιστές. Πρώτα μεταβιβάστε τους σε άλλον κάτοχο ή διαγράψτε τους."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "Όλα"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Χρησιμοποιούνται και τα {0} αντίγραφα ασφαλείας. Διαγράψτε ένα μη κλειδωμένο αντίγραφο, για να δημιουργήσετε πρώτα αντίγραφο της τρέχουσας κατάστασης."
+msgstr "Έχουν καλυφθεί και οι {0} θέσεις αντιγράφων ασφαλείας. Διαγράψτε ένα μη κλειδωμένο αντίγραφο, για να δημιουργήσετε πρώτα αντίγραφο της τρέχουσας κατάστασης."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -5847,7 +5847,7 @@ msgstr "Για την αλλαγή της λειτουργίας δικτύου 
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Αλλαγή κωδικού πρόσβασης"
+msgstr "Γίνεται αλλαγή κωδικού πρόσβασης"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Οριστικοποίηση στον προορισμό"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Κοινότητα"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "ελεγμένο από την κοινότητα"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -13395,6 +13391,10 @@ msgstr "Πεζά λατινικά γράμματα, ψηφία και κάτω �
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Χαμηλότερη θύρα (προαιρετικά)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "αυτόματη μετάφραση"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -22342,7 +22342,7 @@ msgstr "Το προηγούμενο αντίγραφο ασφαλείας απέ
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it holds more entries than this node can restore."
-msgstr "Το προηγούμενο αντίγραφο ασφαλείας περιέχει περισσότερες καταχωρίσεις από όσες μπορεί να επαναφέρει αυτός ο κόμβος."
+msgstr "Το αντίγραφο ασφαλείας που δημιουργείται πριν από την επαναφορά περιέχει περισσότερες καταχωρίσεις από όσες μπορεί να επαναφέρει αυτός ο κόμβος."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it is incomplete: some files could not be read."
@@ -26951,15 +26951,15 @@ msgstr "Ο χρήστης διατηρεί μόνο τα δικαιώματα τ
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Ο χρήστης έχει ακόμη {ownedCount} διακομιστές. Πρώτα μεταφέρετε ή διαγράψτε τους (δείτε «Διακομιστές σε κατοχή»)· μέχρι τότε ο πίνακας ελέγχου απορρίπτει τη διαγραφή."
+msgstr "Ο χρήστης έχει ακόμη {ownedCount} διακομιστές. Πρώτα μεταβιβάστε τους σε άλλον κάτοχο ή διαγράψτε τους (δείτε «Διακομιστές σε κατοχή»)· μέχρι τότε ο πίνακας ελέγχου απορρίπτει τη διαγραφή."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Ο χρήστης έχει ακόμη 1 διακομιστή. Πρώτα μεταφέρετε ή διαγράψτε τον (δείτε «Διακομιστές σε κατοχή»)· μέχρι τότε ο πίνακας ελέγχου απορρίπτει τη διαγραφή."
+msgstr "Ο χρήστης έχει ακόμη 1 διακομιστή. Πρώτα μεταβιβάστε τον σε άλλον κάτοχο ή διαγράψτε τον (δείτε «Διακομιστές σε κατοχή»)· μέχρι τότε ο πίνακας ελέγχου απορρίπτει τη διαγραφή."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Ο χρήστης είναι ακόμη κάτοχος διακομιστών. Μεταφέρετε ή διαγράψτε πρώτα αυτούς τους διακομιστές."
+msgstr "Ο χρήστης είναι ακόμη κάτοχος διακομιστών. Μεταβιβάστε σε άλλον κάτοχο ή διαγράψτε πρώτα αυτούς τους διακομιστές."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."

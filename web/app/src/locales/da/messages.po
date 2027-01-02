@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} tillader ikke {ports}, eller reglerne kunne ikke læses: Konso
 msgid "{min} to {0} characters"
 msgstr "{min} til {0} tegn"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (gennemgået af fællesskabet)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (maskinoversat)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Gendannelsen af en backup af {server_name} mis
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Brugeren ejer ingen servere.} one {Brugeren ejer stadig # server. Panelet afviser sletningen, indtil den er overført eller slettet.} other {Brugeren ejer stadig # servere. Panelet afviser sletningen, indtil de er overført eller slettet.}}"
+msgstr "{ownedCount, plural, =0 {Brugeren ejer ingen servere.} one {Brugeren ejer stadig # server. Panelet afviser sletningen, indtil den er overdraget til en anden ejer eller slettet.} other {Brugeren ejer stadig # servere. Panelet afviser sletningen, indtil de er overdraget til en anden ejer eller slettet.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "En bruger kan højst have 20 roller."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "En bruger, der stadig ejer servere, kan ikke slettes. Overfør eller slet brugerens servere først."
+msgstr "En bruger, der stadig ejer servere, kan ikke slettes. Overdrag brugerens servere til en anden ejer, eller slet dem først."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "En bruger, der stadig ejer servere, kan ikke slettes. Overfør eller slet dem først."
+msgstr "En bruger, der stadig ejer servere, kan ikke slettes. Overdrag dem til en anden ejer, eller slet dem først."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "Alle"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Alle {0} backups er i brug. Slet en backup, der ikke er låst, for først at tage backup af den nuværende tilstand."
+msgstr "Alle {0} backuppladser er optaget. Slet en backup, der ikke er låst, for først at tage backup af den nuværende tilstand."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -6496,10 +6496,6 @@ msgstr "Tages i brug på målet"
 msgid "Community"
 msgstr "Fællesskab"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "gennemgået af fællesskabet"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "Sammenlign igen"
@@ -8119,7 +8115,7 @@ msgstr "Slettede"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "Slettet egg: Mountet passer ikke til nogen server, før du fjerner det."
+msgstr "Slettet egg: Mountet passer ikke til nogen server, før du fjerner egget."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -13395,6 +13391,10 @@ msgstr "Små bogstaver, cifre og understregningstegn. Panelet sætter et præfik
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Laveste port (valgfrit)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "maskinoversat"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -24233,7 +24233,7 @@ msgstr "Noden anvender disse indstillinger fra version 1.13 af daemon-protokolle
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Noden kan ikke slettes endnu: Der er stadig servere, ufærdige overførsler eller backup-repositories på den, en databasevært er begrænset til den, eller den er online. Tag den først ud af drift, slet eller genbrug dens backups, eller skift databaseværtens noder."
+msgstr "Noden kan ikke slettes endnu: Der er stadig servere, ufærdige overførsler eller backup-repositories på den, en databasevært er begrænset til den, eller noden er online. Tag den først ud af drift, slet eller genbrug dens backups, eller skift databaseværtens noder."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -26951,15 +26951,15 @@ msgstr "Brugeren beholder kun tilladelserne fra sine roller. Brugeren logges ud 
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Brugeren ejer stadig {ownedCount} servere. Overfør eller slet dem først (se Ejede servere). Indtil da afviser panelet sletningen."
+msgstr "Brugeren ejer stadig {ownedCount} servere. Overdrag dem til en anden ejer, eller slet dem først (se Ejede servere). Indtil da afviser panelet sletningen."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Brugeren ejer stadig 1 server. Overfør eller slet den først (se Ejede servere). Indtil da afviser panelet sletningen."
+msgstr "Brugeren ejer stadig 1 server. Overdrag den til en anden ejer, eller slet den først (se Ejede servere). Indtil da afviser panelet sletningen."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Brugeren ejer stadig servere. Overfør eller slet disse servere først."
+msgstr "Brugeren ejer stadig servere. Overdrag først disse servere til en anden ejer, eller slet dem."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."

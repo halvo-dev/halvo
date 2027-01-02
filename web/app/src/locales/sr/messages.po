@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -1240,7 +1240,7 @@ msgstr "{actor} је обрисао {object} преко SFTP-а"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted an SSH key of {object}"
-msgstr "{actor} је обрисао SSH кључ за {object}"
+msgstr "{actor} је обрисао SSH кључ корисника {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
@@ -2032,9 +2032,9 @@ msgstr "{manager} не дозвољава {ports} или његова прави
 msgid "{min} to {0} characters"
 msgstr "од {min} до {0} знакова"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (проверила заједница)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (машински превод)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Враћање резервне копије �
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Корисник не поседује ниједан сервер.} one {Корисник још поседује # сервер. Панел одбија брисање док се он не пренесе или обрише.} few {Корисник још поседује # сервера. Панел одбија брисање док се они не пренесу или обришу.} other {Корисник још поседује # сервера. Панел одбија брисање док се они не пренесу или обришу.}}"
+msgstr "{ownedCount, plural, =0 {Корисник не поседује ниједан сервер.} one {Корисник још поседује # сервер. Панел одбија брисање док се он не пренесе другом власнику или обрише.} few {Корисник још поседује # сервера. Панел одбија брисање док се они не пренесу другом власнику или обришу.} other {Корисник још поседује # сервера. Панел одбија брисање док се они не пренесу другом власнику или обришу.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Корисник може имати највише 20 улога."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Корисник који још поседује сервере не може се обрисати; прво пренесите или обришите његове сервере."
+msgstr "Корисник који још поседује сервере не може се обрисати; прво пренесите његове сервере другом власнику или их обришите."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Корисник који још поседује сервере не може да се обрише. Прво их пренесите или обришите."
+msgstr "Корисник који још поседује сервере не може да се обрише. Прво их пренесите другом власнику или обришите."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -6496,10 +6496,6 @@ msgstr "Примена на одредишту"
 msgid "Community"
 msgstr "Заједница"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "проверила заједница"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "Упореди поново"
@@ -8119,7 +8115,7 @@ msgstr "Обрисане"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "Обрисан egg: монтирање не одговара ниједном серверу док га не уклоните."
+msgstr "Обрисан egg: монтирање не одговара ниједном серверу док не уклоните тај egg."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -13395,6 +13391,10 @@ msgstr "Мала слова, цифре и доње црте. Панел исп�
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Најнижи порт (опционо)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "машински превод"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -22342,7 +22342,7 @@ msgstr "Прављење претходне резервне копије ниј
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it holds more entries than this node can restore."
-msgstr "Претходна резервна копија садржи више ставки него што овај чвор може да врати."
+msgstr "Резервна копија направљена непосредно пре враћања садржи више ставки него што овај чвор може да врати."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it is incomplete: some files could not be read."
@@ -24233,7 +24233,7 @@ msgstr "Чвор примењује ова подешавања од верзи�
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Чвор још не може да се обрише: на њему су и даље сервери, незавршени преноси или репозиторијуми резервних копија, неки хост базе података је ограничен на њега или је на мрежи. Прво га повуците из употребе, обришите или поново искористите његове резервне копије или измените чворове хоста базе података."
+msgstr "Чвор још не може да се обрише: на њему су и даље сервери, незавршени преноси или репозиторијуми резервних копија, неки хост базе података је ограничен на њега или је сам чвор на мрежи. Прво га повуците из употребе, обришите или поново искористите његове резервне копије или измените чворове хоста базе података."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -26951,15 +26951,15 @@ msgstr "Корисник задржава само дозволе својих �
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Број сервера које корисник још поседује: {ownedCount}. Прво их пренесите или обришите (погледајте „Сервери у власништву”); дотле панел одбија брисање."
+msgstr "Број сервера које корисник још поседује: {ownedCount}. Прво их пренесите другом власнику или обришите (погледајте „Сервери у власништву”); дотле панел одбија брисање."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Корисник још поседује 1 сервер. Прво га пренесите или обришите (погледајте „Сервери у власништву”); дотле панел одбија брисање."
+msgstr "Корисник још поседује 1 сервер. Прво га пренесите другом власнику или обришите (погледајте „Сервери у власништву”); дотле панел одбија брисање."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Корисник је још власник неких сервера. Прво пренесите или обришите те сервере."
+msgstr "Корисник је још власник неких сервера. Прво пренесите те сервере другом власнику или их обришите."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -27641,7 +27641,7 @@ msgstr "Овај чвор користи име хоста панела {code}"
 
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
-msgstr "Овај чвор је повучен из употребе {when}. Његов демон може поново да се повеже тек након новог повезивања чвора. Обришите чвор када на њему више ништа не буде."
+msgstr "Овај чвор је повучен из употребе {when}. Његов демон може поново да се повеже тек након нове регистрације чвора. Обришите чвор када на њему више ништа не буде."
 
 #: src/features/nodes/node-pull-form.tsx
 msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."

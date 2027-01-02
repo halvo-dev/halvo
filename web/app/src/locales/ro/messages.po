@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} nu permite {ports} sau regulile sale nu au putut fi citite: co
 msgid "{min} to {0} characters"
 msgstr "Caractere: între {min} și {0}"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (verificată de comunitate)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (traducere automată)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Restaurarea unei copii de rezervă a serverulu
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Utilizatorul nu deține niciun server.} one {Utilizatorul încă deține # server. Panoul refuză ștergerea până când serverul este transferat sau șters.} few {Utilizatorul încă deține # servere. Panoul refuză ștergerea până când acestea sunt transferate sau șterse.} other {Utilizatorul încă deține # de servere. Panoul refuză ștergerea până când acestea sunt transferate sau șterse.}}"
+msgstr "{ownedCount, plural, =0 {Utilizatorul nu deține niciun server.} one {Utilizatorul încă deține # server. Panoul refuză ștergerea până când serverul este transferat altui proprietar sau șters.} few {Utilizatorul încă deține # servere. Panoul refuză ștergerea până când acestea sunt transferate altui proprietar sau șterse.} other {Utilizatorul încă deține # de servere. Panoul refuză ștergerea până când acestea sunt transferate altui proprietar sau șterse.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Un utilizator poate avea cel mult 20 de roluri."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Un utilizator care încă deține servere nu poate fi șters; transferați sau ștergeți mai întâi serverele lui."
+msgstr "Un utilizator care încă deține servere nu poate fi șters; transferați mai întâi serverele lui altui proprietar sau ștergeți-le."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Un utilizator care încă deține servere nu poate fi șters. Mai întâi transferați sau ștergeți serverele."
+msgstr "Un utilizator care încă deține servere nu poate fi șters. Mai întâi transferați serverele altui proprietar sau ștergeți-le."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -6496,10 +6496,6 @@ msgstr "Se preia pe destinație"
 msgid "Community"
 msgstr "Comunitate"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "verificată de comunitate"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "Comparați din nou"
@@ -8119,7 +8115,7 @@ msgstr "Șterse"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "Egg șters: punctul de montare nu se potrivește niciunui server până când nu îl eliminați."
+msgstr "Egg șters: punctul de montare nu se potrivește niciunui server până când nu eliminați acest egg."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -13396,6 +13392,10 @@ msgstr "Litere mici, cifre și caractere de subliniere. Panoul adaugă în faț�
 msgid "Lowest port (optional)"
 msgstr "Cel mai mic port (opțional)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "traducere automată"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Mașini care rulează servere de joc cu daemonul Halvo."
@@ -15996,7 +15996,7 @@ msgstr "Dezactivat (doar flagurile suplimentare)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Dezactivată (doar pentru administratorii root cu al doilea factor)"
+msgstr "Dezactivată (rămâne disponibilă doar administratorilor root cu al doilea factor)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -24233,7 +24233,7 @@ msgstr "Nodul aplică aceste setări începând cu versiunea 1.13 a protocolului
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Nodul nu poate fi șters încă: pe el se află încă servere, transferuri nefinalizate sau depozite de copii de rezervă, o gazdă de baze de date este limitată la el sau este online. Scoateți-l mai întâi din uz, ștergeți sau refolosiți copiile sale de rezervă ori modificați nodurile gazdei de baze de date."
+msgstr "Nodul nu poate fi șters încă: pe el se află încă servere, transferuri nefinalizate sau depozite de copii de rezervă, o gazdă de baze de date este limitată la el sau nodul este online. Scoateți-l mai întâi din uz, ștergeți sau refolosiți copiile sale de rezervă ori modificați nodurile gazdei de baze de date."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -26951,15 +26951,15 @@ msgstr "Utilizatorul păstrează doar permisiunile rolurilor sale și este decon
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Numărul de servere încă deținute de utilizator: {ownedCount}. Transferați-le sau ștergeți-le mai întâi (consultați „Servere deținute”); până atunci, panoul refuză ștergerea."
+msgstr "Numărul de servere încă deținute de utilizator: {ownedCount}. Transferați-le altui proprietar sau ștergeți-le mai întâi (consultați „Servere deținute”); până atunci, panoul refuză ștergerea."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Utilizatorul încă deține un server. Transferați-l sau ștergeți-l mai întâi (consultați „Servere deținute”); până atunci, panoul refuză ștergerea."
+msgstr "Utilizatorul încă deține un server. Transferați-l altui proprietar sau ștergeți-l mai întâi (consultați „Servere deținute”); până atunci, panoul refuză ștergerea."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Utilizatorul încă deține servere. Mai întâi transferați sau ștergeți acele servere."
+msgstr "Utilizatorul încă deține servere. Mai întâi transferați acele servere către alt proprietar sau ștergeți-le."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -30856,7 +30856,7 @@ msgstr "Nu s-au putut încărca factorii secundari"
 
 #: src/features/auth/recover-page.tsx
 msgid "Your second factors were removed. Choose a new password to sign in again; afterwards set up a second factor."
-msgstr "Al doilea factor și celelalte metode similare au fost eliminate. Alegeți o parolă nouă pentru a vă conecta din nou; apoi configurați un al doilea factor."
+msgstr "Toate metodele dumneavoastră folosite ca al doilea factor au fost eliminate. Alegeți o parolă nouă pentru a vă conecta din nou; apoi configurați un al doilea factor."
 
 #: src/features/admin-dashboard/dashboard-banner.tsx
 msgid "Your server is not running"

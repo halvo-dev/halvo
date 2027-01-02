@@ -86,7 +86,7 @@ Overføringen av serveren «{{.ServerName}}» til en annen node {{if .Succeeded}
 
 Dette er en test-e-post fra {{.PanelHost}}. Utsending av e-post fungerer.
 {{end}}
-{{define "factor_name"}}{{if eq .FactorKind "totp"}}en autentiseringsapp{{else if eq .FactorKind "email"}}koder på e-post{{else if eq .FactorKind "passkey"}}en passnøkkel{{else}}en andre faktor{{end}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}en autentiseringsapp{{else if eq .FactorKind "email"}}koder på e-post{{else if eq .FactorKind "passkey"}}en passnøkkel{{else}}en tofaktormetode{{end}}{{end}}
 {{define "email_mfa_code.subject"}}{{if eq .Purpose "sudo"}}Bekreftelseskoden{{else}}Påloggingskoden{{end}} din for Halvo{{end}}
 {{define "email_mfa_code.text"}}Hei!
 
@@ -113,18 +113,18 @@ En pålogging med en av passnøklene dine på {{.PanelHost}} ble avvist: Passnø
 Gå gjennom passnøklene dine og fjern den mistenkelige:
 {{.Link}}
 {{end}}
-{{define "factor_added.subject"}}En andre faktor er lagt til på Halvo-kontoen din{{end}}
+{{define "factor_added.subject"}}En tofaktormetode er lagt til på Halvo-kontoen din{{end}}
 {{define "factor_added.text"}}Hei!
 
-Følgende er lagt til som andre faktor på kontoen din på {{.PanelHost}}: {{template "factor_name" .}}.
+Følgende er lagt til som tofaktormetode på kontoen din på {{.PanelHost}}: {{template "factor_name" .}}.
 
 Hvis dette ikke var deg, må du endre passordet og gå gjennom kontosikkerheten med en gang:
 {{.Link}}
 {{end}}
-{{define "factor_removed.subject"}}En andre faktor er fjernet fra Halvo-kontoen din{{end}}
+{{define "factor_removed.subject"}}En tofaktormetode er fjernet fra Halvo-kontoen din{{end}}
 {{define "factor_removed.text"}}Hei!
 
-Følgende er fjernet som andre faktor fra kontoen din på {{.PanelHost}}: {{template "factor_name" .}}.
+Følgende er fjernet som tofaktormetode fra kontoen din på {{.PanelHost}}: {{template "factor_name" .}}.
 
 Hvis dette ikke var deg, må du endre passordet og gå gjennom kontosikkerheten med en gang:
 {{.Link}}

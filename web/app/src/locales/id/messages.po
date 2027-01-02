@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} tidak mengizinkan {ports}, atau aturannya tidak dapat dibaca: 
 msgid "{min} to {0} characters"
 msgstr "{min} hingga {0} karakter"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (ditinjau komunitas)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (terjemahan mesin)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Gagal memulihkan cadangan {server_name}.} othe
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Pengguna ini tidak memiliki server.} other {Pengguna ini masih memiliki # server. Panel menolak penghapusan sampai server tersebut ditransfer atau dihapus.}}"
+msgstr "{ownedCount, plural, =0 {Pengguna ini tidak memiliki server.} other {Pengguna ini masih memiliki # server. Panel menolak penghapusan sampai server tersebut dialihkan ke pemilik lain atau dihapus.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Seorang pengguna dapat memiliki paling banyak 20 peran."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Pengguna yang masih memiliki server tidak dapat dihapus; transfer atau hapus servernya terlebih dahulu."
+msgstr "Pengguna yang masih memiliki server tidak dapat dihapus; alihkan servernya ke pemilik lain atau hapus terlebih dahulu."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Pengguna yang masih memiliki server tidak dapat dihapus. Transfer atau hapus server tersebut terlebih dahulu."
+msgstr "Pengguna yang masih memiliki server tidak dapat dihapus. Alihkan server tersebut ke pemilik lain atau hapus terlebih dahulu."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "Semua"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Semua {0} cadangan sudah terpakai. Hapus cadangan yang tidak terkunci agar kondisi saat ini dapat dicadangkan terlebih dahulu."
+msgstr "Semua {0} slot cadangan sudah terisi. Hapus cadangan yang tidak terkunci agar kondisi saat ini dapat dicadangkan terlebih dahulu."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -4094,7 +4094,7 @@ msgstr "Semua cadangan server juga dihapus. Tindakan ini tidak dapat dibatalkan.
 
 #: src/features/backups/server-backups-page.tsx
 msgid "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
-msgstr "Semua file saat ini diganti: setelahnya, server hanya berisi file dari cadangan. File yang dibuat sejak itu akan hilang."
+msgstr "Semua file saat ini diganti: setelahnya, server hanya berisi file dari cadangan. File yang dibuat sejak cadangan tersebut dibuat akan hilang."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/egg-index/egg-index-page.tsx
@@ -5649,7 +5649,7 @@ msgstr "Membatalkan"
 
 #: src/features/backups/backup-ui.tsx
 msgid "Canceling for deletion"
-msgstr "Dibatalkan untuk dihapus"
+msgstr "Sedang dibatalkan untuk dihapus"
 
 #: src/features/transfers/transfer-section.tsx
 msgid "Canceling or reverting this transfer needs the transfer permission on both its source and its target node."
@@ -6495,10 +6495,6 @@ msgstr "Menerapkan di tujuan"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Komunitas"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "ditinjau komunitas"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -8061,7 +8057,7 @@ msgstr "Hapus kunci API “{removingName}”?"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Delete the day"
-msgstr "Hapus log hari ini"
+msgstr "Hapus log tanggal ini"
 
 #. placeholder {0}: dayLabel(date)
 #: src/features/admin-logs/logs-page.tsx
@@ -8119,7 +8115,7 @@ msgstr "Dihapus"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "Egg telah dihapus: mount tidak cocok dengan server mana pun sampai Anda menghapusnya."
+msgstr "Egg telah dihapus: mount tidak cocok dengan server mana pun sampai Anda mengeluarkan egg tersebut dari daftar."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -9872,7 +9868,7 @@ msgstr "semua egg"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Every file of this day is deleted from the panel's log directory. Download it first if you still need it."
-msgstr "Semua file dari hari ini akan dihapus dari direktori log panel. Unduh dulu jika Anda masih memerlukannya."
+msgstr "Semua file dari tanggal ini akan dihapus dari direktori log panel. Unduh dulu jika Anda masih memerlukannya."
 
 #: src/features/schedules/cron-editor.tsx
 msgid "Every hour (at minute 0)"
@@ -13396,6 +13392,10 @@ msgstr "Huruf kecil, angka, dan garis bawah. Panel menambahkan awalan server ini
 msgid "Lowest port (optional)"
 msgstr "Port terendah (opsional)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "terjemahan mesin"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Mesin yang menjalankan server game dengan daemon Halvo."
@@ -14744,7 +14744,7 @@ msgstr "Tidak ada port host yang kosong di node ini. Tambahkan alokasi atau pili
 
 #: src/lib/problem-messages.ts
 msgid "No free name for the copy was found. Rename or delete older copies first."
-msgstr "Tidak ditemukan nama kosong untuk salinan. Ganti nama atau hapus salinan lama terlebih dahulu."
+msgstr "Tidak ditemukan nama yang belum terpakai untuk salinan. Ganti nama atau hapus salinan lama terlebih dahulu."
 
 #: src/features/servers/deploy-fields.tsx
 msgid "no free port or address that matches"
@@ -15996,7 +15996,7 @@ msgstr "Nonaktif (hanya flag tambahan)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Nonaktif (hanya root admin dengan faktor kedua)"
+msgstr "Nonaktif (kecuali untuk root admin dengan faktor kedua)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -24563,7 +24563,7 @@ msgstr "Node kehilangan koneksi ke output server dan tidak dapat menyambungkanny
 
 #: src/features/backups/admin-backups-table.tsx
 msgid "The node of this backup is lost."
-msgstr "Node cadangan ini hilang."
+msgstr "Node dari cadangan ini hilang."
 
 #: src/components/incident-callout.tsx
 msgid "The node of this server has not responded for <0/>"
@@ -26951,15 +26951,15 @@ msgstr "Pengguna hanya mempertahankan izin dari perannya. Pengguna dikeluarkan d
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Pengguna masih memiliki {ownedCount} server. Transfer atau hapus server tersebut terlebih dahulu (lihat Server yang dimiliki); sampai saat itu, panel menolak penghapusan."
+msgstr "Pengguna masih memiliki {ownedCount} server. Alihkan server tersebut ke pemilik lain atau hapus terlebih dahulu (lihat Server yang dimiliki); sampai saat itu, panel menolak penghapusan."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Pengguna masih memiliki 1 server. Transfer atau hapus server tersebut terlebih dahulu (lihat Server yang dimiliki); sampai saat itu, panel menolak penghapusan."
+msgstr "Pengguna masih memiliki 1 server. Alihkan server tersebut ke pemilik lain atau hapus terlebih dahulu (lihat Server yang dimiliki); sampai saat itu, panel menolak penghapusan."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Pengguna masih memiliki server. Transfer atau hapus server tersebut terlebih dahulu."
+msgstr "Pengguna masih memiliki server. Alihkan kepemilikan server tersebut ke pemilik lain atau hapus server tersebut terlebih dahulu."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."

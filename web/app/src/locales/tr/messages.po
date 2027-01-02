@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -1168,7 +1168,7 @@ msgstr "{actor}, {detail} başlatma değişkenini değiştirdi"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the suspension of the servers of {object}"
-msgstr "{actor}, {object} öğesine ait sunucuların askı durumunu değiştirdi"
+msgstr "{actor}, {object} kullanıcısına ait sunucuların askı durumunu değiştirdi"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -1240,7 +1240,7 @@ msgstr "{actor}, {object} öğesini SFTP üzerinden sildi"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted an SSH key of {object}"
-msgstr "{actor}, {object} öğesine ait bir SSH anahtarını sildi"
+msgstr "{actor}, {object} kullanıcısına ait bir SSH anahtarını sildi"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
@@ -2032,9 +2032,9 @@ msgstr "{manager}, {ports} için izin vermiyor veya kuralları okunamadı: konso
 msgid "{min} to {0} characters"
 msgstr "{min} ile {0} karakter arası"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (topluluk tarafından incelendi)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (makine çevirisi)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {{server_name} sunucusunun bir yedeği geri yü
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Kullanıcının hiç sunucusu yok.} one {Kullanıcı hâlâ # sunucunun sahibi. Sunucu aktarılana veya silinene kadar panel silme işlemini reddeder.} other {Kullanıcı hâlâ # sunucunun sahibi. Sunucular aktarılana veya silinene kadar panel silme işlemini reddeder.}}"
+msgstr "{ownedCount, plural, =0 {Kullanıcının hiç sunucusu yok.} one {Kullanıcı hâlâ # sunucunun sahibi. Sunucu başka bir kullanıcıya devredilene veya silinene kadar panel silme işlemini reddeder.} other {Kullanıcı hâlâ # sunucunun sahibi. Sunucular başka bir kullanıcıya devredilene veya silinene kadar panel silme işlemini reddeder.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Bir kullanıcının en fazla 20 rolü olabilir."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Hâlâ sunucusu olan bir kullanıcı silinemez; önce sunucularını aktarın veya silin."
+msgstr "Hâlâ sunucusu olan bir kullanıcı silinemez; önce sunucularını başka bir kullanıcıya devredin veya silin."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Hâlâ sunucusu olan bir kullanıcı silinemez. Önce sunucuları aktarın veya silin."
+msgstr "Hâlâ sunucusu olan bir kullanıcı silinemez. Önce sunucuları başka bir kullanıcıya devredin veya silin."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "Tümü"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "{0} yedeğin tümü kullanılıyor. Mevcut durumu önce yedeklemek için kilitli olmayan bir yedeği silin."
+msgstr "{0} yedek hakkının tümü dolu. Mevcut durumu önce yedeklemek için kilitli olmayan bir yedeği silin."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -4094,7 +4094,7 @@ msgstr "Sunucunun tüm yedekleri de silinir. Bu işlem geri alınamaz."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
-msgstr "Mevcut tüm dosyalar değiştirilir: sonrasında sunucuda yalnızca yedekteki dosyalar bulunur. O zamandan beri oluşturulan dosyalar kaybolur."
+msgstr "Mevcut tüm dosyaların yerini yedekteki dosyalar alır: sonrasında sunucuda yalnızca yedekteki dosyalar bulunur. Yedek alındığından beri oluşturulan dosyalar kaybolur."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/egg-index/egg-index-page.tsx
@@ -6496,10 +6496,6 @@ msgstr "Hedefte kesinleştiriliyor"
 msgid "Community"
 msgstr "Topluluk"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "topluluk tarafından incelendi"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "Yeniden karşılaştır"
@@ -6612,7 +6608,7 @@ msgstr "Siz olduğunuzu doğrulayın"
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "Confirm that all current files are replaced."
-msgstr "Mevcut tüm dosyaların değiştirileceğini onaylayın."
+msgstr "Mevcut tüm dosyaların yerini yedekteki dosyaların alacağını onaylayın."
 
 #: src/features/eggs/import-page.tsx
 msgid "Confirm that you reviewed the changes to the egg first."
@@ -9872,7 +9868,7 @@ msgstr "her egg"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Every file of this day is deleted from the panel's log directory. Download it first if you still need it."
-msgstr "Bu güne ait tüm dosyalar panelin günlük dizininden silinir. Hâlâ ihtiyacınız varsa önce indirin."
+msgstr "Seçili güne ait tüm dosyalar panelin günlük dizininden silinir. Hâlâ ihtiyacınız varsa önce indirin."
 
 #: src/features/schedules/cron-editor.tsx
 msgid "Every hour (at minute 0)"
@@ -11470,7 +11466,7 @@ msgstr "Bu değişiklikleri inceledim ve {name} egg’ini güncellemek istiyorum
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "I understand that all current files are replaced."
-msgstr "Mevcut tüm dosyaların değiştirileceğini anlıyorum."
+msgstr "Mevcut tüm dosyaların yerini yedekteki dosyaların alacağını anlıyorum."
 
 #: src/features/account/preferences-page.tsx
 msgid "Icon only"
@@ -13395,6 +13391,10 @@ msgstr "Küçük harfler, rakamlar ve alt çizgiler. Panel bunun önüne bu sunu
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "En düşük port (isteğe bağlı)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "makine çevirisi"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -18379,7 +18379,7 @@ msgstr "Görseli değiştir"
 
 #: src/features/backups/admin-backups-dialogs.tsx
 msgid "Replace: all current files are replaced"
-msgstr "Değiştir: mevcut tüm dosyalar değiştirilir"
+msgstr "Yedektekilerle değiştir: mevcut tüm dosyaların yerini yedekteki dosyalar alır"
 
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Report a problem"
@@ -26951,15 +26951,15 @@ msgstr "Kullanıcıda yalnızca rollerinin izinleri kalır. Kullanıcının otur
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Kullanıcı hâlâ {ownedCount} sunucunun sahibi. Önce bunları aktarın veya silin (bkz. “Sahip olunan sunucular”); o zamana kadar panel silme işlemini reddeder."
+msgstr "Kullanıcı hâlâ {ownedCount} sunucunun sahibi. Önce bunları başka bir kullanıcıya devredin veya silin (bkz. “Sahip olunan sunucular”); o zamana kadar panel silme işlemini reddeder."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Kullanıcı hâlâ 1 sunucunun sahibi. Önce onu aktarın veya silin (bkz. “Sahip olunan sunucular”); o zamana kadar panel silme işlemini reddeder."
+msgstr "Kullanıcı hâlâ 1 sunucunun sahibi. Önce onu başka bir kullanıcıya devredin veya silin (bkz. “Sahip olunan sunucular”); o zamana kadar panel silme işlemini reddeder."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Kullanıcının hâlâ sunucuları var. Önce bu sunucuları aktarın veya silin."
+msgstr "Kullanıcının hâlâ sunucuları var. Önce bu sunucuları başka bir sahibe devredin veya silin."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -27227,7 +27227,7 @@ msgstr "Siz panelin başka bir yerinde çalışırken yüklemeler sürebilir vey
 
 #: src/features/admin-users/user-page.tsx
 msgid "They can no longer sign in or use API keys until you lift the suspension. Nothing is deleted."
-msgstr "Askıdan çıkarana kadar kullanıcı oturum açamaz ve API anahtarlarını kullanamaz. Hiçbir şey silinmez."
+msgstr "Siz askıyı kaldırana kadar kullanıcı oturum açamaz ve API anahtarlarını kullanamaz. Hiçbir şey silinmez."
 
 #: src/components/upload-tray/upload-guard.tsx
 msgid "They keep running if you leave this server. Choose Cancel to stay on this page."
@@ -27641,7 +27641,7 @@ msgstr "Bu düğüm panelin ana makine adını kullanıyor: {code}"
 
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
-msgstr "Bu düğüm {when} tarihinde hizmet dışı bırakıldı. Daemon’u ancak yeniden bağlandıktan sonra tekrar bağlantı kurabilir. Üzerinde hiçbir şey kalmayınca düğümü silin."
+msgstr "Bu düğüm {when} tarihinde hizmet dışı bırakıldı. Daemon’u ancak yeni bir kayıt işleminden sonra tekrar bağlanabilir. Üzerinde hiçbir şey kalmayınca düğümü silin."
 
 #: src/features/nodes/node-pull-form.tsx
 msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."
@@ -30675,7 +30675,7 @@ msgstr "Hesabınız yüklenemedi"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Your account has a second factor, so SFTP never accepts your password. The switch below has no effect while the second factor is set up."
-msgstr "Hesabınızda ikinci faktör olduğu için SFTP parolanızı hiçbir zaman kabul etmez. İkinci faktör kurulu olduğu sürece aşağıdaki anahtarın bir etkisi olmaz."
+msgstr "Hesabınızda ikinci faktör olduğu için SFTP parolanızı hiçbir zaman kabul etmez. İkinci faktör kurulu olduğu sürece aşağıdaki açma/kapatma düğmesinin bir etkisi olmaz."
 
 #: src/features/auth/sudo.tsx
 msgid "Your account has no method to confirm it is you. Ask an administrator for help."
@@ -30683,7 +30683,7 @@ msgstr "Hesabınızda kimliğinizi onaylayacak bir yöntem yok. Bir yöneticiden
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Your account has no password, so SFTP cannot use one. The switch below has no effect until you set a password."
-msgstr "Hesabınızın parolası olmadığı için SFTP parola kullanamaz. Siz bir parola belirleyene kadar aşağıdaki anahtarın bir etkisi olmaz."
+msgstr "Hesabınızın parolası olmadığı için SFTP parola kullanamaz. Siz bir parola belirleyene kadar aşağıdaki açma/kapatma düğmesinin bir etkisi olmaz."
 
 #: src/features/auth/account-setup-page.tsx
 msgid "Your account is set up"

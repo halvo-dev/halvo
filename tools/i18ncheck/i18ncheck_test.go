@@ -343,7 +343,7 @@ func TestMailTemplateListMatchesTheMailModule(t *testing.T) {
 	}
 }
 
-// A community-reviewed locale may lack texts; what it has must fit English.
+// A machine-translated locale may lack texts; what it has must fit English.
 //
 // Task: TASK-0602 AC-01, AC-03
 func TestCommunityLocales(t *testing.T) {

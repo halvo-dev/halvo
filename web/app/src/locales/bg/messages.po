@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} не разрешава {ports} или правилата му
 msgid "{min} to {0} characters"
 msgstr "От {min} до {0} знака"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (проверен от общността)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (машинен превод)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Възстановяването на резе
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Потребителят не притежава сървъри.} one {Потребителят все още притежава # сървър. Панелът отказва изтриването, докато той не бъде прехвърлен или изтрит.} other {Потребителят все още притежава # сървъра. Панелът отказва изтриването, докато те не бъдат прехвърлени или изтрити.}}"
+msgstr "{ownedCount, plural, =0 {Потребителят не притежава сървъри.} one {Потребителят все още притежава # сървър. Панелът отказва изтриването, докато той не бъде прехвърлен на друг собственик или изтрит.} other {Потребителят все още притежава # сървъра. Панелът отказва изтриването, докато те не бъдат прехвърлени на друг собственик или изтрити.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Един потребител може да има най-много 20 
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Потребител, който все още притежава сървъри, не може да бъде изтрит; първо прехвърлете или изтрийте сървърите му."
+msgstr "Потребител, който все още притежава сървъри, не може да бъде изтрит; първо прехвърлете сървърите му на друг собственик или ги изтрийте."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Потребител, който все още притежава сървъри, не може да бъде изтрит. Първо ги прехвърлете или изтрийте."
+msgstr "Потребител, който все още притежава сървъри, не може да бъде изтрит. Първо ги прехвърлете на друг собственик или ги изтрийте."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "Всички"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Всички {0} резервни копия са заети. Изтрийте незаключено резервно копие, за да запазите първо текущото състояние."
+msgstr "Всички {0} места за резервни копия са заети. Изтрийте незаключено резервно копие, за да запазите първо текущото състояние."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -5847,7 +5847,7 @@ msgstr "За промяна на мрежовия режим е необходи
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Смяна на паролата"
+msgstr "Паролата се сменя"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Финализиране на целевия възел"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Общност"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "проверен от общността"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -13396,6 +13392,10 @@ msgstr "Малки латински букви, цифри и долни чер�
 msgid "Lowest port (optional)"
 msgstr "Най-нисък порт (по избор)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "машинен превод"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Машини, на които игровите сървъри работят с демона на Halvo."
@@ -15318,7 +15318,7 @@ msgstr "Никой не получава имейли: панелът само �
 
 #: src/features/nodes/node-maintenance.tsx
 msgid "Nobody, admins included, can start or stop the servers on this node, use their console, files or SFTP, or create, restore, download or delete their backups in the panel. Open console, file and SFTP sessions end within ten minutes, commands that are already queued still run, and scheduled tasks fail until you turn maintenance mode off. Running servers keep running."
-msgstr "Никой, включително администраторите, не може от панела да стартира или спира сървърите на този възел, да използва конзолата, файловете или SFTP, нито да създава, възстановява, изтегля или изтрива резервните им копия. Отворените сесии за конзола, файлове и SFTP приключват в рамките на десет минути, вече наредените в опашката команди пак се изпълняват, а задачите по график завършват с грешка, докато не изключите режима на поддръжка. Работещите сървъри продължават да работят."
+msgstr "Никой, включително администраторите, не може от панела да стартира или спира сървърите на този възел, да използва конзолата, файловете или SFTP, нито да създава, възстановява, изтегля или изтрива резервните им копия. Отворените сесии за конзола, файлове и SFTP приключват в рамките на десет минути, вече наредените в опашката команди все пак ще бъдат изпълнени, а задачите по график завършват с грешка, докато не изключите режима на поддръжка. Работещите сървъри продължават да работят."
 
 #: src/features/activity/activity-model.ts
 #: src/features/admin-dashboard/dashboard-network.tsx
@@ -15996,7 +15996,7 @@ msgstr "Изключено (само допълнителните флагове
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Изключено (само root администратори с втори фактор)"
+msgstr "Изключено (разрешено само за root администратори с втори фактор)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -24233,7 +24233,7 @@ msgstr "Възелът прилага тези настройки от верс�
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Възелът все още не може да бъде изтрит: на него има сървъри, незавършени прехвърляния или хранилища за резервни копия, хост за бази данни е ограничен до него или той е онлайн. Първо го изведете от експлоатация, изтрийте или използвайте повторно резервните му копия, или променете възлите на хоста за бази данни."
+msgstr "Възелът все още не може да бъде изтрит: на него има сървъри, незавършени прехвърляния или хранилища за резервни копия, хост за бази данни е ограничен до него или самият възел е онлайн. Първо го изведете от експлоатация, изтрийте или използвайте повторно резервните му копия, или променете възлите на хоста за бази данни."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -26951,15 +26951,15 @@ msgstr "Потребителят запазва само разрешеният�
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Потребителят все още притежава {ownedCount} сървъра. Първо ги прехвърлете или изтрийте (вижте „Притежавани сървъри“); дотогава панелът отказва изтриването."
+msgstr "Потребителят все още притежава {ownedCount} сървъра. Първо ги прехвърлете на друг собственик или ги изтрийте (вижте „Притежавани сървъри“); дотогава панелът отказва изтриването."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Потребителят все още притежава 1 сървър. Първо го прехвърлете или изтрийте (вижте „Притежавани сървъри“); дотогава панелът отказва изтриването."
+msgstr "Потребителят все още притежава 1 сървър. Първо го прехвърлете на друг собственик или го изтрийте (вижте „Притежавани сървъри“); дотогава панелът отказва изтриването."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Потребителят все още е собственик на сървъри. Първо прехвърлете или изтрийте тези сървъри."
+msgstr "Потребителят все още е собственик на сървъри. Първо прехвърлете тези сървъри на друг собственик или ги изтрийте."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."

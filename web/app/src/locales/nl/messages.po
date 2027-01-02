@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} staat {ports} niet toe, of de regels konden niet worden geleze
 msgid "{min} to {0} characters"
 msgstr "{min} tot {0} tekens"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (gecontroleerd door de community)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (automatisch vertaald)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Het terugzetten van een back-up van {server_na
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {De gebruiker is geen eigenaar van een server.} one {De gebruiker is nog eigenaar van # server. Het paneel weigert het verwijderen totdat deze is verplaatst of verwijderd.} other {De gebruiker is nog eigenaar van # servers. Het paneel weigert het verwijderen totdat ze zijn verplaatst of verwijderd.}}"
+msgstr "{ownedCount, plural, =0 {De gebruiker is geen eigenaar van een server.} one {De gebruiker is nog eigenaar van # server. Het paneel weigert het verwijderen totdat deze is overgedragen of verwijderd.} other {De gebruiker is nog eigenaar van # servers. Het paneel weigert het verwijderen totdat ze zijn overgedragen of verwijderd.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,7 +3250,7 @@ msgstr "Een gebruiker kan maximaal 20 rollen hebben."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Een gebruiker die nog eigenaar is van servers kan niet worden verwijderd; verplaats of verwijder eerst de servers."
+msgstr "Een gebruiker die nog eigenaar is van servers kan niet worden verwijderd; draag eerst de servers van deze gebruiker over of verwijder ze."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
@@ -4065,7 +4065,7 @@ msgstr "Alle"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Alle {0} back-ups zijn in gebruik. Verwijder een niet-vergrendelde back-up om eerst een back-up van de huidige staat te maken."
+msgstr "Alle {0} back-upplekken zijn bezet. Verwijder een niet-vergrendelde back-up om eerst een back-up van de huidige staat te maken."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -5649,7 +5649,7 @@ msgstr "Wordt geannuleerd"
 
 #: src/features/backups/backup-ui.tsx
 msgid "Canceling for deletion"
-msgstr "Annuleren voor verwijdering"
+msgstr "Wordt geannuleerd om te worden verwijderd"
 
 #: src/features/transfers/transfer-section.tsx
 msgid "Canceling or reverting this transfer needs the transfer permission on both its source and its target node."
@@ -5847,7 +5847,7 @@ msgstr "Om de netwerkmodus te wijzigen heb je het recht nodig om de toewijzingen
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Wachtwoord wijzigen"
+msgstr "Wachtwoord wordt gewijzigd"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Doorvoeren op de doelnode"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Community"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "gecontroleerd door de community"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -8191,7 +8187,7 @@ msgstr "Verwijderen mislukt"
 
 #: src/features/backups/backup-ui.tsx
 msgid "Deletion failed, retrying"
-msgstr "Verwijderen mislukt, opnieuw proberen"
+msgstr "Verwijderen mislukt, wordt opnieuw geprobeerd"
 
 #: src/features/webhooks/delivery-log.tsx
 #: src/features/webhooks/webhook-list.tsx
@@ -13396,6 +13392,10 @@ msgstr "Kleine letters, cijfers en underscores. Het paneel zet er een voorvoegse
 msgid "Lowest port (optional)"
 msgstr "Laagste poort (optioneel)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "automatisch vertaald"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Machines die gameservers draaien met de Halvo-daemon."
@@ -15996,7 +15996,7 @@ msgstr "Uit (alleen de extra flags)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Uit (alleen rootbeheerders met een tweede factor)"
+msgstr "Uit (behalve voor rootbeheerders met een tweede factor)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -24233,7 +24233,7 @@ msgstr "De node past deze instellingen toe vanaf daemonprotocolversie 1.13. Voor
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "De node kan nog niet worden verwijderd: er staan nog servers, onvoltooide verplaatsingen of back-uprepository’s op, een databasehost is ertoe beperkt, of hij is online. Stel hem eerst buiten gebruik, verwijder of hergebruik de back-ups, of wijzig de nodes van de databasehost."
+msgstr "De node kan nog niet worden verwijderd: er staan nog servers, onvoltooide verplaatsingen of back-uprepository’s op, een databasehost is ertoe beperkt, of de node is online. Stel hem eerst buiten gebruik, verwijder of hergebruik de back-ups, of wijzig de nodes van de databasehost."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -26951,11 +26951,11 @@ msgstr "De gebruiker houdt alleen de rechten van de eigen rollen en wordt overal
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "De gebruiker is nog eigenaar van {ownedCount} servers. Verplaats of verwijder deze eerst (zie Servers in eigendom); tot die tijd weigert het paneel het verwijderen."
+msgstr "De gebruiker is nog eigenaar van {ownedCount} servers. Draag deze eerst over of verwijder ze (zie Servers in eigendom); tot die tijd weigert het paneel het verwijderen."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "De gebruiker is nog eigenaar van 1 server. Verplaats of verwijder deze eerst (zie Servers in eigendom); tot die tijd weigert het paneel het verwijderen."
+msgstr "De gebruiker is nog eigenaar van 1 server. Draag deze eerst over of verwijder deze (zie Servers in eigendom); tot die tijd weigert het paneel het verwijderen."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."

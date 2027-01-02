@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:34+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} 未允許 {ports}，或無法讀取其規則：主控台、檔
 msgid "{min} to {0} characters"
 msgstr "{min} 到 {0} 個字元"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name}（社群審閱）"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name}（機器翻譯）"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {還原 {server_name} 的備份失敗。} other
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {該使用者沒有任何伺服器。} other {該使用者仍擁有 # 台伺服器。在這些伺服器轉移或刪除之前，面板會拒絕刪除該使用者。}}"
+msgstr "{ownedCount, plural, =0 {該使用者沒有任何伺服器。} other {該使用者仍擁有 # 台伺服器。在這些伺服器轉給其他擁有者或刪除之前，面板會拒絕刪除該使用者。}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "每位使用者最多可有 20 個角色。"
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "仍擁有伺服器的使用者無法刪除；請先轉移或刪除其伺服器。"
+msgstr "仍擁有伺服器的使用者無法刪除；請先將其伺服器轉給其他擁有者，或將其刪除。"
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "仍擁有伺服器的使用者無法刪除。請先轉移或刪除這些伺服器。"
+msgstr "仍擁有伺服器的使用者無法刪除。請先將這些伺服器轉給其他擁有者，或將其刪除。"
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -6496,10 +6496,6 @@ msgstr "正在目標端提交"
 msgid "Community"
 msgstr "社群"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "經社群審閱"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "重新比較"
@@ -8061,7 +8057,7 @@ msgstr "要刪除 API 金鑰「{removingName}」嗎？"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Delete the day"
-msgstr "刪除當天記錄"
+msgstr "刪除所選日期的記錄"
 
 #. placeholder {0}: dayLabel(date)
 #: src/features/admin-logs/logs-page.tsx
@@ -8119,7 +8115,7 @@ msgstr "已刪除"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "egg 已刪除：移除它之前，此掛載不適用於任何伺服器。"
+msgstr "egg 已刪除：移除該 egg 之前，此掛載不適用於任何伺服器。"
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -9872,7 +9868,7 @@ msgstr "所有 egg"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Every file of this day is deleted from the panel's log directory. Download it first if you still need it."
-msgstr "當天的所有檔案都會從面板的記錄目錄中刪除。如果仍需要，請先下載。"
+msgstr "所選日期的所有檔案都會從面板的記錄目錄中刪除。如果仍需要，請先下載。"
 
 #: src/features/schedules/cron-editor.tsx
 msgid "Every hour (at minute 0)"
@@ -13396,6 +13392,10 @@ msgstr "小寫字母、數字和底線。面板會在前面加上此伺服器的
 msgid "Lowest port (optional)"
 msgstr "最小連接埠（選填）"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "機器翻譯"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "透過 Halvo 常駐程式執行遊戲伺服器的機器。"
@@ -15996,7 +15996,7 @@ msgstr "關閉（僅使用額外的旗標）"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "關閉（僅限具有第二重驗證的 root 管理員）"
+msgstr "關閉（僅具有第二重驗證的 root 管理員仍可使用）"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -25927,7 +25927,7 @@ msgstr "伺服器已達備份上限。請刪除舊備份，或請管理員提高
 
 #: src/lib/problem-messages.ts
 msgid "The server has reached its database limit. Delete a database or ask an admin to raise the limit."
-msgstr "伺服器已達資料庫上限。請刪除資料庫，或請管理員提高限制。"
+msgstr "伺服器已達資料庫上限。請刪除一個資料庫，或請管理員提高上限。"
 
 #: src/features/webhooks/webhook-list.tsx
 msgid "The server has the maximum of 10 webhooks. Delete one first."
@@ -26951,15 +26951,15 @@ msgstr "該使用者只會保留其角色的權限，並從所有裝置登出。
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "該使用者仍擁有 {ownedCount} 台伺服器。請先轉移或刪除這些伺服器（參閱「擁有的伺服器」）；在此之前，面板會拒絕刪除。"
+msgstr "該使用者仍擁有 {ownedCount} 台伺服器。請先將這些伺服器轉給其他擁有者，或將其刪除（參閱「擁有的伺服器」）；在此之前，面板會拒絕刪除。"
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "該使用者仍擁有 1 個伺服器。請先轉移或刪除該伺服器（參閱「擁有的伺服器」）；在此之前，面板會拒絕刪除。"
+msgstr "該使用者仍擁有 1 個伺服器。請先將該伺服器轉給其他擁有者，或將其刪除（參閱「擁有的伺服器」）；在此之前，面板會拒絕刪除。"
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "此使用者仍擁有伺服器。請先轉移或刪除這些伺服器。"
+msgstr "此使用者仍擁有伺服器。請先將這些伺服器轉讓給其他擁有者，或刪除這些伺服器。"
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -30675,7 +30675,7 @@ msgstr "無法載入您的帳號"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Your account has a second factor, so SFTP never accepts your password. The switch below has no effect while the second factor is set up."
-msgstr "您的帳號已設定第二重驗證，因此 SFTP 一律不接受您的密碼。只要第二重驗證仍在設定中，下方的開關就不會有任何作用。"
+msgstr "您的帳號已設定第二重驗證，因此 SFTP 一律不接受您的密碼。只要帳號設有第二重驗證，下方的開關就不會有任何作用。"
 
 #: src/features/auth/sudo.tsx
 msgid "Your account has no method to confirm it is you. Ask an administrator for help."

@@ -45,8 +45,12 @@ func TestPageLocale(t *testing.T) {
 	if got := lang(""); got != "de" {
 		t.Fatalf("instance default: %s", got)
 	}
-	if got := lang("fr"); got != "de" {
+	// Hindi is no language of Halvo; i18n's own tests have one without translations.
+	if got := lang("hi"); got != "de" {
 		t.Fatalf("unsupported Accept-Language: %s", got)
+	}
+	if got := lang("pt-BR, de;q=0.5"); got != "pt-BR" {
+		t.Fatalf("a machine-translated language: %s", got)
 	}
 	if got := lang("en-US"); got != "en" {
 		t.Fatalf("Accept-Language over the default: %s", got)

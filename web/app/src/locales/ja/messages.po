@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager}が{ports}を許可していないか、ルールを読み取�
 msgid "{min} to {0} characters"
 msgstr "{min}～{0}文字"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name}（コミュニティレビュー済み）"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name}（機械翻訳）"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {{server_name}のバックアップの復元に
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {このユーザーが所有するサーバーはありません。} other {このユーザーはまだ#台のサーバーを所有しています。移行または削除するまで、パネルはユーザーの削除を拒否します。}}"
+msgstr "{ownedCount, plural, =0 {このユーザーが所有するサーバーはありません。} other {このユーザーはまだ#台のサーバーを所有しています。サーバーの所有者を変更するか削除するまで、パネルはユーザーの削除を拒否します。}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "1人のユーザーが持てるロールは20個までです。"
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "サーバーを所有しているユーザーは削除できません。先にサーバーを移行または削除してください。"
+msgstr "サーバーを所有しているユーザーは削除できません。先にサーバーの所有者を変更するか、サーバーを削除してください。"
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "サーバーを所有しているユーザーは削除できません。先にサーバーを移行するか削除してください。"
+msgstr "サーバーを所有しているユーザーは削除できません。先にサーバーの所有者を変更するか、サーバーを削除してください。"
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4094,7 +4094,7 @@ msgstr "サーバーのバックアップもすべて削除されます。この
 
 #: src/features/backups/server-backups-page.tsx
 msgid "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
-msgstr "現在のファイルはすべて置き換えられ、サーバーにはバックアップ内のファイルだけが残ります。それ以降に作成されたファイルは失われます。"
+msgstr "現在のファイルはすべて置き換えられ、サーバーにはバックアップ内のファイルだけが残ります。バックアップの作成以降に作成されたファイルは失われます。"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/egg-index/egg-index-page.tsx
@@ -5847,7 +5847,7 @@ msgstr "ネットワークモードを変更するには、サーバーの割り
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "パスワード変更"
+msgstr "パスワードを変更中"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "移行先で確定中"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "コミュニティ"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "コミュニティ確認済み"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -8119,7 +8115,7 @@ msgstr "削除済み"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "削除されたegg：除去するまで、このマウントはどのサーバーにも適用できません。"
+msgstr "削除されたegg：このeggを除去するまで、このマウントはどのサーバーにも適用できません。"
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -13396,6 +13392,10 @@ msgstr "半角の英小文字、数字、アンダースコアを使用できま
 msgid "Lowest port (optional)"
 msgstr "最小ポート（任意）"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "機械翻訳"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Halvoデーモンでゲームサーバーを実行するマシンです。"
@@ -15996,7 +15996,7 @@ msgstr "オフ（追加フラグのみ）"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "オフ（第2要素を設定したルート管理者のみ）"
+msgstr "オフ（第2要素を設定したルート管理者のみ使用可）"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -26947,15 +26947,15 @@ msgstr "このユーザーは凍結されていて、サインインできませ
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user keeps only the permissions of their roles. The user is signed out everywhere. The last active root admin cannot lose the flag."
-msgstr "ユーザーに残るのはロールの権限だけになります。ユーザーはすべての場所でサインアウトされます。最後の有効なルート管理者は解除できません。"
+msgstr "ユーザーに残るのはロールの権限だけになります。ユーザーはすべての場所でサインアウトされます。最後の有効なルート管理者からルート管理者権限を外すことはできません。"
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "このユーザーはまだ{ownedCount}台のサーバーを所有しています。先に移行または削除してください(「所有サーバー」を参照)。それまで、パネルはユーザーの削除を拒否します。"
+msgstr "このユーザーはまだ{ownedCount}台のサーバーを所有しています。先にサーバーの所有者を変更するか、サーバーを削除してください(「所有サーバー」を参照)。それまで、パネルはユーザーの削除を拒否します。"
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "このユーザーはまだ1台のサーバーを所有しています。先に移行または削除してください(「所有サーバー」を参照)。それまで、パネルはユーザーの削除を拒否します。"
+msgstr "このユーザーはまだ1台のサーバーを所有しています。先にサーバーの所有者を変更するか、サーバーを削除してください(「所有サーバー」を参照)。それまで、パネルはユーザーの削除を拒否します。"
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."

@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:34+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} 未放行 {ports}，或无法读取其规则：控制台、文
 msgid "{min} to {0} characters"
 msgstr "{min} 到 {0} 个字符"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name}（经社区审核）"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name}（机器翻译）"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {恢复 {server_name} 的备份失败。} other
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {该用户没有任何服务器。} other {该用户仍拥有 # 台服务器。在这些服务器迁移或删除之前，面板会拒绝删除该用户。}}"
+msgstr "{ownedCount, plural, =0 {该用户没有任何服务器。} other {该用户仍拥有 # 台服务器。在这些服务器转让给其他用户或删除之前，面板会拒绝删除该用户。}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3254,7 +3254,7 @@ msgstr "仍拥有服务器的用户无法删除；请先转让或删除其服务
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "仍拥有服务器的用户无法删除。请先转移或删除这些服务器。"
+msgstr "仍拥有服务器的用户无法删除。请先将这些服务器转让给其他用户，或将其删除。"
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4094,7 +4094,7 @@ msgstr "该服务器的所有备份也会一并删除。此操作无法撤销。
 
 #: src/features/backups/server-backups-page.tsx
 msgid "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
-msgstr "所有当前文件都会被替换：完成后，服务器上只有备份中的文件。此后创建的文件将丢失。"
+msgstr "所有当前文件都会被替换：完成后，服务器上只有备份中的文件。备份之后创建的文件将丢失。"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/egg-index/egg-index-page.tsx
@@ -6496,10 +6496,6 @@ msgstr "正在目标节点上提交"
 msgid "Community"
 msgstr "社区"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "经社区审校"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "重新比较"
@@ -8061,7 +8057,7 @@ msgstr "删除 API 密钥“{removingName}”？"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Delete the day"
-msgstr "删除当天日志"
+msgstr "删除所选日期的日志"
 
 #. placeholder {0}: dayLabel(date)
 #: src/features/admin-logs/logs-page.tsx
@@ -8119,7 +8115,7 @@ msgstr "已删除"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "已删除的 egg：在你将其移除之前，此挂载不适用于任何服务器。"
+msgstr "已删除的 egg：在移除该 egg 之前，此挂载不适用于任何服务器。"
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -13396,6 +13392,10 @@ msgstr "小写字母、数字和下划线。面板会在前面加上此服务器
 msgid "Lowest port (optional)"
 msgstr "最低端口（可选）"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "机器翻译"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "通过 Halvo 守护进程运行游戏服务器的机器。"
@@ -15996,7 +15996,7 @@ msgstr "关闭（仅使用额外参数）"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "关闭（仅限启用了双重验证的 root 管理员）"
+msgstr "关闭（仅启用了双重验证的 root 管理员除外）"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -26951,15 +26951,15 @@ msgstr "该用户将只保留其角色所含的权限，并在所有位置退出
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "该用户仍拥有 {ownedCount} 台服务器。请先迁移或删除这些服务器（见“拥有的服务器”）；在此之前，面板会拒绝删除该用户。"
+msgstr "该用户仍拥有 {ownedCount} 台服务器。请先将这些服务器转让给其他用户或删除（见“拥有的服务器”）；在此之前，面板会拒绝删除该用户。"
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "该用户仍拥有 1 台服务器。请先迁移或删除它（见“拥有的服务器”）；在此之前，面板会拒绝删除该用户。"
+msgstr "该用户仍拥有 1 台服务器。请先将它转让给其他用户或删除（见“拥有的服务器”）；在此之前，面板会拒绝删除该用户。"
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "该用户名下仍有服务器。请先转移或删除这些服务器。"
+msgstr "该用户名下仍有服务器。请先将这些服务器转让给其他所有者或删除。"
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -27641,7 +27641,7 @@ msgstr "此节点使用了面板的主机名 {code}"
 
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
-msgstr "此节点已于 {when} 退役。其守护进程只有重新接入后才能再次连接。节点上没有任何内容后，即可删除该节点。"
+msgstr "此节点已于 {when} 退役。其守护进程只有重新注册后才能再次连接。节点上没有任何内容后，即可删除该节点。"
 
 #: src/features/nodes/node-pull-form.tsx
 msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."
@@ -30675,7 +30675,7 @@ msgstr "无法加载您的账户"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Your account has a second factor, so SFTP never accepts your password. The switch below has no effect while the second factor is set up."
-msgstr "您的账户已设置双重验证，因此 SFTP 始终不接受您的密码。只要双重验证处于设置状态，下方开关就不起作用。"
+msgstr "您的账户已设置双重验证，因此 SFTP 始终不接受您的密码。只要已设置双重验证，下方开关就不起作用。"
 
 #: src/features/auth/sudo.tsx
 msgid "Your account has no method to confirm it is you. Ask an administrator for help."

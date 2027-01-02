@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager}이(가) {ports}을(를) 허용하지 않거나 해당 규칙�
 msgid "{min} to {0} characters"
 msgstr "{min}~{0}자"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (커뮤니티 검토)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (기계 번역)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {{server_name}의 백업을 복원하지 못했
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {이 사용자가 소유한 서버가 없습니다.} other {이 사용자가 아직 서버 #개를 소유하고 있습니다. 서버를 이전하거나 삭제하기 전에는 패널에서 삭제를 거부합니다.}}"
+msgstr "{ownedCount, plural, =0 {이 사용자가 소유한 서버가 없습니다.} other {이 사용자가 아직 서버 #개를 소유하고 있습니다. 서버의 소유자를 다른 사용자로 변경하거나 서버를 삭제하기 전에는 패널에서 삭제를 거부합니다.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "사용자는 역할을 최대 20개까지 가질 수 있습니다."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "서버를 소유한 사용자는 삭제할 수 없습니다. 먼저 해당 서버를 이전하거나 삭제하세요."
+msgstr "서버를 소유한 사용자는 삭제할 수 없습니다. 먼저 해당 서버의 소유자를 다른 사용자로 변경하거나 서버를 삭제하세요."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "서버를 소유한 사용자는 삭제할 수 없습니다. 먼저 서버를 이전하거나 삭제하세요."
+msgstr "서버를 소유한 사용자는 삭제할 수 없습니다. 먼저 서버의 소유자를 다른 사용자로 변경하거나 서버를 삭제하세요."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "전체"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "백업 {0}개를 모두 사용 중입니다. 현재 상태를 먼저 백업하려면 잠기지 않은 백업을 삭제하세요."
+msgstr "백업 슬롯 {0}개가 모두 찼습니다. 현재 상태를 먼저 백업하려면 잠기지 않은 백업을 삭제하세요."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -6496,10 +6496,6 @@ msgstr "대상에서 커밋 중"
 msgid "Community"
 msgstr "커뮤니티"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "커뮤니티 검토 완료"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "다시 비교"
@@ -8119,7 +8115,7 @@ msgstr "삭제됨"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "삭제된 egg: 제거하기 전까지 이 마운트는 어떤 서버에도 적용할 수 없습니다."
+msgstr "삭제된 egg: 이 egg를 제거하기 전까지 마운트는 어떤 서버에도 적용할 수 없습니다."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -13396,6 +13392,10 @@ msgstr "영문 소문자, 숫자, 밑줄을 사용할 수 있습니다. 패널�
 msgid "Lowest port (optional)"
 msgstr "최소 포트(선택 사항)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "기계 번역"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Halvo 데몬으로 게임 서버를 실행하는 머신입니다."
@@ -14454,7 +14454,7 @@ msgstr "새 서명 시크릿"
 
 #: src/features/files/draft-notice.tsx
 msgid "New text is not kept until you restore or discard the unsaved version above."
-msgstr "위의 저장되지 않은 버전을 복원하거나 취소하기 전에는 새로 입력한 텍스트가 보관되지 않습니다."
+msgstr "위의 저장되지 않은 버전을 복원하거나 버리기 전에는 새로 입력한 텍스트가 보관되지 않습니다."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "New user"
@@ -15996,7 +15996,7 @@ msgstr "끔(추가 플래그만 사용)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "끔(2단계 인증을 사용하는 루트 관리자만)"
+msgstr "끔(2단계 인증을 사용하는 루트 관리자만 허용)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -21083,7 +21083,7 @@ msgstr "일부 단계는 서버에서 진행됩니다"
 
 #: src/features/files/editor-page.tsx
 msgid "Someone changed the file since you opened it, for example over SFTP. “Reload” discards your changes, “Overwrite the file” replaces the other version with yours."
-msgstr "파일을 연 후에 SFTP 등을 통해 다른 사람이 파일을 변경했습니다. “다시 불러오기”는 내 변경 사항을 취소하고, “파일 덮어쓰기”는 다른 버전을 내 버전으로 바꿉니다."
+msgstr "파일을 연 후에 SFTP 등을 통해 다른 사람이 파일을 변경했습니다. “다시 불러오기”는 내 변경 사항을 버리고, “파일 덮어쓰기”는 다른 버전을 내 버전으로 바꿉니다."
 
 #: src/features/eggs/egg-updates.tsx
 msgid "Someone else changed the egg in the meantime. The update was not saved."
@@ -26951,15 +26951,15 @@ msgstr "사용자에게는 역할의 권한만 남으며, 모든 곳에서 로�
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "이 사용자가 아직 서버 {ownedCount}개를 소유하고 있습니다. 먼저 서버를 이전하거나 삭제하세요(‘소유한 서버’ 참조). 그전에는 패널에서 삭제를 거부합니다."
+msgstr "이 사용자가 아직 서버 {ownedCount}개를 소유하고 있습니다. 먼저 서버의 소유자를 다른 사용자로 변경하거나 서버를 삭제하세요(‘소유한 서버’ 참조). 그전에는 패널에서 삭제를 거부합니다."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "이 사용자가 아직 서버 1개를 소유하고 있습니다. 먼저 서버를 이전하거나 삭제하세요(‘소유한 서버’ 참조). 그전에는 패널에서 삭제를 거부합니다."
+msgstr "이 사용자가 아직 서버 1개를 소유하고 있습니다. 먼저 서버의 소유자를 다른 사용자로 변경하거나 서버를 삭제하세요(‘소유한 서버’ 참조). 그전에는 패널에서 삭제를 거부합니다."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "사용자가 아직 서버를 소유하고 있습니다. 먼저 해당 서버를 이전하거나 삭제하세요."
+msgstr "사용자가 아직 서버를 소유하고 있습니다. 먼저 해당 서버의 소유권을 다른 사용자에게 넘기거나 서버를 삭제하세요."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -29502,11 +29502,11 @@ msgstr "보기 전용"
 
 #: src/features/admin-settings/setting-notices.tsx
 msgid "Visitors of the sign-in, reset and setup pages load a script from Cloudflare, and Cloudflare receives data about them, such as their IP address and browser. Mention this in your privacy policy. Visitors whose browser, extension or network blocks Cloudflare cannot sign in with a password. Proof of work needs no third party."
-msgstr "로그인, 재설정, 설정 페이지의 방문자는 Cloudflare의 스크립트를 불러오며, Cloudflare는 IP 주소와 브라우저 같은 방문자 데이터를 받습니다. 개인정보 처리방침에 이 사실을 명시하세요. 브라우저, 확장 프로그램 또는 네트워크가 Cloudflare를 차단하는 방문자는 비밀번호로 로그인할 수 없습니다. 작업 증명에는 제3자가 필요하지 않습니다."
+msgstr "로그인, 재설정, 초기 설정 페이지의 방문자는 Cloudflare의 스크립트를 불러오며, Cloudflare는 IP 주소와 브라우저 같은 방문자 데이터를 받습니다. 개인정보 처리방침에 이 사실을 명시하세요. 브라우저, 확장 프로그램 또는 네트워크가 Cloudflare를 차단하는 방문자는 비밀번호로 로그인할 수 없습니다. 작업 증명에는 제3자가 필요하지 않습니다."
 
 #: src/features/admin-settings/setting-notices.tsx
 msgid "Visitors of the sign-in, reset and setup pages load a script from Google, and Google receives data about them, such as their IP address and browser. The panel has Google check each answer but never passes on the visitor's address. Mention this in your privacy policy. Visitors whose browser, extension or network blocks Google cannot sign in with a password. Proof of work needs no third party."
-msgstr "로그인, 재설정, 설정 페이지의 방문자는 Google의 스크립트를 불러오며, Google은 IP 주소와 브라우저 같은 방문자 데이터를 받습니다. 패널은 각 응답의 확인을 Google에 요청하지만 방문자의 주소는 절대 전달하지 않습니다. 개인정보 처리방침에 이 사실을 명시하세요. 브라우저, 확장 프로그램 또는 네트워크가 Google을 차단하는 방문자는 비밀번호로 로그인할 수 없습니다. 작업 증명에는 제3자가 필요하지 않습니다."
+msgstr "로그인, 재설정, 초기 설정 페이지의 방문자는 Google의 스크립트를 불러오며, Google은 IP 주소와 브라우저 같은 방문자 데이터를 받습니다. 패널은 각 응답의 확인을 Google에 요청하지만 방문자의 주소는 절대 전달하지 않습니다. 개인정보 처리방침에 이 사실을 명시하세요. 브라우저, 확장 프로그램 또는 네트워크가 Google을 차단하는 방문자는 비밀번호로 로그인할 수 없습니다. 작업 증명에는 제3자가 필요하지 않습니다."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Voice servers"

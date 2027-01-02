@@ -11,9 +11,11 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2Icon, ExternalLinkIcon, KeyRoundIcon, TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { languageLabel } from "@/components/language-name";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { selectClass } from "@/components/ui/control";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MailDeliveryStatusSection } from "@/features/admin-settings/mail-status";
@@ -183,6 +185,7 @@ function AdminLink({ to, children }: { to: string; children: ReactNode }) {
 
 export function LanguageStep(props: StepProps) {
   const { t, i18n } = useLingui();
+  const id = useId();
   const action = useStepAction(props);
   const [language, setLanguage] = useState<Locale>(isLocale(i18n.locale) ? i18n.locale : "en");
   return (
@@ -193,32 +196,28 @@ export function LanguageStep(props: StepProps) {
         void action.run({ action: "complete", language });
       }}
     >
-      <fieldset className="flex flex-col">
-        <legend className="mb-1 text-sm font-medium">
-          <Trans>Default language for every user</Trans>
-        </legend>
-        {(Object.keys(LOCALES) as Locale[]).map((locale) => (
-          <label
-            key={locale}
-            className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11"
-            lang={locale}
-          >
-            <input
-              type="radio"
-              name="language"
-              value={locale}
-              checked={language === locale}
-              className={checkboxClass}
-              onChange={() => {
-                setLanguage(locale);
-                // The wizard itself follows the choice right away.
-                void activateLocale(locale).catch(() => undefined);
-              }}
-            />
-            {LOCALES[locale]}
-          </label>
-        ))}
-      </fieldset>
+      <div className="flex min-w-0 flex-col gap-2">
+        <Label htmlFor={id}>{t`Default language for every user`}</Label>
+        <select
+          id={id}
+          name="language"
+          value={language}
+          className={`${selectClass} max-w-sm`}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            if (!isLocale(next)) return;
+            setLanguage(next);
+            // The wizard itself follows the choice right away.
+            void activateLocale(next).catch(() => undefined);
+          }}
+        >
+          {Object.keys(LOCALES).map((code) => (
+            <option key={code} value={code} lang={code}>
+              {languageLabel(i18n, code)}
+            </option>
+          ))}
+        </select>
+      </div>
       <p className="text-sm text-muted-foreground">
         <Trans>Every user can choose their own language later.</Trans>
       </p>

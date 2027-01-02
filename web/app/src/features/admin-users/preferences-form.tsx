@@ -4,6 +4,7 @@
 // after a choice.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { languageLabel } from "@/components/language-name";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { SectionCard } from "@/features/account/account-ui";
@@ -14,7 +15,7 @@ import { selectClass } from "@/features/eggs/form-fields";
 import { api, type Schemas, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText, pointerErrors } from "@/lib/form-errors";
-import { isLocale, LOCALES, localeName } from "@/lib/i18n";
+import { isLocale, LOCALES } from "@/lib/i18n";
 
 type Preferences = Schemas["AdminUserPreferencesUpdate"];
 type Language = NonNullable<Preferences["language"]>;
@@ -153,7 +154,7 @@ export function PreferencesForm({
             {target.language === undefined && <option value="">{t`Not chosen`}</option>}
             {choices.map((code) => (
               <option key={code} value={code} lang={code}>
-                {localeName(code)}
+                {languageLabel(i18n, code)}
               </option>
             ))}
           </select>

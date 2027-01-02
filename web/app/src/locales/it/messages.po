@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} non consente {ports}, oppure non è stato possibile leggerne l
 msgid "{min} to {0} characters"
 msgstr "Da {min} a {0} caratteri"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (revisionato dalla community)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (traduzione automatica)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Ripristino di un backup di {server_name} non r
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {L’utente non possiede alcun server.} one {L’utente possiede ancora # server. Il pannello rifiuta l’eliminazione finché non viene trasferito o eliminato.} other {L’utente possiede ancora # server. Il pannello rifiuta l’eliminazione finché non vengono trasferiti o eliminati.}}"
+msgstr "{ownedCount, plural, =0 {L’utente non possiede alcun server.} one {L’utente possiede ancora # server. Il pannello rifiuta l’eliminazione finché non viene trasferito a un altro proprietario o eliminato.} other {L’utente possiede ancora # server. Il pannello rifiuta l’eliminazione finché non vengono trasferiti a un altro proprietario o eliminati.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Un utente può avere al massimo 20 ruoli."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Un utente che possiede ancora dei server non può essere eliminato; trasferisci o elimina prima i suoi server."
+msgstr "Un utente che possiede ancora dei server non può essere eliminato; prima trasferisci i suoi server a un altro proprietario o eliminali."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Un utente che possiede ancora dei server non può essere eliminato. Prima trasferiscili o eliminali."
+msgstr "Un utente che possiede ancora dei server non può essere eliminato. Prima trasferiscili a un altro proprietario o eliminali."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "Tutto"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Tutti i {0} backup sono occupati. Elimina un backup non bloccato per salvare prima lo stato attuale."
+msgstr "Tutti i {0} posti per i backup sono occupati. Elimina un backup non bloccato per salvare prima lo stato attuale."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -4094,7 +4094,7 @@ msgstr "Vengono eliminati anche tutti i backup del server. L’operazione non pu
 
 #: src/features/backups/server-backups-page.tsx
 msgid "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
-msgstr "Tutti i file attuali vengono sostituiti: dopo, il server conterrà esattamente i file del backup. I file creati nel frattempo andranno persi."
+msgstr "Tutti i file attuali vengono sostituiti: dopo, il server conterrà esattamente i file del backup. I file creati dopo il backup andranno persi."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/egg-index/egg-index-page.tsx
@@ -5649,7 +5649,7 @@ msgstr "Annullamento in corso"
 
 #: src/features/backups/backup-ui.tsx
 msgid "Canceling for deletion"
-msgstr "Annullamento per l’eliminazione"
+msgstr "Annullamento in corso per l’eliminazione"
 
 #: src/features/transfers/transfer-section.tsx
 msgid "Canceling or reverting this transfer needs the transfer permission on both its source and its target node."
@@ -5847,7 +5847,7 @@ msgstr "Per cambiare la modalità di rete serve il permesso di modificare le all
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Modifica della password"
+msgstr "Modifica della password in corso"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Finalizzazione sulla destinazione"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Community"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "revisionata dalla community"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -8119,7 +8115,7 @@ msgstr "Eliminato"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "Egg eliminato: il mount non è compatibile con nessun server finché non lo rimuovi."
+msgstr "Egg eliminato: il mount non è compatibile con nessun server finché non rimuovi l’egg."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -13396,6 +13392,10 @@ msgstr "Lettere minuscole, cifre e trattini bassi. Il pannello vi antepone un pr
 msgid "Lowest port (optional)"
 msgstr "Porta più bassa (facoltativa)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "traduzione automatica"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Macchine che eseguono server di gioco con il daemon di Halvo."
@@ -15996,7 +15996,7 @@ msgstr "Disattivato (solo i flag aggiuntivi)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Disattivato (solo amministratori root con secondo fattore)"
+msgstr "Disattivato (consentito solo agli amministratori root con secondo fattore)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -24233,7 +24233,7 @@ msgstr "Il nodo applica queste impostazioni a partire dalla versione 1.13 del pr
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Non è ancora possibile eliminare il nodo: contiene ancora server, trasferimenti non completati o repository di backup, un host del database è limitato a esso oppure è online. Prima dismettilo, elimina o riutilizza i suoi backup oppure modifica i nodi dell’host del database."
+msgstr "Non è ancora possibile eliminare il nodo: contiene ancora server, trasferimenti non completati o repository di backup, un host del database è limitato a esso oppure il nodo è online. Prima dismettilo, elimina o riutilizza i suoi backup oppure modifica i nodi dell’host del database."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -26186,7 +26186,7 @@ msgstr "Il server è stato eliminato."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The server was force-deleted."
-msgstr "L’eliminazione del server è stata forzata."
+msgstr "Il server è stato eliminato in modo forzato."
 
 #: src/features/servers/create-server-page.tsx
 msgid "The server was not created: something with the same details exists already. Check your entries."
@@ -26951,15 +26951,15 @@ msgstr "L’utente mantiene solo i permessi dei suoi ruoli e viene disconnesso o
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "L’utente possiede ancora {ownedCount} server. Prima trasferiscili o eliminali (vedi Server di proprietà); fino ad allora il pannello rifiuta l’eliminazione."
+msgstr "L’utente possiede ancora {ownedCount} server. Prima trasferiscili a un altro proprietario o eliminali (vedi Server di proprietà); fino ad allora il pannello rifiuta l’eliminazione."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "L’utente possiede ancora 1 server. Prima trasferiscilo o eliminalo (vedi Server di proprietà); fino ad allora il pannello rifiuta l’eliminazione."
+msgstr "L’utente possiede ancora 1 server. Prima trasferiscilo a un altro proprietario o eliminalo (vedi Server di proprietà); fino ad allora il pannello rifiuta l’eliminazione."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "L’utente è ancora proprietario di alcuni server. Prima trasferiscili o eliminali."
+msgstr "L’utente è ancora proprietario di alcuni server. Prima trasferiscili a un altro proprietario o eliminali."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."

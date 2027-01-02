@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -1168,7 +1168,7 @@ msgstr "{actor} změnil(a) spouštěcí proměnnou {detail}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the suspension of the servers of {object}"
-msgstr "{actor} změnil(a) pozastavení serverů: {object}"
+msgstr "{actor} změnil(a) pozastavení serverů uživatele {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -1240,7 +1240,7 @@ msgstr "{actor} smazal(a) {object} přes SFTP"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted an SSH key of {object}"
-msgstr "{actor} smazal(a) klíč SSH: {object}"
+msgstr "{actor} smazal(a) klíč SSH uživatele {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
@@ -2032,9 +2032,9 @@ msgstr "{manager} nepovoluje {ports}, nebo se nepodařilo přečíst jeho pravid
 msgid "{min} to {0} characters"
 msgstr "{min} až {0} znaků"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (zkontrolováno komunitou)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (strojový překlad)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Obnovení zálohy serveru {server_name} se nez
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Uživatel nevlastní žádný server.} one {Uživatel stále vlastní # server. Panel smazání odmítne, dokud server nebude přesunut nebo smazán.} few {Uživatel stále vlastní # servery. Panel smazání odmítne, dokud servery nebudou přesunuty nebo smazány.} other {Uživatel stále vlastní # serverů. Panel smazání odmítne, dokud servery nebudou přesunuty nebo smazány.}}"
+msgstr "{ownedCount, plural, =0 {Uživatel nevlastní žádný server.} one {Uživatel stále vlastní # server. Panel smazání odmítne, dokud server nebude převeden na jiného vlastníka nebo smazán.} few {Uživatel stále vlastní # servery. Panel smazání odmítne, dokud servery nebudou převedeny na jiného vlastníka nebo smazány.} other {Uživatel stále vlastní # serverů. Panel smazání odmítne, dokud servery nebudou převedeny na jiného vlastníka nebo smazány.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Uživatel může mít nejvýše 20 rolí."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Uživatele, který stále vlastní servery, nelze smazat; nejprve jeho servery přesuňte nebo smažte."
+msgstr "Uživatele, který stále vlastní servery, nelze smazat; nejprve jeho servery převeďte na jiného vlastníka nebo je smažte."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Uživatele, který stále vlastní servery, nelze smazat. Nejdřív je přesuňte nebo smažte."
+msgstr "Uživatele, který stále vlastní servery, nelze smazat. Nejdřív servery převeďte na jiného vlastníka nebo je smažte."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "Vše"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Všechny zálohy jsou využité (limit {0}). Chcete-li nejprve zálohovat aktuální stav, smažte některou nezamčenou zálohu."
+msgstr "Všechna místa pro zálohy jsou obsazená (limit {0}). Chcete-li nejprve zálohovat aktuální stav, smažte některou nezamčenou zálohu."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -4094,7 +4094,7 @@ msgstr "Smažou se také všechny zálohy serveru. Tuto akci nelze vrátit zpět
 
 #: src/features/backups/server-backups-page.tsx
 msgid "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
-msgstr "Všechny aktuální soubory se nahradí: server pak bude obsahovat přesně soubory ze zálohy. Soubory vytvořené od té doby budou ztraceny."
+msgstr "Všechny aktuální soubory se nahradí: server pak bude obsahovat přesně soubory ze zálohy. Soubory vytvořené po vytvoření zálohy budou ztraceny."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/egg-index/egg-index-page.tsx
@@ -5847,7 +5847,7 @@ msgstr "Ke změně síťového režimu potřebujete oprávnění měnit alokace 
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Změna hesla"
+msgstr "Mění se heslo"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Přebírání na cíli"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Komunita"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "zkontrolováno komunitou"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -13395,6 +13391,10 @@ msgstr "Malá písmena, číslice a podtržítka. Panel před název přidá př
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Nejnižší port (nepovinné)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "strojový překlad"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -22342,7 +22342,7 @@ msgstr "Předchozí záloha se nezdařila."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it holds more entries than this node can restore."
-msgstr "Předchozí záloha obsahuje víc položek, než tento uzel dokáže obnovit."
+msgstr "Záloha vytvořená před obnovením obsahuje víc položek, než tento uzel dokáže obnovit."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it is incomplete: some files could not be read."
@@ -24233,7 +24233,7 @@ msgstr "Uzel tato nastavení uplatňuje od verze 1.13 protokolu démona. Pro sta
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Uzel zatím nelze smazat: stále jsou na něm servery, nedokončené přesuny nebo repozitáře záloh, je na něj omezen některý databázový hostitel, nebo je online. Nejprve ho vyřaďte z provozu, smažte nebo znovu využijte jeho zálohy, případně změňte uzly databázového hostitele."
+msgstr "Uzel zatím nelze smazat: stále jsou na něm servery, nedokončené přesuny nebo repozitáře záloh, je na něj omezen některý databázový hostitel, nebo je uzel online. Nejprve ho vyřaďte z provozu, smažte nebo znovu využijte jeho zálohy, případně změňte uzly databázového hostitele."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -26951,15 +26951,15 @@ msgstr "Uživateli zůstanou jen oprávnění z jeho rolí. Bude všude odhláš
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Počet serverů, které uživatel stále vlastní: {ownedCount}. Nejprve je přesuňte nebo smažte (viz „Vlastněné servery“); do té doby panel smazání odmítne."
+msgstr "Počet serverů, které uživatel stále vlastní: {ownedCount}. Nejprve je převeďte na jiného vlastníka nebo smažte (viz „Vlastněné servery“); do té doby panel smazání odmítne."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Uživatel stále vlastní 1 server. Nejprve ho přesuňte nebo smažte (viz „Vlastněné servery“); do té doby panel smazání odmítne."
+msgstr "Uživatel stále vlastní 1 server. Nejprve ho převeďte na jiného vlastníka nebo smažte (viz „Vlastněné servery“); do té doby panel smazání odmítne."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Uživatel stále vlastní servery. Nejprve tyto servery převeďte nebo smažte."
+msgstr "Uživatel stále vlastní servery. Nejprve tyto servery převeďte na jiného vlastníka nebo je smažte."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."

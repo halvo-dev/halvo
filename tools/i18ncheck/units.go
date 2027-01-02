@@ -101,7 +101,7 @@ func (r *run) allowed(file, text string) bool {
 
 // namesSameUnits reports whether the English text is allowlisted and its
 // translation names the same units. So a choice that names the units needs one
-// entry, not one for every community-reviewed locale.
+// entry, not one for every machine-translated locale.
 func (r *run) namesSameUnits(file, english, translation string) bool {
 	units := unitsOf(english)
 	return len(units) > 0 && slices.Equal(units, unitsOf(translation)) && r.allowed(file, english)

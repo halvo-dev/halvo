@@ -2032,9 +2032,9 @@ msgstr "{manager} does not allow {ports}, or its rules could not be read: the co
 msgid "{min} to {0} characters"
 msgstr "{min} to {0} characters"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (community-reviewed)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (machine-translated)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -6495,10 +6495,6 @@ msgstr "Committing on the target"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Community"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "community-reviewed"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -13395,6 +13391,10 @@ msgstr "Lowercase letters, digits and underscores. The panel puts a prefix of th
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Lowest port (optional)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "machine-translated"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."

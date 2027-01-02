@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "A(z) {manager} nem engedélyezi a következő portokat: {ports}, vagy a 
 msgid "{min} to {0} characters"
 msgstr "{min}–{0} karakter"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (közösség által ellenőrzött)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (gépi fordítás)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {A(z) {server_name} szerver biztonsági mentés
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {A felhasználónak nincs szervere.} one {A felhasználónak még # szervere van. A panel elutasítja a törlést, amíg azt át nem helyezik vagy nem törlik.} other {A felhasználónak még # szervere van. A panel elutasítja a törlést, amíg azokat át nem helyezik vagy nem törlik.}}"
+msgstr "{ownedCount, plural, =0 {A felhasználónak nincs szervere.} one {A felhasználónak még # szervere van. A panel elutasítja a törlést, amíg azt át nem adják másik tulajdonosnak, vagy nem törlik.} other {A felhasználónak még # szervere van. A panel elutasítja a törlést, amíg azokat át nem adják másik tulajdonosnak, vagy nem törlik.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -4065,7 +4065,7 @@ msgstr "Összes"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Mind a(z) {0} biztonsági mentés foglalt. A jelenlegi állapot előzetes mentéséhez töröljön egy nem zárolt biztonsági mentést."
+msgstr "Mind a(z) {0} mentési hely foglalt. A jelenlegi állapot előzetes mentéséhez töröljön egy nem zárolt biztonsági mentést."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -5649,7 +5649,7 @@ msgstr "Megszakítás folyamatban"
 
 #: src/features/backups/backup-ui.tsx
 msgid "Canceling for deletion"
-msgstr "Megszakítás törléshez"
+msgstr "Megszakítás folyamatban a törléshez"
 
 #: src/features/transfers/transfer-section.tsx
 msgid "Canceling or reverting this transfer needs the transfer permission on both its source and its target node."
@@ -5847,7 +5847,7 @@ msgstr "A hálózati mód módosításához a szerverek allokációinak módosí
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Jelszó módosítása"
+msgstr "Jelszó módosítása folyamatban"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Véglegesítés a célon"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Közösség"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "közösség által ellenőrzött"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -8119,7 +8115,7 @@ msgstr "Törölve"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "Törölt egg: a csatolás egyetlen szerverhez sem illik, amíg el nem távolítja."
+msgstr "Törölt egg: a csatolás egyetlen szerverhez sem illik, amíg az egget el nem távolítja."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -13396,6 +13392,10 @@ msgstr "Kisbetűk, számjegyek és aláhúzásjelek. A panel a szerver előtagj�
 msgid "Lowest port (optional)"
 msgstr "Legalacsonyabb port (nem kötelező)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "gépi fordítás"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Gépek, amelyek a Halvo daemonnal játékszervereket futtatnak."
@@ -15996,7 +15996,7 @@ msgstr "Ki (csak a további kapcsolók)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Kikapcsolva (csak második faktorral rendelkező root rendszergazdáknak)"
+msgstr "Kikapcsolva (kivéve a második faktorral rendelkező root rendszergazdákat)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."

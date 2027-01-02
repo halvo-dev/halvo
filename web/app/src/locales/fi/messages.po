@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} ei salli portteja {ports}, tai sen sääntöjä ei voitu lukea
 msgid "{min} to {0} characters"
 msgstr "{min}–{0} merkkiä"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (yhteisön tarkistama)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (konekäännös)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Palvelimen {server_name} varmuuskopion palautt
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Käyttäjä ei omista yhtään palvelinta.} one {Käyttäjä omistaa yhä # palvelimen. Paneeli estää poistamisen, kunnes se on siirretty tai poistettu.} other {Käyttäjä omistaa yhä # palvelinta. Paneeli estää poistamisen, kunnes ne on siirretty tai poistettu.}}"
+msgstr "{ownedCount, plural, =0 {Käyttäjä ei omista yhtään palvelinta.} one {Käyttäjä omistaa yhä # palvelimen. Paneeli estää poistamisen, kunnes se on siirretty toiselle omistajalle tai poistettu.} other {Käyttäjä omistaa yhä # palvelinta. Paneeli estää poistamisen, kunnes ne on siirretty toiselle omistajalle tai poistettu.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Käyttäjällä voi olla enintään 20 roolia."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Käyttäjää, joka omistaa yhä palvelimia, ei voi poistaa. Siirrä tai poista ensin hänen palvelimensa."
+msgstr "Käyttäjää, joka omistaa yhä palvelimia, ei voi poistaa. Siirrä hänen palvelimensa ensin toiselle omistajalle tai poista ne."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Käyttäjää, jolla on vielä palvelimia, ei voi poistaa. Siirrä tai poista ne ensin."
+msgstr "Käyttäjää, jolla on vielä palvelimia, ei voi poistaa. Siirrä ne ensin toiselle omistajalle tai poista ne."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "Kaikki"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Kaikki {0} varmuuskopiota ovat käytössä. Poista lukitsematon varmuuskopio, jotta voit ensin varmuuskopioida nykyisen tilan."
+msgstr "Kaikki {0} varmuuskopiopaikkaa on täynnä. Poista lukitsematon varmuuskopio, jotta voit ensin varmuuskopioida nykyisen tilan."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -4094,7 +4094,7 @@ msgstr "Myös kaikki palvelimen varmuuskopiot poistetaan. Tätä ei voi kumota."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
-msgstr "Kaikki nykyiset tiedostot korvataan: palautuksen jälkeen palvelimella on täsmälleen varmuuskopion tiedostot. Sen jälkeen luodut tiedostot menetetään."
+msgstr "Kaikki nykyiset tiedostot korvataan: palautuksen jälkeen palvelimella on täsmälleen varmuuskopion tiedostot. Varmuuskopion ottamisen jälkeen luodut tiedostot menetetään."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/egg-index/egg-index-page.tsx
@@ -5847,7 +5847,7 @@ msgstr "Verkkotilan muuttaminen vaatii käyttöoikeuden muuttaa palvelinten port
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Salasanan vaihto"
+msgstr "Salasanaa vaihdetaan"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Viimeistellään kohteessa"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Yhteisö"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "yhteisön tarkistama"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -8061,7 +8057,7 @@ msgstr "Poistetaanko API-avain ”{removingName}”?"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Delete the day"
-msgstr "Poista päivän loki"
+msgstr "Poista valitun päivän loki"
 
 #. placeholder {0}: dayLabel(date)
 #: src/features/admin-logs/logs-page.tsx
@@ -8119,7 +8115,7 @@ msgstr "Poistettu"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "Poistettu egg: liitos ei sovi millekään palvelimelle, ennen kuin poistat sen."
+msgstr "Poistettu egg: liitos ei sovi millekään palvelimelle, ennen kuin poistat kyseisen eggin liitoksesta."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -9872,7 +9868,7 @@ msgstr "kaikki eggit"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Every file of this day is deleted from the panel's log directory. Download it first if you still need it."
-msgstr "Kaikki tämän päivän tiedostot poistetaan paneelin lokihakemistosta. Lataa ne ensin, jos tarvitset niitä vielä."
+msgstr "Kaikki valitun päivän tiedostot poistetaan paneelin lokihakemistosta. Lataa ne ensin, jos tarvitset niitä vielä."
 
 #: src/features/schedules/cron-editor.tsx
 msgid "Every hour (at minute 0)"
@@ -13396,6 +13392,10 @@ msgstr "Pieniä kirjaimia, numeroita ja alaviivoja. Paneeli lisää eteen tämä
 msgid "Lowest port (optional)"
 msgstr "Pienin portti (valinnainen)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "konekäännös"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Koneet, jotka ajavat pelipalvelimia Halvo-taustaprosessin avulla."
@@ -15996,7 +15996,7 @@ msgstr "Pois (vain lisävalitsimet)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Pois (vain pääylläpitäjät, joilla on toinen todennusvaihe)"
+msgstr "Pois (käytössä vain pääylläpitäjillä, joilla on toinen todennusvaihe)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -22342,7 +22342,7 @@ msgstr "Sitä ennen tehty varmuuskopio epäonnistui."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it holds more entries than this node can restore."
-msgstr "Sitä ennen tehdyssä varmuuskopiossa on enemmän kohteita kuin tämä solmu pystyy palauttamaan."
+msgstr "Juuri ennen palautusta tehdyssä varmuuskopiossa on enemmän kohteita kuin tämä solmu pystyy palauttamaan."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it is incomplete: some files could not be read."
@@ -24233,7 +24233,7 @@ msgstr "Solmu käyttää näitä asetuksia taustaprosessin protokollaversiosta 1
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Solmua ei voi vielä poistaa: siinä on yhä palvelimia, keskeneräisiä siirtoja tai varmuuskopiosäilöjä, jokin tietokantapalvelin on rajattu siihen tai se on online-tilassa. Poista se ensin käytöstä, poista sen varmuuskopiot tai käytä ne uudelleen, tai muuta tietokantapalvelimen solmuja."
+msgstr "Solmua ei voi vielä poistaa: siinä on yhä palvelimia, keskeneräisiä siirtoja tai varmuuskopiosäilöjä, jokin tietokantapalvelin on rajattu siihen tai solmu on online-tilassa. Poista se ensin käytöstä, poista sen varmuuskopiot tai käytä ne uudelleen, tai muuta tietokantapalvelimen solmuja."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -26951,15 +26951,15 @@ msgstr "Käyttäjälle jäävät vain roolien mukaiset käyttöoikeudet. Hänet 
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Käyttäjä omistaa yhä {ownedCount} palvelinta. Siirrä tai poista ne ensin (katso ”Omistetut palvelimet”); siihen asti paneeli estää poistamisen."
+msgstr "Käyttäjä omistaa yhä {ownedCount} palvelinta. Siirrä ne ensin toiselle omistajalle tai poista ne (katso ”Omistetut palvelimet”); siihen asti paneeli estää poistamisen."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Käyttäjä omistaa yhä yhden palvelimen. Siirrä tai poista se ensin (katso ”Omistetut palvelimet”); siihen asti paneeli estää poistamisen."
+msgstr "Käyttäjä omistaa yhä yhden palvelimen. Siirrä se ensin toiselle omistajalle tai poista se (katso ”Omistetut palvelimet”); siihen asti paneeli estää poistamisen."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Käyttäjä omistaa edelleen palvelimia. Siirrä tai poista ne ensin."
+msgstr "Käyttäjä omistaa edelleen palvelimia. Siirrä ne ensin toiselle omistajalle tai poista ne."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -27641,7 +27641,7 @@ msgstr "Tämä solmu käyttää paneelin isäntänimeä {code}"
 
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
-msgstr "Tämä solmu poistettiin käytöstä {when}. Sen taustaprosessi voi muodostaa yhteyden uudelleen vasta, kun se on liitetty uudelleen. Poista solmu, kun siinä ei ole enää mitään jäljellä."
+msgstr "Tämä solmu poistettiin käytöstä {when}. Sen taustaprosessi voi muodostaa yhteyden uudelleen vasta, kun se on rekisteröity paneeliin uudelleen. Poista solmu, kun siinä ei ole enää mitään jäljellä."
 
 #: src/features/nodes/node-pull-form.tsx
 msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."

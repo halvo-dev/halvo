@@ -1,6 +1,6 @@
 // SPEC-0013 D16 (TASK-0125 AC 2): the language before the session is known.
 import { settingsCatalog } from "@halvo/api-client";
-import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import type { Schemas } from "@/lib/api";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import {
@@ -8,8 +8,8 @@ import {
   detectLocale,
   directionOf,
   i18n,
-  isCommunityReviewed,
   isLocale,
+  isMachineTranslated,
   LOCALES,
   type Locale,
   localeDirectory,
@@ -17,6 +17,7 @@ import {
   localesOfTag,
 } from "@/lib/i18n";
 import localeNames from "@/locales/locales.json";
+import { withoutTranslation } from "@/test/languages";
 
 afterEach(() => {
   window.localStorage.clear();
@@ -38,17 +39,25 @@ describe("detectLocale (signed out)", () => {
   });
 
   it("then the browser's languages in order", () => {
+    browser(["hi-IN", "fr-FR", "de-AT", "en"]);
+    expect(detectLocale()).toBe("fr");
+  });
+
+  it("but none without a translation", () => {
+    withoutTranslation("fr");
     browser(["fr-FR", "de-AT", "en"]);
     expect(detectLocale()).toBe("de");
   });
 
   it("then the instance default the panel wrote into <html lang>", () => {
-    browser(["fr-FR", "ja"]);
+    withoutTranslation("fr");
+    browser(["fr-FR", "hi"]);
     document.documentElement.lang = "de";
     expect(detectLocale()).toBe("de");
   });
 
   it("then English, ignoring an unknown stored value", () => {
+    withoutTranslation("fr");
     browser(["fr-FR"]);
     window.localStorage.setItem("halvo.locale", "xx");
     document.documentElement.lang = "fr";
@@ -319,7 +328,7 @@ describe("the languages of Halvo", () => {
     expect(all).toHaveLength(32);
   });
 
-  it.each(all)("%s loads, and shows English where it has no translation", async (locale) => {
+  it.each(all)("%s loads with a text for every message", async (locale) => {
     vi.resetModules();
     const { messages } = await import("@/locales/en/messages.po");
     const mod = await import("@/lib/i18n");
@@ -331,10 +340,27 @@ describe("the languages of Halvo", () => {
     expect(ids.length).toBeGreaterThan(1000);
     // Every message has a text; a missing one would show its id.
     expect(ids.filter((id) => mod.i18n.messages[id] === undefined)).toEqual([]);
-    if (!catalogs.includes(localeDirectory(locale))) {
-      expect(mod.i18n.messages).toEqual(messages);
-    }
     expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("a language without a catalog is not offered, and shows English", async () => {
+    vi.resetModules();
+    vi.doMock("@/locales/locales.json", () => ({ default: { ...localeNames, hi: "हिन्दी" } }));
+    onTestFinished(() => {
+      vi.doUnmock("@/locales/locales.json");
+      vi.resetModules();
+    });
+    const mod = await import("@/lib/i18n");
+    const { messages } = await import("@/locales/en/messages.po");
+    expect(mod.localeName("hi")).toBe("हिन्दी");
+    expect(mod.isKnownLocale("hi")).toBe(true);
+    expect(mod.isLocale("hi")).toBe(false);
+    expect(Object.keys(mod.LOCALES)).toEqual(Object.keys(LOCALES));
+    browser(["hi-IN", "de"]);
+    expect(mod.detectLocale()).toBe("de");
+    await mod.activateLocale("hi" as Locale);
+    expect(mod.i18n.locale).toBe("hi");
+    expect(mod.i18n.messages).toEqual(messages);
   });
 
   it("names its directories like Pelican and its tags like BCP 47", () => {
@@ -373,8 +399,8 @@ describe("the languages of Halvo", () => {
     expect(localeName("xx")).toBe("xx");
   });
 
-  it("marks every language but English and German as community-reviewed", () => {
-    expect(all.filter((locale) => !isCommunityReviewed(locale))).toEqual(["en", "de"]);
+  it("marks every language but English and German as machine-translated", () => {
+    expect(all.filter((locale) => !isMachineTranslated(locale))).toEqual(["en", "de"]);
   });
 
   it.each([

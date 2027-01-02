@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -323,7 +323,7 @@ msgstr "{0, plural, one {# meddelande} other {# meddelanden}}"
 #. placeholder {0}: plan.already
 #: src/features/admin-users/servers-suspension.tsx
 msgid "{0, plural, one {# other server is already suspended and stays so.} other {# other servers are already suspended and stay so.}}"
-msgstr "{0, plural, one {# annan server är redan avstängd och förblir det.} other {# andra servrar är redan avstängda och förblir det.}}"
+msgstr "{0, plural, one {# annan server är redan spärrad och förblir det.} other {# andra servrar är redan spärrade och förblir det.}}"
 
 #. placeholder {0}: allocations.length
 #: src/features/network/network-page.tsx
@@ -617,7 +617,7 @@ msgstr "{0} loggas ut överallt direkt: alla sessioner avslutas, även öppna ko
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-page.tsx
 msgid "{0} is suspended."
-msgstr "{0} är avstängd."
+msgstr "{0} är spärrad."
 
 #. placeholder {0}: n(records.length)
 #: src/features/admin-logs/logs-page.tsx
@@ -898,7 +898,7 @@ msgstr "{0} specialfiler, {1} osäkra symboliska länkar"
 #. placeholder {0}: n(users.suspended)
 #: src/features/admin-dashboard/dashboard-summary.tsx
 msgid "{0} suspended"
-msgstr "{0} avstängda"
+msgstr "{0} spärrade"
 
 #. placeholder {0}: range(field)
 #: src/features/nodes/node-daemon-text.ts
@@ -1168,7 +1168,7 @@ msgstr "{actor} ändrade startvariabeln {detail}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the suspension of the servers of {object}"
-msgstr "{actor} ändrade avstängningen av servrarna som tillhör {object}"
+msgstr "{actor} ändrade spärren av servrarna som tillhör {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -1500,7 +1500,7 @@ msgstr "{actor} skickade en testwebhook"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} set the password of {object}"
-msgstr "{actor} angav lösenordet för {object}"
+msgstr "{actor} ställde in lösenordet för {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} set up a second factor"
@@ -1556,11 +1556,11 @@ msgstr "{actor} stoppade {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} suspended {object}"
-msgstr "{actor} stängde av {object}"
+msgstr "{actor} spärrade {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} suspended the user {object}"
-msgstr "{actor} stängde av användaren {object}"
+msgstr "{actor} spärrade användaren {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} turned off {object}"
@@ -1616,11 +1616,11 @@ msgstr "{actor} packade upp {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} unsuspended {object}"
-msgstr "{actor} hävde avstängningen av {object}"
+msgstr "{actor} hävde spärren för {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} unsuspended the user {object}"
-msgstr "{actor} hävde avstängningen av användaren {object}"
+msgstr "{actor} hävde spärren för användaren {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded {object} over SFTP"
@@ -1648,11 +1648,11 @@ msgstr "{actor} visade API-nycklarna för {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the password of {object}"
-msgstr "{actor} visade lösenordet för {object}"
+msgstr "{actor} tittade på lösenordet till {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the passwords of {detail} databases"
-msgstr "{actor} visade lösenorden för {detail} databaser"
+msgstr "{actor} tittade på lösenorden för {detail} databaser"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the SSH keys of {object}"
@@ -2032,9 +2032,9 @@ msgstr "{manager} tillåter inte {ports}, eller så kunde reglerna inte läsas: 
 msgid "{min} to {0} characters"
 msgstr "{min} till {0} tecken"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (granskad av communityn)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (maskinöversatt)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2050,11 +2050,11 @@ msgstr "Det gick inte att hämta {name}."
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "{name} has no server that is not suspended."
-msgstr "{name} har ingen server som inte redan är avstängd."
+msgstr "{name} har ingen server som inte redan är spärrad."
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "{name} has no suspended server."
-msgstr "{name} har ingen avstängd server."
+msgstr "{name} har ingen spärrad server."
 
 #: src/features/backups/safety-rope.tsx
 msgid "{name} has the state of {when} again"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Det gick inte att återställa en säkerhetsko
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Användaren äger ingen server.} one {Användaren äger fortfarande # server. Panelen nekar borttagningen tills den har flyttats eller tagits bort.} other {Användaren äger fortfarande # servrar. Panelen nekar borttagningen tills de har flyttats eller tagits bort.}}"
+msgstr "{ownedCount, plural, =0 {Användaren äger ingen server.} one {Användaren äger fortfarande # server. Panelen nekar borttagningen tills den har överförts till en annan ägare eller tagits bort.} other {Användaren äger fortfarande # servrar. Panelen nekar borttagningen tills de har överförts till en annan ägare eller tagits bort.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3154,7 +3154,7 @@ msgstr "En server som körs stoppas först, sedan körs eggets installationsskri
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "A running server is stopped, every console, file and SFTP session ends, and the owner and subusers can only look at the server until you unsuspend it."
-msgstr "En server som körs stoppas, alla konsol-, fil- och SFTP-sessioner avslutas och ägaren och underanvändarna kan bara titta på servern tills du häver avstängningen."
+msgstr "En server som körs stoppas, alla konsol-, fil- och SFTP-sessioner avslutas och ägaren och underanvändarna kan bara titta på servern tills du häver spärren."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A runtime is suggested"
@@ -3250,11 +3250,11 @@ msgstr "En användare kan ha högst 20 roller."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "En användare som fortfarande äger servrar kan inte tas bort. Flytta eller ta bort användarens servrar först."
+msgstr "En användare som fortfarande äger servrar kan inte tas bort. Överför användarens servrar till en annan ägare eller ta bort dem först."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "En användare som fortfarande äger servrar kan inte tas bort. Flytta eller ta bort dem först."
+msgstr "En användare som fortfarande äger servrar kan inte tas bort. Överför dem till en annan ägare eller ta bort dem först."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -3506,7 +3506,7 @@ msgstr "Konton hos andra tjänster som den här användaren kan logga in med."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "Accounts of this panel: create, suspend and change users."
-msgstr "Konton i den här panelen: skapa, stäng av och ändra användare."
+msgstr "Konton i den här panelen: skapa, spärra och ändra användare."
 
 #: src/features/nodes/node-bulk-power.tsx
 #: src/features/schedules/schedule-dialog.tsx
@@ -4065,7 +4065,7 @@ msgstr "Alla"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Alla {0} säkerhetskopior används. Ta bort en olåst säkerhetskopia för att kunna säkerhetskopiera nuläget först."
+msgstr "Alla {0} platser för säkerhetskopior är upptagna. Ta bort en olåst säkerhetskopia för att kunna säkerhetskopiera nuläget först."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -6495,10 +6495,6 @@ msgstr "Verkställs på målet"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Community"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "granskad av communityn"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -9912,7 +9908,7 @@ msgstr "Alla anrop som ett skript kan göra med en API-nyckel."
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Every server of {name} is suspended."
-msgstr "Alla servrar för {name} är avstängda."
+msgstr "Alla servrar för {name} är spärrade."
 
 #: src/features/icons/egg-picture.tsx
 msgid "Every server of this egg shows it, unless it has a picture of its own."
@@ -12623,12 +12619,12 @@ msgstr "Livscykel"
 
 #: src/features/admin-users/user-page.tsx
 msgid "Lift suspension"
-msgstr "Häv avstängningen"
+msgstr "Häv spärren"
 
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-page.tsx
 msgid "Lift the suspension of {0}?"
-msgstr "Häva avstängningen av {0}?"
+msgstr "Häva spärren för {0}?"
 
 #: src/components/layout/theme-toggle.tsx
 msgid "Light"
@@ -13395,6 +13391,10 @@ msgstr "Små bokstäver, siffror och understreck. Panelen sätter ett prefix fö
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Lägsta port (valfritt)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "maskinöversatt"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -14454,7 +14454,7 @@ msgstr "Ny signeringshemlighet"
 
 #: src/features/files/draft-notice.tsx
 msgid "New text is not kept until you restore or discard the unsaved version above."
-msgstr "Ny text sparas inte i webbläsaren förrän du återställer eller ignorerar den osparade versionen ovan."
+msgstr "Ny text sparas inte i webbläsaren förrän du återställer eller kastar den osparade versionen ovan."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "New user"
@@ -15173,7 +15173,7 @@ msgstr "Ingen server matchar."
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "No server of {name} is suspended any more. None was started."
-msgstr "Ingen server för {name} är avstängd längre. Ingen har startats."
+msgstr "Ingen server för {name} är spärrad längre. Ingen har startats."
 
 #: src/components/incident-callout.tsx
 msgid "No server runs on it."
@@ -15197,7 +15197,7 @@ msgstr "Ingen server ändrades: servrarna för {name} har ändrats under tiden, 
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "No server was changed: you need the right to suspend servers on every node where {name} has servers. An admin with this right can do it."
-msgstr "Ingen server ändrades: du behöver rätten att stänga av servrar på varje nod där {name} har servrar. En administratör med den rätten kan göra det."
+msgstr "Ingen server ändrades: du behöver rätten att spärra servrar på varje nod där {name} har servrar. En administratör med den rätten kan göra det."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "No servers"
@@ -15996,7 +15996,7 @@ msgstr "Av (endast extra flaggor)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Av (endast root-administratörer med en andra faktor)"
+msgstr "Av (utom för root-administratörer med en andra faktor)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -16462,7 +16462,7 @@ msgstr "Endast när servern är online"
 
 #: src/features/admin-servers/runtime-fields.tsx
 msgid "Only when the server was running before. A stopped, suspended or crash-locked server stays offline."
-msgstr "Bara om servern kördes innan. En server som är stoppad, avstängd eller låst efter krascher förblir offline."
+msgstr "Bara om servern kördes innan. En server som är stoppad, spärrad eller låst efter krascher förblir offline."
 
 #: src/features/admin-servers/runtime-fields.tsx
 msgid "OOM killer"
@@ -18984,7 +18984,7 @@ msgstr "Körs nu."
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Running servers are stopped, and every console, file and SFTP session on them ends at once. The owner and subusers can only look at the servers until you unsuspend them."
-msgstr "Servrar som körs stoppas, och alla konsol-, fil- och SFTP-sessioner på dem avslutas direkt. Ägaren och underanvändarna kan bara titta på servrarna tills du häver avstängningen."
+msgstr "Servrar som körs stoppas, och alla konsol-, fil- och SFTP-sessioner på dem avslutas direkt. Ägaren och underanvändarna kan bara titta på servrarna tills du häver spärren."
 
 #: src/features/servers/server-list.tsx
 msgid "Running since just now"
@@ -19655,7 +19655,7 @@ msgstr "Välj noden som lagringsplatsen ska flyttas till."
 
 #: src/features/backups/admin-backups-dialogs.tsx
 msgid "Select the server to restore into."
-msgstr "Välj vilken server som ska återställas till."
+msgstr "Välj vilken server säkerhetskopian ska återställas till."
 
 #: src/features/webhooks/event-picker.tsx
 msgid "Selected events this panel version does not offer for this webhook:"
@@ -21083,7 +21083,7 @@ msgstr "Vissa steg görs på servern"
 
 #: src/features/files/editor-page.tsx
 msgid "Someone changed the file since you opened it, for example over SFTP. “Reload” discards your changes, “Overwrite the file” replaces the other version with yours."
-msgstr "Någon har ändrat filen sedan du öppnade den, till exempel via SFTP. ”Läs in igen” ignorerar dina ändringar, och ”Skriv över filen” ersätter den andra versionen med din."
+msgstr "Någon har ändrat filen sedan du öppnade den, till exempel via SFTP. ”Läs in igen” kastar dina ändringar, och ”Skriv över filen” ersätter den andra versionen med din."
 
 #: src/features/eggs/egg-updates.tsx
 msgid "Someone else changed the egg in the meantime. The update was not saved."
@@ -21791,34 +21791,34 @@ msgstr "Stöds"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Suspend"
-msgstr "Stäng av"
+msgstr "Spärra"
 
 #. placeholder {0}: server.name
 #. placeholder {0}: target.username
 #: src/features/admin-servers/lifecycle-section.tsx
 #: src/features/admin-users/user-page.tsx
 msgid "Suspend {0}?"
-msgstr "Stäng av {0}?"
+msgstr "Spärra {0}?"
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Suspend all servers"
-msgstr "Stäng av alla servrar"
+msgstr "Spärra alla servrar"
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Suspend all servers of {name}?"
-msgstr "Stänga av alla servrar för {name}?"
+msgstr "Spärra alla servrar för {name}?"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Suspend server"
-msgstr "Stäng av server"
+msgstr "Spärra servern"
 
 #: src/features/admin-users/user-page.tsx
 msgid "Suspend the user to stop every sign-in and API key at once."
-msgstr "Stäng av användaren för att direkt stoppa alla inloggningar och API-nycklar."
+msgstr "Spärra användaren för att direkt stoppa alla inloggningar och API-nycklar."
 
 #: src/features/admin-users/user-page.tsx
 msgid "Suspend user"
-msgstr "Stäng av användare"
+msgstr "Spärra användare"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
@@ -21827,27 +21827,27 @@ msgstr "Stäng av användare"
 #: src/features/nodes/node-servers.tsx
 #: src/features/servers/server-ui.tsx
 msgid "Suspended"
-msgstr "Avstängd"
+msgstr "Spärrad"
 
 #: src/features/admin-users/user-page.tsx
 msgid "Suspended since"
-msgstr "Avstängd sedan"
+msgstr "Spärrad sedan"
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Suspending stops every server the user owns and locks out the owner and all subusers. The account itself stays as it is."
-msgstr "Avstängning stoppar alla servrar som användaren äger och spärrar ute ägaren och alla underanvändare. Själva kontot förblir som det är."
+msgstr "En spärr stoppar alla servrar som användaren äger och spärrar ute ägaren och alla underanvändare. Själva kontot förblir som det är."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Suspending stops the server, ends every open session and blocks every action of owners and subusers."
-msgstr "Avstängningen stoppar servern, avslutar alla öppna sessioner och blockerar alla åtgärder från ägare och underanvändare."
+msgstr "Spärren stoppar servern, avslutar alla öppna sessioner och blockerar alla åtgärder från ägare och underanvändare."
 
 #: src/features/settings/settings-page.tsx
 msgid "Suspending, moving or deleting the server affects its players right away."
-msgstr "Att stänga av, flytta eller ta bort servern påverkar dess spelare direkt."
+msgstr "Att spärra, flytta eller ta bort servern påverkar dess spelare direkt."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Suspension"
-msgstr "Avstängning"
+msgstr "Spärr"
 
 #: src/features/backups/suspicious-page.tsx
 msgid "Suspicious backup data"
@@ -24233,7 +24233,7 @@ msgstr "Noden tillämpar de här inställningarna från och med daemonens protok
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Noden kan inte tas bort än: det finns fortfarande servrar, oavslutade flyttar eller lagringsplatser för säkerhetskopior på den, en databasvärd är begränsad till den eller så är den online. Ta den först ur drift, ta bort eller återanvänd dess säkerhetskopior, eller ändra databasvärdens noder."
+msgstr "Noden kan inte tas bort än: det finns fortfarande servrar, oavslutade flyttar eller lagringsplatser för säkerhetskopior på den, en databasvärd är begränsad till den eller så är noden online. Ta den först ur drift, ta bort eller återanvänd dess säkerhetskopior, eller ändra databasvärdens noder."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -25987,7 +25987,7 @@ msgstr "Servern finns inte längre på den här noden."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The server is no longer suspended. It was not started."
-msgstr "Servern är inte längre avstängd. Den startades inte."
+msgstr "Servern är inte längre spärrad. Den startades inte."
 
 #: src/lib/problem-messages.ts
 msgid "The server is not running."
@@ -26052,23 +26052,23 @@ msgstr "Servern stoppas. Du kan starta den igen när den är offline."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The server is suspended and is being stopped."
-msgstr "Servern är avstängd och håller på att stoppas."
+msgstr "Servern är spärrad och håller på att stoppas."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "The server is suspended, so you cannot leave it now. Ask an admin or try again after the suspension ends."
-msgstr "Servern är avstängd, så du kan inte lämna den just nu. Fråga en administratör eller försök igen när avstängningen har upphört."
+msgstr "Servern är spärrad, så du kan inte lämna den just nu. Fråga en administratör eller försök igen när spärren har upphört."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The server is suspended: it cannot start, and owners and subusers can only look at it."
-msgstr "Servern är avstängd: den kan inte starta, och ägare och underanvändare kan bara titta på den."
+msgstr "Servern är spärrad: den kan inte starta, och ägare och underanvändare kan bara titta på den."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The server is suspended."
-msgstr "Servern är avstängd."
+msgstr "Servern är spärrad."
 
 #: src/lib/problem-messages.ts
 msgid "The server is suspended. Only an admin can unsuspend it."
-msgstr "Servern är avstängd. Bara en administratör kan häva avstängningen."
+msgstr "Servern är spärrad. Bara en administratör kan häva spärren."
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The server is waiting for a Hytale account sign-in."
@@ -26525,7 +26525,7 @@ msgstr "Det gick inte att läsa in underanvändarna"
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-page.tsx
 msgid "The suspension of {0} is lifted."
-msgstr "Avstängningen av {0} har hävts."
+msgstr "Spärren för {0} har hävts."
 
 #: src/features/nodes/node-remainder.tsx
 msgid "The tags could not be saved. Try again."
@@ -26943,7 +26943,7 @@ msgstr "Användaren är root-administratör. Endast en root-administratör kan �
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user is suspended and cannot sign in."
-msgstr "Användaren är avstängd och kan inte logga in."
+msgstr "Användaren är spärrad och kan inte logga in."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user keeps only the permissions of their roles. The user is signed out everywhere. The last active root admin cannot lose the flag."
@@ -26951,15 +26951,15 @@ msgstr "Användaren behåller bara behörigheterna från sina roller och loggas 
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Användaren äger fortfarande {ownedCount} servrar. Flytta eller ta bort dem först (se Ägda servrar). Till dess nekar panelen borttagningen."
+msgstr "Användaren äger fortfarande {ownedCount} servrar. Överför dem till en annan ägare eller ta bort dem först (se Ägda servrar). Till dess nekar panelen borttagningen."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Användaren äger fortfarande 1 server. Flytta eller ta bort den först (se Ägda servrar). Till dess nekar panelen borttagningen."
+msgstr "Användaren äger fortfarande 1 server. Överför den till en annan ägare eller ta bort den först (se Ägda servrar). Till dess nekar panelen borttagningen."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Användaren äger fortfarande servrar. Överför eller ta bort dessa servrar först."
+msgstr "Användaren äger fortfarande servrar. Överlåt dessa servrar till en annan ägare eller ta bort dem först."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -27227,7 +27227,7 @@ msgstr "De kan fortsätta medan du arbetar på andra ställen i panelen, eller s
 
 #: src/features/admin-users/user-page.tsx
 msgid "They can no longer sign in or use API keys until you lift the suspension. Nothing is deleted."
-msgstr "Användaren kan inte längre logga in eller använda API-nycklar förrän du häver avstängningen. Ingenting tas bort."
+msgstr "Användaren kan inte längre logga in eller använda API-nycklar förrän du häver spärren. Ingenting tas bort."
 
 #: src/components/upload-tray/upload-guard.tsx
 msgid "They keep running if you leave this server. Choose Cancel to stay on this page."
@@ -27271,7 +27271,7 @@ msgstr "Den här adressen är inte krypterad: vem som helst längs vägen kan l�
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "This also lifts suspensions that were set for a single server. Owners and subusers get their access back; no server is started."
-msgstr "Detta häver även avstängningar som har gjorts för enskilda servrar. Ägare och underanvändare får tillbaka sin åtkomst. Ingen server startas."
+msgstr "Detta häver även spärrar som har lagts på enskilda servrar. Ägare och underanvändare får tillbaka sin åtkomst. Ingen server startas."
 
 #: src/lib/problem-messages.ts
 msgid "This API key cannot be used from this address."
@@ -27536,7 +27536,7 @@ msgstr "Det här är din enda andra faktor, och den här panelen kräver en. Kon
 
 #: src/features/admin-users/user-page.tsx
 msgid "This is your own account. Change your email address, password and second factors in <0>your account settings</0>. Nobody can change their own roles, suspension or root flag."
-msgstr "Det här är ditt eget konto. Ändra din e-postadress, ditt lösenord och dina andrafaktorer i <0>dina kontoinställningar</0>. Ingen kan ändra sina egna roller, sin egen avstängning eller sin egen root-behörighet."
+msgstr "Det här är ditt eget konto. Ändra din e-postadress, ditt lösenord och dina andrafaktorer i <0>dina kontoinställningar</0>. Ingen kan ändra sina egna roller, sin egen spärr eller sin egen root-behörighet."
 
 #: src/lib/problem-messages.ts
 msgid "This kind of entry is not supported here."
@@ -27641,7 +27641,7 @@ msgstr "Den här noden använder panelens värdnamn {code}"
 
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
-msgstr "Den här noden togs ur drift {when}. Dess daemon kan bara ansluta igen efter en ny anslutning av noden. Ta bort noden när inget längre finns kvar på den."
+msgstr "Den här noden togs ur drift {when}. Dess daemon kan bara ansluta igen efter en ny registrering. Ta bort noden när inget längre finns kvar på den."
 
 #: src/features/nodes/node-pull-form.tsx
 msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."
@@ -27849,7 +27849,7 @@ msgstr "Den här servern är inte en Velocity-proxy från standard-egget; den ha
 
 #: src/features/servers/server-ui.tsx
 msgid "This server is suspended"
-msgstr "Den här servern är avstängd"
+msgstr "Den här servern är spärrad"
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "This server may run at most {limit} processes and threads at once. The server tried to start more, usually because of a plugin or mod that creates many threads."
@@ -28688,24 +28688,24 @@ msgstr "Osignerad"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Unsuspend"
-msgstr "Häv avstängning"
+msgstr "Häv spärren"
 
 #. placeholder {0}: server.name
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Unsuspend {0}?"
-msgstr "Häva avstängningen av {0}?"
+msgstr "Häva spärren för {0}?"
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Unsuspend all servers"
-msgstr "Häv avstängningen av alla servrar"
+msgstr "Häv spärren för alla servrar"
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Unsuspend all servers of {name}?"
-msgstr "Häva avstängningen av alla servrar för {name}?"
+msgstr "Häva spärren för alla servrar som tillhör {name}?"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Unsuspend server"
-msgstr "Häv avstängningen av servern"
+msgstr "Häv spärren för servern"
 
 #: src/features/activity/admin-activity-page.tsx
 msgid "Until"
@@ -29275,7 +29275,7 @@ msgstr "användare skapad"
 
 #: src/features/admin-users/user-page.tsx
 msgid "User is suspended"
-msgstr "Användaren är avstängd"
+msgstr "Användaren är spärrad"
 
 #: src/components/layout/user-menu.tsx
 msgid "User menu"
@@ -30186,7 +30186,7 @@ msgstr "Du kan se det här egget men inte ändra det."
 
 #: src/features/servers/server-ui.tsx
 msgid "You can still see it, but it cannot be started and nothing can be changed until an admin unsuspends it."
-msgstr "Du kan fortfarande se den, men den kan inte startas och ingenting kan ändras förrän en administratör häver avstängningen."
+msgstr "Du kan fortfarande se den, men den kan inte startas och ingenting kan ändras förrän en administratör häver spärren."
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "You can view these settings but not change them."

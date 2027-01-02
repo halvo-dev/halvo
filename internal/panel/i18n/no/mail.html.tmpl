@@ -66,7 +66,7 @@ every value contextually. */}}
 <p>Hei,</p>
 <p>Dette er en test-e-post fra {{.PanelHost}}. E-postleveringen fungerer.</p>
 {{template "foot" .}}{{end}}
-{{define "factor_name"}}{{if eq .FactorKind "totp"}}En autentiseringsapp{{else if eq .FactorKind "email"}}E-postkoder{{else if eq .FactorKind "passkey"}}En passnøkkel{{else}}En andre faktor{{end}}{{end}}
+{{define "factor_name"}}{{if eq .FactorKind "totp"}}En autentiseringsapp{{else if eq .FactorKind "email"}}E-postkoder{{else if eq .FactorKind "passkey"}}En passnøkkel{{else}}En tofaktormetode{{end}}{{end}}
 {{define "email_mfa_code.html"}}{{template "head" .}}
 <p>Hei,</p>
 <p>Koden din for å {{if eq .Purpose "sudo"}}bekrefte en sensitiv endring{{else}}logge på{{end}} på {{.PanelHost}} er:</p>
@@ -88,13 +88,13 @@ every value contextually. */}}
 {{template "foot" .}}{{end}}
 {{define "factor_added.html"}}{{template "head" .}}
 <p>Hei,</p>
-<p>{{template "factor_name" .}} er lagt til som andre faktor på kontoen din på {{.PanelHost}}.</p>
+<p>{{template "factor_name" .}} er lagt til som tofaktormetode på kontoen din på {{.PanelHost}}.</p>
 <p>Hvis dette ikke var deg, må du bytte passord og kontrollere kontosikkerheten med en gang:</p>
 {{template "button" (button .Link "Kontroller kontosikkerheten")}}
 {{template "foot" .}}{{end}}
 {{define "factor_removed.html"}}{{template "head" .}}
 <p>Hei,</p>
-<p>{{template "factor_name" .}} er fjernet som andre faktor fra kontoen din på {{.PanelHost}}.</p>
+<p>{{template "factor_name" .}} er fjernet som tofaktormetode fra kontoen din på {{.PanelHost}}.</p>
 <p>Hvis dette ikke var deg, må du bytte passord og kontrollere kontosikkerheten med en gang:</p>
 {{template "button" (button .Link "Kontroller kontosikkerheten")}}
 {{template "foot" .}}{{end}}

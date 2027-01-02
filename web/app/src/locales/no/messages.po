@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:20+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -503,7 +503,7 @@ msgstr "{0} adresser"
 #. placeholder {0}: n(withoutMfa)
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "{0} admins have no second factor"
-msgstr "{0} administratorer mangler andre faktor"
+msgstr "{0} administratorer mangler tofaktorautentisering"
 
 #. placeholder {0}: format(after)
 #: src/features/admin-servers/admin-server-create-summary.tsx
@@ -1196,7 +1196,7 @@ msgstr "{actor} fullførte oppsettet"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} confirmed the second factor"
-msgstr "{actor} bekreftet den andre faktoren"
+msgstr "{actor} bekreftet tofaktormetoden"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} confirmed their identity for a protected action"
@@ -1272,7 +1272,7 @@ msgstr "{actor} avsluttet økter"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} entered a wrong second factor"
-msgstr "{actor} skrev inn feil andre faktor"
+msgstr "{actor} skrev inn feil ved tofaktorautentiseringen"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} exported the account data"
@@ -1468,7 +1468,7 @@ msgstr "{actor} tilbakestilte passordet"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} reset the second factors of {object}"
-msgstr "{actor} tilbakestilte de andre faktorene til {object}"
+msgstr "{actor} tilbakestilte tofaktormetodene til {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} restarted {object}"
@@ -1504,7 +1504,7 @@ msgstr "{actor} angav passordet til {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} set up a second factor"
-msgstr "{actor} satte opp en andre faktor"
+msgstr "{actor} satte opp en tofaktormetode"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} set up the account"
@@ -1568,7 +1568,7 @@ msgstr "{actor} slo av {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} turned off a second factor"
-msgstr "{actor} slo av en andre faktor"
+msgstr "{actor} slo av en tofaktormetode"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} turned off telemetry"
@@ -1648,11 +1648,11 @@ msgstr "{actor} viste API-nøklene til {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the password of {object}"
-msgstr "{actor} viste passordet til {object}"
+msgstr "{actor} så passordet til {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the passwords of {detail} databases"
-msgstr "{actor} viste passordene til {detail} databaser"
+msgstr "{actor} så passordene til {detail} databaser"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} viewed the SSH keys of {object}"
@@ -2032,9 +2032,9 @@ msgstr "{manager} tillater ikke {ports}, eller reglene kunne ikke leses: konsoll
 msgid "{min} to {0} characters"
 msgstr "{min} til {0} tegn"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (gjennomgått av fellesskapet)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (maskinoversatt)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Gjenoppretting av en sikkerhetskopi av {server
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Brukeren eier ingen servere.} one {Brukeren eier fortsatt # server. Panelet nekter å slette brukeren før den er overført eller slettet.} other {Brukeren eier fortsatt # servere. Panelet nekter å slette brukeren før de er overført eller slettet.}}"
+msgstr "{ownedCount, plural, =0 {Brukeren eier ingen servere.} one {Brukeren eier fortsatt # server. Panelet nekter å slette brukeren før serveren er overført til en annen eier eller slettet.} other {Brukeren eier fortsatt # servere. Panelet nekter å slette brukeren før serverne er overført til en annen eier eller slettet.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -2374,7 +2374,7 @@ msgstr "{value, plural, one {# minutt} other {# minutter}}"
 
 #: src/features/admin-health/health-model.ts
 msgid "{value} admins have no second factor."
-msgstr "{value} administratorer mangler andre faktor."
+msgstr "{value} administratorer mangler tofaktorautentisering."
 
 #: src/features/admin-health/health-model.ts
 msgid "{value} backup repositories are not covered by the recovery key yet."
@@ -2538,11 +2538,11 @@ msgstr "0 bruker databasevertens standardverdi."
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "1 admin has no second factor"
-msgstr "1 administrator mangler andre faktor"
+msgstr "1 administrator mangler tofaktorautentisering"
 
 #: src/features/admin-health/health-model.ts
 msgid "1 admin has no second factor."
-msgstr "1 administrator mangler andre faktor."
+msgstr "1 administrator mangler tofaktorautentisering."
 
 #: src/features/admin-health/health-model.ts
 msgid "1 backup repository is not covered by the recovery key yet."
@@ -3176,11 +3176,11 @@ msgstr "En ny krasj innen denne tiden stopper omstartene til noen starter server
 
 #: src/lib/problem-messages.ts
 msgid "A second factor is required for this. Please complete the sign-in or set up a second factor."
-msgstr "Dette krever en andre faktor. Fullfør påloggingen eller sett opp en andre faktor."
+msgstr "Dette krever en tofaktormetode. Fullfør påloggingen eller sett opp en tofaktormetode."
 
 #: src/features/account/factors-section.tsx
 msgid "A second factor protects your account even if someone learns your password."
-msgstr "En andre faktor beskytter kontoen din selv om noen får vite passordet ditt."
+msgstr "Tofaktorautentisering beskytter kontoen din selv om noen får vite passordet ditt."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "A secret is stored and never shown. Leave empty to keep it."
@@ -3237,7 +3237,7 @@ msgstr "Det finnes allerede en kilde med dette navnet eller denne adressen, elle
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "A stolen password is enough to take over these accounts. Ask them to add a second factor, or require one for admins in the security settings."
-msgstr "Et stjålet passord er nok til å ta over disse kontoene. Be dem om å legge til en andre faktor, eller krev det for administratorer i sikkerhetsinnstillingene."
+msgstr "Et stjålet passord er nok til å ta over disse kontoene. Be dem om å legge til en tofaktormetode, eller krev det for administratorer i sikkerhetsinnstillingene."
 
 #: src/features/account/console-font-row.tsx
 msgid "A TTF or WOFF2 file of at most {size}. Choose a monospaced font, so that columns line up. Only you see it."
@@ -3250,11 +3250,11 @@ msgstr "En bruker kan ha høyst 20 roller."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "En bruker som fortsatt eier servere, kan ikke slettes. Overfør eller slett serverne først."
+msgstr "En bruker som fortsatt eier servere, kan ikke slettes. Overfør serverne til en annen eier eller slett dem først."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "En bruker som fortsatt eier servere, kan ikke slettes. Overfør eller slett serverne først."
+msgstr "En bruker som fortsatt eier servere, kan ikke slettes. Overfør serverne til en annen eier eller slett dem først."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -3988,7 +3988,7 @@ msgstr "Bare administratorer"
 
 #: src/features/admin-health/health-model.ts
 msgid "Admins without a second factor"
-msgstr "Administratorer uten andre faktor"
+msgstr "Administratorer uten tofaktorautentisering"
 
 #: src/features/activity/admin-activity-page.tsx
 msgid "Advanced"
@@ -5847,7 +5847,7 @@ msgstr "For å endre nettverksmodus trenger du tillatelse til å endre tildeling
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Endring av passord"
+msgstr "Endrer passordet"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6496,10 +6496,6 @@ msgstr "Ferdigstiller på målet"
 msgid "Community"
 msgstr "Fellesskap"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "kvalitetssikret av fellesskapet"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "Sammenlign på nytt"
@@ -6660,7 +6656,7 @@ msgstr "Bekreftelse med passord er slått av på dette panelet. Velg en annen me
 
 #: src/features/auth/sudo.tsx
 msgid "Confirming with the password is turned off on this panel. Set up a second factor or a passkey, or link a sign-in provider, under Account → Security, or ask an administrator for help."
-msgstr "Bekreftelse med passord er slått av på dette panelet. Sett opp en andre faktor eller en passnøkkel, eller koble til en påloggingsleverandør, under Konto → Sikkerhet, eller be en administrator om hjelp."
+msgstr "Bekreftelse med passord er slått av på dette panelet. Sett opp en tofaktormetode eller en passnøkkel, eller koble til en påloggingsleverandør, under Konto → Sikkerhet, eller be en administrator om hjelp."
 
 #: src/features/account/email-confirm-page.tsx
 msgid "Confirming…"
@@ -8739,7 +8735,7 @@ msgstr "Hver del mellom to skråstreker kan være på høyst 255 byte."
 
 #: src/features/auth/mfa-page.tsx
 msgid "Each recovery code works once. After using one, set up your second factor again or create new codes."
-msgstr "Hver gjenopprettingskode virker én gang. Etter at du har brukt en, bør du sette opp den andre faktoren på nytt eller opprette nye koder."
+msgstr "Hver gjenopprettingskode virker én gang. Etter at du har brukt en, bør du sette opp tofaktormetoden på nytt eller opprette nye koder."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "Each server gets the new owner. The change ends every open session of the server; subusers keep their access, and a membership of the new owner on a server is removed."
@@ -9840,11 +9836,11 @@ msgstr "Hvert 5. minutt"
 
 #: src/features/admin-health/health-model.ts
 msgid "Every admin has a second factor."
-msgstr "Alle administratorer har en andre faktor."
+msgstr "Alle administratorer har tofaktorautentisering."
 
 #: src/features/admin-users/user-page.tsx
 msgid "Every authenticator app, email code, passkey and recovery code of the user is removed. The user is signed out everywhere and gets a mail. If a second factor is required, they set up a new one at their next sign-in."
-msgstr "Alle autentiseringsapper, e-postkoder, passnøkler og gjenopprettingskoder for brukeren fjernes. Brukeren logges av overalt og får en e-post. Hvis det kreves en andre faktor, setter brukeren opp en ny ved neste pålogging."
+msgstr "Alle autentiseringsapper, e-postkoder, passnøkler og gjenopprettingskoder for brukeren fjernes. Brukeren logges av overalt og får en e-post. Hvis det kreves en tofaktormetode, setter brukeren opp en ny ved neste pålogging."
 
 #: src/features/backups/admin-backups-page.tsx
 msgid "Every backup of the instance, including backups of deleted servers."
@@ -10394,7 +10390,7 @@ msgstr "Fullfør"
 
 #: src/features/setup/setup-steps.tsx
 msgid "Finish signing in with your second factor. The setup continues here afterwards."
-msgstr "Fullfør påloggingen med andre faktor. Oppsettet fortsetter her etterpå."
+msgstr "Fullfør påloggingen med tofaktormetoden din. Oppsettet fortsetter her etterpå."
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 #: src/features/setup/setup-page.tsx
@@ -10564,7 +10560,7 @@ msgstr "For et verktøy laget for Pterodactyl, for eksempel en faktureringsmodul
 
 #: src/features/admin-users/user-page.tsx
 msgid "For a user who lost their second factors. Needs a fresh confirmation of your identity."
-msgstr "For brukere som har mistet sine andre faktorer. Krever at du bekrefter identiteten din på nytt."
+msgstr "For brukere som har mistet tofaktormetodene sine. Krever at du bekrefter identiteten din på nytt."
 
 #: src/features/eggs/egg-export.tsx
 msgid "For another Halvo panel or as a copy; it can hold every field."
@@ -10605,7 +10601,7 @@ msgstr "For eksempel enheten eller passordprogrammet, slik at du kan skille pass
 
 #: src/features/account/preferences-page.tsx
 msgid "For example when a second factor is added or removed, or when the email address of the account changes. Notices about a suspicious passkey or a used recovery code are always sent."
-msgstr "For eksempel når en andre faktor legges til eller fjernes, eller når e-postadressen til kontoen endres. Varsler om en mistenkelig passnøkkel eller en brukt gjenopprettingskode sendes alltid."
+msgstr "For eksempel når en tofaktormetode legges til eller fjernes, eller når e-postadressen til kontoen endres. Varsler om en mistenkelig passnøkkel eller en brukt gjenopprettingskode sendes alltid."
 
 #: src/features/nodes/disk-quota-warning.tsx
 msgid "For hard limits, put the servers directory on an XFS volume, or an ext4 volume with the project feature, mounted with prjquota. Then restart the daemon and confirm with <0>{DOCTOR_PROBE}</0>."
@@ -13267,7 +13263,7 @@ msgstr "Laster inn profilen din …"
 
 #: src/features/account/factors-section.tsx
 msgid "Loading your second factors…"
-msgstr "Laster inn de andre faktorene dine …"
+msgstr "Laster inn tofaktormetodene dine …"
 
 #: src/features/account/sessions-section.tsx
 msgid "Loading your sessions…"
@@ -13395,6 +13391,10 @@ msgstr "Små bokstaver, sifre og understreker. Panelet setter et prefiks for den
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Laveste port (valgfritt)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "maskinoversatt"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -15143,7 +15143,7 @@ msgstr "Ingen tidsplaner ennå"
 #: src/features/account/account-identity.tsx
 #: src/features/admin-users/user-page.tsx
 msgid "No second factor"
-msgstr "Ingen andre faktor"
+msgstr "Ingen tofaktorautentisering"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "No secret is stored yet."
@@ -15996,7 +15996,7 @@ msgstr "Av (bare ekstraflaggene)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Av (bare root-administratorer med andre faktor)"
+msgstr "Av (kun root-administratorer med tofaktorautentisering kan bruke passord)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -17978,7 +17978,7 @@ msgstr "Vil du installere {0} på nytt?"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Reinstall finished"
-msgstr "Ny installasjon fullført"
+msgstr "Reinstallering fullført"
 
 #: src/features/startup/startup-page.tsx
 msgid "Reinstall the server after saving"
@@ -18466,7 +18466,7 @@ msgstr "Forespørsler per minutt. Overskytende forespørsler besvares med «for 
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Require a second factor"
-msgstr "Krev andre faktor"
+msgstr "Krev tofaktorautentisering"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Require the authorized party (azp) to be this client"
@@ -18506,7 +18506,7 @@ msgstr "Tilbakestill filtre"
 
 #: src/features/admin-users/user-page.tsx
 msgid "Reset second factors"
-msgstr "Tilbakestill andre faktorer"
+msgstr "Tilbakestill tofaktormetoder"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Reset the filters to see every line of the day."
@@ -18515,7 +18515,7 @@ msgstr "Tilbakestill filtrene for å se alle linjene fra denne dagen."
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-page.tsx
 msgid "Reset the second factors of {0}?"
-msgstr "Vil du tilbakestille de andre faktorene til {0}?"
+msgstr "Vil du tilbakestille tofaktormetodene til {0}?"
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 msgid "Reset these filters"
@@ -19461,21 +19461,21 @@ msgstr "Andre forsøk"
 
 #: src/features/account/factors-section.tsx
 msgid "Second factor"
-msgstr "Andre faktor"
+msgstr "Tofaktormetode"
 
 #: src/features/account/account-identity.tsx
 #: src/features/admin-users/user-page.tsx
 msgid "Second factor on"
-msgstr "Andre faktor på"
+msgstr "Tofaktorautentisering på"
 
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "Second factor set up"
-msgstr "Andre faktor er satt opp"
+msgstr "Tofaktorautentisering er satt opp"
 
 #: src/features/admin-users/user-page.tsx
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "Second factors"
-msgstr "Andre faktorer"
+msgstr "Tofaktormetoder"
 
 #: src/features/admin-servers/crash-fields.tsx
 #: src/features/admin-servers/runtime-settings.tsx
@@ -20212,11 +20212,11 @@ msgstr "Sett opp et mål for sikkerhetskopier"
 
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "Set up a second factor"
-msgstr "Sett opp en andre faktor"
+msgstr "Sett opp en tofaktormetode"
 
 #: src/features/setup/setup-steps.tsx
 msgid "Set up a second factor for the admin account first. The setup continues here afterwards."
-msgstr "Sett først opp en andre faktor for administratorkontoen. Oppsettet fortsetter her etterpå."
+msgstr "Sett først opp en tofaktormetode for administratorkontoen. Oppsettet fortsetter her etterpå."
 
 #: src/features/auth/account-setup-page.tsx
 msgid "Set up account"
@@ -20256,7 +20256,7 @@ msgstr "Sett opp gjenopprettingsordene for å legge til de manglende gjenopprett
 
 #: src/features/setup/setup-steps.tsx
 msgid "Set up the second factor"
-msgstr "Sett opp andre faktor"
+msgstr "Sett opp tofaktormetoden"
 
 #: src/features/auth/account-setup-page.tsx
 msgid "Set up your account"
@@ -20729,7 +20729,7 @@ msgstr "Logg på med brukernavnet eller e-postadressen din og det nye passordet.
 
 #: src/features/account/passkeys-section.tsx
 msgid "Sign in without a password, with your fingerprint, face or device PIN. A passkey also counts as a second factor."
-msgstr "Logg på uten passord, med fingeravtrykk, ansikt eller PIN-koden til enheten. En passnøkkel teller også som en andre faktor."
+msgstr "Logg på uten passord, med fingeravtrykk, ansikt eller PIN-koden til enheten. En passnøkkel teller også som en tofaktormetode."
 
 #: src/components/layout/user-menu.tsx
 #: src/features/account/sessions-section.tsx
@@ -21007,7 +21007,7 @@ msgstr "Noen handlinger er ikke tilgjengelige akkurat nå. Denne siden prøver p
 
 #: src/features/admin-health/health-model.ts
 msgid "Some admins have no second factor."
-msgstr "Noen administratorer har ingen andre faktor."
+msgstr "Noen administratorer har ingen tofaktormetode."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "Some backup repositories cannot be opened with the recovery words yet."
@@ -21716,7 +21716,7 @@ msgstr "Oppbevar nøkkelen som et passord, for eksempel som en hemmelighet i CI-
 
 #: src/features/auth/factor-ui.tsx
 msgid "Store these codes in a safe place now; they are shown only this once. Each code works one time if you cannot use your second factor."
-msgstr "Lagre disse kodene på et trygt sted nå. De vises bare denne ene gangen. Hver kode virker én gang hvis du ikke får brukt den andre faktoren din."
+msgstr "Lagre disse kodene på et trygt sted nå. De vises bare denne ene gangen. Hver kode virker én gang hvis du ikke får brukt tofaktormetoden din."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "Stored encrypted and never shown again."
@@ -24233,7 +24233,7 @@ msgstr "Noden bruker disse innstillingene fra versjon 1.13 av daemonprotokollen.
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Noden kan ikke slettes ennå: Det ligger fortsatt servere, uferdige overføringer eller sikkerhetskopilagre på den, en databasevert er begrenset til den, eller den er tilkoblet. Ta den ut av drift, slett eller gjenbruk sikkerhetskopiene, eller endre nodene til databaseverten først."
+msgstr "Noden kan ikke slettes ennå: Det ligger fortsatt servere, uferdige overføringer eller sikkerhetskopilagre på den, en databasevert er begrenset til den, eller noden er tilkoblet. Ta den ut av drift, slett eller gjenbruk sikkerhetskopiene, eller endre nodene til databaseverten først."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -25725,11 +25725,11 @@ msgstr "Søket stoppet før tiden"
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-page.tsx
 msgid "The second factors of {0} were removed."
-msgstr "De andre faktorene til {0} ble fjernet."
+msgstr "Tofaktormetodene til {0} ble fjernet."
 
 #: src/features/activity/activity-sentences.ts
 msgid "The second factors of {object} were removed on the command line"
-msgstr "De andre faktorene til {object} ble fjernet på kommandolinjen"
+msgstr "Tofaktormetodene til {object} ble fjernet på kommandolinjen"
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "The secret could not be rotated. Try again."
@@ -26927,7 +26927,7 @@ msgstr "Brukeren har allerede satt opp kontoen."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user has no second factor."
-msgstr "Brukeren har ingen andre faktor."
+msgstr "Brukeren har ingen tofaktormetode."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user has not chosen a password yet. A new mail replaces the link of the previous one."
@@ -26951,15 +26951,15 @@ msgstr "Brukeren beholder bare tillatelsene fra rollene sine og logges av overal
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Brukeren eier fortsatt {ownedCount} servere. Overfør eller slett dem først (se «Eide servere»). Inntil da nekter panelet å slette brukeren."
+msgstr "Brukeren eier fortsatt {ownedCount} servere. Overfør dem til en annen eier eller slett dem først (se «Eide servere»). Inntil da nekter panelet å slette brukeren."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Brukeren eier fortsatt 1 server. Overfør eller slett den først (se «Eide servere»). Inntil da nekter panelet å slette brukeren."
+msgstr "Brukeren eier fortsatt 1 server. Overfør den til en annen eier eller slett den først (se «Eide servere»). Inntil da nekter panelet å slette brukeren."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Brukeren eier fortsatt servere. Overfør eller slett disse serverne først."
+msgstr "Brukeren eier fortsatt servere. Overfør disse serverne til en annen eier eller slett dem først."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -27247,7 +27247,7 @@ msgstr "De kan inneholde passord eller tokener. Uten dem har filen tomme verdier
 
 #: src/features/setup/setup-steps.tsx
 msgid "This account becomes the root admin. After this step you sign in with it; if sign-in needs a second factor, you set it up right then."
-msgstr "Denne kontoen blir root-administrator. Etter dette trinnet logger du på med den. Hvis påloggingen krever en andre faktor, setter du den opp med det samme."
+msgstr "Denne kontoen blir root-administrator. Etter dette trinnet logger du på med den. Hvis påloggingen krever en tofaktormetode, setter du den opp med det samme."
 
 #: src/lib/problem-messages.ts
 msgid "This account cannot be used right now. Please contact an admin."
@@ -27528,15 +27528,15 @@ msgstr "Dette er bildet til egget."
 
 #: src/lib/problem-messages.ts
 msgid "This is your last second factor, and a second factor is required. Set up another one before you remove it."
-msgstr "Dette er din siste andre faktor, og en andre faktor er påkrevd. Sett opp en annen før du fjerner denne."
+msgstr "Dette er din siste tofaktormetode, og en tofaktormetode er påkrevd. Sett opp en annen før du fjerner denne."
 
 #: src/features/account/factors-section.tsx
 msgid "This is your last second factor, and this panel requires one. Set up another second factor first, then remove this one."
-msgstr "Dette er din siste andre faktor, og dette panelet krever en. Sett opp en annen andre faktor først, og fjern deretter denne."
+msgstr "Dette er din siste tofaktormetode, og dette panelet krever en. Sett opp en annen tofaktormetode først, og fjern deretter denne."
 
 #: src/features/admin-users/user-page.tsx
 msgid "This is your own account. Change your email address, password and second factors in <0>your account settings</0>. Nobody can change their own roles, suspension or root flag."
-msgstr "Dette er din egen konto. Endre e-postadresse, passord og andre faktorer i <0>kontoinnstillingene dine</0>. Ingen kan endre sine egne roller, sin egen sperring eller sin egen root-rettighet."
+msgstr "Dette er din egen konto. Endre e-postadresse, passord og tofaktormetoder i <0>kontoinnstillingene dine</0>. Ingen kan endre sine egne roller, sin egen sperring eller sin egen root-rettighet."
 
 #: src/lib/problem-messages.ts
 msgid "This kind of entry is not supported here."
@@ -27674,11 +27674,11 @@ msgstr "Dette panelet lagrer ingen brukshistorikk."
 
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "This panel requires a second factor for your account. Set one up now to finish signing in."
-msgstr "Dette panelet krever en andre faktor for kontoen din. Sett opp en nå for å fullføre påloggingen."
+msgstr "Dette panelet krever en tofaktormetode for kontoen din. Sett opp en nå for å fullføre påloggingen."
 
 #: src/features/account/factors-section.tsx
 msgid "This panel requires a second factor for your account. Set one up now."
-msgstr "Dette panelet krever en andre faktor for kontoen din. Sett opp en nå."
+msgstr "Dette panelet krever tofaktorautentisering for kontoen din. Sett den opp nå."
 
 #: src/features/updates/updates-page.tsx
 msgid "This panel runs with Docker Compose; update it on the server."
@@ -29355,7 +29355,7 @@ msgstr "Brukerne ser denne verten for SFTP i stedet for adressen til noden. Port
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Users without a second factor must set one up at their next login."
-msgstr "Brukere uten andre faktor må sette opp en neste gang de logger på."
+msgstr "Brukere uten tofaktormetode må sette opp en neste gang de logger på."
 
 #: src/features/nodes/node-reachability.tsx
 msgid "Usually the certificate is not accepted yet, a firewall blocks port {port}, or the node is not running."
@@ -29756,7 +29756,7 @@ msgstr "Når dette er av, kan bare administratorer opprette databaser. Eksistere
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When off, only root admins with a second factor can log in with a password."
-msgstr "Når dette er av, kan bare rotadministratorer med andre faktor logge på med passord."
+msgstr "Når dette er av, kan bare rotadministratorer med tofaktorautentisering logge på med passord."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When off, these tools can still send commands but cannot follow the console."
@@ -30094,7 +30094,7 @@ msgstr "Du er underbruker på denne serveren og har lov til følgende. Du kan ik
 
 #: src/features/account/factors-section.tsx
 msgid "You are an administrator without a second factor. Anyone who learns your password controls the whole panel. Set up a second factor."
-msgstr "Du er administrator uten en andre faktor. Alle som får vite passordet ditt, har kontroll over hele panelet. Sett opp en andre faktor."
+msgstr "Du er administrator uten tofaktorautentisering. Alle som får vite passordet ditt, har kontroll over hele panelet. Sett opp tofaktorautentisering."
 
 #: src/lib/problem-messages.ts
 msgid "You are no longer signed in."
@@ -30638,7 +30638,7 @@ msgstr "Du eier denne serveren"
 
 #: src/features/account/factors-section.tsx
 msgid "You receive recovery codes when you set up a second factor."
-msgstr "Du får gjenopprettingskoder når du setter opp en andre faktor."
+msgstr "Du får gjenopprettingskoder når du setter opp en tofaktormetode."
 
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "You see everything the file contains before it is saved. Saving makes you the user whose permissions the schedule runs with."
@@ -30675,7 +30675,7 @@ msgstr "Kunne ikke laste inn kontoen din"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Your account has a second factor, so SFTP never accepts your password. The switch below has no effect while the second factor is set up."
-msgstr "Kontoen din har en andre faktor, så SFTP godtar aldri passordet ditt. Bryteren nedenfor har ingen virkning så lenge den andre faktoren er satt opp."
+msgstr "Kontoen din har en tofaktormetode, så SFTP godtar aldri passordet ditt. Bryteren nedenfor har ingen virkning så lenge tofaktormetoden er satt opp."
 
 #: src/features/auth/sudo.tsx
 msgid "Your account has no method to confirm it is you. Ask an administrator for help."
@@ -30796,7 +30796,7 @@ msgstr "Den nye filen din {file} ble ikke lagret"
 
 #: src/features/auth/factor-ui.tsx
 msgid "Your old recovery codes no longer work. Store these new codes in a safe place now; they are shown only this once. Each code works one time if you cannot use your second factor."
-msgstr "De gamle gjenopprettingskodene dine virker ikke lenger. Lagre disse nye kodene på et trygt sted nå. De vises bare denne ene gangen. Hver kode virker én gang hvis du ikke får brukt den andre faktoren din."
+msgstr "De gamle gjenopprettingskodene dine virker ikke lenger. Lagre disse nye kodene på et trygt sted nå. De vises bare denne ene gangen. Hver kode virker én gang hvis du ikke får brukt tofaktormetoden din."
 
 #: src/features/account/console-font-row.tsx
 msgid "Your own font"
@@ -30812,7 +30812,7 @@ msgstr "Passordet ditt er endret"
 
 #: src/features/auth/mfa-page.tsx
 msgid "Your password was correct. Now confirm the sign-in with a second factor."
-msgstr "Passordet var riktig. Bekreft nå påloggingen med en andre faktor."
+msgstr "Passordet var riktig. Bekreft nå påloggingen med en tofaktormetode."
 
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "Your password was reset"
@@ -30852,11 +30852,11 @@ msgstr "Gjenopprettingskodene dine"
 
 #: src/features/account/factors-section.tsx
 msgid "Your second factors could not be loaded"
-msgstr "Kunne ikke laste inn de andre faktorene dine"
+msgstr "Kunne ikke laste inn tofaktormetodene dine"
 
 #: src/features/auth/recover-page.tsx
 msgid "Your second factors were removed. Choose a new password to sign in again; afterwards set up a second factor."
-msgstr "De andre faktorene dine ble fjernet. Velg et nytt passord for å logge på igjen, og sett deretter opp en andre faktor."
+msgstr "Tofaktormetodene dine ble fjernet. Velg et nytt passord for å logge på igjen, og sett deretter opp en tofaktormetode."
 
 #: src/features/admin-dashboard/dashboard-banner.tsx
 msgid "Your server is not running"

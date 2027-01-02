@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -403,7 +403,7 @@ msgstr "{0, plural, one {# невідомий контейнер Halvo на ць
 #. placeholder {0}: role.data.user_count
 #: src/features/admin-roles/role-pages.tsx
 msgid "{0, plural, one {# user still has the role. Remove it from this user first; a role in use cannot be deleted.} other {# users still have the role. Remove it from every user first; a role in use cannot be deleted.}}"
-msgstr "{0, plural, one {# користувач досі має цю роль. Спочатку вилучіть її в нього; роль, яка використовується, не можна видалити.} few {# користувачі досі мають цю роль. Спочатку вилучіть її в усіх користувачів; роль, яка використовується, не можна видалити.} many {# користувачів досі мають цю роль. Спочатку вилучіть її в усіх користувачів; роль, яка використовується, не можна видалити.} other {# користувача досі мають цю роль. Спочатку вилучіть її в усіх користувачів; роль, яка використовується, не можна видалити.}}"
+msgstr "{0, plural, one {# користувач досі має цю роль. Спочатку вилучіть її в кожного, хто її має; роль, яка використовується, не можна видалити.} few {# користувачі досі мають цю роль. Спочатку вилучіть її в усіх користувачів; роль, яка використовується, не можна видалити.} many {# користувачів досі мають цю роль. Спочатку вилучіть її в усіх користувачів; роль, яка використовується, не можна видалити.} other {# користувача досі мають цю роль. Спочатку вилучіть її в усіх користувачів; роль, яка використовується, не можна видалити.}}"
 
 #. placeholder {0}: results.length
 #: src/features/files/file-browser.tsx
@@ -1168,7 +1168,7 @@ msgstr "{actor}: змінено змінну запуску {detail}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the suspension of the servers of {object}"
-msgstr "{actor}: змінено стан призупинення серверів {object}"
+msgstr "{actor}: змінено стан призупинення серверів користувача {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -1240,7 +1240,7 @@ msgstr "{actor}: видалено {object} через SFTP"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted an SSH key of {object}"
-msgstr "{actor}: видалено ключ SSH {object}"
+msgstr "{actor}: видалено ключ SSH користувача {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
@@ -1480,7 +1480,7 @@ msgstr "{actor}: перевірено підозрілий об’єкт {object
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} revoked an API key of {object}"
-msgstr "{actor}: відкликано ключ API {object}"
+msgstr "{actor}: відкликано ключ API користувача {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} saved {object}"
@@ -1616,11 +1616,11 @@ msgstr "{actor}: розпаковано {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} unsuspended {object}"
-msgstr "{actor}: поновлено {object}"
+msgstr "{actor}: скасовано призупинення {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} unsuspended the user {object}"
-msgstr "{actor}: поновлено користувача {object}"
+msgstr "{actor}: скасовано призупинення користувача {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded {object} over SFTP"
@@ -2032,9 +2032,9 @@ msgstr "{manager} не дозволяє {ports}, або не вдалося пр
 msgid "{min} to {0} characters"
 msgstr "від {min} до {0} символів"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (перевірено спільнотою)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (машинний переклад)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Не вдалося відновити рез�
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Користувач не володіє жодним сервером.} one {Користувачеві досі належить # сервер. Панель не дозволить видалення, доки його не перенесуть або не видалять.} few {Користувачеві досі належать # сервери. Панель не дозволить видалення, доки їх не перенесуть або не видалять.} many {Користувачеві досі належить # серверів. Панель не дозволить видалення, доки їх не перенесуть або не видалять.} other {Користувачеві досі належить # сервера. Панель не дозволить видалення, доки їх не перенесуть або не видалять.}}"
+msgstr "{ownedCount, plural, =0 {Користувач не володіє жодним сервером.} one {Користувачеві досі належить # сервер. Панель не дозволить видалення, доки його не передадуть іншому власнику або не видалять.} few {Користувачеві досі належать # сервери. Панель не дозволить видалення, доки їх не передадуть іншому власнику або не видалять.} many {Користувачеві досі належить # серверів. Панель не дозволить видалення, доки їх не передадуть іншому власнику або не видалять.} other {Користувачеві досі належить # сервера. Панель не дозволить видалення, доки їх не передадуть іншому власнику або не видалять.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3154,7 +3154,7 @@ msgstr "Якщо сервер працює, спочатку його буде �
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "A running server is stopped, every console, file and SFTP session ends, and the owner and subusers can only look at the server until you unsuspend it."
-msgstr "Запущений сервер буде зупинено, усі сеанси консолі, файлів і SFTP завершаться, а власник і субкористувачі зможуть лише переглядати сервер, доки ви його не поновите."
+msgstr "Запущений сервер буде зупинено, усі сеанси консолі, файлів і SFTP завершаться, а власник і субкористувачі зможуть лише переглядати сервер, доки ви не скасуєте призупинення."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A runtime is suggested"
@@ -5847,7 +5847,7 @@ msgstr "Щоб змінити режим мережі, потрібен дозв
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Зміна пароля"
+msgstr "Пароль змінюється"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Фіксація на цільовому вузлі"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Спільнота"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "перевірено спільнотою"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -12623,12 +12619,12 @@ msgstr "Життєвий цикл"
 
 #: src/features/admin-users/user-page.tsx
 msgid "Lift suspension"
-msgstr "Поновити"
+msgstr "Скасувати призупинення"
 
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-page.tsx
 msgid "Lift the suspension of {0}?"
-msgstr "Поновити користувача {0}?"
+msgstr "Скасувати призупинення користувача {0}?"
 
 #: src/components/layout/theme-toggle.tsx
 msgid "Light"
@@ -13395,6 +13391,10 @@ msgstr "Малі літери, цифри та підкреслення. Пан�
 #: src/features/transfers/transfer-dialog.tsx
 msgid "Lowest port (optional)"
 msgstr "Найменший порт (необов’язково)"
+
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "машинний переклад"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
@@ -14454,7 +14454,7 @@ msgstr "Новий секрет підпису"
 
 #: src/features/files/draft-notice.tsx
 msgid "New text is not kept until you restore or discard the unsaved version above."
-msgstr "Новий текст не зберігатиметься в браузері, доки ви не відновите або не відхилите незбережену версію вище."
+msgstr "Новий текст не зберігатиметься в браузері, доки ви не відновите або не видалите незбережену версію вище."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "New user"
@@ -15996,7 +15996,7 @@ msgstr "Вимкнено (лише додаткові прапорці)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Вимкнено (лише root-адміністратори з другим фактором)"
+msgstr "Вимкнено (доступно лише root-адміністраторам із другим фактором)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -18984,7 +18984,7 @@ msgstr "Зараз працює."
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Running servers are stopped, and every console, file and SFTP session on them ends at once. The owner and subusers can only look at the servers until you unsuspend them."
-msgstr "Запущені сервери буде зупинено, а всі сеанси консолі, файлів і SFTP на них одразу завершаться. Власник і субкористувачі зможуть лише переглядати сервери, доки ви їх не поновите."
+msgstr "Запущені сервери буде зупинено, а всі сеанси консолі, файлів і SFTP на них одразу завершаться. Власник і субкористувачі зможуть лише переглядати сервери, доки ви не скасуєте призупинення."
 
 #: src/features/servers/server-list.tsx
 msgid "Running since just now"
@@ -21083,7 +21083,7 @@ msgstr "Деякі кроки виконуються на сервері"
 
 #: src/features/files/editor-page.tsx
 msgid "Someone changed the file since you opened it, for example over SFTP. “Reload” discards your changes, “Overwrite the file” replaces the other version with yours."
-msgstr "Хтось змінив файл після того, як ви його відкрили, наприклад через SFTP. «Перезавантажити» відхиляє ваші зміни, «Перезаписати файл» замінює іншу версію вашою."
+msgstr "Хтось змінив файл після того, як ви його відкрили, наприклад через SFTP. Якщо вибрати «Перезавантажити», ваші зміни буде втрачено, а «Перезаписати файл» замінює іншу версію вашою."
 
 #: src/features/eggs/egg-updates.tsx
 msgid "Someone else changed the egg in the meantime. The update was not saved."
@@ -22342,7 +22342,7 @@ msgstr "Не вдалося створити попередню резервну
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it holds more entries than this node can restore."
-msgstr "Попередня резервна копія містить більше записів, ніж цей вузол може відновити."
+msgstr "Резервна копія, створена перед відновленням, містить більше записів, ніж цей вузол може відновити."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it is incomplete: some files could not be read."
@@ -24233,7 +24233,7 @@ msgstr "Вузол застосовує ці налаштування, почи�
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Вузол поки не можна видалити: на ньому ще є сервери, незавершені перенесення або репозиторії резервних копій, на нього обмежено хост баз даних, або він онлайн. Спершу виведіть його з експлуатації, видаліть чи повторно використайте його резервні копії або змініть вузли хоста баз даних."
+msgstr "Вузол поки не можна видалити: на ньому ще є сервери, незавершені перенесення або репозиторії резервних копій, на нього обмежено хост баз даних, або сам вузол онлайн. Спершу виведіть його з експлуатації, видаліть чи повторно використайте його резервні копії або змініть вузли хоста баз даних."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -26068,7 +26068,7 @@ msgstr "Сервер призупинено."
 
 #: src/lib/problem-messages.ts
 msgid "The server is suspended. Only an admin can unsuspend it."
-msgstr "Сервер призупинено. Поновити його може лише адміністратор."
+msgstr "Сервер призупинено. Скасувати призупинення може лише адміністратор."
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The server is waiting for a Hytale account sign-in."
@@ -26525,7 +26525,7 @@ msgstr "Не вдалося завантажити субкористувачі�
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-page.tsx
 msgid "The suspension of {0} is lifted."
-msgstr "Користувача {0} поновлено."
+msgstr "Призупинення користувача {0} скасовано."
 
 #: src/features/nodes/node-remainder.tsx
 msgid "The tags could not be saved. Try again."
@@ -26951,11 +26951,11 @@ msgstr "У користувача залишаться лише дозволи �
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Кількість серверів, якими досі володіє користувач: {ownedCount}. Спочатку перенесіть або видаліть їх (див. «Сервери у власності»); до того панель не дозволить видалення."
+msgstr "Кількість серверів, якими досі володіє користувач: {ownedCount}. Спочатку передайте їх іншому власнику або видаліть (див. «Сервери у власності»); до того панель не дозволить видалення."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Користувач досі володіє 1 сервером. Спочатку перенесіть або видаліть його (див. «Сервери у власності»); до того панель не дозволить видалення."
+msgstr "Користувач досі володіє 1 сервером. Спочатку передайте його іншому власнику або видаліть (див. «Сервери у власності»); до того панель не дозволить видалення."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
@@ -27227,7 +27227,7 @@ msgstr "Вони можуть тривати, поки ви працюєте в 
 
 #: src/features/admin-users/user-page.tsx
 msgid "They can no longer sign in or use API keys until you lift the suspension. Nothing is deleted."
-msgstr "Користувач не зможе входити та використовувати ключі API, доки ви його не поновите. Нічого не видаляється."
+msgstr "Користувач не зможе входити та використовувати ключі API, доки ви не скасуєте призупинення. Нічого не видаляється."
 
 #: src/components/upload-tray/upload-guard.tsx
 msgid "They keep running if you leave this server. Choose Cancel to stay on this page."
@@ -27641,7 +27641,7 @@ msgstr "Цей вузол використовує ім’я хоста пане
 
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
-msgstr "Цей вузол виведено з експлуатації {when}. Його демон зможе знову під’єднатися лише після нового підключення вузла. Видаліть вузол, коли на ньому нічого не залишиться."
+msgstr "Цей вузол виведено з експлуатації {when}. Його демон зможе знову під’єднатися лише після нової реєстрації вузла. Видаліть вузол, коли на ньому нічого не залишиться."
 
 #: src/features/nodes/node-pull-form.tsx
 msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."
@@ -28688,24 +28688,24 @@ msgstr "Не підписано"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Unsuspend"
-msgstr "Поновити"
+msgstr "Скасувати призупинення"
 
 #. placeholder {0}: server.name
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Unsuspend {0}?"
-msgstr "Поновити {0}?"
+msgstr "Скасувати призупинення {0}?"
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Unsuspend all servers"
-msgstr "Поновити всі сервери"
+msgstr "Скасувати призупинення всіх серверів"
 
 #: src/features/admin-users/servers-suspension.tsx
 msgid "Unsuspend all servers of {name}?"
-msgstr "Поновити всі сервери користувача {name}?"
+msgstr "Скасувати призупинення всіх серверів користувача {name}?"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Unsuspend server"
-msgstr "Поновити сервер"
+msgstr "Скасувати призупинення сервера"
 
 #: src/features/activity/admin-activity-page.tsx
 msgid "Until"
@@ -30186,7 +30186,7 @@ msgstr "Ви можете переглядати цей egg, але не змі�
 
 #: src/features/servers/server-ui.tsx
 msgid "You can still see it, but it cannot be started and nothing can be changed until an admin unsuspends it."
-msgstr "Ви й далі можете його переглядати, але його не можна запустити й нічого не можна змінити, доки адміністратор його не поновить."
+msgstr "Ви й далі можете його переглядати, але його не можна запустити й нічого не можна змінити, доки адміністратор не скасує призупинення."
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "You can view these settings but not change them."

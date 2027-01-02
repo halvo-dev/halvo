@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -1480,7 +1480,7 @@ msgstr "{actor} проверил(а) подозрительный {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} revoked an API key of {object}"
-msgstr "{actor} отозвал(а) ключ API {object}"
+msgstr "{actor} отозвал(а) ключ API пользователя {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} saved {object}"
@@ -2032,9 +2032,9 @@ msgstr "{manager} не разрешает {ports}, или не удалось п
 msgid "{min} to {0} characters"
 msgstr "от {min} до {0} символов"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (проверено сообществом)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (машинный перевод)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -3254,7 +3254,7 @@ msgstr "Пользователя, у которого ещё есть серве
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Нельзя удалить пользователя, у которого ещё есть серверы. Сначала перенесите или удалите их."
+msgstr "Нельзя удалить пользователя, у которого ещё есть серверы. Сначала передайте их другому владельцу или удалите."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -6495,10 +6495,6 @@ msgstr "Фиксация на целевом узле"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Сообщество"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "проверено сообществом"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -13396,6 +13392,10 @@ msgstr "Строчные буквы, цифры и знаки подчёркив
 msgid "Lowest port (optional)"
 msgstr "Наименьший порт (необязательно)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "машинный перевод"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Машины, на которых игровые серверы работают под управлением демона Halvo."
@@ -14454,7 +14454,7 @@ msgstr "Новый секрет подписи"
 
 #: src/features/files/draft-notice.tsx
 msgid "New text is not kept until you restore or discard the unsaved version above."
-msgstr "Новый текст не будет сохраняться в браузере, пока вы не восстановите или не отмените несохранённую версию выше."
+msgstr "Новый текст не будет сохраняться в браузере, пока вы не восстановите или не удалите несохранённую версию выше."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "New user"
@@ -24233,7 +24233,7 @@ msgstr "Узел применяет эти настройки начиная с 
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node cannot be deleted yet: servers, unfinished transfers or backup repositories are still on it, a database host is limited to it, or it is online. Decommission it, delete or reuse its backups, or change the database host's nodes first."
-msgstr "Узел пока нельзя удалить: на нём всё ещё есть серверы, незавершённые переносы или репозитории резервных копий, им ограничен хост баз данных, или он в сети. Сначала выведите его из эксплуатации, удалите или повторно используйте его резервные копии либо измените узлы хоста баз данных."
+msgstr "Узел пока нельзя удалить: на нём всё ещё есть серверы, незавершённые переносы или репозитории резервных копий, им ограничен хост баз данных, или сам узел в сети. Сначала выведите его из эксплуатации, удалите или повторно используйте его резервные копии либо измените узлы хоста баз данных."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node cannot check for runtime vulnerabilities"
@@ -27641,7 +27641,7 @@ msgstr "Этот узел использует имя хоста панели {c
 
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
-msgstr "Этот узел выведен из эксплуатации {when}. Его демон сможет снова подключиться к панели только после повторного подключения узла. Удалите узел, когда на нём ничего не останется."
+msgstr "Этот узел выведен из эксплуатации {when}. Его демон сможет снова подключиться к панели только после новой регистрации узла. Удалите узел, когда на нём ничего не останется."
 
 #: src/features/nodes/node-pull-form.tsx
 msgid "This opens the node's own network: everyone who may download files from a URL on a server of this node reaches the addresses in the list and can find out which of them answer."

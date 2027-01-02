@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:19+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -403,7 +403,7 @@ msgstr "{0, plural, one {# невядомы кантэйнер Halvo на гэт
 #. placeholder {0}: role.data.user_count
 #: src/features/admin-roles/role-pages.tsx
 msgid "{0, plural, one {# user still has the role. Remove it from this user first; a role in use cannot be deleted.} other {# users still have the role. Remove it from every user first; a role in use cannot be deleted.}}"
-msgstr "{0, plural, one {Гэтую ролю яшчэ мае # карыстальнік. Спачатку прыбярыце яе ў гэтага карыстальніка; ролю, якая выкарыстоўваецца, нельга выдаліць.} few {Гэтую ролю яшчэ маюць # карыстальнікі. Спачатку прыбярыце яе ва ўсіх карыстальнікаў; ролю, якая выкарыстоўваецца, нельга выдаліць.} many {Гэтую ролю яшчэ маюць # карыстальнікаў. Спачатку прыбярыце яе ва ўсіх карыстальнікаў; ролю, якая выкарыстоўваецца, нельга выдаліць.} other {Гэтую ролю яшчэ маюць # карыстальніка. Спачатку прыбярыце яе ва ўсіх карыстальнікаў; ролю, якая выкарыстоўваецца, нельга выдаліць.}}"
+msgstr "{0, plural, one {Гэтую ролю яшчэ мае # карыстальнік. Спачатку прыбярыце яе ва ўсіх, хто яе мае; ролю, якая выкарыстоўваецца, нельга выдаліць.} few {Гэтую ролю яшчэ маюць # карыстальнікі. Спачатку прыбярыце яе ва ўсіх карыстальнікаў; ролю, якая выкарыстоўваецца, нельга выдаліць.} many {Гэтую ролю яшчэ маюць # карыстальнікаў. Спачатку прыбярыце яе ва ўсіх карыстальнікаў; ролю, якая выкарыстоўваецца, нельга выдаліць.} other {Гэтую ролю яшчэ маюць # карыстальніка. Спачатку прыбярыце яе ва ўсіх карыстальнікаў; ролю, якая выкарыстоўваецца, нельга выдаліць.}}"
 
 #. placeholder {0}: results.length
 #: src/features/files/file-browser.tsx
@@ -1168,7 +1168,7 @@ msgstr "{actor} змяніў(-ла) зменную запуску {detail}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the suspension of the servers of {object}"
-msgstr "{actor} змяніў(-ла) прыпыненне сервераў {object}"
+msgstr "{actor} змяніў(-ла) прыпыненне сервераў карыстальніка {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the user {object}"
@@ -1240,7 +1240,7 @@ msgstr "{actor} выдаліў(-ла) {object} праз SFTP"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted an SSH key of {object}"
-msgstr "{actor} выдаліў(-ла) ключ SSH {object}"
+msgstr "{actor} выдаліў(-ла) ключ SSH карыстальніка {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} deleted the account"
@@ -1480,7 +1480,7 @@ msgstr "{actor} праверыў(-ла) падазронае: {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} revoked an API key of {object}"
-msgstr "{actor} адклікаў(-ла) ключ API {object}"
+msgstr "{actor} адклікаў(-ла) ключ API карыстальніка {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} saved {object}"
@@ -2032,9 +2032,9 @@ msgstr "{manager} не дазваляе {ports}, або не ўдалося пр
 msgid "{min} to {0} characters"
 msgstr "ад {min} да {0} сімвалаў"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (праверана супольнасцю)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (машынны пераклад)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Не ўдалося аднавіць рэзе�
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Карыстальніку не належыць ніводзін сервер.} one {Карыстальніку яшчэ належыць # сервер. Панэль не дазволіць выдаленне, пакуль яго не перанясуць або не выдаляць.} few {Карыстальніку яшчэ належаць # серверы. Панэль не дазволіць выдаленне, пакуль іх не перанясуць або не выдаляць.} many {Карыстальніку яшчэ належаць # сервераў. Панэль не дазволіць выдаленне, пакуль іх не перанясуць або не выдаляць.} other {Карыстальніку яшчэ належыць # сервера. Панэль не дазволіць выдаленне, пакуль іх не перанясуць або не выдаляць.}}"
+msgstr "{ownedCount, plural, =0 {Карыстальніку не належыць ніводзін сервер.} one {Карыстальніку яшчэ належыць # сервер. Панэль не дазволіць выдаленне, пакуль яго не перададуць іншаму ўладальніку або не выдаляць.} few {Карыстальніку яшчэ належаць # серверы. Панэль не дазволіць выдаленне, пакуль іх не перададуць іншаму ўладальніку або не выдаляць.} many {Карыстальніку яшчэ належаць # сервераў. Панэль не дазволіць выдаленне, пакуль іх не перададуць іншаму ўладальніку або не выдаляць.} other {Карыстальніку яшчэ належыць # сервера. Панэль не дазволіць выдаленне, пакуль іх не перададуць іншаму ўладальніку або не выдаляць.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3254,7 +3254,7 @@ msgstr "Карыстальніка, якому яшчэ належаць сер�
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Нельга выдаліць карыстальніка, які ўсё яшчэ валодае серверамі. Спачатку перадайце або выдаліце іх."
+msgstr "Нельга выдаліць карыстальніка, які ўсё яшчэ валодае серверамі. Спачатку перадайце іх іншаму ўладальніку або выдаліце."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4065,7 +4065,7 @@ msgstr "Усе"
 #. placeholder {0}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
 msgid "All {0} backups are used. Delete a backup that is not locked to back up the current state first."
-msgstr "Усе рэзервовыя копіі ({0}) заняты. Каб спачатку захаваць цяперашні стан, выдаліце незаблакіраваную копію."
+msgstr "Усе месцы для рэзервовых копій ({0}) занятыя. Каб спачатку захаваць цяперашні стан, выдаліце незаблакіраваную копію."
 
 #: src/features/admin-health/health-model.ts
 msgid "All {total} backup targets were reachable in the last 24 hours."
@@ -6496,10 +6496,6 @@ msgstr "Фіксацыя на мэтавым вузле"
 msgid "Community"
 msgstr "Супольнасць"
 
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "правераны супольнасцю"
-
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
 msgstr "Параўнаць зноў"
@@ -8119,7 +8115,7 @@ msgstr "Выдаленыя"
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
-msgstr "Выдалены egg: мантаванне не падыходзіць ніводнаму серверу, пакуль вы яго не прыберяце."
+msgstr "Выдалены egg: мантаванне не падыходзіць ніводнаму серверу, пакуль вы не прыбераце гэты egg."
 
 #: src/features/schedules/schedule-ui.tsx
 msgid "Deleted or no longer there"
@@ -13396,6 +13392,10 @@ msgstr "Малыя лацінскія літары, лічбы і знакі п�
 msgid "Lowest port (optional)"
 msgstr "Найменшы порт (неабавязкова)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "машынны пераклад"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Машыны, на якіх гульнявыя серверы працуюць з дэманам Halvo."
@@ -15996,7 +15996,7 @@ msgstr "Выключана (толькі дадатковыя сцягі)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Выключана (толькі root-адміністратары з другім фактарам)"
+msgstr "Выключана (дазволена толькі root-адміністратарам з другім фактарам)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -22274,7 +22274,7 @@ msgstr "Ключ API «{askedName}» ужо быў выдалены."
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-keys.tsx
 msgid "The API key “{askedName}” was deleted. {0} was signed out everywhere."
-msgstr "Ключ API «{askedName}» выдалены. Карыстальнік {0} выйшаў з сістэмы на ўсіх прыладах."
+msgstr "Ключ API «{askedName}» выдалены. Сеансы карыстальніка {0} завершаны на ўсіх прыладах."
 
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-users/user-keys.tsx
@@ -22342,7 +22342,7 @@ msgstr "Папярэдняе рэзервовае капіяванне не ўд
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it holds more entries than this node can restore."
-msgstr "У папярэдняй рэзервовай копіі больш элементаў, чым гэты вузел можа аднавіць."
+msgstr "У рэзервовай копіі, зробленай непасрэдна перад аднаўленнем, больш элементаў, чым гэты вузел можа аднавіць."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it is incomplete: some files could not be read."
@@ -26951,11 +26951,11 @@ msgstr "У карыстальніка застануцца толькі дазв
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Карыстальніку яшчэ належаць серверы ({ownedCount}). Спачатку перанясіце або выдаліце іх (гл. «Серверы ва ўласнасці»); да таго часу панэль не дазволіць выдаленне."
+msgstr "Карыстальніку яшчэ належаць серверы ({ownedCount}). Спачатку перадайце іх іншаму ўладальніку або выдаліце (гл. «Серверы ва ўласнасці»); да таго часу панэль не дазволіць выдаленне."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Карыстальніку яшчэ належыць 1 сервер. Спачатку перанясіце або выдаліце яго (гл. «Серверы ва ўласнасці»); да таго часу панэль не дазволіць выдаленне."
+msgstr "Карыстальніку яшчэ належыць 1 сервер. Спачатку перадайце яго іншаму ўладальніку або выдаліце (гл. «Серверы ва ўласнасці»); да таго часу панэль не дазволіць выдаленне."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."

@@ -2,12 +2,12 @@
 // keyed by every catalog key, so a key added to contracts/settings.yaml fails
 // the type check until it has its own text.
 import { useLingui } from "@lingui/react/macro";
+import { languageLabel } from "@/components/language-name";
 import type {
   CatalogEntry,
   SettingKey,
   ValueProblem,
 } from "@/features/admin-settings/settings-model";
-import { localeName } from "@/lib/i18n";
 
 export interface SettingText {
   label: string;
@@ -352,7 +352,7 @@ export function useSettingText() {
         if (value === "binary") return t`Binary (MiB, GiB)`;
         if (value === "decimal") return t`Decimal (MB, GB)`;
       }
-      if (key === "app.default_locale") return localeName(value);
+      if (key === "app.default_locale") return languageLabel(i18n, value);
       if (key === "update.channel") {
         if (value === "stable") return t`Stable`;
         if (value === "beta") return t`Beta`;

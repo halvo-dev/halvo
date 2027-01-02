@@ -1,4 +1,5 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useLingui } from "@lingui/react/macro";
+import { LanguageName } from "@/components/language-name";
 import {
   DropdownMenuGroup,
   DropdownMenuLabel,
@@ -8,7 +9,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
-import { isCommunityReviewed, LOCALES } from "@/lib/i18n";
+import { LOCALES } from "@/lib/i18n";
 
 export interface Language {
   code: string;
@@ -25,19 +26,12 @@ export const languages: readonly Language[] = Object.entries(LOCALES).map(([code
 /** Up to this many languages stand in the open; more go into a list of their own. */
 export const FEW_LANGUAGES = 5;
 
-/** A language with, in words, who reviews its translation (ADR-0046 §8). */
-export function LanguageName({ language }: { language: Language }) {
-  return (
-    <span className="flex min-w-0 flex-col">
-      {/* The space parts the two in the name of the choice, "Français community-reviewed". */}
-      <span lang={language.code}>{language.name}</span>{" "}
-      {isCommunityReviewed(language.code) && (
-        <span className="text-xs text-muted-foreground">
-          <Trans>community-reviewed</Trans>
-        </span>
-      )}
-    </span>
-  );
+/**
+ * On a phone the list does not fit beside the account menu; there it made the
+ * page wider than the screen. Read when the menu opens.
+ */
+function noRoomBeside(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(max-width: 27rem)").matches;
 }
 
 /** The language choice of the account menu. */
@@ -62,7 +56,7 @@ export function LanguageMenuGroup({
     >
       {offered.map((language) => (
         <DropdownMenuRadioItem key={language.code} value={language.code}>
-          <LanguageName language={language} />
+          <LanguageName code={language.code} />
         </DropdownMenuRadioItem>
       ))}
     </DropdownMenuRadioGroup>
@@ -88,7 +82,9 @@ export function LanguageMenuGroup({
           )}
         </span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent>{choices}</DropdownMenuSubContent>
+      <DropdownMenuSubContent side={noRoomBeside() ? "top" : "inline-end"}>
+        {choices}
+      </DropdownMenuSubContent>
     </DropdownMenuSub>
   );
 }

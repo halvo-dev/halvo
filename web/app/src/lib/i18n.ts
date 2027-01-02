@@ -11,7 +11,7 @@ const STORAGE_KEY = "halvo.locale";
 
 const ALL = Object.keys(localeNames) as Locale[];
 
-/** The languages with a team that keeps them complete; the community reviews the others. */
+/** The languages that people wrote and keep complete; the others are machine translations. */
 const MAINTAINED: ReadonlySet<Locale> = new Set(["en", "de"]);
 
 const RIGHT_TO_LEFT: ReadonlySet<Locale> = new Set(["ar"]);
@@ -58,8 +58,8 @@ export function localeName(value: string): string {
   return isKnownLocale(value) ? localeNames[value] : value;
 }
 
-/** Whether the community, not a team of Halvo, reviews the translation. */
-export function isCommunityReviewed(locale: string): boolean {
+/** Whether the translation was made by a machine; the community can correct it. */
+export function isMachineTranslated(locale: string): boolean {
   return isKnownLocale(locale) && !MAINTAINED.has(locale);
 }
 

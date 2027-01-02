@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2027-01-02 03:23+0100\n"
+"POT-Creation-Date: 2027-01-02 03:43+0100\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -2032,9 +2032,9 @@ msgstr "{manager} không cho phép {ports}, hoặc không đọc được quy t�
 msgid "{min} to {0} characters"
 msgstr "{min} đến {0} ký tự"
 
-#: src/features/account/preferences-page.tsx
-msgid "{name} (community-reviewed)"
-msgstr "{name} (cộng đồng đã duyệt)"
+#: src/components/language-name.tsx
+msgid "{name} (machine-translated)"
+msgstr "{name} (bản dịch máy)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -2220,7 +2220,7 @@ msgstr "{outcome, select, failed {Khôi phục một bản sao lưu của {serve
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
-msgstr "{ownedCount, plural, =0 {Người dùng không sở hữu máy chủ nào.} one {Người dùng vẫn sở hữu # máy chủ. Panel sẽ từ chối xóa cho đến khi máy chủ đó được chuyển đi hoặc bị xóa.} other {Người dùng vẫn sở hữu # máy chủ. Panel sẽ từ chối xóa cho đến khi các máy chủ đó được chuyển đi hoặc bị xóa.}}"
+msgstr "{ownedCount, plural, =0 {Người dùng không sở hữu máy chủ nào.} one {Người dùng vẫn sở hữu # máy chủ. Panel sẽ từ chối xóa cho đến khi máy chủ đó được chuyển cho chủ sở hữu khác hoặc bị xóa.} other {Người dùng vẫn sở hữu # máy chủ. Panel sẽ từ chối xóa cho đến khi các máy chủ đó được chuyển cho chủ sở hữu khác hoặc bị xóa.}}"
 
 #: src/features/admin-users/user-page.tsx
 msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
@@ -3250,11 +3250,11 @@ msgstr "Mỗi người dùng có tối đa 20 vai trò."
 
 #: src/features/admin-users/user-page.tsx
 msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
-msgstr "Không thể xóa người dùng còn sở hữu máy chủ; hãy chuyển hoặc xóa máy chủ của họ trước."
+msgstr "Không thể xóa người dùng còn sở hữu máy chủ; hãy chuyển máy chủ của họ cho chủ sở hữu khác hoặc xóa trước."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
-msgstr "Không thể xóa người dùng vẫn còn sở hữu máy chủ. Hãy chuyển hoặc xóa các máy chủ đó trước."
+msgstr "Không thể xóa người dùng vẫn còn sở hữu máy chủ. Hãy chuyển các máy chủ đó cho chủ sở hữu khác hoặc xóa chúng trước."
 
 #: src/features/eggs/egg-preview.tsx
 msgid "A validation rule could not be translated"
@@ -4094,7 +4094,7 @@ msgstr "Mọi bản sao lưu của máy chủ cũng bị xóa. Không thể hoà
 
 #: src/features/backups/server-backups-page.tsx
 msgid "All current files are replaced: afterwards the server holds exactly the files of the backup. Files created since then are lost."
-msgstr "Tất cả tệp hiện tại sẽ bị thay thế: sau đó máy chủ chỉ chứa đúng các tệp trong bản sao lưu. Các tệp được tạo từ sau thời điểm đó sẽ mất."
+msgstr "Tất cả tệp hiện tại sẽ bị thay thế: sau đó máy chủ chỉ chứa đúng các tệp trong bản sao lưu. Các tệp được tạo kể từ thời điểm sao lưu sẽ mất."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 #: src/features/egg-index/egg-index-page.tsx
@@ -4414,7 +4414,7 @@ msgstr "luôn có sẵn"
 
 #: src/features/nodes/node-diagnostics.tsx
 msgid "Always passwords, tokens, keys, paths and texts of the node that could contain them. Also the panel URL and the node's addresses, unless you include them below."
-msgstr "Luôn gồm mật khẩu, token, khóa, đường dẫn và các đoạn văn bản của node có thể chứa những thông tin này. Cả URL của panel và các địa chỉ của node, trừ khi bạn chọn đưa vào ở bên dưới."
+msgstr "Luôn bị loại bỏ: mật khẩu, token, khóa, đường dẫn và các đoạn văn bản của node có thể chứa những thông tin này. URL của panel và các địa chỉ của node cũng bị loại bỏ, trừ khi bạn chọn đưa vào ở bên dưới."
 
 #: src/features/account/factors-section.tsx
 msgid "An 8-digit code to your email address at each sign-in."
@@ -5847,7 +5847,7 @@ msgstr "Để đổi chế độ mạng, bạn cần quyền thay đổi địa 
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
-msgstr "Đổi mật khẩu"
+msgstr "Đang đổi mật khẩu"
 
 #: src/features/account/account-page.tsx
 msgid "Changing the password…"
@@ -6495,10 +6495,6 @@ msgstr "Đang áp dụng trên node đích"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Cộng đồng"
-
-#: src/components/language-picker.tsx
-msgid "community-reviewed"
-msgstr "cộng đồng đã duyệt"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -8133,7 +8129,7 @@ msgstr "Máy chủ đã xóa “{0}”: {1, plural, one {# bản sao lưu} other
 
 #: src/features/activity/activity-model.ts
 msgid "Deleted user"
-msgstr "Người dùng đã xóa"
+msgstr "Người dùng đã bị xóa"
 
 #: src/features/nodes/node-decommission.tsx
 msgid "deletes every server of the node in the panel for good; owners and subusers lose access at once, and their databases are kept as orphans for cleanup,"
@@ -13396,6 +13392,10 @@ msgstr "Chữ thường, chữ số và dấu gạch dưới. Panel sẽ thêm t
 msgid "Lowest port (optional)"
 msgstr "Cổng thấp nhất (không bắt buộc)"
 
+#: src/components/language-name.tsx
+msgid "machine-translated"
+msgstr "bản dịch máy"
+
 #: src/features/nodes/nodes-page.tsx
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Các máy chạy máy chủ game bằng daemon Halvo."
@@ -15996,7 +15996,7 @@ msgstr "Tắt (chỉ dùng các cờ bổ sung)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
-msgstr "Tắt (chỉ quản trị viên gốc có yếu tố thứ hai)"
+msgstr "Tắt (chỉ quản trị viên gốc có yếu tố thứ hai vẫn dùng được)"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
@@ -22342,7 +22342,7 @@ msgstr "Bản sao lưu trước đó đã thất bại."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it holds more entries than this node can restore."
-msgstr "Bản sao lưu trước đó chứa nhiều mục hơn mức node này có thể khôi phục."
+msgstr "Bản sao lưu được tạo ngay trước khi khôi phục chứa nhiều mục hơn mức node này có thể khôi phục."
 
 #: src/features/backups/safety-rope.tsx
 msgid "The backup before it is incomplete: some files could not be read."
@@ -26951,15 +26951,15 @@ msgstr "Người dùng chỉ còn các quyền theo vai trò của họ và bị
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns {ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Người dùng vẫn sở hữu {ownedCount} máy chủ. Hãy chuyển hoặc xóa các máy chủ đó trước (xem “Máy chủ sở hữu”); cho đến lúc đó panel sẽ từ chối xóa."
+msgstr "Người dùng vẫn sở hữu {ownedCount} máy chủ. Hãy chuyển các máy chủ đó cho chủ sở hữu khác hoặc xóa chúng trước (xem “Máy chủ sở hữu”); cho đến lúc đó panel sẽ từ chối xóa."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user still owns 1 server. Transfer or delete it first (see Owned servers); until then the panel refuses the deletion."
-msgstr "Người dùng vẫn sở hữu 1 máy chủ. Hãy chuyển hoặc xóa máy chủ đó trước (xem “Máy chủ sở hữu”); cho đến lúc đó panel sẽ từ chối xóa."
+msgstr "Người dùng vẫn sở hữu 1 máy chủ. Hãy chuyển máy chủ đó cho chủ sở hữu khác hoặc xóa nó trước (xem “Máy chủ sở hữu”); cho đến lúc đó panel sẽ từ chối xóa."
 
 #: src/lib/problem-messages.ts
 msgid "The user still owns servers. Transfer or delete those servers first."
-msgstr "Người dùng này vẫn đang sở hữu máy chủ. Hãy chuyển hoặc xóa các máy chủ đó trước."
+msgstr "Người dùng này vẫn đang sở hữu máy chủ. Hãy chuyển quyền sở hữu các máy chủ đó cho chủ sở hữu khác hoặc xóa chúng trước."
 
 #: src/lib/problem-messages.ts
 msgid "The user the schedule runs as lost a permission it needs; the schedule was paused."
@@ -30675,7 +30675,7 @@ msgstr "Không thể tải tài khoản của bạn"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Your account has a second factor, so SFTP never accepts your password. The switch below has no effect while the second factor is set up."
-msgstr "Tài khoản của bạn có yếu tố thứ hai nên SFTP không bao giờ chấp nhận mật khẩu của bạn. Công tắc bên dưới không có tác dụng khi yếu tố thứ hai đang được thiết lập."
+msgstr "Tài khoản của bạn có yếu tố thứ hai nên SFTP không bao giờ chấp nhận mật khẩu của bạn. Công tắc bên dưới không có tác dụng chừng nào yếu tố thứ hai còn được bật."
 
 #: src/features/auth/sudo.tsx
 msgid "Your account has no method to confirm it is you. Ask an administrator for help."

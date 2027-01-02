@@ -9,6 +9,7 @@ import { activateLocale, i18n } from "@/lib/i18n";
 import { makeAccount } from "@/mocks/fixtures";
 import { json, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
+import { withoutTranslation } from "@/test/languages";
 import { server } from "@/test/msw";
 
 type AccountUpdate = Schemas["AccountUpdate"];
@@ -62,6 +63,9 @@ function saveButton(): HTMLElement {
 function region(name: string) {
   return screen.findByRole("region", { name });
 }
+
+const languageField = (section: HTMLElement, name = "Language") =>
+  within(section).findByRole("combobox", { name });
 
 describe("loading and errors", () => {
   it("shows a loading status while the account loads", async () => {
@@ -119,8 +123,7 @@ describe("language and time zone (D25)", () => {
     serveAccount({ timezone: "America/New_York" });
     renderApp("/account/preferences");
     const section = await region("Language and time zone");
-    expect(await within(section).findByRole("radio", { name: "English" })).toBeChecked();
-    expect(within(section).getByRole("radio", { name: "Deutsch" })).not.toBeChecked();
+    expect(await languageField(section)).toHaveDisplayValue("English");
     expect(within(section).getByRole("combobox", { name: "Time zone" })).toHaveValue(
       "America/New_York",
     );
@@ -133,14 +136,15 @@ describe("language and time zone (D25)", () => {
 
   // Task: TASK-0672 AC-01
   it("shows a stored language without translations by its name", async () => {
+    withoutTranslation("fr");
     signIn();
     const { bodies } = serveAccount({ language: "fr" });
     const { user } = renderApp("/account/preferences");
     const section = await region("Language and time zone");
-    const french = await within(section).findByRole("radio", { name: /^Français/ });
-    expect(french).toBeChecked();
-    await user.click(within(section).getByRole("radio", { name: "Deutsch" }));
-    await user.click(french);
+    const language = await languageField(section);
+    expect(language).toHaveDisplayValue("Français (machine-translated)");
+    await user.selectOptions(language, "Deutsch");
+    await user.selectOptions(language, "fr");
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     expect(bodies).toEqual([]);
   });
@@ -150,7 +154,7 @@ describe("language and time zone (D25)", () => {
     const { bodies, sudoAsked } = serveAccount();
     const { user } = renderApp("/account/preferences");
     const section = await region("Language and time zone");
-    await user.click(await within(section).findByRole("radio", { name: "Deutsch" }));
+    await user.selectOptions(await languageField(section), "Deutsch");
     const save = saveButton();
     await user.click(save);
     expect(
@@ -164,9 +168,9 @@ describe("language and time zone (D25)", () => {
     const german = await region("Sprache und Zeitzone");
     expect(await screen.findByText("Ihre Einstellungen wurden gespeichert.")).toBeInTheDocument();
     // The save bar is gone; focus goes back to the changed field, now labelled in German.
-    await waitFor(() =>
-      expect(within(german).getByRole("radio", { name: "Deutsch" })).toHaveFocus(),
-    );
+    const language = await languageField(german, "Sprache");
+    expect(language).toHaveDisplayValue("Deutsch");
+    await waitFor(() => expect(language).toHaveFocus());
   });
 
   it("finds a zone by typing part of its name and saves it", async () => {
@@ -276,13 +280,13 @@ describe("language and time zone (D25)", () => {
     const { bodies } = serveAccount();
     const { user } = renderApp("/account/preferences");
     const section = await region("Language and time zone");
-    const german = await within(section).findByRole("radio", { name: "Deutsch" });
+    const language = await languageField(section);
     expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
-    await user.click(german);
+    await user.selectOptions(language, "Deutsch");
     expect(within(saveBar()).getByText("1 unsaved change")).toBeVisible();
     await user.click(within(saveBar()).getByRole("button", { name: "Discard" }));
     expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
-    expect(within(section).getByRole("radio", { name: "English" })).toBeChecked();
+    expect(language).toHaveDisplayValue("English");
     expect(await screen.findByText("Changes discarded.")).toBeInTheDocument();
     expect(bodies).toEqual([]);
   });
@@ -313,7 +317,7 @@ describe("language and time zone (D25)", () => {
     const { user } = renderApp("/account/preferences");
     // Signed in, the account's German applies although the test rendered in English.
     const section = await region("Sprache und Zeitzone");
-    await user.click(await within(section).findByRole("radio", { name: "English" }));
+    await user.selectOptions(await languageField(section, "Sprache"), "English");
     await user.click(saveButton());
     await screen.findByText("Your preferences were saved.");
     expect(bodies).toEqual([{ language: "en" }]);
@@ -326,12 +330,12 @@ describe("language and time zone (D25)", () => {
     serveAccount({}, () => problem("rate_limited", { retryAfterSeconds: 60 }));
     const { user } = renderApp("/account/preferences");
     const section = await region("Language and time zone");
-    await user.click(await within(section).findByRole("radio", { name: "Deutsch" }));
+    await user.selectOptions(await languageField(section), "Deutsch");
     await user.click(saveButton());
     expect(await within(saveBar()).findByRole("alert")).toHaveTextContent(
       "Too many requests. Try again in 60 seconds.",
     );
-    expect(within(section).getByRole("radio", { name: "Deutsch" })).toBeChecked();
+    expect(await languageField(section)).toHaveDisplayValue("Deutsch");
     expect(i18n.locale).toBe("en");
   });
 
@@ -340,7 +344,7 @@ describe("language and time zone (D25)", () => {
     serveAccount({}, () => problem("account_suspended"));
     const { user } = renderApp("/account/preferences");
     const section = await region("Language and time zone");
-    await user.click(await within(section).findByRole("radio", { name: "Deutsch" }));
+    await user.selectOptions(await languageField(section), "Deutsch");
     await user.click(saveButton());
     expect(await within(saveBar()).findByRole("alert")).toHaveTextContent(
       "This account cannot be used right now. Please contact an admin.",
@@ -352,7 +356,7 @@ describe("language and time zone (D25)", () => {
     serveAccount({}, () => Response.error());
     const { user } = renderApp("/account/preferences");
     const section = await region("Language and time zone");
-    await user.click(await within(section).findByRole("radio", { name: "Deutsch" }));
+    await user.selectOptions(await languageField(section), "Deutsch");
     await user.click(saveButton());
     expect(await within(saveBar()).findByRole("alert")).toHaveTextContent(
       "The preferences could not be saved. Check your connection and try again.",
