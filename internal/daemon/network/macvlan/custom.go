@@ -246,9 +246,12 @@ func CustomRuleset(addr netip.Addr, c CustomNetwork, in Inputs) (string, error) 
 	}
 	var b strings.Builder
 	guardHead(&b, addr, c.Subnet)
+	guardServices(&b)
+	guardPanel(&b, in)
 	if c.Bridged() {
 		b.WriteString("\t\tct state established ct direction reply accept\n")
 	}
-	guardTail(&b, host, in)
+	guardHost(&b, host)
+	guardEnd(&b)
 	return b.String(), nil
 }

@@ -35,7 +35,8 @@ const (
 	netprobePath = "/home/container/netprobe"
 )
 
-// netDial is one attempt. Proto is tcp, udp, icmp or dns (To is a name then).
+// netDial is one attempt. Proto is tcp, udp, icmp or dns (To is a name then), or
+// serveEcho.
 type netDial struct {
 	Name, Proto, To, From, Device string
 }
@@ -83,7 +84,12 @@ func (d netDial) try() string {
 		}
 		return addrs[0].Unmap().String()
 	}
-	out, err := d.socket()
+	out, err := outcomeAnswer, error(nil)
+	if d.Proto == serveEcho {
+		err = d.serve()
+	} else {
+		out, err = d.socket()
+	}
 	var errno syscall.Errno
 	switch {
 	case errors.Is(err, unix.EPERM):

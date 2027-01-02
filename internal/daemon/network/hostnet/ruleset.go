@@ -235,7 +235,7 @@ func Ruleset(r Rules) (string, error) {
 	line("ct state related meta l4proto { icmp, ipv6-icmp } accept")
 	// The source of a connection to the server is only believed where it can be
 	// true. The server replies to it past the rules above.
-	line("iifname != \"lo\" fib saddr type local drop")
+	line("iifname != \"lo\" " + network.NodeSource + " drop")
 	for _, p := range servicedestinations.Prefixes(servicedestinations.ContainerEgress) {
 		line(fmt.Sprintf("%s saddr %s drop", family(p.Addr()), p))
 	}

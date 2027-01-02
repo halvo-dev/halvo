@@ -268,6 +268,9 @@ func (d *swappedDocker) CreateNetwork(context.Context, string, network.Config) e
 	return errors.New("not in this test")
 }
 func (d *swappedDocker) Subnets(context.Context, string) ([]netip.Prefix, error) { return nil, nil }
+func (*swappedDocker) LocalNetworks(context.Context) ([]network.LocalNetwork, error) {
+	return nil, nil
+}
 func (d *swappedDocker) Disconnect(context.Context, string) (int, error) {
 	d.disconnected++
 	return 1, nil
@@ -323,6 +326,9 @@ func (d *networkDocker) CreateNetwork(_ context.Context, _ string, c network.Con
 }
 func (d *networkDocker) RemoveNetwork(context.Context, string) error { d.network = nil; return nil }
 func (d *networkDocker) Subnets(context.Context, string) ([]netip.Prefix, error) {
+	return nil, nil
+}
+func (*networkDocker) LocalNetworks(context.Context) ([]network.LocalNetwork, error) {
 	return nil, nil
 }
 func (d *networkDocker) Disconnect(context.Context, string) (int, error) { return 0, nil }

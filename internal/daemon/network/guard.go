@@ -53,9 +53,19 @@ type Docker interface {
 	RemoveNetwork(ctx context.Context, id string) error
 	// Subnets lists the subnets of every other Docker network.
 	Subnets(ctx context.Context, except string) ([]netip.Prefix, error)
+	// LocalNetworks lists the networks that are on this node only: all but those
+	// of the drivers macvlan and ipvlan.
+	LocalNetworks(ctx context.Context) ([]LocalNetwork, error)
 	// Disconnect force-disconnects every container from the network and
 	// returns how many were disconnected.
 	Disconnect(ctx context.Context, name string) (int, error)
+}
+
+// LocalNetwork is a Docker network that is on this node only. Bridge is empty
+// for a driver other than bridge.
+type LocalNetwork struct {
+	Name, Bridge string
+	Subnets      []netip.Prefix
 }
 
 // NFT applies and lists the table (`nft -f -`, `nft -j list table inet halvo`).
@@ -105,6 +115,9 @@ type Guard struct {
 	// Routes lists the host routes for overlap checks, without the ones of the
 	// interface except.
 	Routes func(except string) ([]netip.Prefix, error)
+	// CustomNetworks are the names of the operator's networks that a server can
+	// join (SPEC-0017 D4).
+	CustomNetworks []string
 	// Interface fails unless an interface is in halvod's network namespace, the
 	// one that gets the table.
 	Interface func(name string) error
@@ -162,6 +175,7 @@ type Guard struct {
 	unsaved     bool
 	refused     [][2]netip.Prefix
 	subnets     SubnetState
+	listed      bool // Docker listed its networks (Config.Networks)
 	bridge      BridgeStatus
 	bridgeKnown bool
 	mtuFailed   mtuFailure
@@ -447,6 +461,8 @@ func (g *Guard) apply(ctx context.Context) error {
 	egress, gen := g.egressSet()
 	c := g.Config
 	c.PanelAddrs = slices.Clone(c.PanelAddrs)
+	c.PanelHere = panelHere(c.PanelAddrs)
+	g.Config.PanelHere = c.PanelHere
 	access := slices.Clone(g.access)
 	// Include settings changes in the same generation as this snapshot.
 	g.mu.Unlock()
@@ -729,6 +745,9 @@ func (g *Guard) refresh(ctx context.Context) error {
 	if _, err := g.ensureNetwork(ctx); err != nil {
 		return err
 	}
+	if _, err := g.listNetworks(ctx); err != nil {
+		return err
+	}
 	// The desired egress set may change while the table is written (a
 	// concurrent ClearEgress of an unverified guard records only): the
 	// guard becomes verified only when the generation it installed is still
@@ -770,6 +789,44 @@ func (g *Guard) commitVerified(gateway netip.Addr) bool {
 	}
 	g.notifyLocked()
 	return true
+}
+
+// listNetworks reads the other networks of Docker and reports whether the rules
+// for them change. If Docker does not list them, the last answer counts.
+func (g *Guard) listNetworks(ctx context.Context) (changed bool, err error) {
+	list, err := g.Docker.LocalNetworks(ctx)
+	if err != nil {
+		g.mu.Lock()
+		listed := g.listed
+		g.mu.Unlock()
+		if !listed || ctx.Err() != nil {
+			return false, fmt.Errorf("network: the networks of Docker: %w", err)
+		}
+		g.logger().Warn("Docker does not list its networks; the rules for them stay as they are", "error", err.Error())
+		return false, nil
+	}
+	var networks []netip.Prefix
+	var bridges []string
+	for _, n := range list {
+		if n.Name == NetworkName {
+			continue
+		}
+		for _, p := range n.Subnets {
+			if p = p.Masked(); validNetwork(p) {
+				networks = append(networks, p)
+			}
+		}
+		if slices.Contains(g.CustomNetworks, n.Name) && validBridge(n.Bridge) {
+			bridges = append(bridges, n.Bridge)
+		}
+	}
+	slices.SortFunc(networks, netip.Prefix.Compare)
+	slices.Sort(bridges)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	changed = !slices.Equal(networks, g.Config.Networks) || !slices.Equal(bridges, g.Config.Bridges)
+	g.Config.Networks, g.Config.Bridges, g.listed = networks, bridges, true
+	return changed, nil
 }
 
 // resolve re-resolves the panel. A failed or empty answer keeps the last
@@ -882,26 +939,31 @@ func (g *Guard) verify(ctx context.Context, resolve bool) error {
 	if err := g.check(ctx); err != nil {
 		return err
 	}
+	g.mu.Lock()
+	old := slices.Clone(g.Config.PanelAddrs)
+	g.mu.Unlock()
 	if resolve && g.Resolve != nil {
-		g.mu.Lock()
-		old := slices.Clone(g.Config.PanelAddrs)
-		g.mu.Unlock()
-		rerr := g.resolve(ctx)
-		g.mu.Lock()
-		changed := !slices.Equal(old, g.Config.PanelAddrs)
-		g.mu.Unlock()
-		if rerr == nil && changed {
-			// A changed panel address is a configuration change, not a
-			// deviation: apply and verify.
-			if err := g.refresh(ctx); err != nil {
-				return err
-			}
+		_ = g.resolve(ctx) // after a failure the addresses are the ones of before
+	}
+	g.mu.Lock()
+	changed := !slices.Equal(old, g.Config.PanelAddrs) || g.Config.PanelHere != panelHere(g.Config.PanelAddrs)
+	g.mu.Unlock()
+	others, err := g.listNetworks(ctx)
+	if err != nil {
+		return err
+	}
+	if changed || others {
+		// A changed panel address, or one that came to this node or left it, is
+		// a configuration change, not a deviation: apply and verify. So is
+		// another Docker network.
+		if err := g.refresh(ctx); err != nil {
+			return err
 		}
 	}
 	if g.Verified() && !g.egressPending() {
 		return nil
 	}
-	err := g.refresh(ctx)
+	err = g.refresh(ctx)
 	if err == nil {
 		g.logger().Info("halvo bridge and firewall verified again")
 	}
